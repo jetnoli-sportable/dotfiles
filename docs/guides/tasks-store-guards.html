@@ -622,6 +622,7 @@ holding a path built at runtime outside the store's text) gets no ask
 even under contention; a command that only reads the store but writes
 elsewhere (<code>cat ~/code/tasks/x.md &gt; /tmp/y</code>) can still ask under
 contention. Both only matter while another session owns the task.</li>
+<li><strong>Family dossiers are not guarded by owner.</strong> A dossier maps only to its own task, so two live child sessions editing the same family page (<code>CONCEPTS.md</code>, <code>INDEX.html</code>) get no ask; resolving the family would need a store scan on every call, which breaks the guard's cheap and fail-open constraint, and Claude Code's own refusal to overwrite a file changed since it was read already covers the case.</li>
 <li><strong>No session-liveness TTLs or auto-cleanup</strong> beyond the lock-contention
 path covered above — no <code>wb reconcile</code>-time stale-lock sweep.</li>
 <li><strong><code>~/code/tasks</code> only; single machine.</strong> <code>~/code/notes</code> is a confirmed
