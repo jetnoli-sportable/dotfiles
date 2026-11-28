@@ -12,6 +12,9 @@ command -v xclip >/dev/null || sudo apt install -y xclip
 command -v convert >/dev/null && command -v rsvg-convert >/dev/null || \
   sudo apt install -y imagemagick librsvg2-bin
 
+# Posting, the API-client TUI. Pinned below 3: the 3.x beta doesn't run request scripts.
+command -v posting >/dev/null || ! command -v uv >/dev/null || uv tool install 'posting<3'
+
 # Auto-regenerate the docs platform (docgen) on commits that touch its
 # tracked inputs — see .githooks/pre-commit for what triggers it.
 git config core.hooksPath .githooks
