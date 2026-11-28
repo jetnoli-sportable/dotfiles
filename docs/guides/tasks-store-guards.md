@@ -295,6 +295,7 @@ bundled into `wb install-hooks` itself. Once per host:
   even under contention; a command that only reads the store but writes
   elsewhere (`cat ~/code/tasks/x.md > /tmp/y`) can still ask under
   contention. Both only matter while another session owns the task.
+- **Family dossiers are not guarded by owner.** A dossier maps only to its own task, so two live child sessions editing the same family page (`CONCEPTS.md`, `INDEX.html`) get no ask; resolving the family would need a store scan on every call, which breaks the guard's cheap and fail-open constraint, and Claude Code's own refusal to overwrite a file changed since it was read already covers the case.
 - **No session-liveness TTLs or auto-cleanup** beyond the lock-contention
   path covered above — no `wb reconcile`-time stale-lock sweep.
 - **`~/code/tasks` only; single machine.** `~/code/notes` is a confirmed
