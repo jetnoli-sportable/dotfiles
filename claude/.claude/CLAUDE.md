@@ -26,7 +26,7 @@ Repo-specific specifics live in that repo's own memory/AGENTS.md; this rule is t
 
 ## wb sessions → reviews stamp themselves; check for the message
 
-When a `/ce-code-review` of the session's own branch finishes inside a `wb` session, the review-stamp hook (`review-stamp-hook.sh`, on Stop and SubagentStop) runs `wb reviewed`, which stamps the task file's `reviewed:` frontmatter field with today's date; `wb board --html`'s review stage relies on it to render that stage as done. The session then shows a one-line "stamped" message. If that message doesn't appear after a finished review (the hook's settings entries aren't live yet, the review targeted another PR or branch, or stamping failed and the message says why), run `wb reviewed` by hand. See `docs/wb-guide.md`'s board section for what this feeds into.
+When a `/ce-code-review` of the session's own branch finishes inside a `wb` session, the review-stamp hook (`review-stamp-hook.sh`, on Stop and SubagentStop) runs `wb reviewed`, which stamps the task file's `reviewed:` frontmatter field with today's date (wb-store's task output shows it). The session then shows a one-line "stamped" message. If that message doesn't appear after a finished review (the hook's settings entries aren't live yet, the review targeted another PR or branch, or stamping failed and the message says why), run `wb reviewed` by hand.
 
 ## Before any code review → run `/haircut` first
 
@@ -86,6 +86,10 @@ When Jet asks what something means or why it matters, answer so each point stand
 - **Show, don't assert.** Use a concrete example: a small code snippet, a real file excerpt (e.g. an example `outcome.json`), or the output of a quick command run to demonstrate it.
 - **End each point with the conclusion and a recommendation**, stated plainly: what it means for what we're building and what to do.
 - **Correct earlier wording explicitly** when a previous answer was wrong or loose, instead of quietly changing it.
+
+## Prose → unslop, not ce-noslop
+
+`unslop` replaces compound-engineering's `ce-noslop` everywhere (Jet, 2026-11-26). `ce-noslop` is switched off with `skillOverrides` in `~/.claude/settings.json`. When a skill tells you to write something through `ce-noslop` (`ce-plan`, `ce-pov`, `ce-code-review`, `ce-commit-push-pr`, `ce-brainstorm`, `ce-doc-review` and others do), load `unslop` with the Skill tool and apply its rules instead. Keep every fact, number, identifier, path and error text the source has: unslop changes the wording, never the content.
 
 ## Identifiers → always with a plain description
 

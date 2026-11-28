@@ -67,6 +67,7 @@ assert "wb help: lists the status verb with its enum" \
 assert "wb help: lists the set verb" 'wb set <task-ref> <field> <value\|--unset>' "$out"
 assert "wb help: names the live \$WB_SET_FIELDS allowlist, not a stale copy" \
   'fields: priority value size parent depends_on jira pr tags path branch rung' "$out"
+assert "wb help: lists wb worktree add" '^  wb worktree add <repo> \[<task>\]' "$out"
 assert "wb help: points at the guide" 'Guide: dotfiles/docs/wb-guide.md' "$out"
 
 # The whole point of deriving the text from wb.sh's own header block: a verb
@@ -76,6 +77,9 @@ mapfile -t verbs < <(awk '
   /^if / && index($0, "BASH_SOURCE[0]") { at_guard = 1; next }
   at_guard && /^  case / { in_dispatch = 1; next }
   in_dispatch && /^  esac$/ { exit }
+  /^  wb_verbs=\($/ { in_table = 1; next }
+  in_table && /^  \)$/ { in_table = 0; next }
+  in_table { gsub(/"/, ""); for (i = 1; i <= NF; i++) print $i; next }
   in_dispatch && /^    [a-z]/ {
     split($0, p, ")"); v = p[1]; gsub(/^ +/, "", v)
     split(v, alts, "|")
