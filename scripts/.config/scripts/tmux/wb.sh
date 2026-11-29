@@ -3910,7 +3910,7 @@ cmd_status() {
   # Reopening a done task clears closed: in the same write, so the file
   # never reads as open and closed at once.
   local -a fm=(status "$new")
-  [ "$old" != done ] || fm+=(closed "")
+  [ "$old" != "done" ] || fm+=(closed "")
   _wb_lock "$file"
   wb_fm_write "$file" "${fm[@]}"
   wb_task_lock_release "$file"
