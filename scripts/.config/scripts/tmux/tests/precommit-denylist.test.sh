@@ -104,4 +104,34 @@ r="$(new_repo)"; echo "x" >"$r/example-corp.txt"; g -C "$r" add -A
 run_hook "$r"
 check "path-only match reported as path" 1 'file path: example-corp\.txt'
 
+# 10. a ^ anchor matches the start of the line text, not the tagged record
+ANCH="$ROOT/anchor"; printf '%s\n' '^anchored-word' >"$ANCH"
+r="$(new_repo)"; printf '%s\n' "mid anchored-word here" >"$r/a.txt"; g -C "$r" add -A
+run_hook "$r" "$ANCH"
+check "^ pattern does not match mid-line" 0
+r="$(new_repo)"; printf '%s\n' "anchored-word at start" >"$r/a.txt"; g -C "$r" add -A
+run_hook "$r" "$ANCH"
+check "^ pattern matches line start" 1 'a\.txt: anchored-word at start'
+
+# 11. alternation inside a group
+ALT="$ROOT/alt"; printf '%s\n' 'zz(alpha|beta)zz' >"$ALT"
+r="$(new_repo)"; printf '%s\n' "has zzbetazz inside" >"$r/a.txt"; g -C "$r" add -A
+run_hook "$r" "$ALT"
+check "alternation pattern matches" 1 'a\.txt: has zzbetazz inside'
+r="$(new_repo)"; printf '%s\n' "has zzgammazz inside" >"$r/a.txt"; g -C "$r" add -A
+run_hook "$r" "$ALT"
+check "alternation pattern ignores others" 0
+
+# 12. a match in the second of two files reports that file
+r="$(new_repo)"; echo clean >"$r/a.txt"; echo "uses example-corp" >"$r/b.txt"; g -C "$r" add -A
+run_hook "$r"
+check "second file's match names the second file" 1 'b\.txt: uses example-corp$'
+grep -q 'in a\.txt' <<<"$out" && { echo "FAIL - wrong file named"; fail=1; }
+
+# 13. the file name is not matched against line patterns
+r="$(new_repo)"; echo clean >"$r/a.txt"; g -C "$r" add -A
+TAG="$ROOT/tag"; printf '%s\n' 'a\.txt.clean' >"$TAG"
+run_hook "$r" "$TAG"
+check "file name not matched by text pattern" 0
+
 exit "$fail"
