@@ -83,11 +83,13 @@ use the same rules.
 | Status | When | Value applied |
 |---|---|---|
 | `chosen` | Jet picked an option or verdict. | His choice. |
-| `suggestion` | `verdicts` layout, "accept the remaining suggestions" ticked, row has a `suggested` and no choice. | The suggestion. |
-| `default` | `items` layout, at least one other item is `chosen`, and this blank item has a valid `default`. | The default, recorded as "default taken". |
-| `carried` | `verdicts` layout, row has a `suggested`, box unticked. | Nothing. |
-| `unanswered` | Anything else, including a note with no choice. | Nothing. |
+| `noted` | Jet wrote a note (not blank) and picked nothing. The note is his answer, whichever layout and whatever the accept box says. | Nothing from the page: the session reads the note. No default or suggestion is applied to the row. |
+| `suggestion` | `verdicts` layout, "accept the remaining suggestions" ticked, row has a `suggested`, no choice and no note. | The suggestion. |
+| `default` | `items` layout, at least one other item is `chosen`, and this item has a valid `default` and no choice or note. | The default, recorded as "default taken". |
+| `carried` | `verdicts` layout, row has a `suggested`, no note, box unticked. | Nothing. |
+| `unanswered` | Anything else: no choice, no note, and nothing above applies. | Nothing. |
 
+- A `noted` row counts as answered in the tally, the header and `meta/submitted.counts.noted`, and the Submit comment lists it ("n by note"). The row shows "Answered by note". A note alone does not unlock defaults on other rows: only a `chosen` row does.
 - `verdicts` layout: the accept box starts unticked. The tally reads "12 chosen, 18 carried over; tick to take their suggestions". Submit with nothing chosen and the box off applies nothing.
 - `items` layout: Submit is always allowed. The tally names unanswered items first. With no item answered, nothing is "default taken": a closed, unchanged page applies nothing.
 - Field edit: changing a `fields` value on a row with no `choice` and a `suggested` verdict sets `choice` to that suggestion in the same save, and the row redraws as chosen (colour, check mark, the word "chosen"). The verdict buttons stay live: click another verdict, or the chosen one to clear it. A row that already has a `choice` keeps it. A row with no `suggested` stays unanswered. After Jet clears a pick, edits to that row's fields in the same page session do not pick again. A stored answer with `fields_changed: true` and no `choice` (an older page rev) counts like any blank row.
