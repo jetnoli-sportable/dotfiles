@@ -242,13 +242,13 @@ assert_eq "--prospective + --agent: exit 1" 1 "$code"
 assert "--prospective + --agent: names both flags" \
   '\-\-prospective and \-\-agent are mutually exclusive' "$out"
 
-# existing prospective task file -> a flag-less `wb new` re-run backfills
-# repo:/branch: but never bumps status: past prospective (same
-# non-clobbering convention --planned already has).
+# existing prospective task file -> a flag-less `wb new` starts a session on
+# it, which flips it to doing like planned and paused (a prospective task left
+# prospective under a live session could not be fixed from outside).
 cmd_new proj prospective-a >/dev/null 2>&1
 tmux kill-session -t "=proj--prospective-a" 2>/dev/null
-assert_eq "existing prospective: flag-less re-run does not advance status" \
-  "prospective" "$(wb_get_frontmatter "$FIXTURE_TASKS/proj--prospective-a.md" status)"
+assert_eq "existing prospective: starting a session flips it to doing" \
+  "doing" "$(wb_get_frontmatter "$FIXTURE_TASKS/proj--prospective-a.md" status)"
 
 # existing task file with size:/path: already set (as `wb set` would) -> a
 # `wb new` re-run blank-fills only, never overwrites either.
