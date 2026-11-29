@@ -49,7 +49,8 @@
 #
 # Guards (each a silent exit 0): kill switch <dir>/.disabled, a headless
 # `claude -p` run, no jq, no readable transcript, a session id outside
-# [A-Za-z0-9-]. Files are 0600 under a 0700 dir. REPLY_LOG_DIR overrides ~/.claude/replies (tests, sandbox);
+# [A-Za-z0-9-]. Files are 0600 under a 0700 dir. REPLY_LOG_DIR overrides
+# ~/.claude/replies (tests, sandbox);
 # REPLY_LOG_LOCK_WAIT overrides the 4 s per-session lock wait (tests).
 set -uo pipefail
 
