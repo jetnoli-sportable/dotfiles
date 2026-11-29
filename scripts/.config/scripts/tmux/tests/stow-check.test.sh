@@ -5,6 +5,7 @@
 # $HOME and real links are never touched. Needs stow.
 #
 # Run: bash scripts/.config/scripts/tmux/tests/stow-check.test.sh
+# shellcheck disable=SC2329,SC2001  # helpers are called through check
 set -uo pipefail
 
 CHECK="${CHECK:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/../stow-check.sh}"
