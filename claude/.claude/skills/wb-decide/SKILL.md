@@ -35,7 +35,7 @@ and isn't recorded yet.
 - **Dossier layout.** A decision is one file in `dossiers/<stem>/decisions/`,
   written by `wb append … Decisions -`, and a reversal goes through `wb decide-supersede`
   (step 3). Style and duplicate checks read the files
-  in `decisions/` (or the generated `decisions.md` view for an overview; the views are not in git, so a commit never names them, and `wb views <task>` rebuilds them).
+  in `decisions/` (or `wb-store show <stem>` for an overview).
   The family's file is `concepts.md`, not `CONCEPTS.md`. See `docs/wb-guide.md`,
   "Dossier layout".
 - **Append-only.** The decision files are a log. A correction is a *new* entry

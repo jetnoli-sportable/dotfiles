@@ -825,29 +825,14 @@ For every task:
   that matches exactly one open item (several matches, no match, or an item
   already closed exits 1). It sets
   `status: closed`, adds `closed: <date>` and, with a note, a
-  `Closed <date>: <note>` line, then rebuilds the views; closed items drop out
+  `Closed <date>: <note>` line; closed items drop out
   of the counts.
-- **Generated views**, read-only and rebuilt after every write: `decisions.md`
-  (proposed decisions under their own "Proposed" heading, then in force, then
-  superseded collapsed), `handoffs.md` (newest first) and `index.md`. Read these
-  for an overview; read the record files when you need the exact entry. Never edit
-  a view. A record with `time: none` (see "Records without a time" below) is
-  headed with its date alone in `handoffs.md`.
-- **The views are not in git.** From the switch the store's `.gitignore` lists
-  them, so a commit names record files and never a view: `git add
-  dossiers/<stem>/decisions/<file>.md`, not `git add dossiers/<stem>/decisions.md`.
-  A fresh clone has no views until you run `wb views --all`; `wb views <task>...`
-  rebuilds one or more (a task with no dossier yet is left alone). The store's `post-merge` and
-  `post-rewrite` git hooks run it for the dossiers a pull or rebase changed, so the
-  views stay fresh after `git pull`. The hooks live in
-  `scripts/.config/scripts/tmux/tasks-git-hooks/`; `wb install-hooks` points the
-  store's `core.hooksPath` at that directory, so new hooks there need only a
-  re-stow. A hook never fails the pull, and does nothing when it cannot find `wb`
-  (an executable `wb` on PATH, else the `wb.sh` beside the hooks directory). It
-  also does nothing until the store has stopped tracking the views (the
-  `.gitignore` lists them and none is still committed), so stowing the hooks
-  before the switch leaves pulls clean: rebuilding a committed view would leave
-  a modified tracked file behind.
+- **Overviews come from wb-store.** `wb-store show <stem>` prints a task's
+  decisions (proposed, in force, superseded), latest handoff, open items and
+  pages, and the page server renders the same on read. `wb` writes record files
+  only. Dossiers may still hold old `decisions.md`, `handoffs.md` and `index.md`
+  files from before 29 Nov 2026; they are stale, nothing rebuilds them, and
+  wb-store skips them.
 - **Pages you write**, one Markdown file each: `notes.md` (your scratch; agents
   read it only when you point to it and never write it), `brief.md` (the task's
   opening prompt, drafted at creation: type, why, done when, not doing, claims
@@ -860,8 +845,8 @@ For every task:
   `links:`, optional `retire_when:`, `visibility:` and `url:` (as an HTML comment
   at the top of an HTML-only page). Add it when the page is next edited.
   `retire_when:` takes `task:<stem> done`, `decision:<id> recorded`,
-  `date:<YYYY-MM-DD>` or `pr:<n> merged`; once met, the index lists the page
-  under Retired. A `test-guide`-tagged page (older PRs; `/verify-plan`'s walkthrough
+  `date:<YYYY-MM-DD>` or `pr:<n> merged`; once met, wb-store's task page lists
+  it under Retired. A `test-guide`-tagged page (older PRs; `/verify-plan`'s walkthrough
   replaces the per-PR test guide) uses `task:<its task> done`, so it retires
   when `wb done` closes the task.
 

@@ -97,8 +97,9 @@ that sounds off or incomplete here.
 
 - **Dossier layout** (`docs/wb-guide.md#dossier-layout`) — every task keeps
   records as files in `dossiers/<stem>/`: `decisions/<ts>-<slug>.md`, `handoffs/<ts>.md`,
-  `open-items/<date>-<slug>.md`, plus generated read-only views (`decisions.md`,
-  `handoffs.md`, `index.md`; never edit them). The task file holds only
+  `open-items/<date>-<slug>.md`. `wb-store show <stem>` gives the overview; any
+  old `decisions.md`, `handoffs.md` or `index.md` in a dossier is stale, so
+  don't read it. The task file holds only
   frontmatter, `## Now`, `## Plan` and the one newest `## Handoffs` entry.
   `concepts.md` replaces `CONCEPTS.md`; `notes.md` is Jet's scratch (read it only
   when told to, never write it); `brief.md` is the task's opening prompt.
@@ -118,7 +119,7 @@ dossier's `decisions/`; `README.md#parentchild-tasks` for the parent/child walk)
    decisions too.
 4. `dossiers/<stem>/concepts.md`, and `decisions/` for the exact
    decision entries, `open-items/*.md` with `status: open` for follow-ups,
-   `handoffs/` for older handoffs; the generated `decisions.md` view is fine
+   `handoffs/` for older handoffs; `wb-store show <stem>` is fine
    for an overview. `dossiers/<stem>/CONCEPTS.md`, if the family has one, for current
    facts — and the other dated reasoning docs alongside it in
    `dossiers/<stem>/`, for "how did we figure this out" questions

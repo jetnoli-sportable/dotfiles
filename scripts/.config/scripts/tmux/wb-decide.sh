@@ -425,7 +425,6 @@ cmd_decision() {
     fi
   done
   if [ "${#sup[@]}" -gt 1 ]; then wb_set_frontmatter "$dir/$new.md" supersedes "[$list]" || bad=1; fi
-  wb_render_views "$file"
   wb_task_lock_release "$file"
   [ "$bad" = 0 ] || exit 1
   if [ -n "$said" ]; then
