@@ -28,7 +28,7 @@ threads, then the wind-down, in that order, because the sweep has to happen
   `/wb-save`'s and `wb.sh`'s own append point, written right before a manual
   `/clear` — a different moment than this one; `wb done` writes its own closing
   entry there).
-- **Creates new task files** in `~/code/tasks/` for follow-ups substantial
+- **Creates new task files** with `wb new --planned` for follow-ups substantial
   enough to need their own plan, and **hands a one-line reminder to `/park`**
   for anything lighter. See "Routing a loose thread" below for which is
   which — don't default to the heavier option out of caution; task-file
@@ -86,17 +86,27 @@ already spun into a task mid-session doesn't get a duplicate.
 
 ### 3. Route each loose thread
 
-For each thread that survives step 2, pick one of two homes — **default to
+**First, check whether it is a quick win.** Put each thread through
+`/quick-wins`' three axes (`quick-wins/SKILL.md`, "effort · isolation ·
+ownership"): a small change whose shape is already settled, in this task's own
+repo with nothing it waits on, and not owned by someone else's ticket or open
+PR. When all three hold, offer to do it now, before the wind-down, in one line
+("<thread> is a one-liner here; do it now instead of filing it?"). On a yes, do
+it and commit it with the session's other work; it then needs no home below.
+On a no, or when any axis fails or is unclear, route it as below.
+
+For each thread that is left, pick one of two homes — **default to
 the lighter one** when genuinely unsure:
 
-- **New task file** (`~/code/tasks/<repo>--<slug>.md`, from `TEMPLATE.md`,
-  `status: planned`) when it needs its own investigation, a design decision,
-  or more than a sentence to state — i.e. someone would actually sit down
-  and work it as its own unit later. Write a `## Plan` that explains *why*
-  it exists (link back `[[<closing-task-slug>]]`) and carry forward whatever
-  context/tradeoffs/proposed-fix already came up in conversation into
-  its decisions, so the next reader isn't starting cold. Link it from a
-  follow-up in the closing task's own `open-items/` as `[[<new-slug>]]`.
+- **New task file**, through `wb new --planned <repo> <slug> --title "<title>"
+  --body -` with the `## Plan` body on stdin (status `planned`; never write a
+  file under `~/code/tasks` by hand), when it needs its own investigation, a
+  design decision, or more than a sentence to state — i.e. someone would
+  actually sit down and work it as its own unit later. The `## Plan` explains
+  *why* it exists (link back `[[<closing-task-slug>]]`) and carries forward
+  whatever context/tradeoffs/proposed-fix already came up in conversation, so
+  the next reader isn't starting cold. Link it from the closing task with
+  `wb append <task> Follow-ups -` as `[[<new-slug>]]`.
 - **Hand it to `/park`** (follow that skill's own judgement — non-work-shaped
   appends straight to the capture doc, work-shaped proposes a `prospective`
   task and asks) for a one-line reminder, idea, or "revisit this" note with
@@ -112,10 +122,15 @@ explicitly avoids.
 
 (The "still empty" check below is "`decisions/` has no file".)
 
-If the task's `decisions/` is still empty (or thin
-relative to what actually happened), write them now: the real calls that
-got made and why — not a
-restatement of the diff, the *why* a `git log` can't show. Add a
+**Draft the session's decisions.** Read back over the conversation for every
+real call that got made: what was picked, what was turned down, and why — not
+a restatement of the diff, the *why* a `git log` can't show. Skip any already
+in the task's `decisions/` (read the files; a mid-session `/wb-decide` or
+`/wb-save` may have written them). Write each one in `/wb-decide`'s step 3
+format and record it with its own `wb append <task> Decisions -` call. Then
+list the recorded titles to the user in one short list, so a wrong one can be
+replaced with `wb decide-supersede`. This replaces waiting for the background
+sweep to find them. Add a
 follow-up (a file in `open-items/`) for every task file spun off in step 3 (park lines
 don't need a mirror entry here — they live in their own ledger).
 
@@ -263,6 +278,15 @@ is right, not just a flag on the same one:
   `wb done` relay below.
 - **Exit non-zero (no open PR, or the probe couldn't tell):** fall through
   to the ordinary `wb done` wind-down:
+  - **Every open follow-up gets closed or moved first** (Jet, 28 Nov 2026):
+    a done task keeps no open items. Run `wb followups <task>` and give each
+    remaining item one disposition: **done** (`wb followup-done <task> <ref>
+    "<how>"`), **moot** (`wb followup-done <task> <ref> "dropped: <why>"`), or
+    **moved** to the task that should own it (`wb append <other> Follow-ups -`
+    with the item's text and where it came from, then `wb followup-done <task>
+    <ref> "moved to <other>"`), or handed to `/park`. Show the dispositions in
+    one list and act on the user's answer; when the user wants to keep the
+    task open instead, stop here and do not run `wb done`.
   - `--close` only if the user's words in *this* invocation asked for it
     ("close the session too", "kill it when you're done", etc.) — never by
     default, never carried over from an earlier turn.
@@ -393,6 +417,17 @@ never whether the record gets written first.
   failing sets. A failure that shows up only on the branch makes it false.
 - **Other live window in the session** — step 5 surfaces it before the
   wind-down launches, especially when `--close` was also requested.
+- **Quick win at step 3** — a loose thread that is small, settled, in this
+  repo and owned by nobody is offered as "do it now"; on a yes it is done and
+  committed and gets no task or park line.
+- **New task from step 3** — created with `wb new --planned … --body -`, never
+  by writing a file under `~/code/tasks`, and linked from the closing task with
+  `wb append … Follow-ups -`.
+- **Session decisions drafted** — step 4 records each real call not already in
+  `decisions/` with its own `wb append … Decisions -` and lists the titles.
+- **Open follow-ups at `wb done`** — each is closed (done or moot) or moved
+  before `wb done` runs; none is left open on a done task. A PR-open exit
+  (`wb down`) skips this.
 - **Empty Decisions, nothing decided** — the draft review (sweep, then each shelved
   draft) has run; step 4 then appends the `### <timestamp> — close-out` /
   `_No decisions: <reason>_` marker.
