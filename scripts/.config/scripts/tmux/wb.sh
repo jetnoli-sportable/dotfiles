@@ -28,7 +28,9 @@
 #                                    `wb worktree add`) are checked and sorted the same way before anything
 #                                    changes, their keepers kept under the dossier's <repo>/, and removed before
 #                                    the primary; a path in one is written <repo>:<path>; one already gone is
-#                                    skipped with a note
+#                                    skipped with a note. A task-file stem with no live session (after
+#                                    `wb down`) closes the same way; a worktree another task also claims is
+#                                    left in place and named
 #   wb resume <task>                 recreate a closed/gone worktree+session from its task file
 #   wb restart [--dry-run] <list-file>|--crashed
 #                                    bring back many sessions after a crash: `wb resume` each task stem in
@@ -154,8 +156,8 @@
 #                                    <repo> on the task's branch, named like the primary's, with
 #                                    bootstrap files and the family CLAUDE.local.md, and record it
 #                                    in its worktrees: field; adopts one already there on the
-#                                    branch, refuses the primary's repo or a branch checked out
-#                                    elsewhere
+#                                    branch, refuses the primary's repo, a branch checked out
+#                                    elsewhere, or a worktree another task already owns
 #   wb page [--no-open] [--task|--family] [<task>] | wb page [--no-open] --index
 #                                    open <task>'s page from wb-store's page server: its family
 #                                    page when it has children, else its task page (--task or
@@ -2613,6 +2615,23 @@ wb_worktree_has_task() {
   local -A owned=()
   _wb_task_worktree_set owned < <(_wb_store_rows)
   [ -n "${owned["$1|$2"]:-}" ]
+}
+
+# wb_worktree_other_owner <repo> <rel_worktree> <own_task_file> — print the
+# first task file other than <own_task_file> that owns that worktree (see
+# _wb_task_worktree_set); false when none does.
+wb_worktree_other_owner() {
+  local line
+  local -a r
+  local -A owned=()
+  while IFS= read -r line; do
+    wb_tsv_split "$line" r
+    [ "${r[0]:-}" != "$3" ] || continue
+    owned=()
+    _wb_task_worktree_set owned <<< "$line"
+    if [ -n "${owned["$1|$2"]:-}" ]; then printf '%s\n' "${r[0]}"; return 0; fi
+  done < <(_wb_store_rows)
+  return 1
 }
 
 # wb_reconcile_collect — one TSV line per drift finding, shared by
@@ -5094,9 +5113,14 @@ cmd_done() {
   # path the handoff names. ex_gone lists extras already missing, skipped with
   # a note so a retry after a half-finished run works; an invalid entry is
   # noted by _wb_task_worktrees and never touched.
-  local -a wt_paths=() wt_keys=() wt_names=() ex_gone=() wt_removed=()
-  local ex_repos="" e i primary_on_disk=0
-  if [ "$store_only" = 0 ]; then
+  local -a wt_paths=() wt_keys=() wt_names=() ex_gone=() wt_removed=() wt_shared=()
+  local ex_repos="" e i primary_on_disk=0 other
+  # A store-only close (no live session, e.g. after `wb down`) still sorts
+  # and removes a worktree the task has on disk. A task that never had one
+  # (no branch:/worktree:) has nothing to look for. A worktree another task
+  # also claims is that task's too, so a store-only close leaves it and says
+  # so instead of removing it from under the other task.
+  if [ "$store_only" = 0 ] || { [ -n "$repo" ] && [ -n "$(wb_get_frontmatter "$task_file" branch)$(wb_get_frontmatter "$task_file" worktree)" ]; }; then
     # worktree_rel/slug derived from the TASK FILE's own frontmatter, never
     # from @wb_repo/@wb_slug directly — a migrated child's worktree:/branch:
     # are its OWN (received from the parent during migration), and a
@@ -5117,14 +5141,20 @@ cmd_done() {
       _wb_die "wb done: $task_file's worktree: ($worktree_rel) doesn't exist, but $repo_dir/.worktrees/$slug does — refusing to guess which is right; fix the drift by hand"
     fi
 
-    if [ -d "$worktree_path" ]; then
+    if [ -d "$worktree_path" ] && [ "$store_only" = 1 ] \
+       && other="$(wb_worktree_other_owner "$repo" "$worktree_rel" "$task_file")"; then
+      wt_shared+=("$repo/$worktree_rel (also $(basename -- "$other" .md)'s)")
+    elif [ -d "$worktree_path" ]; then
       _wb_done_registered_guard "$repo_dir" "$worktree_path"
       wt_paths+=("$worktree_path"); wt_keys+=(""); wt_names+=("$repo/$worktree_rel")
       primary_on_disk=1
     fi
     while IFS= read -r e; do
       ex_repos+="${ex_repos:+ }${e%%/*}"
-      if [ -d "$CODE_DIR/$e" ]; then
+      if [ -d "$CODE_DIR/$e" ] && [ "$store_only" = 1 ] \
+         && other="$(wb_worktree_other_owner "${e%%/*}" "${e#*/}" "$task_file")"; then
+        wt_shared+=("$e (also $(basename -- "$other" .md)'s)")
+      elif [ -d "$CODE_DIR/$e" ]; then
         _wb_done_registered_guard "$CODE_DIR/${e%%/*}" "$CODE_DIR/$e"
         wt_paths+=("$CODE_DIR/$e"); wt_keys+=("${e%%/*}"); wt_names+=("$e")
       else
@@ -5135,20 +5165,20 @@ cmd_done() {
     # 1. fail fast — never mutate anything on a dirty tree.
     for e in ${wt_paths[@]+"${wt_paths[@]}"}; do _wb_git_dirty_guard "$e" "wb done"; done
     for e in ${ex_gone[@]+"${ex_gone[@]}"}; do echo "wb done: $e is not on disk — skipped"; done
+    for e in ${wt_shared[@]+"${wt_shared[@]}"}; do echo "wb done: $e is left in place — another task claims it"; done
   fi
 
   # Steps 2-4 (sort the gitignored entries, copy the keepers, remove the
-  # worktree) are meaningless for a store-only close — a session-less parent
-  # never had a worktree to sweep or remove (KTD7: "no sweep, worktree, or
-  # session teardown"). Only the shared status/closed/Handoffs burst below
-  # applies to it. keep_paths/throw_paths are filled by _wb_done_classify, and
+  # worktree) run only when a worktree is on disk; a session-less parent
+  # with none gets only the shared status/closed/Handoffs burst below.
+  # keep_paths/throw_paths are filled by _wb_done_classify, and
   # copied per worktree into done_keep/done_throw by _wb_done_classify_wt;
   # all_keep/all_throw (an extra's paths written <repo>:<path>) are read again
   # by the handoff record below.
   local -a keep_paths=() throw_paths=() all_keep=() all_throw=() wt_kp=() wt_tp=()
   local -A done_keep=() done_throw=()
   local ny_locked=0 wt_pfx x
-  if [ "$store_only" = 1 ] && [ "${#sweep_flags[@]}" -gt 0 ]; then
+  if [ "${#wt_paths[@]}" -eq 0 ] && [ "${#sweep_flags[@]}" -gt 0 ]; then
     echo "wb done: --keep/--throwaway ignored: a store-only close has no worktree to sort" >&2
   fi
   if [ "${#wt_paths[@]}" -gt 0 ]; then
@@ -5255,10 +5285,13 @@ cmd_done() {
   # Say what was actually torn down: without --close the session survives,
   # and a 2026-10-18 batch left 14 idle sessions whose Handoffs all claimed
   # "Session closed". A store-only close never touches a worktree, but a
-  # dormant picker row (ctrl-x after `wb down`) still has one on disk, so
-  # it says nothing was torn down rather than that nothing existed.
+  # dormant picker row (ctrl-x after `wb down`) has its worktree removed
+  # like any other close.
   local done_note
-  if [ "$store_only" = 1 ]; then
+  if [ "$store_only" = 1 ] && [ "${#wt_removed[@]}" -gt 0 ]; then
+    # shellcheck disable=SC2016  # literal backticks in the message/pattern, not an expansion
+    done_note='Worktree removed; no live session to close (`wb done`)'
+  elif [ "$store_only" = 1 ]; then
     # shellcheck disable=SC2016  # literal backticks in the message/pattern, not an expansion
     done_note='Closed in the store only (`wb done`): no live session, nothing torn down'
   elif [ "$close" -eq 1 ]; then
@@ -5270,6 +5303,7 @@ cmd_done() {
   fi
   # R22: which gitignored entries went to the dossier and which were deleted.
   local handoff_msg="$done_note."
+  [ "${#wt_shared[@]}" -eq 0 ] || handoff_msg+=$'\n'"left in place, another task claims it: $(_wb_done_join "${wt_shared[@]}")"
   if [ -n "$ex_repos" ]; then
     [ "${#wt_removed[@]}" -eq 0 ] || handoff_msg+=$'\n'"worktrees removed: $(_wb_done_join "${wt_removed[@]}")"
     [ "${#ex_gone[@]}" -eq 0 ] || handoff_msg+=$'\n'"worktrees already gone: $(_wb_done_join "${ex_gone[@]}")"
@@ -5303,7 +5337,9 @@ cmd_done() {
   wb_task_lock_release "needs-you-$task_stem"
   if [ -n "$ny_dropped" ]; then echo "wb done: open /decide surfaces dropped: $ny_dropped"; fi
 
-  if [ "$store_only" = 1 ]; then
+  if [ "$store_only" = 1 ] && [ "${#wt_removed[@]}" -gt 0 ]; then
+    echo "wb done: $task_file closed — worktree removed (no live session)"
+  elif [ "$store_only" = 1 ]; then
     echo "wb done: $task_file closed (store-only — no live session, nothing torn down)"
   elif [ "$close" -eq 1 ]; then
     echo "wb done: $session — worktree removed, session closed, task -> done ($task_file)"
@@ -6846,6 +6882,13 @@ cmd_worktree() {
     done < <(wb_repo_worktrees "$(cd "$repo_dir" && pwd -P)")
     if [ "$adopted" = 0 ]; then
       echo "wb worktree: $path exists but is not a registered worktree of $repo on branch '$branch' — refusing to use it" >&2
+      return 1
+    fi
+    # A worktree another task already owns stays that task's: sharing it
+    # would let either task's wb done remove it from under the other.
+    local owner
+    if owner="$(wb_worktree_other_owner "$repo" ".worktrees/$name" "$file")"; then
+      echo "wb worktree: $path already belongs to $(basename -- "$owner" .md) — refusing to share it" >&2
       return 1
     fi
   else
