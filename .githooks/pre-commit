@@ -1,41 +1,24 @@
 #!/usr/bin/env bash
-# Regenerates the docs platform whenever a commit touches one of docgen's
-# tracked inputs, so committed docs/*.html + HUB.html + INDEX.md can never
-# drift from the sources that produced them.
+# Checks a commit; writes nothing. It never regenerates docs and never stages
+# files, so a commit holds only what you staged.
 #
 # Installed via `git config core.hooksPath .githooks` (install.sh does this
-# for fresh clones). Deliberately non-blocking when docgen isn't set up yet
-# (fresh machine, ~/code/docgen not cloned) — only blocks when docgen IS
-# available and fails.
+# for fresh clones). Every check blocks; `git commit --no-verify` is the escape.
 #
-# Known limitation: reacts to `git diff --cached` (what's staged), but
-# regenerates from the working tree. Partially staging a docgen input with
-# `git add -p` and then committing will pull the unstaged remainder into the
-# generated output too. Fine for a solo-committer personal repo; not
-# something to reach for in a shared one without tightening this.
+#   1. GNOME key-conflict check, when gnome/ or run-or-raise/ is staged.
+#   2. Fast hook test suites, when a guarded script or its test is staged.
+#   3. Work-name denylist: the lines and file paths the commit adds must not
+#      match any pattern in ${DOTFILES_DENYLIST:-$HOME/.config/dotfiles/denylist}
+#      (outside the repo, never committed). Skipped, with one line, if absent.
 #
-# Out of scope on purpose: docgen's OWN sources live in the sibling
-# ~/code/docgen repo, which has no hook of its own — a docgen code change
-# doesn't auto-regenerate here until you next edit something in this repo
-# (or run `docgen.sh` by hand).
+# docs/INDEX.md is built on demand, not by this hook. When preparing a pull
+# request that adds or renames a bind, script, skill or doc, rebuild it by hand:
+#   DOTFILES=<checkout> ~/.config/scripts/docgen.sh index
+# Generated HTML pages, the Hub and the try-it page are no longer committed.
 set -euo pipefail
 
 repo_root="$(git rev-parse --show-toplevel)"
 cd "$repo_root"
-
-# Tracked-in-this-repo docgen inputs only. logs/decisions/ (gitignored) and
-# ~/code/tasks (a separate repo) also feed the INDEX but can't be detected
-# from a staged diff here — regenerate by hand after editing those.
-triggers='^docs/[^/]+\.md$'
-triggers+='|^docs/guides/.*\.md$'
-triggers+='|^docs/archive/.*\.md$'
-triggers+='|^docs/docgen\.json$'
-triggers+='|^docs/_templates/.*\.html$'
-triggers+='|^tmux/\.config/tmux/tmux\.conf$'
-triggers+='|^zsh/\.zshrc$'
-triggers+='|^claude/\.claude/skills/.*/SKILL\.md$'
-triggers+='|^scripts/\.config/scripts/tmux/[^/]+\.sh$'
-triggers+='|^scripts/\.config/scripts/[^/]+\.sh$'
 
 changed="$(git diff --cached --name-only --diff-filter=ACMR)"
 
@@ -53,8 +36,7 @@ export_index() {
 # GNOME key-conflict check (R5): a key bound twice can crash GNOME Shell and
 # end the Wayland session, so any commit touching gnome/ or run-or-raise/ must
 # leave the keymap collision-free. Runs in an isolated settings session (never
-# the live one) and, unlike docgen, always blocks. Runs before the docgen
-# early exit below so the two checks stay independent.
+# the live one) and always blocks.
 if grep -qE '^(gnome|run-or-raise)/' <<<"$changed"; then
   echo "pre-commit: gnome/ or run-or-raise/ changed — checking for key conflicts"
   export_index
@@ -71,6 +53,7 @@ fi
 # One line per suite: <staged-path regex> <suite path, repo-relative>.
 suites='
 ^scripts/\.config/scripts/tmux/(risky-command-guard\.sh|tests/risky-command-guard\.test\.sh)$ scripts/.config/scripts/tmux/tests/risky-command-guard.test.sh
+^\.githooks/pre-commit$|^scripts/\.config/scripts/tmux/tests/precommit-denylist\.test\.sh$ scripts/.config/scripts/tmux/tests/precommit-denylist.test.sh
 '
 while read -r re suite; do
   [ -n "$re" ] || continue
@@ -90,38 +73,48 @@ while read -r re suite; do
   fi
 done <<<"$suites"
 
-if ! grep -qE "$triggers" <<<"$changed"; then
+# Work-name denylist. The repo is going public, so a commit must not add work
+# names. The patterns are work information and live outside the repo, one
+# case-insensitive extended regex per line; blank lines and # comments ignored.
+# Only added lines and added/renamed file paths are checked.
+denylist="${DOTFILES_DENYLIST:-$HOME/.config/dotfiles/denylist}"
+if [ ! -f "$denylist" ]; then
+  echo "pre-commit: no denylist at $denylist — work-name check skipped"
   exit 0
 fi
-
-docgen_sh="$HOME/.config/scripts/docgen.sh"
-if [ ! -x "$docgen_sh" ] || [ ! -d "$HOME/code/docgen" ]; then
-  echo "pre-commit: docgen not set up (~/code/docgen missing) — docs will drift until it is; regenerate by hand later" >&2
-  exit 0
-fi
-
-# docgen.sh resolves its target root from $DOTFILES, falling back to the
-# hardcoded ~/code/dotfiles main checkout if unset — it never looks at cwd.
-# Without this, committing from a git worktree silently regenerates docs
-# against the main checkout instead of the worktree actually being
-# committed (found 2026-07-08: no data loss that time since the main
-# checkout was already docgen-consistent, but a real drift risk otherwise).
-export DOTFILES="$repo_root"
-
-echo "pre-commit: docgen-tracked source changed — regenerating"
-
-# docs/try-it.md is itself generated (from roadmap.md + each linked doc's
-# own Try-it/Test-it section) but nothing else runs its extractor — do it
-# here, before docgen renders try-it.md like any other page. Non-blocking:
-# the try-it catalog going stale for a commit is not worth failing on.
-build_try_it_sh="$repo_root/scripts/.config/scripts/build-try-it.sh"
-if [ -x "$build_try_it_sh" ]; then
-  "$build_try_it_sh" || echo "pre-commit: build-try-it.sh failed — docs/try-it.md may be stale" >&2
-fi
-
-if ! "$docgen_sh" all; then
-  echo "pre-commit: docgen failed (see above) — fix it before committing" >&2
+patterns="$(grep -vE '^[[:space:]]*(#|$)' "$denylist" || true)"
+[ -n "$patterns" ] || exit 0
+hit=0
+# Added paths first (added, copied, renamed), then added lines per file.
+while IFS= read -r path; do
+  [ -n "$path" ] || continue
+  while IFS= read -r pat; do
+    if grep -qiE -e "$pat" <<<"$path"; then
+      echo "pre-commit: denylist match in file path: $path" >&2
+      echo "    pattern: $pat" >&2
+      hit=1
+    fi
+  done <<<"$patterns"
+done <<<"$(git diff --cached --name-only --diff-filter=ACR)"
+file=""
+while IFS= read -r line; do
+  case "$line" in
+    "+++ b/"*) file="${line#+++ b/}"; continue ;;
+    "+++ "*|"--- "*) continue ;;
+    "+"*) ;;
+    *) continue ;;
+  esac
+  text="${line#+}"
+  while IFS= read -r pat; do
+    if grep -qiE -e "$pat" <<<"$text"; then
+      trimmed="$(sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' <<<"$text" | cut -c1-200)"
+      echo "pre-commit: denylist match in $file: $trimmed" >&2
+      echo "    pattern: $pat" >&2
+      hit=1
+    fi
+  done <<<"$patterns"
+done <<<"$(git diff --cached -U0 --no-color --diff-filter=ACMR)"
+if [ "$hit" -ne 0 ]; then
+  echo "pre-commit: work names in this commit — remove them, or bypass with: git commit --no-verify" >&2
   exit 1
 fi
-
-git add docs/
