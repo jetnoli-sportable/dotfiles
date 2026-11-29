@@ -40,6 +40,11 @@ case "$event" in
   *) exit 0 ;;
 esac
 
+# A review can name another checkout by path (a worktree of this or another
+# repo); the gate then checks that one, not the session's cwd.
+target="$(review_target_repo "$args")"
+[ -n "$target" ] && cwd="$target"
+
 git -C "$cwd" rev-parse --is-inside-work-tree >/dev/null 2>&1 || exit 0
 git -C "$cwd" symbolic-ref -q HEAD >/dev/null 2>&1 || exit 0
 review_target_is_other "$cwd" "$args" && exit 0

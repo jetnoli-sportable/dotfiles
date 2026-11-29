@@ -8,6 +8,9 @@
 #
 # Run: bash scripts/.config/scripts/tmux/tests/haircut-gate-hook.test.sh
 set -uo pipefail
+# A run from inside a git hook inherits GIT_DIR and friends, which would point
+# the fixture repos at the real one.
+while read -r v; do unset "$v"; done < <(git rev-parse --local-env-vars)
 
 TMUX_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 GATE="${GATE:-$TMUX_DIR/haircut-gate-hook.sh}"
@@ -151,6 +154,38 @@ check "args: other existing branch" allow "$(skill_payload $CR other-branch "$r"
 check "args: prose naming current branch" deny "$(skill_payload $CR "Review branch feat/x against origin/development" "$r")"
 check "args: range ending at current branch" deny "$(skill_payload $CR "origin/development...feat/x" "$r")"
 check "args: base: key alone" deny "$(skill_payload $CR "base:origin/development" "$r")"
+
+# --- review args naming a repo by path --------------------------------
+# cwd in repo A, review of repo B: the gate checks B, not A.
+ra="$(new_repo pa)"
+commit "$ra" src/a.sh "unswept in A"
+rb="$(new_repo pb)"
+commit "$rb" src/b.sh "code in B"
+commit "$rb" src/b.sh "$HC"
+check "path arg: cwd unswept, target swept" allow "$(skill_payload $CR "$rb" "$ra")"
+check "path arg: no path, cwd unswept" deny "$(skill_payload $CR "" "$ra")"
+check "path arg in prose, trailing period" allow "$(skill_payload $CR "review the branch in $rb." "$ra")"
+check "path arg with base: still names the checkout" allow "$(skill_payload $CR "base:origin/development $rb" "$ra")"
+check "path arg: typed command" allow "$(prompt_payload UserPromptSubmit-ce-code-review.json "$ra" "/ce-code-review $rb")"
+rc="$(new_repo pc)"
+check "path arg: cwd clean, target clean" allow "$(skill_payload $CR "$rc" "$rc")"
+rd="$(new_repo pd)"
+commit "$rd" src/d.sh "unswept in D"
+check "path arg: cwd clean, target unswept" deny "$(skill_payload $CR "$rd" "$rc")"
+case "$(jq -r '.hookSpecificOutput.permissionDecisionReason' <<<"$LAST")" in *"unswept in D"*) echo "ok   - deny names the target repo's commit" ;; *)
+  echo "FAIL - deny reason does not name the target's commit"
+  fail=1
+  ;;
+esac
+check "path arg: typed command, target unswept" block "$(prompt_payload UserPromptSubmit-ce-code-review.json "$rc" "/ce-code-review $rd")"
+# ~-relative path
+mkdir -p "$ROOT/home"
+ln -s "$rd" "$ROOT/home/pd-link"
+# shellcheck disable=SC2088
+(HOME="$ROOT/home" && export HOME && check "path arg: ~-relative target unswept" deny "$(skill_payload $CR "~/pd-link" "$rc")") || true
+check "path arg: not a git dir falls back to cwd" deny "$(skill_payload $CR "$ROOT" "$ra")"
+check "path arg: missing dir falls back to cwd" deny "$(skill_payload $CR "$ROOT/nope" "$ra")"
+check "path arg: target a PR number in its own repo" allow "$(skill_payload $CR "$rd 123" "$rc")"
 
 # --- other skills and prompts -----------------------------------------
 check "other skill: haircut" allow "$(skill_payload haircut "" "$r")"
