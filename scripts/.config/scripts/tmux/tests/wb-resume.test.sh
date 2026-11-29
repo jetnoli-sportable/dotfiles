@@ -127,8 +127,14 @@ printf -- '---\nstatus: paused\nrepo: dotfiles\nbranch: feat/shelved\nworktree: 
 wb_seed_task dotfiles feat/shelved .worktrees/feat/shelved >/dev/null
 assert "wb_seed_task: paused -> doing on resume" '^doing$' "$(wb_get_frontmatter "$FIXTURE/dotfiles--feat-shelved.md" status)"
 
-# a `done` or `review` task must NOT be silently flipped — only planned and
-# paused are "not yet started" / "shelved" states this un-shelve applies to.
+# A prospective task flips too: starting a session on it makes it real work.
+printf -- '---\nstatus: prospective\nrepo: dotfiles\nbranch: feat/captured\nworktree: .worktrees/feat/captured\ntags: []\ncreated: 2026-07-07\nclosed:\n---\n# Captured\n' \
+  > "$FIXTURE/dotfiles--feat-captured.md"
+wb_seed_task dotfiles feat/captured .worktrees/feat/captured >/dev/null
+assert "wb_seed_task: prospective -> doing on start" '^doing$' "$(wb_get_frontmatter "$FIXTURE/dotfiles--feat-captured.md" status)"
+
+# a `done` or `review` task must NOT be silently flipped — only prospective,
+# planned and paused are states this un-shelve applies to.
 printf -- '---\nstatus: review\nrepo: dotfiles\nbranch: feat/inreview\nworktree: .worktrees/feat/inreview\ntags: []\ncreated: 2026-07-07\nclosed:\n---\n# In Review\n' \
   > "$FIXTURE/dotfiles--feat-inreview.md"
 wb_seed_task dotfiles feat/inreview .worktrees/feat/inreview >/dev/null

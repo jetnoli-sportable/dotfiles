@@ -341,13 +341,18 @@ wb_set_frontmatter() {
   wb_fm_write "$1" ${4:+--after "$4"} "$2" "$3"
 }
 
-# _wb_refuse_if_live_session <task-file> <verb> — exit 1 when any live tmux
-# session's @task points at <task-file>. Store-only verbs (wb status, wb set)
-# share this so the refusal text and scan never drift between them.
+# _wb_refuse_if_live_session <task-file> <verb> — exit 1 when a live tmux
+# session other than the caller's own has @task pointing at <task-file>.
+# The session that owns the task may change it (it is the one doing the
+# work); any other caller must wait until that session goes down. Store-only
+# verbs (wb status, wb set) share this so the refusal text and scan never
+# drift between them.
 _wb_refuse_if_live_session() {
-  local file="$1" verb="$2" session=""
-  read -r session < <(wb_sessions_with_task "$file") || true
-  [ -z "$session" ] || _wb_die "$verb: $(basename -- "$file") has a live session $session — use wb pause/wb down from that session"
+  local file="$1" verb="$2" session="" own=""
+  [ -z "${TMUX:-}" ] || own="$(tmux display-message -p ${TMUX_PANE:+-t "$TMUX_PANE"} '#S' 2>/dev/null || true)"
+  while IFS= read -r session; do
+    [ -z "$session" ] || [ "$session" = "$own" ] || _wb_die "$verb: $(basename -- "$file") has a live session $session — use wb pause/wb down from that session"
+  done < <(wb_sessions_with_task "$file")
 }
 
 # wb_session_table — one line per live tmux session, from ONE tmux call:
@@ -1243,8 +1248,10 @@ wb_seed_task() {
     # the planned->doing flip — a `paused` task was deliberately shelved,
     # not abandoned, so `wb new`/`wb resume` bringing it back is itself the
     # "un-shelve" action.
+    # A prospective task flips too: starting a session on it is the
+    # judgement that it is real work.
     case "${cur[0]:-}" in
-      planned|paused) fm+=(status doing) ;;
+      prospective|planned|paused) fm+=(status doing) ;;
     esac
     # reviewed: starts blank and is only ever stamped by cmd_reviewed; this
     # backfills the KEY onto task files that predate it in the schema.
@@ -3809,10 +3816,9 @@ cmd_followup_done() {
 
 # cmd_status <task-ref> <prospective|planned|paused|doing|review> — resolves
 # <task-ref> via _wb_append_resolve_task (the same exact-then-fuzzy resolver
-# `wb append` uses — fail-loud on ambiguity), refuses when any LIVE tmux
-# session's @task already points at the resolved file (this verb is for
-# tasks with no session to carry the transition — a live session must go
-# through wb pause/wb down, which also handle the session side), then
+# `wb append` uses — fail-loud on ambiguity), refuses when a LIVE tmux
+# session other than the caller's own has @task on the resolved file (a
+# task another session is working on is that session's to change), then
 # rewrites `status:` in the frontmatter block only, under the per-task lock,
 # preserving a trailing inline comment on that line if present (TEMPLATE.md/
 # README.md's own `status: planned|doing|...  # lifecycle state ...` shape) —
@@ -3842,9 +3848,6 @@ cmd_status() {
   local file
   file="$(_wb_append_resolve_task "$query" "wb status")" || exit 1
 
-  # Refuse when a live session's @task already points at this file — this
-  # verb is for store-only tasks; a live session must route the change
-  # through wb pause/wb down instead.
   _wb_refuse_if_live_session "$file" "wb status"
 
   local old
@@ -3855,8 +3858,12 @@ cmd_status() {
     exit 0
   fi
 
+  # Reopening a done task clears closed: in the same write, so the file
+  # never reads as open and closed at once.
+  local -a fm=(status "$new")
+  [ "$old" != done ] || fm+=(closed "")
   _wb_lock "$file"
-  wb_set_frontmatter "$file" status "$new"
+  wb_fm_write "$file" "${fm[@]}"
   wb_task_lock_release "$file"
   echo "wb status: $(basename -- "$file") $old -> $new"
 }
@@ -3865,8 +3872,8 @@ cmd_status() {
 # wb set — generalizes `wb status` (above) to a controlled subset of
 # board-metadata frontmatter fields: set exactly one field on a STORE-ONLY
 # task, under the per-task lock, via the shared wb_fm_write
-# rewrite core. Same live-session-refusal scan as cmd_status — this verb
-# is for tasks with no session to carry the change.
+# rewrite core. Same live-session-refusal scan as cmd_status: only the
+# task's own session, or a caller with no session on the task, may set it.
 # ---------------------------------------------------------------------------
 
 # _wb_tags_parse <raw> — split a `tags:` value in any of its accepted input
@@ -4062,8 +4069,8 @@ cmd_set() {
   local file
   file="$(_wb_append_resolve_task "$query" "wb set")" || exit 1
 
-  # Refuse when a live session's @task already points at this file — this
-  # verb is for store-only tasks. rung: is the exception: the coordinator
+  # Refuse when another live session's @task points at this file. rung: is
+  # the exception: the coordinator
   # places a child on its parent's ladder while the child is mid-work, the
   # child's own session never writes that line, and the write below is
   # under the task lock like every other locked verb's.

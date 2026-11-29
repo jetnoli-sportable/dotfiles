@@ -661,6 +661,15 @@ if tmux new-session -d -s "$SESSION" 2>/dev/null; then
   assert "live session, rung: frontmatter updated" '^rung: wb done rework$' "$(cat "$LIVE_FILE")"
   assert_not "live session, rung: no refusal message" 'has a live session' "$out"
 
+  # The task's own session may set its fields: the caller's tmux session
+  # (read through TMUX/TMUX_PANE) is the one whose @task names the file.
+  own_tmux="$(tmux display-message -p -t "=$SESSION:" '#{socket_path},#{pid},0')"
+  own_pane="$(tmux display-message -p -t "=$SESSION:" '#{pane_id}')"
+  out="$(TMUX="$own_tmux" TMUX_PANE="$own_pane" cmd_set "set-live" priority P1 2>&1)"; rc=$?
+  assert_eq "own session: exit 0" 0 "$rc"
+  assert "own session: frontmatter updated" '^priority: P1$' "$(cat "$LIVE_FILE")"
+  assert_not "own session: no refusal message" 'has a live session' "$out"
+
   tmux kill-session -t "=$SESSION" 2>/dev/null
 else
   echo "skip - live session refusal: no usable tmux server in this harness"
