@@ -44,6 +44,11 @@ entry, and the two locked writes. The instruction is the save's next action:
 - **Next:** describes it in plain words.
 - When the instruction is a command (it starts with `/`, or names a skill to
   run), it also goes in the ` ```run ` block, copied exactly.
+- When you call `/wb-continue` yourself and the next step is plain words, the
+  plan is **Next:**. Pass nothing on stdin in step 4, or pass the whole of
+  **Next:**, never a one-line summary of it. The fresh Claude is told to carry
+  out the command it receives (29 Nov: a one-sentence summary stood in for a
+  multi-step **Next:** and the rest was dropped).
 - `/wb-save`'s step 5 already stages a ready request (`wb continue stage`); the
   arm in step 4 below replaces it.
 
@@ -67,8 +72,9 @@ at a session that no longer exists.
 
 ### 4. Arm
 
-Pass the instruction on stdin, exactly as given, in every case. When Jet typed
-the command, the script ignores stdin and reads his words itself.
+Pass the instruction on stdin, exactly as given (for a plain-words next step you
+chose yourself, see step 1). When Jet typed the command, the script ignores
+stdin and reads his words itself.
 
 ```bash
 printf '%s' "$instruction" | wb continue arm "$task_file"
@@ -82,6 +88,12 @@ One line, built from what `wb continue arm` printed: either that the pane
 restarts into a fresh context when this turn ends (and with which command), or
 that the save is waiting in the picker's ready list and why. When step 1's drift
 check found drift, add the drift sentence `/wb-save` would have added.
+
+When arm's reason says this Claude has no wb-continue hook, no restart will come:
+the Claude started before the hook was installed, and `/clear` doesn't load
+plugins. Say that the save waits in the ready list (release it from the picker or
+with the continue key) and that quitting and restarting Claude gets the hook for
+next time. Never promise a restart in that case.
 
 Then end the turn at once. Don't carry out the instruction yourself, don't start
 anything in the background, and don't schedule anything: running background work
@@ -111,3 +123,9 @@ or a scheduled wakeup holds the restart until it finishes.
 - **A `/decide` buffer is still open:** save and arm as usual; the hook holds the
   restart until the buffer is answered, and the line says so.
 - **Not a wb session (no `@task`):** `/wb-save`'s step 1 error; nothing armed.
+- **This Claude started before the hook was installed:** arm prints `ready —
+  this Claude has no wb-continue hook …`; the line says it waits in the ready
+  list and that restarting Claude gets the hook. No restart is promised.
+- **The session calls `/wb-continue` with a three-step plan in plain words:** the
+  plan goes in **Next:** in full; stdin is empty (or the whole plan), never its
+  first sentence.

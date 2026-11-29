@@ -203,6 +203,7 @@ for _ in $(seq 40); do
   sleep 0.1
 done
 sleep 0.3
+mkdir -p "$XDG_STATE_HOME/wb/continue/hooked" && : >"$XDG_STATE_HOME/wb/continue/hooked/$SID"
 (
   export CLAUDE_CODE_SESSION_ID="$SID" TMUX_PANE="$PL"
   printf '' | wbc_arm "$TASKS_DIR/$STEM.md"

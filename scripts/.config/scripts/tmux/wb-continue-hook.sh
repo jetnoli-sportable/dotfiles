@@ -17,7 +17,9 @@
 #                        for an armed request apply the guards (age, background
 #                        work, scheduled jobs, a /decide surface, Jet looking)
 #                        and, when all clear, claim it and start the helper
-#   hook-session-start   a /clear by hand drops the pane's request
+#   hook-session-start   marks the session as hooked (continue/hooked/<id>, which
+#                        hook-stop also writes);
+#                        a /clear by hand drops the pane's request
 #   helper <stem> <id> [release]
 #                        run by the tmux server (so it outlives the pane it
 #                        respawns): settle, re-check, confirm the pane's Claude,
@@ -89,16 +91,25 @@ wbch_find() {
 case "$WBCH_VERB" in
   hook-stop | hook-session-start)
     exec >/dev/null 2>&1
-    [ -e "$WBCH_STATE/disable-continue" ] && exit 0
     [ "${CLAUDE_CODE_SESSION_ATTENDED:-}" = 0 ] && exit 0
     case "${CLAUDE_CODE_ENTRYPOINT:-}" in sdk*) exit 0 ;; esac
     [ -n "${TMUX_PANE:-}" ] || exit 0
-    wbch_any_request || exit 0
-    WBCH_INPUT=""
+    WBCH_INPUT="" WBCH_SID=""
     [ -t 0 ] || IFS= read -r -d '' WBCH_INPUT || true # builtin: no fork
+    [[ "$WBCH_INPUT" =~ \"session_id\"[[:space:]]*:[[:space:]]*\"([A-Za-z0-9._-]+)\" ]] && WBCH_SID="${BASH_REMATCH[1]}"
+    # Before the request check, on both events: `wb continue arm` reads this to
+    # tell a session that loaded the hook from one started before it existed.
+    # Stop writes it too, so sessions already running when the hook gained it
+    # count after one turn end, and a long-lived session's mark stays fresh.
+    if [ -n "$WBCH_SID" ]; then
+      [ -d "$WBCH_STATE/continue/hooked" ] || mkdir -p "$WBCH_STATE/continue/hooked"
+      : >"$WBCH_STATE/continue/hooked/$WBCH_SID"
+    fi
+    # The kill switch comes after the mark, so a session started while it was on
+    # still reads as hooked once it is lifted.
+    [ -e "$WBCH_STATE/disable-continue" ] && exit 0
+    wbch_any_request || exit 0
     if [ "$WBCH_VERB" = hook-stop ]; then
-      [[ "$WBCH_INPUT" =~ \"session_id\"[[:space:]]*:[[:space:]]*\"([A-Za-z0-9._-]+)\" ]] || exit 0
-      WBCH_SID="${BASH_REMATCH[1]}"
       wbch_find session_id "$WBCH_SID" || exit 0
     else
       [[ "$WBCH_INPUT" =~ \"source\"[[:space:]]*:[[:space:]]*\"clear\" ]] || exit 0
@@ -722,7 +733,9 @@ wbch_release_check() {
   esac
   busy="$(wbc_get "$stem" last_busy)"
   stop="$(wbc_get "$stem" last_stop)"
-  if [ -z "$stop" ]; then
+  # A Claude with no hook never records a turn end; the pane checks below stand in.
+  if [ "$(wbc_get "$stem" no_hook)" = 1 ]; then busy=0
+  elif [ -z "$stop" ]; then
     echo "no turn end was recorded since the save (is the wb-continue hook loaded?)"
     return 1
   fi
