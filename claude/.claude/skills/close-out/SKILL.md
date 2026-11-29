@@ -360,6 +360,11 @@ The sweep (steps 2-4) and the other-work check (step 5) run identically
 either way — the PR check only changes which verb finishes the session,
 never whether the record gets written first.
 
+**After a dotfiles pull request merges:** run `~/.config/scripts/stow-check.sh`
+(read-only) and tell the dotfiles coordinator session what it reports. A merge
+can add files with no live link yet, and a stow run from a worktree leaves
+links pointing into `.worktrees/`.
+
 ## Test scenarios this skill's behavior must cover
 
 - **Nothing came up** — straight-line session, no asides: step 2 says so
