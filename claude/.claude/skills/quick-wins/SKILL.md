@@ -1,6 +1,6 @@
 ---
 name: quick-wins
-description: On-demand effort/isolation/ownership triage across the whole deferred backlog — wb tasks in ~/code/tasks (status planned) and open follow-ups in task dossiers — answering one question per item, "could this be done right now, quickly, outside the ce (/ce-plan → /ce-work) flow?" Renders a ranked shortlist as a readable HTML file (pick-buffer alongside); acts only on an explicit pick or when a conservative high-confidence auto-lane threshold is cleared. Use when the user types /quick-wins, or asks "anything quick I can just do", "what's a cheap win", "any low-hanging fruit in the backlog", "what can I knock out without a plan". Pairs with /weekly-review (weekly routing ceremony) and is the human-in-the-loop classifier the autonomous loop (dotfiles--loop-autorun-deferred-followups) inherits.
+description: "Use when Jet types /quick-wins or asks \"anything quick I can just do\", \"what's a cheap win\", \"any low-hanging fruit in the backlog\" or \"what can I knock out without a plan\"."
 ---
 
 # quick-wins

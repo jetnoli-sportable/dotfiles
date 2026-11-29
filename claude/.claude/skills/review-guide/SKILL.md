@@ -1,13 +1,6 @@
 ---
 name: review-guide
-description: Turn a PR, a stack of PRs, or a branch into one review-guide page.
-  The published page has A overview and risk, B where to focus / reading order /
-  what to skim / proportion / simplify notes, C an explainer of the critical
-  design decisions with diagrams, D each decision against its alternatives —
-  built from five Sonnet review lenses and one Opus coordinator, with every
-  finding cite-checked by script. Use when Jet types /review-guide with a PR
-  number or URL, a list of stacked PRs, a base..tip range, or a branch. Not a
-  line-by-line review (that's /ce-code-review).
+description: "Use when Jet types /review-guide with a PR number or URL, a list of stacked PRs, a base..tip range or a branch, to get one orientation page before reviewing. Not a line-by-line review (/ce-code-review)."
 disable-model-invocation: true
 ---
 

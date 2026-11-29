@@ -1,6 +1,6 @@
 ---
 name: wb-jira-create
-description: Turn a wb task (or a task family) into new Jira tickets in a chosen project (SFB by default, or SW, or another) through a human-approved proposal buffer, writing each created ticket's URL back into the task's jira: field. Use when the user types `/wb-jira-create`, says "create tickets for this", "file these as SFB tickets", "file these as SW tickets", "make Jira tickets from this family", "emit these tasks to Jira", or asks to turn a scoped task or family into real tickets for the team. Create-only: never updates, transitions, or edits existing tickets. The only task-store write is `wb jira-set`; every ticket is created agent-side over the Atlassian MCP behind an approval gate.
+description: "Use when Jet types /wb-jira-create or says \"create tickets for this\", \"file these as SFB/SW tickets\" or \"make Jira tickets from this family\". Create-only: never for updating existing tickets."
 ---
 
 # wb-jira-create

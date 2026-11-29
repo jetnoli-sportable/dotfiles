@@ -1,6 +1,6 @@
 ---
 name: wb-save
-description: Write a rich, structured snapshot of the current session's progress — what's done, what's in flight, the immediate next action — into the current task file's `## Handoffs` section, so the human can safely `/clear` without losing continuity. Use when the user types `/wb-save`, or says "save my progress", "checkpoint this", "save state before I clear", "write a handoff snapshot" — always immediately before a manual `/clear`. Locates the task file via the current tmux session's `@task` option, never cwd/branch inference. Append-only; never invokes `/clear` or touches its own pane or tmux state itself.
+description: "Use when Jet types /wb-save or says \"save my progress\", \"checkpoint this\", \"save state before I clear\" or \"write a handoff snapshot\"; always just before a manual /clear."
 ---
 
 # wb-save

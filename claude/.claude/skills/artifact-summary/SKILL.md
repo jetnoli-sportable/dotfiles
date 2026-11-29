@@ -1,6 +1,6 @@
 ---
 name: artifact-summary
-description: Read a claude.ai artifact (or a Claude Docs document, or a local dossier page) and give Jet a short summary in four parts — what the page is, what it decides or concludes, what is still open, and what Jet needs to do — each point naming the heading it came from. Use when Jet types `/artifact-summary <link|path>`, pastes a claude.ai artifact link, a Claude Docs document or a dossier page path and asks "what does this say", "summarise this page", "tl;dr this", "catch me up on this artifact", or "what are the key points". Not for code, PRs or chat history (use ce-explain). Read-only — never comments on, edits, or republishes the page, and never writes the task file.
+description: "Use when Jet types /artifact-summary or pastes a claude.ai artifact link, Claude Docs document or dossier page and asks \"what does this say\", \"summarise this page\", \"tl;dr this\" or \"catch me up\". Not for code, PRs or chat history (ce-explain)."
 ---
 
 # Artifact summary

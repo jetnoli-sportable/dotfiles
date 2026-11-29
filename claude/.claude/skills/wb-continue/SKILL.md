@@ -1,6 +1,6 @@
 ---
 name: wb-continue
-description: Save the session like /wb-save, then ask for this pane to restart with a fresh Claude that carries out an instruction — the save, /clear and /wb-resume in one step, with no visit to the pane. Use when Jet types `/wb-continue <instruction>` (e.g. "/wb-continue /ce-code-review", "/wb-continue tell me where the entrypoint PR stands"), or when a session reaches a step that must run in a fresh context and wants to continue by itself (a build reaching its code review). Not for a plain save (that's /wb-save, which saves and stays). Never types into any pane: a Stop hook does the restart once the turn ends, and a script decides whether the restart happens by itself or waits in the picker's ready list.
+description: "Use when Jet types /wb-continue <instruction>, or when a session reaches a step that must run in a fresh context (a build reaching its code review) and should continue by itself. Not for a plain save (/wb-save)."
 ---
 
 # wb-continue

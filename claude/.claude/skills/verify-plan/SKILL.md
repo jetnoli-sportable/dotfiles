@@ -1,18 +1,6 @@
 ---
 name: verify-plan
-description: Before a non-trivial task is planned, shape with Jet how it will be
-  proven, and keep one verification document for it in the task's dossier
-  through four stages - shaping, the agreed coverage map and walkthrough, the
-  walkthrough run, results. Writes numbered requirements when none exist,
-  proposes tests per requirement in four lanes (unit, integration, end-to-end,
-  your walkthrough), puts Jet's choices to him through `/decide`, and generates
-  a shaping page and a map page from the document. Use when Jet types
-  `/verify-plan`, says "how will we prove this", "verification plan", "test
-  strategy for this", "what will I check by hand", "walkthrough for this PR",
-  or before `/ce-plan` on work with a user-facing surface. NOT for writing the
-  tests themselves (`/ce-work` does that), nor for checking shipped behaviour
-  in real use (that's the task's `checks.md` checklist), nor for a
-  one-line fix.
+description: "Use when Jet types /verify-plan or says \"how will we prove this\", \"verification plan\", \"test strategy for this\", \"what will I check by hand\" or \"walkthrough for this PR\", or before /ce-plan on work with a user-facing surface. Not for a one-line fix."
 ---
 
 # verify-plan

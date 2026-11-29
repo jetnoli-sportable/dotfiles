@@ -1,6 +1,6 @@
 ---
 name: decide
-description: Put a batch of decisions, findings or run-and-paste steps to Jet on the surface that fits (an nvim buffer in a tmux split, a private claude.ai page, or both), then record his answers in the wb task's Decisions. Use when Jet types /decide, says "decision doc", "open a buffer for this", "put this in a buffer", "which approach", "decision page", "put these decisions on a page", "publish this for me to answer", "I'll answer later", "review page" or "audit page", or when several questions need his written, asynchronous answers at once. NOT for a single question (ask it in chat), nor comparing visual styles (use visual-explore), nor one decision whose options differ in structure (build a compare-page and link it from an item).
+description: "Use when Jet types /decide or says \"decision doc\", \"open a buffer for this\", \"put these decisions on a page\", \"publish this for me to answer\", \"I'll answer later\", \"review page\" or \"audit page\", or when several questions need his written answers at once. Not for a single question (ask in chat)."
 argument-hint: "[buffer | page] [topic]"
 ---
 

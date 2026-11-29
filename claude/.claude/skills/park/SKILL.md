@@ -1,6 +1,6 @@
 ---
 name: park
-description: Capture a "deal with this later" item — routed to the standing weekly-capture doc, or proposed as a prospective task when it's work-shaped — so the weekly /weekly-review ceremony surfaces it. Use when the user types /park <note>, or says "park this", "let's discuss this later", "make a scratch/follow-up task for this", "revisit this later", "remind me to come back to this" — capture the item rather than letting it slip. Pairs with /weekly-review (the weekly ceremony that reviews everything captured here).
+description: "Use when Jet types /park <note> or says \"park this\", \"let's discuss this later\", \"revisit this later\", \"remind me to come back to this\" or \"make a follow-up task for this\"."
 ---
 
 # Park

@@ -1,4 +1,7 @@
-Vendored from github.com/mattpocock/skills (skills/productivity/grill-me, commit 49dd158) on 2026-10-18.
+Vendored from https://github.com/mattpocock/skills/tree/bbadaa631c37af594e5a05c9cefacd9956136b18/skills/engineering/prototype
+(MIT license, copied below). Local changes (2026-11-29): the description, and a "Local defaults" section at
+the end of SKILL.md. Update by copying the upstream files again, then
+reapply those two changes.
 
 MIT License
 
