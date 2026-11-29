@@ -39,9 +39,9 @@ that reads an injected pointer doesn't just acknowledge it, it acts on it.
   tmux session is already bound to (via `@task`) — it does not take a
   repo/slug argument, search across other sessions, or resume a task other
   than the one this session belongs to.
-- **Trigger phrasing:** the user types `/wb-resume`, or — equivalently —
-  a session was just `/clear`ed as the second step of the save/clear/resume
-  cycle and needs to pick the task back up.
+- **Trigger phrasing:** typed only (`disable-model-invocation`). The user
+  types `/wb-resume` after a `/clear`, or a wb-continue restart passes
+  `/wb-resume --continue <request-id>` as a typed prompt.
 
 ## What to do
 
