@@ -24,7 +24,7 @@ usage() { echo "usage: ${0##*/} --live | --repo" >&2; exit 2; }
 # and reports duplicates. Exit 1 on any conflict or Ctrl+hjkl.
 check() {
   python3 -I - "$FORGE_SCHEMA_DIR" "$SHORTCUTS_CONF" <<'PY'
-import re, subprocess, sys, collections
+import os, re, subprocess, sys, collections
 forge_dir, conf = sys.argv[1], sys.argv[2]
 
 def gs(*args, schemadir=None):
@@ -86,11 +86,18 @@ if mk in installed:
                 add(s, f"{mk}.custom-keybinding:{path} binding")
 
 forge = "org.gnome.shell.extensions.forge.keybindings"
-try:
-    rows = list(schema_rows(forge, forge_dir))
-except (subprocess.CalledProcessError, OSError):
-    sys.exit(f"check-keys: Forge's schema ({forge}) not found in FORGE_SCHEMA_DIR={forge_dir}; "
-             "install Forge or point FORGE_SCHEMA_DIR at its schemas directory")
+# No extension directory (the schemas dir's parent) means Forge isn't installed
+# here: skip its rows. A directory with an unreadable schema still fails.
+if not os.path.isdir(os.path.dirname(forge_dir.rstrip("/"))):
+    print(f"check-keys: Forge extension not installed ({os.path.dirname(forge_dir.rstrip('/'))} absent), "
+          "skipping Forge rows", file=sys.stderr)
+    rows = []
+else:
+    try:
+        rows = list(schema_rows(forge, forge_dir))
+    except (subprocess.CalledProcessError, OSError):
+        sys.exit(f"check-keys: Forge's schema ({forge}) not found in FORGE_SCHEMA_DIR={forge_dir}; "
+                 "install Forge or point FORGE_SCHEMA_DIR at its schemas directory")
 for key, value in rows:
     for s in STR.findall(value):
         if s:
@@ -134,7 +141,9 @@ case "${1:-}" in
   --repo)
     export SHORTCUTS_CONF="${SHORTCUTS_CONF:-$repo_root/run-or-raise/.config/run-or-raise/shortcuts.conf}"
     export SETTINGS_SH="${SETTINGS_SH:-$here/settings.sh}"
-    if [ ! -f "$FORGE_SCHEMA_DIR/gschemas.compiled" ]; then
+    if [ ! -d "$(dirname "${FORGE_SCHEMA_DIR%/}")" ]; then
+      echo "check-keys: Forge extension not installed, skipping Forge rows" >&2
+    elif [ ! -f "$FORGE_SCHEMA_DIR/gschemas.compiled" ]; then
       echo "check-keys: Forge's schema not found in FORGE_SCHEMA_DIR=$FORGE_SCHEMA_DIR; install Forge or point FORGE_SCHEMA_DIR at its schemas directory" >&2
       exit 1
     fi
