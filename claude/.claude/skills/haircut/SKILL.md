@@ -157,6 +157,8 @@ commit. After that, run `/haircut` again.
 The review gate (`haircut-gate-hook.sh`, on the Skill tool and on typed
 prompts) stops a `/ce-code-review` of the current branch when no haircut
 commit, and no recorded clean sweep, follows the branch's newest code commit.
+When the review arguments name a checkout by absolute or `~`-relative path,
+the gate checks that checkout's repo instead of the session's cwd.
 Run `/haircut`, commit its result, then retry. The gate only sees commits:
 code edited after the last haircut and left uncommitted passes it unswept,
 so still run `/haircut` first.

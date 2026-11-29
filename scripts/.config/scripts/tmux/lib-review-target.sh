@@ -19,6 +19,32 @@ review_target_default_branch() {
   printf '%s' "$base"
 }
 
+# review_target_repo <args>
+# Prints the git work tree the review arguments name by path: the first token
+# that is an absolute or ~-relative directory inside a git work tree. Prints
+# nothing when none does, and the caller keeps the session's cwd.
+review_target_repo() {
+  local tok top
+  local -a toks
+  read -r -d '' -a toks <<<"$1" || true
+  for tok in "${toks[@]}"; do
+    # Quotes, backticks and sentence punctuation come from prose arguments.
+    tok="${tok#"${tok%%[!\"\'\`(\[]*}"}"
+    tok="${tok%"${tok##*[!\"\'\`)\].,;:!?]}"}"
+    case "$tok" in
+      \~) tok="$HOME" ;;
+      \~/*) tok="$HOME/${tok:2}" ;;
+    esac
+    [[ "$tok" == /* ]] || continue
+    [ -d "$tok" ] || continue
+    top="$(git -C "$tok" rev-parse --show-toplevel 2>/dev/null)" || continue
+    [ -n "$top" ] || continue
+    printf '%s' "$tok"
+    return 0
+  done
+  return 0
+}
+
 # review_target_is_other <repo-dir> <args>
 # Returns 0 when the review arguments target something other than the current
 # branch (a PR number, a GitHub PR URL, or another existing branch), 1 when
