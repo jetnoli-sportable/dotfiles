@@ -3475,7 +3475,10 @@ wb_record_write() {
 # (open) or `c` (ticked `[x]`), the rest the item's text with the bullet and
 # checkbox dropped from its first line; indented lines stay with their item.
 # Text before the first bullet is its own open item. Text with no bullet at
-# all is one open item, untouched.
+# all is one open item, untouched. Text with a Markdown heading line (outside
+# a fence) splits at its headings instead: each heading and everything under
+# it, bullets included, is one open item, so a relayed "### <date> — <title>"
+# block stays whole; text before the first heading is its own item.
 _wb_followup_items() {
   WB_FU_TEXT="$1" awk '
     function flush() {
@@ -3484,12 +3487,23 @@ _wb_followup_items() {
     }
     BEGIN {
       n = split(ENVIRON["WB_FU_TEXT"], L, "\n")
+      infence = 0
+      for (i = 1; i <= n; i++) {
+        if (L[i] ~ /^ ? ? ?(```|~~~)/) infence = !infence
+        if (!infence && L[i] ~ /^#+ /) { head = 1; break }
+      }
       for (i = 1; i <= n; i++) if (L[i] ~ /^[-*] /) { any = 1; break }
-      if (!any) { printf "o%s%c", ENVIRON["WB_FU_TEXT"], 1; exit }
+      if (!any && !head) { printf "o%s%c", ENVIRON["WB_FU_TEXT"], 1; exit }
       st = "o"; cur = ""; started = 0; infence = 0
       for (i = 1; i <= n; i++) {
         line = L[i]
         if (line ~ /^ ? ? ?(```|~~~)/) infence = !infence
+        if (head) {
+          if (!infence && line ~ /^#+ /) { flush(); started = 1; st = "o"; cur = line; continue }
+          if (cur == "" && line ~ /^[ \t]*$/) continue
+          cur = (cur == "") ? line : cur "\n" line
+          continue
+        }
         if (!infence && line ~ /^[-*] /) {
           flush(); started = 1
           st = (line ~ /^[-*] \[[xX]\]/) ? "c" : "o"

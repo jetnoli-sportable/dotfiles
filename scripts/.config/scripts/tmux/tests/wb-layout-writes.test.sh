@@ -96,6 +96,21 @@ assert "bullet follow-ups: a ticked item is written closed" '^status: closed$' "
 assert_eq "bullet follow-ups: four of the five are open (the ticked one is not)" 4 "$(_wb_open_items "$A" | wc -l | tr -d ' ')"
 assert_eq "bullet follow-ups: no bullet in any open title" 0 "$(grep -l '^- ' "$D"/open-items/*.md 2>/dev/null | wc -l | tr -d ' ')"
 
+# heading bodies: a heading owns the bullets under it, one record per heading
+mk_layout_task proj--lay-fh
+H="$TASKS_DIR/proj--lay-fh.md"; HD="$TASKS_DIR/dossiers/proj--lay-fh"
+out="$(printf -- '### 2026-11-04 — Pilot snags\n- first snag\n- second snag\n\n### 2026-11-05 — Later note\n- [x] a ticked line\n' | cmd_append proj--lay-fh Follow-ups - 2>&1)"
+assert_eq "heading follow-ups: one record per heading" 2 "$(ls "$HD/open-items" | wc -l | tr -d ' ')"
+HA="$(ls "$HD"/open-items/*pilot-snags*.md 2>/dev/null | head -1)"
+assert "heading follow-ups: the heading's record holds its first bullet" '^- first snag$' "$(cat "$HA" 2>/dev/null)"
+assert "heading follow-ups: ...and its second" '^- second snag$' "$(cat "$HA" 2>/dev/null)"
+assert_not "heading follow-ups: the first block did not swallow the second heading" 'Later note' "$(cat "$HA" 2>/dev/null)"
+assert_eq "heading follow-ups: both records open (a [x] inside a block does not close it)" 2 "$(_wb_open_items "$H" | wc -l | tr -d ' ')"
+
+# a heading inside a fence does not split
+out="$(printf -- '- fenced item\n  ```\n  # not a heading\n  ```\n- second\n' | cmd_append proj--lay-fh Follow-ups - 2>&1)"
+assert_eq "fenced heading: bullets still split" 4 "$(ls "$HD/open-items" | wc -l | tr -d ' ')"
+
 # --- Other headings unchanged --------------------------------
 cmd_append proj--lay-a Plan "extra plan line" >/dev/null 2>&1
 assert "heading Plan: appended under ## Plan as before" 'extra plan line' "$(cat "$A")"
