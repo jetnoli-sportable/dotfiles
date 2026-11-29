@@ -5128,6 +5128,11 @@ cmd_done() {
     task_file="$TASKS_DIR/$session.md"
     [ -f "$task_file" ] \
       || _wb_die "wb done: '$session' matches no live tmux session and no task file in $TASKS_DIR"
+    # A live session under another name (renamed) still owns this task, and
+    # a store-only close would remove the worktree from under it.
+    local owner_sess
+    read -r owner_sess < <(wb_sessions_with_task "$task_file") || true
+    [ -z "$owner_sess" ] || _wb_die "wb done: $(basename -- "$task_file") has a live session $owner_sess — run wb done $owner_sess"
     store_only=1
   fi
 
@@ -5886,12 +5891,11 @@ collect_dormant_rows() {
     # field 13 (the newest transcript), like the live tab.
     urank=$(( rank * 10000000000 + (9999999999 - newest) ))
     # An open /decide buffer or page outlives `wb down` (see
-    # wb_needs_you_file): the row needs Jet, rank 0 and the needs-you label
-    # (wb_format_for_display colours it like a live needs-you row).
+    # wb_needs_you_file): the row needs Jet, so it carries the needs-you
+    # label (wb_format_for_display colours it like a live needs-you row).
+    # Its place in the list doesn't change: urgency is never a sort key.
     lstatus="$status"
-    if [ -s "$(wb_needs_you_file "$(basename -- "$f" .md)")" ]; then
-      urank=0; lstatus="needs-you"
-    fi
+    [ ! -s "$(wb_needs_you_file "$(basename -- "$f" .md)")" ] || lstatus="needs-you"
     printf '%s\t%s\t%s\t%s\t~ %s %sd\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
       "$repo" "$title" "[$branch]" "$urank" "$lstatus" "$age" "" "" "$f" task 0 "$branch" "" "$newest"
   done < <(wb_read_tasks_batch "${all_files[@]}")
@@ -6253,7 +6257,7 @@ wb_status_line() {
   fi
   if [ "$view" = dormant ]; then
     label=DORMANT
-    legend=$'\033[33mdoing'"$rs"$' \033[36mreview'"$rs"$' \033[90mpaused'"$rs"
+    legend=$'\033[1;35mneeds you'"$rs"$' \033[33mdoing'"$rs"$' \033[36mreview'"$rs"$' \033[90mpaused'"$rs"
   else
     label=LIVE
     legend=$'\033[1;35mneeds you'"$rs"$' \033[36mfinished'"$rs"$' \033[32mdone'"$rs"$' \033[33mworking'"$rs"$' \033[90midle'"$rs"$' \033[90m(here) you are here'"$rs"
@@ -7308,7 +7312,7 @@ _ctrl_x() {
         # resolve from at all — cmd_done's own KTD7 store-only path
         # resolves a task-file stem instead, same mechanism the printed
         # "wb done <parent-stem>" nudge already relies on.
-        _ctrl_x_confirm "$ref" "$(basename "$ref" .md)" "Marks the task done in the store; nothing is torn down." || return 0
+        _ctrl_x_confirm "$ref" "$(basename "$ref" .md)" "Removes the worktree (if still on disk) and marks the task done." || return 0
         _ctrl_x_done "$(basename "$ref" .md)"
       fi
       ;;

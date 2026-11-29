@@ -209,8 +209,8 @@ omicron_file="$FIXTURE_TASKS/proj--omicron.md"
 printf -- '---\nstatus: planned\nrepo: proj\ntags: []\ncreated: 2026-07-07\nclosed:\n---\n# Omicron title\n' >"$omicron_file"
 out="$(_ctrl_x task "" "" "$omicron_file" 2>&1 <<<x)"; rc=$?
 [ "$rc" -eq 0 ] && echo "ok   - ctrl-x dormant cancel: exits 0" || { echo "FAIL - ctrl-x dormant cancel: exit $rc: $out"; fail=1; }
-assert "ctrl-x dormant prompt: names the task and says nothing is torn down" \
-  'Close proj--omicron \(Omicron title\)\? Marks the task done in the store; nothing is torn down\. \[y/N\]' "$out"
+assert "ctrl-x dormant prompt: names the task and says the worktree goes" \
+  'Close proj--omicron \(Omicron title\)\? Removes the worktree \(if still on disk\) and marks the task done\. \[y/N\]' "$out"
 assert "ctrl-x dormant cancel: task still planned" '^planned$' "$(wb_get_frontmatter "$omicron_file" status)"
 out="$(_ctrl_x task "" "" "$omicron_file" 2>&1 <<<Y)"; rc=$?
 [ "$rc" -eq 0 ] && echo "ok   - ctrl-x dormant confirm (Y): exits 0" || { echo "FAIL - ctrl-x dormant confirm (Y): exit $rc: $out"; fail=1; }
@@ -1052,6 +1052,15 @@ out="$(cmd_done "swp--$slug" 2>&1)"; rc=$?
 assert "SO shared: names the other task" "left in place — another task claims it" "$out"
 assert "SO shared: handoff records it" "also swp--so-shared-other's" "$(cat "$(w6_file "$slug")")"
 assert "SO shared: status done" '^done$' "$(w6_status "$slug")"
+
+# a live session under another name (renamed) still owns the task: a
+# store-only close by stem is refused and leaves everything alone
+slug=so-renamed; w6_new "$slug" dossier
+tmux set-option -t "=$(session_for "$slug"):" @task "$(w6_file "$slug")" >/dev/null
+out="$(cmd_done "swp--$slug" 2>&1)"; rc=$?
+[ "$rc" -eq 1 ] && [ -d "$(w6_wt "$slug")" ] && [ "$(w6_status "$slug")" = doing ] \
+  && echo "ok   - SO renamed: refused, worktree and status untouched" || { echo "FAIL - SO renamed: rc $rc: $out"; fail=1; }
+assert "SO renamed: names the live session" "has a live session $(session_for "$slug")" "$out"
 
 # --- wb help lists all four flags -------------------------------------------
 help_out="$(bash "$WB" help 2>&1)"
