@@ -16,32 +16,38 @@ FORGE_SCHEMA_DIR="${FORGE_SCHEMA_DIR:-$HOME/.local/share/gnome-shell/extensions/
 # as "not installed".
 has_schema() { gsettings list-schemas | grep -x "$1" >/dev/null; }
 
-# Forge's plain Super+letter defaults would eat app letters, and Shift+Super+S
-# collides with "send to workspace 6": every layout extra moves to Super+Alt.
-gsettings --schemadir "$FORGE_SCHEMA_DIR" set org.gnome.shell.extensions.forge.keybindings window-toggle-float "['<Super><Alt>c']"
-gsettings --schemadir "$FORGE_SCHEMA_DIR" set org.gnome.shell.extensions.forge.keybindings window-toggle-always-float "['<Super><Alt><Shift>c']"
-gsettings --schemadir "$FORGE_SCHEMA_DIR" set org.gnome.shell.extensions.forge.keybindings con-split-layout-toggle "['<Super><Alt>g']"
-gsettings --schemadir "$FORGE_SCHEMA_DIR" set org.gnome.shell.extensions.forge.keybindings con-split-horizontal "['<Super><Alt>z']"
-gsettings --schemadir "$FORGE_SCHEMA_DIR" set org.gnome.shell.extensions.forge.keybindings con-split-vertical "['<Super><Alt>v']"
-gsettings --schemadir "$FORGE_SCHEMA_DIR" set org.gnome.shell.extensions.forge.keybindings focus-border-toggle "['<Super><Alt>x']"
-gsettings --schemadir "$FORGE_SCHEMA_DIR" set org.gnome.shell.extensions.forge.keybindings prefs-tiling-toggle "['<Super><Alt>w']"
-gsettings --schemadir "$FORGE_SCHEMA_DIR" set org.gnome.shell.extensions.forge.keybindings workspace-active-tile-toggle "['<Super><Alt><Shift>w']"
-gsettings --schemadir "$FORGE_SCHEMA_DIR" set org.gnome.shell.extensions.forge.keybindings con-stacked-layout-toggle "['<Super><Alt>s']"
-gsettings --schemadir "$FORGE_SCHEMA_DIR" set org.gnome.shell.extensions.forge.keybindings con-tabbed-layout-toggle "['<Super><Alt>t']"
+# No Forge extension folder (a machine without Forge): skip its keys with a
+# warning. A folder whose schema is unreadable still fails under set -e.
+if [ -d "$(dirname "${FORGE_SCHEMA_DIR%/}")" ]; then
+  # Forge's plain Super+letter defaults would eat app letters, and Shift+Super+S
+  # collides with "send to workspace 6": every layout extra moves to Super+Alt.
+  gsettings --schemadir "$FORGE_SCHEMA_DIR" set org.gnome.shell.extensions.forge.keybindings window-toggle-float "['<Super><Alt>c']"
+  gsettings --schemadir "$FORGE_SCHEMA_DIR" set org.gnome.shell.extensions.forge.keybindings window-toggle-always-float "['<Super><Alt><Shift>c']"
+  gsettings --schemadir "$FORGE_SCHEMA_DIR" set org.gnome.shell.extensions.forge.keybindings con-split-layout-toggle "['<Super><Alt>g']"
+  gsettings --schemadir "$FORGE_SCHEMA_DIR" set org.gnome.shell.extensions.forge.keybindings con-split-horizontal "['<Super><Alt>z']"
+  gsettings --schemadir "$FORGE_SCHEMA_DIR" set org.gnome.shell.extensions.forge.keybindings con-split-vertical "['<Super><Alt>v']"
+  gsettings --schemadir "$FORGE_SCHEMA_DIR" set org.gnome.shell.extensions.forge.keybindings focus-border-toggle "['<Super><Alt>x']"
+  gsettings --schemadir "$FORGE_SCHEMA_DIR" set org.gnome.shell.extensions.forge.keybindings prefs-tiling-toggle "['<Super><Alt>w']"
+  gsettings --schemadir "$FORGE_SCHEMA_DIR" set org.gnome.shell.extensions.forge.keybindings workspace-active-tile-toggle "['<Super><Alt><Shift>w']"
+  gsettings --schemadir "$FORGE_SCHEMA_DIR" set org.gnome.shell.extensions.forge.keybindings con-stacked-layout-toggle "['<Super><Alt>s']"
+  gsettings --schemadir "$FORGE_SCHEMA_DIR" set org.gnome.shell.extensions.forge.keybindings con-tabbed-layout-toggle "['<Super><Alt>t']"
 
-# A thin grey focus border instead of Forge's thick red (focus) and yellow
-# (split) ones; Super+Alt+X still hides it.
-gsettings --schemadir "$FORGE_SCHEMA_DIR" set org.gnome.shell.extensions.forge focus-border-size 1
-gsettings --schemadir "$FORGE_SCHEMA_DIR" set org.gnome.shell.extensions.forge focus-border-color 'rgba(160, 160, 160, 0.6)'
-gsettings --schemadir "$FORGE_SCHEMA_DIR" set org.gnome.shell.extensions.forge split-border-color 'rgba(160, 160, 160, 0.6)'
+  # A thin grey focus border instead of Forge's thick red (focus) and yellow
+  # (split) ones; Super+Alt+X still hides it.
+  gsettings --schemadir "$FORGE_SCHEMA_DIR" set org.gnome.shell.extensions.forge focus-border-size 1
+  gsettings --schemadir "$FORGE_SCHEMA_DIR" set org.gnome.shell.extensions.forge focus-border-color 'rgba(160, 160, 160, 0.6)'
+  gsettings --schemadir "$FORGE_SCHEMA_DIR" set org.gnome.shell.extensions.forge split-border-color 'rgba(160, 160, 160, 0.6)'
 
-# Snap keys only act on floating windows and Forge tiles everything; cleared
-# rather than moved, which also frees Ctrl+Alt+D/G for GNOME and GPaste.
-gsettings --schemadir "$FORGE_SCHEMA_DIR" set org.gnome.shell.extensions.forge.keybindings window-snap-one-third-left '[]'
-gsettings --schemadir "$FORGE_SCHEMA_DIR" set org.gnome.shell.extensions.forge.keybindings window-snap-one-third-right '[]'
-gsettings --schemadir "$FORGE_SCHEMA_DIR" set org.gnome.shell.extensions.forge.keybindings window-snap-two-third-right '[]'
-gsettings --schemadir "$FORGE_SCHEMA_DIR" set org.gnome.shell.extensions.forge.keybindings window-snap-two-third-left '[]'
-gsettings --schemadir "$FORGE_SCHEMA_DIR" set org.gnome.shell.extensions.forge.keybindings window-snap-center '[]'
+  # Snap keys only act on floating windows and Forge tiles everything; cleared
+  # rather than moved, which also frees Ctrl+Alt+D/G for GNOME and GPaste.
+  gsettings --schemadir "$FORGE_SCHEMA_DIR" set org.gnome.shell.extensions.forge.keybindings window-snap-one-third-left '[]'
+  gsettings --schemadir "$FORGE_SCHEMA_DIR" set org.gnome.shell.extensions.forge.keybindings window-snap-one-third-right '[]'
+  gsettings --schemadir "$FORGE_SCHEMA_DIR" set org.gnome.shell.extensions.forge.keybindings window-snap-two-third-right '[]'
+  gsettings --schemadir "$FORGE_SCHEMA_DIR" set org.gnome.shell.extensions.forge.keybindings window-snap-two-third-left '[]'
+  gsettings --schemadir "$FORGE_SCHEMA_DIR" set org.gnome.shell.extensions.forge.keybindings window-snap-center '[]'
+else
+  echo "settings.sh: Forge extension not installed, skipping Forge keys" >&2
+fi
 
 # Eight fixed workspaces; Forge needs a fixed count, and both monitors switch
 # together so every window belongs to a workspace.
