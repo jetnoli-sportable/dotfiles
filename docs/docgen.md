@@ -41,10 +41,19 @@ subcommands, `docgen.sh [build|index|all]` (`all` is the default):
    touched. That's what makes a second `docgen.sh` run with no source
    changes a true no-op — nothing to diff, nothing to review.
 
-A `.githooks/pre-commit` hook runs this automatically now whenever a commit
-touches a tracked source (see [the slice 5 recap](archive/slice-5-recap.html) for
-what triggers it) — but the pipeline above is the same either way, by hand
-or by hook.
+Nothing runs docgen automatically. The `.githooks/pre-commit` hook checks a
+commit and writes nothing. The generated `.html` pages and `HUB.html` are not
+committed (`.gitignore` covers them); a local `docgen.sh build` writes them
+beside the Markdown for browsing. `docs/INDEX.md` is the one committed output.
+Rebuild it by hand when preparing a pull request that adds or renames a bind,
+script, skill or doc:
+
+```sh
+DOTFILES=<checkout> ~/.config/scripts/docgen.sh index
+```
+
+`DOTFILES` matters: without it `docgen.sh` targets the main checkout, not the
+worktree you are in.
 
 ## Where the source files live
 

@@ -12,6 +12,10 @@ HOOK="${HOOK:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../../.." && pwd)/.gith
 ROOT="$(mktemp -d -t precommit-denylist.XXXXXX)"
 trap 'rm -rf "$ROOT"' EXIT
 
+# Run from inside a commit, git exports GIT_DIR, GIT_INDEX_FILE and friends;
+# left set, they would send every fixture git call at the real repo.
+while read -r v; do unset "$v"; done < <(git rev-parse --local-env-vars)
+
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com
 export GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
@@ -40,11 +44,11 @@ run_hook() {
 check() { # <name> <want-rc> [grep-pattern]
   if [ "$rc" -ne "$2" ]; then
     echo "FAIL - $1: exit $rc, want $2"
-    echo "$out" | sed 's/^/    /'
+    printf '    %s\n' "${out//$'\n'/$'\n'    }"
     fail=1
   elif [ -n "${3-}" ] && ! grep -qE -e "$3" <<<"$out"; then
     echo "FAIL - $1: output lacks /$3/"
-    echo "$out" | sed 's/^/    /'
+    printf '    %s\n' "${out//$'\n'/$'\n'    }"
     fail=1
   else
     echo "ok - $1"

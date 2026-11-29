@@ -4,8 +4,10 @@
 # provides, with provenance.
 #
 #   prefix+?             open the picker (tmux.conf binds it in a new window)
-#   Enter  = "take me to it": doc/guide -> xdg-open the rendered HTML;
-#            everything else -> nvim at the source line, in a new tmux window.
+#   Enter  = "take me to it": doc/guide -> xdg-open the rendered HTML if it
+#            exists locally (docgen.sh build writes it; it is not committed);
+#            otherwise, and for everything else -> nvim at the source line,
+#            in a new tmux window.
 #   Preview = "tell me about it" (per-kind: source context, description,
 #            decision options, README head).
 #
@@ -76,9 +78,11 @@ open_entry() {
   IFS=$'\t' read -r kind src guide < <(jq -r '[.kind, .source, .guide] | @tsv' <<<"$json")
 
   # Enter = "take me to it" (spec D3/D4): doc/guide kinds open their rendered
-  # page; everything else — including docs with no rendered page, like memory
-  # pointers — opens the source in nvim at the line.
-  if { [ "$kind" = doc ] || [ "$kind" = guide ]; } && [ -n "$guide" ]; then
+  # page when it exists locally (generated pages are not committed); everything
+  # else — including docs with no rendered page, like memory pointers — opens
+  # the source in nvim at the line.
+  if { [ "$kind" = doc ] || [ "$kind" = guide ]; } && [ -n "$guide" ] \
+    && [ -f "$(resolve_path "$guide")" ]; then
     # setsid: this script runs in its own tmux window that dies on exit —
     # without a new session, xdg-open gets SIGHUPed before the handoff.
     setsid --fork xdg-open "$(resolve_path "$guide")" >/dev/null 2>&1
