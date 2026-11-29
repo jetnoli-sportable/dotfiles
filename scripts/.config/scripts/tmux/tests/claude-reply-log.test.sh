@@ -62,7 +62,7 @@ stop() {
 run_hook() {
   printf '%s' "$1" >"$H/stdin.json"
   local -a envv=(HOME="$H" REPLY_LOG_DIR="$RDIR" TZ=UTC PATH="$FAKEBIN:$PATH" FAKE_TASK="$FAKE_TASK")
-  local -a unset=(-u TMUX -u TMUX_PANE -u WB_CAPTURE_SWEEP -u CLAUDE_CODE_ENTRYPOINT -u CLAUDE_CODE_SESSION_ATTENDED)
+  local -a unset=(-u TMUX -u TMUX_PANE -u CLAUDE_CODE_ENTRYPOINT -u CLAUDE_CODE_SESSION_ATTENDED)
   [ "$IN_TMUX" = 1 ] && envv+=(TMUX=fake,1,0 TMUX_PANE=%1)
   OUT="$(env "${unset[@]}" "${envv[@]}" "${EXTRA_ENV[@]}" "$REAL_BASH" "$SCRIPT" "hook-${2:-stop}" <"$H/stdin.json" 2>"$H/stderr")"
   RC=$?
@@ -387,7 +387,6 @@ guard_case() {
   assert_eq "$label: no stdout" "" "$OUT"
   assert_eq "$label: nothing written" "" "$(ls -A "$RDIR" 2>/dev/null)"
 }
-g_sweep()   { EXTRA_ENV=(WB_CAPTURE_SWEEP=1); stop p-plain-1 x; }
 g_kill()    { mkdir -p "$RDIR"; : >"$RDIR/.disabled"; stop p-plain-1 x; rm -f "$RDIR/.disabled"; }
 g_sdk()     { EXTRA_ENV=(CLAUDE_CODE_ENTRYPOINT=sdk-cli); stop p-plain-1 x; }
 g_unattended(){ EXTRA_ENV=(CLAUDE_CODE_SESSION_ATTENDED=0); stop p-plain-1 x; }
@@ -396,7 +395,6 @@ g_badsid()  { run_hook "$(jq -nc --arg t "$TP" '{session_id:"../evil",transcript
 g_nojq()    { EXTRA_ENV=(PATH="$EMPTYBIN"); stop p-plain-1 x; }
 g_unread()  { rm -f "$TP"; stop p-plain-1 x; }
 g_garbage() { run_hook "not json at all"; }
-guard_case "WB_CAPTURE_SWEEP" g_sweep
 guard_case "kill switch" g_kill
 guard_case "headless entrypoint (sdk-cli)" g_sdk
 guard_case "unattended session" g_unattended

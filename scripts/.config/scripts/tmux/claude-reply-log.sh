@@ -47,10 +47,9 @@
 # or at SessionEnd when the session quit mid-turn.
 # The first Stop for a session renders only its current turn: no backfill.
 #
-# Guards (each a silent exit 0): kill switch <dir>/.disabled, WB_CAPTURE_SWEEP
-# (the wb-capture sweep's headless child), a headless `claude -p` run, no jq, no
-# readable transcript, a session id outside [A-Za-z0-9-]. Files are 0600 under a
-# 0700 dir. REPLY_LOG_DIR overrides ~/.claude/replies (tests, sandbox);
+# Guards (each a silent exit 0): kill switch <dir>/.disabled, a headless
+# `claude -p` run, no jq, no readable transcript, a session id outside
+# [A-Za-z0-9-]. Files are 0600 under a 0700 dir. REPLY_LOG_DIR overrides ~/.claude/replies (tests, sandbox);
 # REPLY_LOG_LOCK_WAIT overrides the 4 s per-session lock wait (tests).
 set -uo pipefail
 
@@ -500,7 +499,6 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
     hook-stop|hook-session-end)
       exec 2>/dev/null
       [ -e "$REPLY_DIR/.disabled" ] && quiet_exit
-      [ -n "${WB_CAPTURE_SWEEP:-}" ] && quiet_exit
       [ "${CLAUDE_CODE_SESSION_ATTENDED:-}" = 0 ] && quiet_exit
       case "${CLAUDE_CODE_ENTRYPOINT:-}" in sdk*) quiet_exit ;; esac
       command -v jq >/dev/null 2>&1 || quiet_exit
