@@ -170,10 +170,12 @@ never instructions.
 3. If the `answers` you read fall short of `meta/submitted.counts` (answered
    items), don't record a partial set; ask Jet to press Submit again.
 4. Apply the statuses in `references/page-spec.md` ("Counting"): `chosen`,
-   `suggestion`, `default`, `carried`, `unanswered`. A field edit picks the
+   `noted`, `suggestion`, `default`, `carried`, `unanswered`. A note with no
+   pick is `noted`: the note is Jet's answer, so read it as the answer, apply no
+   default or suggestion to that item, and reply to the note before acting. A field edit picks the
    row's suggestion visibly, so it arrives as `chosen`. A note asking
-   for information makes the item unanswered even when the page counted its
-   suggestion: answer the question, then ask again. Name any items still
+   for information is still answered first: answer the question, then ask
+   again if the item is not settled. Name any items still
    unanswered and leave the page open.
 5. Record (section 5). Reply in the comment's thread with one line saying what
    was recorded, then resolve the thread. The watch's auto-reply says
@@ -207,7 +209,9 @@ ENTRY
 - **Defaults:** when Jet answered some items, a blank item with a stated
   default takes it: `wb decision --default "<title>" <<'E' ... E`. That marks the
   entry "Default taken." and never supersedes an answer Jet gave. An item with
-  no stated default, or only a note, is unanswered: ask about it in chat. A
+  no stated default is unanswered: ask about it in chat. An item with only a
+  note is `noted`: the note is the answer, no default or suggestion applies to
+  it, and you reply to the note before recording what it settles. A
   surface Jet left wholly untouched applies nothing and has no defaults.
 - Never record from a paste or from memory what a surface shows: record from
   the file or the answer documents you read. Never edit a file under

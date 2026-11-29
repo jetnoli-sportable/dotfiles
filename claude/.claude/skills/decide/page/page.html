@@ -214,7 +214,7 @@ const DC = (() => {
   const str = (v) => (v == null ? "" : String(v));
   const arr = (v) => (Array.isArray(v) ? v : []);
   const TONES = ["neutral", "good", "bad", "info", "warn"];
-  const STATUSES = ["chosen", "suggestion", "default", "carried", "unanswered"];
+  const STATUSES = ["chosen", "noted", "suggestion", "default", "carried", "unanswered"];
 
   // Fill defaults so the renderer never branches on missing fields.
   function normalize(raw) {
@@ -296,6 +296,7 @@ const DC = (() => {
 
   // Where every item stands, and what value it resolves to at Submit.
   //   chosen     Jet picked an option or verdict
+  //   noted      a note and no pick: the note is the answer; no default or suggestion applies
   //   suggestion verdicts layout, accept box ticked: the suggestion applies
   //   default    items layout, some other item answered: the stated default applies
   //   carried    verdicts layout, suggestion not accepted: applies nothing
@@ -310,6 +311,7 @@ const DC = (() => {
       const a = answers && answers[it.id];
       const choice = validChoice(spec, it, a);
       if (choice) { byId[it.id] = { status: "chosen", value: choice }; anyAnswered = true; }
+      else if (str(a && a.note).trim()) { byId[it.id] = { status: "noted", value: "" }; }
     });
     spec.items.forEach((it) => {
       if (byId[it.id]) return;
@@ -335,7 +337,7 @@ const DC = (() => {
       if (!map[key]) { map[key] = { area: key, ids: [], counts: zero() }; order.push(key); }
       map[key].ids.push(it.id); map[key].counts[st] += 1;
     });
-    const answeredOf = (c) => c.chosen + c.suggestion;
+    const answeredOf = (c) => c.chosen + c.noted + c.suggestion;
     const areas = order.map((k) => ({ area: map[k].area, ids: map[k].ids, counts: map[k].counts, total: map[k].ids.length, answered: answeredOf(map[k].counts) }));
     return { total: spec.items.length, counts, answered: answeredOf(counts), byId, unansweredIds, areas, acceptRemaining: accept };
   }
@@ -344,13 +346,13 @@ const DC = (() => {
   function tallyText(spec, sum) {
     const c = sum.counts;
     if (spec.layout === "verdicts") {
-      if (sum.acceptRemaining) return `${sum.answered} answered (${c.chosen} chosen, ${c.suggestion} by suggestion)` + (c.unanswered ? `, ${c.unanswered} without a suggestion` : "");
+      if (sum.acceptRemaining) return `${sum.answered} answered (${c.chosen} chosen${c.noted ? `, ${c.noted} by note` : ""}, ${c.suggestion} by suggestion)` + (c.unanswered ? `, ${c.unanswered} without a suggestion` : "");
       const open = c.carried + c.unanswered;
-      return `${c.chosen} chosen, ${open} carried over` + (open ? "; tick to take their suggestions" : "");
+      return `${c.chosen} chosen${c.noted ? `, ${c.noted} by note` : ""}, ${open} carried over` + (open ? "; tick to take their suggestions" : "");
     }
     const names = sum.unansweredIds.map((id) => (spec.items.find((it) => it.id === id) || {}).title).filter(Boolean);
     const shown = names.slice(0, 3).join(", ") + (names.length > 3 ? ` and ${names.length - 3} more` : "");
-    return (names.length ? `Unanswered: ${shown}. ` : "") + `${sum.answered} answered` + (c.default ? `, ${c.default} default taken` : "");
+    return (names.length ? `Unanswered: ${shown}. ` : "") + `${sum.answered} answered` + (c.noted ? ` (${c.noted} by note)` : "") + (c.default ? `, ${c.default} default taken` : "");
   }
 
   // The header: "x of y answered".
@@ -360,7 +362,7 @@ const DC = (() => {
   function commentText(spec, sum, again) {
     const c = sum.counts;
     return `${again ? "Resubmitted" : "Submitted"} rev ${spec.rev}: ${sum.answered} of ${sum.total} answered`
-      + ` (${c.chosen} chosen, ${c.suggestion} by suggestion, ${c.default} default taken, ${c.carried + c.unanswered} open).`
+      + ` (${c.chosen} chosen, ${c.noted} by note, ${c.suggestion} by suggestion, ${c.default} default taken, ${c.carried + c.unanswered} open).`
       + " Read the answers from this page's store (meta/submitted and the answers collection) and record them.";
   }
 
@@ -461,7 +463,7 @@ const DC = (() => {
   }
 
   const statusLine = (st) => ({
-    chosen: "", suggestion: "Suggestion accepted", default: "Default taken at Submit",
+    chosen: "", noted: "Answered by note", suggestion: "Suggestion accepted", default: "Default taken at Submit",
     carried: "Suggestion carried over, applies nothing unless accepted", unanswered: "Unanswered",
   })[st] || "";
 
