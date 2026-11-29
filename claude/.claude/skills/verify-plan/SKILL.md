@@ -11,7 +11,7 @@ description: Before a non-trivial task is planned, shape with Jet how it will be
   strategy for this", "what will I check by hand", "walkthrough for this PR",
   or before `/ce-plan` on work with a user-facing surface. NOT for writing the
   tests themselves (`/ce-work` does that), nor for checking shipped behaviour
-  in real use (that's `checks.md` and the verify-behaviour watcher), nor for a
+  in real use (that's the task's `checks.md` checklist), nor for a
   one-line fix.
 ---
 
@@ -117,7 +117,7 @@ A partial run is fine. Jet can submit part of it and continue or repeat it later
 
 ### 6. Results and lasting requirements
 
-At the results stage, for each requirement marked `lasting`, offer Jet a draft live check for the task's `checks.md` in the dossier. Draft it as the verify-behaviour watcher expects (see an existing `checks.md`), from the requirement's sentence and its `wrong_when`. Write it only after he agrees.
+At the results stage, for each requirement marked `lasting`, offer Jet a draft live check for the task's `checks.md` in the dossier. Draft it in the shape of an existing `checks.md`, from the requirement's sentence and its `wrong_when`. Write it only after he agrees.
 
 `/close-out` step 6 reads the `run` section: each step and each agreed test is a claim to prove. A failed step is a false claim, and a task with a verification document and no `run` is listed as unproven. So leave the results honest.
 

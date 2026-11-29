@@ -203,7 +203,7 @@ The message carries an explicit addressee split, and it matters:
   recorded holder is genuinely dead (its PID is gone, or its own recorded
   tmux pane/session no longer exists), never just because "the command is
   taking a while." `wb_task_lock_acquire_guarded` (the wrapper every
-  `cmd_*`/`wb_reconcile_action_*` call site actually uses) already
+  `cmd_*` call site actually uses) already
   automates the safe half of this: on a lost contention it checks whether
   the holder PID is gone outright (the kernel already dropped the flock),
   and if so retries once, instantly. Anything else — a holder PID that is

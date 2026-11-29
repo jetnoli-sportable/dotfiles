@@ -188,8 +188,7 @@ declared.
 through) and `size:` (a rough XS–XL effort bucket) are display metadata,
 set after creation with `wb set <task> path <stages>` and
 `wb set <task> size <bucket>`. A blank `path:` reads as `plan,work,review`
-and a blank `size:` as `M`. `/wb-breakdown` buffers carry `size` per child
-as a `- size:` bullet.
+and a blank `size:` as `M`.
 
 | Window | Name | What's in it |
 |---|---|---|
@@ -232,7 +231,7 @@ What reads `worktrees:`: the review page (one tab per repo), the turn
 snapshot (Last turn in every tab), `wb done` (checks and removes every
 worktree), `wb review` (opens when any worktree is on disk), and
 `wb reconcile` (a listed worktree is the task's, not an
-orphan). `wb breakdown --apply` moves the field to the continuing child.
+orphan).
 The picker, `wb continue`, the session layout and `wb resume` stay on the
 primary; recreating extra worktrees on `wb resume` is a follow-up.
 
@@ -395,7 +394,7 @@ path — it's the fastest way to reread the plan or jot a note mid-task.
 
 It resolves through the session's `@task` option (the same lookup
 `/wb-save` and `/wb-resume` use), *not* the working directory or branch
-name. That matters after `wb breakdown --apply` migrates a session to a
+name. That matters for a session the retired `wb breakdown --apply` migrated to a
 child task: `@task` gets re-pointed at the child, so `prefix+t` opens the
 child's file rather than the parent's.
 
@@ -619,35 +618,10 @@ same rules):
   without a warning. Only the picker's <kbd>Ctrl</kbd>+<kbd>x</kbd> guards
   against closing its own session.
 
-## wb breakdown — split an oversized task into a family
-
-A task whose `## Plan` has grown into a week of work becomes a
-**session-less parent** plus one or more session-sized **children**, one
-of which (the "continuing" child) inherits the parent's actual git
-branch/worktree/session — nothing already in flight gets interrupted.
-
-```
-/wb-breakdown <stem-or-ticket>   # authors a proposal buffer, opens it for you
-wb breakdown --apply <buffer>    # (invoked for you) validates + writes the family
-```
-
-`/wb-breakdown` (the skill, `claude/.claude/skills/wb-breakdown/SKILL.md`)
-does the thinking — it climbs the richest available evidence (a ticket's
-subtasks, a linked plan doc, a substantive `## Plan`, or a fresh read) and
-writes a checkbox buffer for you to edit and approve. `wb breakdown
---apply` does the writing — under one locked, all-or-nothing transaction:
-seed the checked children, rewrite the parent's `## Plan`, move any
-checked follow-ups to the child they belong to, migrate the continuing
-child's branch/worktree away from the parent, and archive the closed
-buffer under `~/code/tasks/dossiers/<parent-stem>/`. `/wb-breakdown` with
-no argument lists tasks already tagged `breakdown-candidate`. Closing the
-last open child of a family, `wb done` prints the exact command to close
-the parent too.
-
 ## /wb-jira-create — file a task or family as Jira tickets
 
-The reverse of `wb breakdown`'s ticket→task path: take a task (or a whole
-breakdown family) you scoped locally and **emit** it as new Jira tickets the
+Take a task (or a whole
+family) you scoped locally and **emit** it as new Jira tickets the
 team can see — in a chosen project (**SFB** by default, or **SW**, or
 another) — each created ticket's URL written back into the task's `jira:`
 field.
@@ -813,9 +787,8 @@ The task file above grows without limit: every save, decision and follow-up
 lands in it, so it gets slow to read and its sections get quoted by half the
 tools. The dossier layout stops that. A task whose frontmatter has
 `layout: dossier` keeps only what is current in its file, and moves each record
-into its own file in the task's dossier. Every task uses it: `wb new`,
-`wb new --planned`, `wb breakdown` children and `wb reconcile`'s "create a
-task" all get `layout: dossier`, a `## Now` placeholder that points at the
+into its own file in the task's dossier. Every task uses it: `wb new` and
+`wb new --planned` both give a task `layout: dossier`, a `## Now` placeholder that points at the
 dossier's `brief.md` (where `/handoff` writes the opening ask), and a drafted
 `brief.md`. Nothing in `wb` branches on the marker; it is there for
 wb-store. (`wb migrate`, the one-off converter from the old section-based
@@ -851,29 +824,14 @@ For every task:
   that matches exactly one open item (several matches, no match, or an item
   already closed exits 1). It sets
   `status: closed`, adds `closed: <date>` and, with a note, a
-  `Closed <date>: <note>` line, then rebuilds the views; closed items drop out
+  `Closed <date>: <note>` line; closed items drop out
   of the counts.
-- **Generated views**, read-only and rebuilt after every write: `decisions.md`
-  (proposed decisions under their own "Proposed" heading, then in force, then
-  superseded collapsed), `handoffs.md` (newest first) and `index.md`. Read these
-  for an overview; read the record files when you need the exact entry. Never edit
-  a view. A record with `time: none` (see "Records without a time" below) is
-  headed with its date alone in `handoffs.md`.
-- **The views are not in git.** From the switch the store's `.gitignore` lists
-  them, so a commit names record files and never a view: `git add
-  dossiers/<stem>/decisions/<file>.md`, not `git add dossiers/<stem>/decisions.md`.
-  A fresh clone has no views until you run `wb views --all`; `wb views <task>...`
-  rebuilds one or more (a task with no dossier yet is left alone). The store's `post-merge` and
-  `post-rewrite` git hooks run it for the dossiers a pull or rebase changed, so the
-  views stay fresh after `git pull`. The hooks live in
-  `scripts/.config/scripts/tmux/tasks-git-hooks/`; `wb install-hooks` points the
-  store's `core.hooksPath` at that directory, so new hooks there need only a
-  re-stow. A hook never fails the pull, and does nothing when it cannot find `wb`
-  (an executable `wb` on PATH, else the `wb.sh` beside the hooks directory). It
-  also does nothing until the store has stopped tracking the views (the
-  `.gitignore` lists them and none is still committed), so stowing the hooks
-  before the switch leaves pulls clean: rebuilding a committed view would leave
-  a modified tracked file behind.
+- **Overviews come from wb-store.** `wb-store show <stem>` prints a task's
+  decisions (proposed, in force, superseded), latest handoff, open items and
+  pages, and the page server renders the same on read. `wb` writes record files
+  only. Dossiers may still hold old `decisions.md`, `handoffs.md` and `index.md`
+  files from before 29 Nov 2026; they are stale, nothing rebuilds them, and
+  wb-store skips them.
 - **Pages you write**, one Markdown file each: `notes.md` (your scratch; agents
   read it only when you point to it and never write it), `brief.md` (the task's
   opening prompt, drafted at creation: type, why, done when, not doing, claims
@@ -886,8 +844,8 @@ For every task:
   `links:`, optional `retire_when:`, `visibility:` and `url:` (as an HTML comment
   at the top of an HTML-only page). Add it when the page is next edited.
   `retire_when:` takes `task:<stem> done`, `decision:<id> recorded`,
-  `date:<YYYY-MM-DD>` or `pr:<n> merged`; once met, the index lists the page
-  under Retired. A `test-guide`-tagged page (older PRs; `/verify-plan`'s walkthrough
+  `date:<YYYY-MM-DD>` or `pr:<n> merged`; once met, wb-store's task page lists
+  it under Retired. A `test-guide`-tagged page (older PRs; `/verify-plan`'s walkthrough
   replaces the per-PR test guide) uses `task:<its task> done`, so it retires
   when `wb done` closes the task.
 
@@ -1194,8 +1152,8 @@ rows anymore — only live sessions/agents do. Two places to look instead:
 
 - **Follow-ups** are files in `~/code/tasks/dossiers/<stem>/open-items/`; open
   ones have `status: open`. Scan them all at once:
-  `grep -l '^status: open' ~/code/tasks/dossiers/*/open-items/*.md`, or read a
-  task's generated `index.md`. `wb followups <task>` lists the open ones;
+  `grep -l '^status: open' ~/code/tasks/dossiers/*/open-items/*.md`.
+  `wb followups <task>` lists the open ones;
   `wb followup-done <task> <ref> [<note>]` marks one done (it sets
   `status: closed` and `closed:` on the file).
 - **Captured items** live in the standing weekly-capture doc

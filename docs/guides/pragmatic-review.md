@@ -29,7 +29,7 @@ Decisions entry on the parent (a file in its `decisions/`); the reviewed plan's 
 
 Not the tool for: whether a plan is coherent or feasible (`ce-doc-review`),
 what a plan changes (the plan-diff view), or splitting one task into
-children (`/wb-breakdown`).
+children.
 
 ## Try it now
 
@@ -92,8 +92,8 @@ Paths under `references/` and `scripts/` are relative to
 
 ## Next steps / reverting
 
-Next: share `references/sequencing-checks.md` with `/wb-breakdown` proposals
-and `/verify-plan`'s requirements step, so a breakdown is checked for order as it's written.
+Next: share `references/sequencing-checks.md` with `/verify-plan`'s
+requirements step.
 
 To turn it off, delete `claude/.claude/skills/pragmatic-review/` and re-stow.
 The learnings files in `~/code/tasks/context/` stay where they are and are

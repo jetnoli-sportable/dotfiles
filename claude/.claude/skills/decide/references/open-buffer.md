@@ -9,7 +9,8 @@ implementation.
 ## Why a script, not prose
 
 The tmux open/wait recipe used to be prose copied into several places
-(decision-buffer, wb-breakdown, wb-jira-create) plus one real
+(decision-buffer, wb-breakdown, wb-jira-create; the first two since
+retired) plus one real
 implementation (`wb_open_buffer()` in `scripts/.config/scripts/tmux/wb.sh`).
 One executable implementation now backs all of them; the other skills call
 this script instead of repeating the recipe. It moved here from the retired
@@ -25,10 +26,10 @@ mode):
 
 | Flag | Who calls it | Blocks? | Writes state file? | Sets `@claude_blocked`? |
 |---|---|---|---|---|
-| `--tmux` (default) | `wb done --review`, wb-breakdown, wb-jira-create, inside tmux | yes (`tmux wait-for`) | yes | yes |
+| `--tmux` (default) | `wb done --review`, wb-jira-create, inside tmux | yes (`tmux wait-for`) | yes | yes |
 | `--terminal` | the same callers, graphical session, no tmux | yes (`gnome-terminal --wait`) | yes | best-effort, only if a tmux pane happens to be present |
 | `--manual` | the same callers, headless (no tmux, no terminal spawn) | no — prints a copyable `! nvim <path>` command and returns immediately | yes (records the offer was made) | no |
-| `--direct` | `wb.sh`'s own non-agent callers (`wb reconcile --review`, sweep-review call sites) | yes, synchronously in the calling shell | **no** | no |
+| `--direct` | `wb.sh`'s own non-agent callers (`wb_open_buffer` outside tmux, sweep-review call sites) | yes, synchronously in the calling shell | **no** | no |
 | `--reattach` | any caller resuming an interrupted `--tmux` wait | yes (`tmux wait-for` again), or returns immediately if the wait shouldn't resume | rewrites nothing; only deletes the state file on completion | yes, while re-waiting |
 
 `--direct` exists only to reproduce `wb_open_buffer()`'s pre-existing
@@ -46,8 +47,8 @@ script's control. **Always invoke them as a backgrounded Bash call**
 (`run_in_background: true`) — a foregrounded call sits inside the normal
 tool-call timeout and gets killed before the human ever closes the buffer.
 `--direct` is the one mode meant to run in the foreground: it's used by
-non-agent shell callers that are supposed to block synchronously (`wb
-reconcile --review` et al.), not by an agent turn.
+non-agent shell callers that are supposed to block synchronously (`wb_open_buffer`
+outside tmux), not by an agent turn.
 
 ## The state file
 

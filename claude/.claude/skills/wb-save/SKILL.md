@@ -46,8 +46,9 @@ to survive the clear; the human runs `/clear` themselves.
   of piling it up. See `docs/wb-guide.md`, "Dossier layout".
 - **Append-only.** Never overwrites any existing content in the task file —
   including prior `## Handoffs` entries, `## Plan`, the decision files, or
-  anything else already there. The one other write is step 2's checkpoint
-  review: when Jet accepts a shelved decision draft it goes in through
+  anything else already there. The other writes are decision records: step 2
+  records the session's own decisions through `wb append <task> Decisions -`,
+  and in step 2's checkpoint review, when Jet accepts a shelved decision draft it goes in through
   `wb append <task> Decisions -`, and the `wb-capture.sh` verbs (`sweep`,
   `shelved`, `accept`, `dismiss`, `keep`) move or log drafts; they read the pane's
   capture id themselves, and this skill still sends nothing to any pane. Nothing else.
@@ -84,12 +85,24 @@ hand.
   this session's @task, but missing on disk.`
 - Otherwise, proceed to step 2 with the path in hand.
 
-### 2. Review the shelved decision drafts
+### 2. Draft this session's decisions, then review the shelved drafts
 
-Run `/wb-decide`'s step 2b, the shared checkpoint review procedure, here: one
+**Draft first.** Read back over the conversation since the last `/wb-save` (or
+the session start) for every real call that got made: what was picked, what
+was turned down, and why. Skip any already in the task's `decisions/` (read the
+files), and any a shelved draft already covers
+(`~/.config/scripts/tmux/wb-capture.sh shelved --task <stem>` lists them; the
+review below settles those). Write each one in `/wb-decide`'s step 3 format and record it with its
+own `wb append <task> Decisions -` call. Don't ask before each one; the entry's
+**Done** lists their titles, so a wrong one can be replaced later with
+`wb decide-supersede`. None found is fine: say nothing. This replaces waiting
+for the background sweep to find them.
+
+**Then review the shelf.** Run `/wb-decide`'s step 2b, the shared checkpoint review procedure, here: one
 `wb-capture.sh sweep` (Bash `timeout: 300000`), its result line in one sentence,
 then each of this task's shelved drafts one at a time for accept / edit / dismiss
-/ leave. Don't restate the procedure here; follow it there. Do it before composing
+/ leave. Dismiss a draft that duplicates a decision recorded in the drafting step
+above. Don't restate the procedure here; follow it there. Do it before composing
 the entry so the entry can say how many decisions were recorded, dismissed or left.
 
 Skip this step silently only when the session has no `@task` (step 1 already
@@ -127,8 +140,9 @@ conversation — never generic filler. **Drift** comes from step 3 and goes firs
 before **Done**:
 
 - **Done** — what has actually been completed this session, concrete and
-  specific enough to be useful without the rest of the transcript. If step 2
-  reviewed shelved drafts, say how many decisions were recorded, dismissed and left.
+  specific enough to be useful without the rest of the transcript. Name the
+  decisions step 2 drafted, by title. If step 2 reviewed shelved drafts, say
+  how many were recorded, dismissed and left.
 - **In flight** — what's partially done or mid-change right now.
 - **Next** — the immediate next action to take on resume, specific enough
   that a future `/wb-resume` reader (a fresh session with none of this
@@ -359,6 +373,10 @@ messages *other* sessions and never this one.
 - **Drift — save with a `run` directive:** `**Drift:**` is the first field, the
   ` ```run ` block stays directly after `**Next:**`, and `**Received:**` stays
   last.
+- **Session decisions drafted:** step 2 records each real call not already in
+  `decisions/` with its own `wb append … Decisions -`, without asking first,
+  and **Done** names them by title. A session that decided nothing records
+  nothing.
 - **Edge case — shelved drafts waiting:** step 2 runs the `/wb-decide` step 2b
   procedure (sweep, then each draft: accept / edit / dismiss / leave) before the
   Handoffs entry, and the entry's **Done** says how many were recorded, dismissed and

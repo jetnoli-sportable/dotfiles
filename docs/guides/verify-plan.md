@@ -29,8 +29,7 @@ the document, and `/close-out` treats them as claims to prove.
 
 Before `/ce-plan` on non-trivial work, especially work with something you
 will check by hand. Not for a one-line fix, and not for checking behaviour
-that has already shipped (that is `checks.md` and the
-[verify-behaviour](verify-behaviour.html) watcher).
+that has already shipped (that is the task's `checks.md` checklist).
 
 ## How a task goes through it
 

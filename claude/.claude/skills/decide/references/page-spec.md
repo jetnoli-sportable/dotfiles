@@ -42,7 +42,7 @@ mark code. Everything is set as text, never as HTML.
 | `area` | no | Groups rows under a collapsible heading with an "x of y" count, in the order areas first appear. Rows with no area go under "Other" when any item has one. |
 | `context` | no | Text inside the "Evidence and details" fold. |
 | `blocks` | no | Evidence blocks inside the fold, in order. See Blocks. |
-| `fields` | no | `[{ "key", "label", "value", "placeholder"?, "wide"? }]`: editable text inputs, such as a breakdown child's slug, goal, size and depends_on. |
+| `fields` | no | `[{ "key", "label", "value", "placeholder"?, "wide"? }]`: editable text inputs, such as a task's slug, goal, size and depends_on. |
 | `links` | no | `[{ "label", "href" }]` chips inside the fold. |
 | `kind` | no | `"triage"` marks a code-review finding (see Triage items). |
 

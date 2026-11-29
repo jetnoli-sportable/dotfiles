@@ -128,7 +128,7 @@ is the newest file in the dossier's `handoffs/` whose frontmatter says
 stamp plus any auto files in `handoffs/` newer than it as the "gap" step 3 describes.
 If `notes.md` in the dossier changed since the saved entry's timestamp, say so in
 the one-line statement; read it only when Jet points to it. Step 3's freshness
-check reads the files in `decisions/` (or the generated `decisions.md` view, which is not in git; `wb views <task>` rebuilds it).
+check reads the files in `decisions/` (or `wb-store show <stem>` for an overview).
 See `docs/wb-guide.md`, "Dossier layout".
 
 Two shapes of handoff entry exist, in the task file's one entry and in each

@@ -84,8 +84,7 @@
         "path": "claude/.claude/skills",
         "tags": "claude",
         "guideOverrides": {
-          "handoff": "docs/handoff-guide.html",
-          "wb-breakdown": "docs/wb-guide.html#wb-breakdown--split-an-oversized-task-into-a-family"
+          "handoff": "docs/handoff-guide.html"
         }
       },
       {

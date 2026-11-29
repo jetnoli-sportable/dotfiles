@@ -99,7 +99,7 @@ handoff_bootstrap_gap() {
 
 # handoff_append_followup <task_file> <line> — record <line> as a follow-up
 # of the task: an open-items/ record in its dossier (the route
-# `wb append <task> Follow-ups` takes), with the views rebuilt. This is the
+# `wb append <task> Follow-ups` takes). This is the
 # durable channel R3 establishes for exactly this kind of note (R11), so a
 # spawn nobody is watching the terminal for doesn't leave the gap's only
 # record in a scrollback buffer. The caller already holds the task lock,

@@ -148,7 +148,7 @@ then pass "a </script in a sentence builds map.html with one closing tag per scr
 
 for PAGE in shaping.html map.html; do
   H="$WORK/b1/$PAGE"
-  # Page metadata comment (the format wb.sh _wb_page_meta reads).
+  # Page metadata comment (the format wb-store's page reader reads).
   if python3 - "$H" <<'PYEOF'
 import sys
 lines = open(sys.argv[1], encoding="utf-8").read().split("\n")

@@ -63,9 +63,6 @@
 #                                    status; missing: task-file path), see wb_reconcile_collect;
 #                                    duplicate rows (see wb_reconcile_collect_duplicates)
 #                                    follow the orphan/missing rows
-#   wb breakdown --apply <buffer>    execute an approved /wb-breakdown proposal buffer:
-#                                    create the children, migrate the worktree, move
-#                                    follow-ups — the feature's only task-store write path
 #   wb unsafe-rewind "<reason>"      write a time-limited escape-hatch sentinel a git hook honors for a deliberate rewind
 #   wb append <task> <heading> [<body>|-]
 #                                    write <body> to <task> under the per-task lock (fail-loud on
@@ -83,7 +80,7 @@
 #   wb decide-supersede <task> <old-id> [<body>|-]
 #                                    write the new decision (body or stdin) with
 #                                    supersedes: [<old-id>], flip the old decision file to
-#                                    status: superseded, rebuild the views — one locked step; an
+#                                    status: superseded — one locked step; an
 #                                    unknown or already-superseded <old-id> exits 1, nothing written
 #   wb decide-path [--task <task>] [--page <slug>]
 #                                    print a fresh path for /decide's answers: the buffer's answer
@@ -121,8 +118,7 @@
 #                                    exact id, else a case-insensitive substring of the id or
 #                                    title matching exactly one open item (several: exit 1 and
 #                                    list them; none, or already done: exit 1). Sets
-#                                    status: closed + closed: <date> (and "Closed <date>: <note>"),
-#                                    views rebuilt
+#                                    status: closed + closed: <date> (and "Closed <date>: <note>")
 #   wb continue stage [<task>]       what /wb-save calls after writing its entry: record the live
 #                                    Handoffs entry as a `ready` continue request (one per task)
 #   wb continue arm [--decline] [<task>]
@@ -137,11 +133,6 @@
 #                                    Jet's own release of a ready, failed or armed request: the same
 #                                    checks as the Stop hook, then the restart (live even in shadow
 #                                    mode), started detached; one line per task released or refused
-#   wb views <task>... | --all       rebuild the generated views (decisions.md, handoffs.md,
-#                                    index.md) under each task's lock; they are not in git, so run
-#                                    it in a fresh clone (the store's post-merge and post-rewrite
-#                                    hooks run it for the dossiers a pull changed); a task with no
-#                                    dossier yet is left alone
 #   wb family <task> [--sessions|--reseed|--concepts]
 #                                    print <task>'s family stems (top parent first, then every
 #                                    descendant), read-only and tmux-free; --sessions prints
@@ -689,8 +680,7 @@ wb_sanitize() { local s="${1//\//-}"; s="${s//./-}"; s="${s//|/-}"; echo "${s//:
 # "not one of …" error) and checked by anchoring it as a regex alternation.
 # Legal: one of the strict, uppercase XS|S|M|L|XL, or empty (blank means
 # "unset", which every reader treats as M — see ~/code/tasks/README.md
-# "Size"). Shared by cmd_set and _wb_breakdown_validate's per-child
-# `- size:` bullet. Lowercase is deliberately rejected rather than
+# "Size"). Used by cmd_set. Lowercase is deliberately rejected rather than
 # normalized (kept strict; normalization is a trivial follow-up if it ever
 # proves annoying in practice).
 WB_SIZE_VALUES="XS|S|M|L|XL"
@@ -701,7 +691,7 @@ _wb_valid_size() {
 
 # wb_resolve_parent_ref <ref> — validate <ref> (a "<repo>--<slug>" task-file
 # stem) exists in the store; print its path, or fail loudly. Shared by
-# `wb new --parent` and `wb reconcile --apply`'s create-task action so a
+# `wb new --parent` so a
 # parent must always be a real, pre-existing task file — never an arbitrary
 # string, same fail-loud-on-no-match convention as `wb resume`.
 wb_resolve_parent_ref() {
@@ -713,8 +703,7 @@ wb_resolve_parent_ref() {
 
 # wb_task_own_parent <candidate_parent_stem> <own_stem> — exit 0 (safe) when
 # candidate is NOT own_stem's own file; exit 1 (self-reference) when it is.
-# Single shared check for the write path (wb new --parent, wb reconcile
-# --apply's create-task action) and the picker's grouping read path so the
+# Single shared check for the write path (wb new --parent) and the picker's grouping read path so the
 # rule can't drift between call sites.
 wb_task_own_parent() {
   [ "$1" != "$2" ] || return 1
@@ -790,7 +779,7 @@ wb_family_close_target() {
 # printing their OWN existing "not a wb task session" wording so a session
 # without @task (every session that predates this feature, and any
 # non-cmd_new session) stays byte-for-byte unchanged (characterized in
-# wb-breakdown.test.sh's coherence section before this landed).
+# the old wb-breakdown tests before this landed).
 wb_session_task_file() {
   local session="$1" task_ref="" repo="" slug=""
   if [ $# -ge 4 ]; then
@@ -848,14 +837,14 @@ wb_tsv_split() {
 # ---------------------------------------------------------------------------
 # Lock integration (U3) — the caller-side dead-holder retry layer built on
 # top of wb-locks.sh's (U1) generic, liveness-agnostic primitives. Every
-# cmd_*/wb_reconcile_action_* call site below (and handoff.sh's own write
+# cmd_* call site below (and handoff.sh's own write
 # site) uses wb_task_lock_acquire_guarded instead of calling
 # wb_task_lock_acquire directly, so the retry decision lives in exactly one
 # place.
 # ---------------------------------------------------------------------------
 
 # wb_task_lock_acquire_guarded <task_file> — the ONE call site every cmd_*
-# verb, wb_reconcile_action_*, and handoff.sh's own write site uses instead
+# verb and handoff.sh's own write site uses instead
 # of calling wb_task_lock_acquire directly. wb_task_lock_acquire (U1) never
 # auto-retries by design (W9) — retry is explicitly a caller-level decision,
 # and this is that caller.
@@ -890,7 +879,7 @@ wb_task_lock_acquire_guarded() {
 }
 
 # _wb_lock_trap_append_if_top_level <cleanup-command> — every cmd_*/
-# wb_reconcile_action_*/handoff.sh call site below uses THIS instead of
+# handoff.sh call site below uses THIS instead of
 # calling wb_lock_trap_append (U1) directly, guarding it on
 # `$BASH_SUBSHELL = 0` (i.e. this process IS the top-level shell, not a
 # subshell forked for a command substitution, background job, or explicit
@@ -910,7 +899,7 @@ wb_task_lock_acquire_guarded() {
 # trap the ENCLOSING caller happened to have installed — which in every
 # existing test file is a destructive `trap 'rm -rf "$FIXTURE" ...' EXIT`.
 # Confirmed live while building wb-lock-integration.test.sh: wrapping
-# wb_reconcile_action_merge in `$(...)` to capture its stderr silently
+# a write action in `$(...)` to capture its stderr silently
 # deleted the test's own fixture mid-run, and the SAME shape broke
 # wb-pause.test.sh's `out="$(cmd_pause "$SESSION" 2>&1)"` the moment
 # cmd_pause gained its own wb_lock_trap_append call.
@@ -922,8 +911,8 @@ wb_task_lock_acquire_guarded() {
 # safety net is pure redundancy there, so skipping it costs nothing.
 #
 # Installs at most once per top-level process (_WB_LOCK_TRAP_INSTALLED),
-# regardless of how many cmd_*/wb_reconcile_action_* calls run in it — e.g.
-# `wb reconcile --apply` looping over N checked findings would otherwise
+# regardless of how many cmd_* calls run in it — e.g. a loop over N
+# writes in one process would otherwise
 # re-append the identical `wb_task_lock_release_all` cleanup N times, and
 # wb_lock_trap_append's own `trap -p EXIT` + eval re-parse of the whole
 # accumulated trap string on every call makes that cost grow with N, not
@@ -1189,9 +1178,7 @@ _wb_seed_concepts_file() {
 # caller explicitly passed a value for it (parent/depends_on) — an
 # explicit value always wins, same precedent `parent:` already set below.
 # <parent_ref>/<file_override>/<depends_on_csv> are all
-# optional (default to empty) so wb_reconcile_action_create_task's
-# pre-existing 3/4-arg calls keep working unchanged — it never sets
-# `parent:`. <file_override> is KTD7's directional escape hatch for `wb
+# optional (default to empty), so 3/4-arg calls keep working unchanged. <file_override> is KTD7's directional escape hatch for `wb
 # resume`: post-migration, a continuing child's own branch:/worktree: equal
 # the PARENT's original identity, so re-deriving the task file from
 # repo+slug via wb_task_file would resolve back to the PARENT's file —
@@ -1325,8 +1312,8 @@ wb_seed_task_planned() {
   if [ ! -f "$file" ]; then
     mkdir -p "$TASKS_DIR"
     # title is free-text (e.g. a Jira ticket summary) — never through awk -v,
-    # same reasoning as wb_seed_planned_child's own title fix: getline from a
-    # temp file instead of splicing via -v, which would mangle backslashes.
+    # getline from a temp file instead of splicing via -v, which would
+    # mangle backslashes.
     local titlefile; titlefile="$(mktemp)"
     printf '%s' "$title" > "$titlefile"
     awk -v repo="$repo" -v branch="$slug" -v status="$status_override" \
@@ -1417,84 +1404,6 @@ _wb_new_seed() {
     c+="${nl}${nl}**Seen:**${nl}${nl}**Expected:**${nl}${nl}**Repro:**"
   fi
   _wb_write_atomic "$bdir/brief.md" "$c"
-}
-
-# wb_seed_planned_child <repo> <slug> <parent_ref> [<title>] — KTD3's child
-# seeder for `wb breakdown --apply` (U3): creates a NEW planned child task
-# file and NOTHING ELSE. <title> is the buffer's own editable "goal:" line
-# (U3's "frontmatter + goal title" — the family's whole point is
-# session-sized, human-named slices, not slug-derived titles); when omitted
-# it falls back to the slug-derived form wb_seed_task/wb_seed_task_planned
-# already use. Unlike wb_seed_task_planned (which fills blanks on an
-# existing file and is reachable as the public `wb new --planned` verb),
-# this function ALWAYS creates fresh and REFUSES on collision — an existing
-# file at this stem means cmd_breakdown's own validation pass failed to
-# catch a collision upstream, never something to merge into. Not a public
-# verb; called only from cmd_breakdown's locked apply, which already holds
-# this file's path lock before calling in (this function does no locking of
-# its own).
-#
-# `status:` is left exactly as TEMPLATE.md has it (`planned`) — no
-# substitution rule, matching wb_seed_task_planned's own new-file branch.
-# `worktree:` is likewise left blank/untouched: wb_reconcile_collect only
-# flags a MISSING worktree when both a task's repo: AND worktree: are set,
-# so a planned child with a blank worktree: produces zero reconcile
-# findings (AE2). `parent:` is set unconditionally — a child always has
-# one, unlike wb_seed_task_planned's optional 3rd arg.
-#
-# The child's `## Plan` body is read from stdin (the buffer-carried plan
-# text) and landed via _wb_insert_plan_body — see that function's own
-# comment for why this never touches awk -v.
-#
-# Optional trailing <size> (XS|S|M|L|XL, already validated by the caller) and
-# <depends_on> (comma-joined, already-resolved `<repo>--<slug>` stems —
-# _wb_breakdown_execute does the raw-slug → stem resolution) are written
-# via wb_set_frontmatter ONLY when non-empty, so an unset value leaves the
-# template's blank line intact (blank size: reads as M; blank depends_on:
-# is "no blockers"). Trailing + optional keeps every existing 3/4-arg call
-# byte-identical in behavior.
-wb_seed_planned_child() {
-  local repo="$1" slug="$2" parent="$3"
-  local title="${4:-${slug//-/ }}"
-  local size="${5:-}" depends_on="${6:-}"
-  local disp_slug; disp_slug="$(wb_sanitize "$slug")"
-  local file; file="$(wb_task_file "$repo" "$disp_slug")"
-
-  if [ -f "$file" ]; then
-    echo "wb_seed_planned_child: $file already exists — refusing to overwrite" >&2
-    return 1
-  fi
-
-  mkdir -p "$TASKS_DIR"
-  local body; body="$(cat)"
-
-  # title is free-text (the buffer's own editable "goal:" line) and MUST NOT
-  # go through awk -v — same reasoning as _wb_insert_plan_body's body
-  # (awk's C escape-sequence processing on a -v assignment would mangle a
-  # goal containing \n/\t/\K, splitting the generated # <title> heading
-  # across lines). Read via getline from a temp file instead, exactly like
-  # every other free-text value this feature seeds.
-  local titlefile; titlefile="$(mktemp)"
-  printf '%s' "$title" > "$titlefile"
-
-  awk -v repo="$repo" -v branch="$slug" -v parent="$parent" \
-      -v created="$(date +%F)" -v titlefile="$titlefile" '
-    BEGIN { infm = 0; getline title < titlefile; close(titlefile) }
-    /^---$/     { infm++; print; next }
-    infm == 1 && /^repo:/     { print "repo: " repo; next }
-    infm == 1 && /^branch:/   { print "branch: " branch; next }
-    infm == 1 && /^parent:/   { print "parent: " parent; next }
-    infm == 1 && /^created:/  { print "created: " created; next }
-    infm == 2 && /^# Title/   { print "# " title; next }
-    { print }
-  ' "$TASKS_DIR/TEMPLATE.md" > "$file"
-  rm -f "$titlefile"
-
-  wb_fm_write "$file" ${size:+size "$size"} ${depends_on:+depends_on "$depends_on"}
-
-  _wb_new_seed "$file" "$body"
-  _wb_insert_plan_body "$file" "$body"
-  echo "$file"
 }
 
 # wb_layout_session <session> <dir> <start_agent> [<agent_cmd>] —
@@ -1806,7 +1715,7 @@ _wb_task_wt_slug() {
 # _wb_new_add_worktree <repo_dir> <repo> <slug> <branch> <worktree_path>
 #   <own_task_file> <depends_on_csv> — create <worktree_path> on <branch>.
 # <branch> is the task file's pre-set `branch:` when it has one (seeding
-# tools — wb breakdown, /handoff, weekly-review — fill it with names like
+# tools — /handoff, weekly-review, and the retired wb breakdown — fill it with names like
 # feat/foo or fix/foo long before `wb new` runs), otherwise the slug. Every
 # branch-keyed lookup (PR badges, the open-PR check in `wb down`, `wb done`'s
 # merged check, a dependent's stacking in _wb_new_start_point) reads that
@@ -2150,8 +2059,7 @@ cmd_new() {
     # wb_seed_task_planned's own `echo "$file"` convention.
     #
     # A `## Plan` body (--body -/--body-file, jira or not) lands on a new file, and
-    # --jira <url> extends this path (KTD3) for wb-breakdown's ticket-parent
-    # seeding: stamps `jira:` — an extension of this same locked seed, never
+    # --jira <url> extends this path (KTD3) for ticket-parent seeding: stamps `jira:` — an extension of this same locked seed, never
     # a duplicate path.
     # wb_seed_task_planned's own fill-blanks-only semantics already give
     # KTD9's find-or-create behavior for free (an existing task at this
@@ -2599,8 +2507,7 @@ cmd_restart() {
 # ---------------------------------------------------------------------------
 # wb reconcile — drift detection (task store vs. git worktree reality)
 # ---------------------------------------------------------------------------
-# Detection only. The review-doc + six-action flow over these findings is a
-# separate, still-pending unit — this just reports.
+# Detection only: it reports and never changes a task or worktree.
 
 # wb_reconcile_repos — every repo directory to scan for orphaned worktrees.
 # Indirection point so tests can stub in fixture repos instead of scanning
@@ -2842,8 +2749,6 @@ wb_reconcile_collect_duplicates() {
 
 cmd_reconcile() {
   case "${1:-}" in
-    --review)  shift; wb_reconcile_generate_review "$@"; return ;;
-    --apply)   shift; wb_reconcile_apply "$@"; return ;;
     # R28/KTD5: publish wb_reconcile_collect's existing TSV verbatim rather
     # than reshaping it — a caller (the weekly review, U7) parses THIS,
     # never wb_reconcile_collect directly, so a future internal refactor of
@@ -2902,806 +2807,6 @@ cmd_reconcile() {
   fi
 }
 
-# ---------------------------------------------------------------------------
-# wb reconcile --review / --apply — the persistent review doc + six-action
-# flow (U7). Each finding renders with a `<!-- wb-reconcile: ... -->`
-# marker carrying its identifying fields, immune to whatever the user edits
-# around it — --apply reads markers back, not prose.
-#
-# "merge with task" on an orphaned worktree IS attaching: it has no task file
-# of its own, so there is nothing else to combine. On a MISSING-worktree
-# finding (two real task files) it is reported and skipped: each task's
-# records are files in its own dossier, and two tasks are merged by hand.
-# ---------------------------------------------------------------------------
-
-# wb_reconcile_report_path — logs/reconcile.md in THIS repo (dotfiles).
-wb_reconcile_report_path() {
-  local root
-  root="$(git -C "$SCRIPT_DIR" rev-parse --show-toplevel 2>/dev/null)" || true
-  [ -n "$root" ] || root="$CODE_DIR/dotfiles"
-  printf '%s/logs/reconcile.md\n' "$root"
-}
-
-# wb_reconcile_generate_review — (re)writes the persistent review doc from
-# a fresh detection pass, then opens it for editing. Refuses to clobber a
-# prior report that still has unchecked findings (R17) — an unresolved
-# review is work in progress, not something to silently discard.
-wb_reconcile_generate_review() {
-  local path; path="$(wb_reconcile_report_path)"
-  if [ -f "$path" ] && grep -q '<!-- wb-reconcile:' "$path" && grep -qE '^- \[ \]' "$path"; then
-    echo "wb reconcile --review: $path has unresolved findings from a prior review." >&2
-    echo "wb reconcile --review: check/act on them (or delete the file) before re-running." >&2
-    return 1
-  fi
-
-  mkdir -p "$(dirname "$path")"
-  local n=0 line kind repo branch worktree extra
-  local -a f
-  {
-    echo "# wb reconcile — review"
-    echo
-    echo "> Check the action(s) you want for each finding, save and close."
-    echo "> Run \`wb reconcile --apply\` to execute what you checked — nothing"
-    echo "> here is automatic, an unchecked finding is left exactly as-is."
-    while IFS= read -r line; do
-      wb_tsv_split "$line" f
-      kind="${f[0]}"; repo="${f[1]}"; branch="${f[2]}"; worktree="${f[3]}"; extra="${f[4]}"
-      n=$((n + 1))
-      echo
-      if [ "$kind" = orphan ]; then
-        echo "## $n. orphaned worktree — $repo / $branch"
-        echo
-        echo "<!-- wb-reconcile: kind=orphan repo=$repo branch=$branch worktree=$worktree -->"
-        echo
-        echo "- Worktree: \`$worktree\`"
-        echo "- Merge status: $extra"
-      else
-        echo "## $n. missing worktree — $repo / $(basename "$extra" .md)"
-        echo
-        echo "<!-- wb-reconcile: kind=missing repo=$repo branch=$branch worktree=$worktree taskfile=$extra -->"
-        echo
-        echo "- Task file: \`$(basename "$extra")\`"
-        echo "- Missing worktree: \`$worktree\`"
-      fi
-      echo
-      echo "- [ ] do nothing"
-      echo "- [ ] remove"
-      echo "- [ ] discuss"
-      echo "- [ ] create a task (optional parent: \`___\`)"
-      echo "- [ ] attach to task: \`___\`"
-      # Two real task files are merged by hand, so a missing-worktree
-      # finding doesn't offer it (wb_reconcile_action_merge).
-      if [ "$kind" = orphan ]; then echo "- [ ] merge with task: \`___\`"; fi
-    done < <(wb_reconcile_collect)
-    [ "$n" -eq 0 ] && { echo; echo "No drift found."; }
-  } > "$path"
-
-  echo "wb reconcile --review: wrote $path ($n finding(s))"
-  [ "$n" -gt 0 ] && wb_open_buffer "$path"
-}
-
-# wb_reconcile_action_remove <kind> <repo> <branch> <worktree> <taskfile>
-wb_reconcile_action_remove() {
-  local kind="$1" repo="$2" branch="$3" worktree="$4" taskfile="$5" repo_dir
-  if [ "$kind" = orphan ]; then
-    repo_dir="$(wb_repo_dir "$repo")"
-    if [ -d "$repo_dir/$worktree" ]; then
-      git -C "$repo_dir" worktree remove "$repo_dir/$worktree" --force
-    fi
-    git -C "$repo_dir" branch -D "$branch" 2>/dev/null || true
-    echo "wb reconcile --apply: removed $repo/$worktree and branch $branch"
-  else
-    # W10: a bare `rm -f` racing another writer's tmp+mv can resurrect the
-    # file if unlocked — lock the target task file for this remove too.
-    _wb_lock_trap_append_if_top_level wb_task_lock_release_all
-    wb_task_lock_acquire_guarded "$taskfile" || return $?
-    if [ -f "$taskfile" ]; then
-      rm -f "$taskfile"
-      echo "wb reconcile --apply: removed stale task file $taskfile"
-    else
-      echo "wb reconcile --apply: $taskfile already gone, nothing to remove" >&2
-    fi
-    wb_task_lock_release "$taskfile"
-  fi
-}
-
-# wb_reconcile_action_create_task <kind> <repo> <branch> <worktree> [<parent_ref>]
-wb_reconcile_action_create_task() {
-  local kind="$1" repo="$2" branch="$3" worktree="$4" parent="${5:-}"
-  if [ "$kind" != orphan ]; then
-    echo "wb reconcile --apply: 'create a task' is a no-op on a missing-worktree finding (a task already exists) — skipping" >&2
-    return 0
-  fi
-  if [ -n "$parent" ]; then
-    if ! wb_resolve_parent_ref "$parent" >/dev/null; then
-      echo "wb reconcile --apply: skipping this finding's create-task action — invalid parent" >&2
-      return 0
-    fi
-    if ! wb_task_own_parent "$parent" "${repo}--$(wb_sanitize "$branch")"; then
-      echo "wb reconcile --apply: skipping this finding's create-task action — --parent cannot be the task's own reference" >&2
-      return 0
-    fi
-  fi
-  # Same W5 shape as cmd_new: acquire in THIS (outer) scope before the
-  # $(wb_seed_task ...) command substitution, using the wb_task_file-derived
-  # path — wb_seed_task's own file resolution is repo + sanitize(branch).
-  local file; file="$(wb_task_file "$repo" "$(wb_sanitize "$branch")")"
-  _wb_lock_trap_append_if_top_level wb_task_lock_release_all
-  wb_task_lock_acquire_guarded "$file" || return $?
-  local was_new=0; [ -f "$file" ] || was_new=1
-  file="$(wb_seed_task "$repo" "$branch" "$worktree" "$parent")"
-  # Like every other way a task is born: brief.md and a ## Now placeholder.
-  [ "$was_new" = 0 ] || _wb_new_seed "$file"
-  wb_task_lock_release "$file"
-  echo "wb reconcile --apply: created task $file (status: doing)"
-}
-
-# wb_reconcile_action_attach <kind> <repo> <worktree> <target_basename>
-wb_reconcile_action_attach() {
-  local kind="$1" worktree="$2" target="$3" target_file
-  if [ "$kind" != orphan ]; then
-    echo "wb reconcile --apply: 'attach to task' doesn't apply to a missing-worktree finding (it already is one); to combine two tasks, merge them by hand — skipping" >&2
-    return 0
-  fi
-  target_file="$TASKS_DIR/$target"
-  if [ ! -f "$target_file" ]; then
-    echo "wb reconcile --apply: attach target '$target' not found in $TASKS_DIR — skipping this finding" >&2
-    return 0
-  fi
-  _wb_lock_trap_append_if_top_level wb_task_lock_release_all
-  wb_task_lock_acquire_guarded "$target_file" || return $?
-  wb_set_frontmatter "$target_file" worktree "$worktree"
-  wb_task_lock_release "$target_file"
-  echo "wb reconcile --apply: attached $worktree to $target_file"
-}
-
-# wb_reconcile_action_merge <kind> <repo> <branch> <worktree> <taskfile> <target>
-# For an orphan finding, merge == attach (no task content of its own to
-# combine). For a missing-worktree finding there is no automatic merge: each
-# task's records are files in its own dossier, so two tasks are merged by
-# hand. The finding is reported and skipped.
-wb_reconcile_action_merge() {
-  local kind="$1" worktree="$4" taskfile="$5" target="$6"
-  if [ "$kind" = orphan ]; then
-    wb_reconcile_action_attach "$kind" "$worktree" "$target"
-    return
-  fi
-  echo "wb reconcile --apply: not merging $taskfile and $TASKS_DIR/$target — each task's records are files in its own dossier and no automatic merge exists; merge them by hand — skipping this finding" >&2
-  return 0
-}
-
-# wb_reconcile_apply — parse the closed review doc's marker-delimited
-# blocks and execute exactly the checked actions.
-wb_reconcile_apply() {
-  local path; path="$(wb_reconcile_report_path)"
-  [ -f "$path" ] || { echo "wb reconcile --apply: no report at $path — run 'wb reconcile --review' first" >&2; return 1; }
-
-  local -a blocks=()
-  local block="" line in_block=0
-  while IFS= read -r line; do
-    case "$line" in
-      '<!-- wb-reconcile: '*)
-        [ "$in_block" = 1 ] && blocks+=("$block")
-        block="$line"$'\n'; in_block=1 ;;
-      *)
-        [ "$in_block" = 1 ] && block+="$line"$'\n' ;;
-    esac
-  done < "$path"
-  [ "$in_block" = 1 ] && blocks+=("$block")
-
-  local applied_count=0 skipped_count=0
-  local b kind repo branch worktree taskfile target
-  for b in "${blocks[@]}"; do
-    kind="$(printf '%s' "$b" | grep -oP 'kind=\K[^ ]+' | head -1)"
-    repo="$(printf '%s' "$b" | grep -oP 'repo=\K[^ ]+' | head -1)"
-    branch="$(printf '%s' "$b" | grep -oP 'branch=\K[^ ]*' | head -1)"
-    worktree="$(printf '%s' "$b" | grep -oP 'worktree=\K[^ ]*' | head -1)"
-    taskfile="$(printf '%s' "$b" | grep -oP 'taskfile=\K[^ ]+' | head -1)"
-
-    if printf '%s' "$b" | grep -qE '^- \[x\] do nothing'; then
-      continue
-    elif printf '%s' "$b" | grep -qE '^- \[x\] discuss'; then
-      continue
-    elif printf '%s' "$b" | grep -qE '^- \[x\] remove'; then
-      # Every action call below is guarded with `|| { ...; continue; }`:
-      # each one now goes through a lock (W10), which can return 75 on
-      # contention -- routine, not rare, at this feature's ~10-concurrent-
-      # agent scale. wb.sh runs under `set -e`, so an UNGUARDED bare call
-      # here would abort this WHOLE --apply batch on the very first
-      # contended finding, silently skipping every finding after it with
-      # no report distinguishing "skipped" from "intentionally left
-      # alone" — degrade to a per-finding skip instead.
-      wb_reconcile_action_remove "$kind" "$repo" "$branch" "$worktree" "$taskfile" \
-        || { echo "wb reconcile --apply: skipped this finding (remove, rc=$?)" >&2; skipped_count=$((skipped_count + 1)); continue; }
-      applied_count=$((applied_count + 1))
-    elif printf '%s' "$b" | grep -qE '^- \[x\] create a task'; then
-      local parent_ref=""
-      # shellcheck disable=SC2016  # literal backticks in the message/pattern, not an expansion
-      parent_ref="$(printf '%s' "$b" | grep -oP 'create a task \(optional parent: `\K[^`]+' | head -1)"
-      [ "$parent_ref" != '___' ] || parent_ref=""
-      wb_reconcile_action_create_task "$kind" "$repo" "$branch" "$worktree" "$parent_ref" \
-        || { echo "wb reconcile --apply: skipped this finding (create a task, rc=$?)" >&2; skipped_count=$((skipped_count + 1)); continue; }
-      applied_count=$((applied_count + 1))
-    elif printf '%s' "$b" | grep -qP "^- \[x\] attach to task: \`[^\`_]+\`"; then
-      # shellcheck disable=SC2016  # literal backticks in the message/pattern, not an expansion
-      target="$(printf '%s' "$b" | grep -oP '^- \[x\] attach to task: `\K[^`]+' | head -1)"
-      wb_reconcile_action_attach "$kind" "$worktree" "$target" \
-        || { echo "wb reconcile --apply: skipped this finding (attach to task, rc=$?)" >&2; skipped_count=$((skipped_count + 1)); continue; }
-      applied_count=$((applied_count + 1))
-    elif printf '%s' "$b" | grep -qP "^- \[x\] merge with task: \`[^\`_]+\`"; then
-      # shellcheck disable=SC2016  # literal backticks in the message/pattern, not an expansion
-      target="$(printf '%s' "$b" | grep -oP '^- \[x\] merge with task: `\K[^`]+' | head -1)"
-      wb_reconcile_action_merge "$kind" "$repo" "$branch" "$worktree" "$taskfile" "$target" \
-        || { echo "wb reconcile --apply: skipped this finding (merge with task, rc=$?)" >&2; skipped_count=$((skipped_count + 1)); continue; }
-      applied_count=$((applied_count + 1))
-    fi
-  done
-
-  if [ "$skipped_count" -gt 0 ]; then
-    echo "wb reconcile --apply: $applied_count applied, $skipped_count skipped (contended or otherwise failed — re-run \`wb reconcile --apply\` to retry the skipped finding(s); the review doc is unchanged, so already-applied findings won't be re-applied)" >&2
-  fi
-}
-
-# ---------------------------------------------------------------------------
-# wb breakdown — split one oversized task into a linked parent/child family
-# (docs/plans/2026-07-12-001-feat-wb-breakdown-skill-plan.md). U2 builds the
-# buffer grammar's parse + validate half only — no store writes here; U3
-# adds the locked apply execution on top of this same parse/validate core.
-# ---------------------------------------------------------------------------
-
-# _wb_bd_checkbox_state <line> — classify a line against KTD1's checkbox
-# grammar. "extra indentation" and `*` bullets are accepted forms (test
-# scenario); a line that LOOKS like an attempted checkbox (bullet + `[`)
-# but doesn't match the strict well-formed shape is "malformed", never
-# silently "none" — KTD1: never silently treated as unchecked. Anything
-# that doesn't even attempt a checkbox (a bare `- goal: ...` bullet, a
-# blockquote, prose) is "none".
-_wb_bd_checkbox_state() {
-  local line="$1"
-  if [[ "$line" =~ ^[[:space:]]*[-*][[:space:]]+\[([[:space:]xX])\][[:space:]] ]]; then
-    case "${BASH_REMATCH[1]}" in
-      x|X) echo checked ;;
-      *)   echo unchecked ;;
-    esac
-    return 0
-  fi
-  if [[ "$line" =~ ^[[:space:]]*[-*][[:space:]]*\[ ]]; then
-    echo malformed
-    return 0
-  fi
-  echo none
-}
-
-# _wb_bd_field <block-text> <key> — extract key=value from <block-text>'s
-# own opening marker line (its first line, always a `block=...` marker by
-# construction of _wb_breakdown_parse_blocks).
-_wb_bd_field() {
-  printf '%s' "$1" | head -1 | grep -oP "(?<= )$2=\K[^ ]+"
-}
-
-# _wb_bd_bullet <block-text> <key> — the value of the block's first
-# `- <key>: <value>` bullet (the editable per-child fields: goal, size,
-# depends_on); empty when the bullet is absent or has no value.
-#
-# Only the block HEADER is searched — everything before the block's
-# `begin-plan` marker. The plan body is free-form markdown that may itself
-# contain a line like `- depends_on: …` or `- size: …`, and a header bullet
-# left blank (the default, per SKILL.md's blank-unless-verified rule) must
-# not fall through to it. GNU grep -o prints nothing for an empty match, so
-# a `\K.*`-style extraction over the whole block did exactly that
-# fall-through — the first matching LINE has to win, value or not. Trailing
-# whitespace is trimmed.
-_wb_bd_bullet() {
-  printf '%s\n' "$1" \
-    | awk '/<!-- wb-breakdown: begin-plan/ { exit } { print }' \
-    | grep -P "^\s*-\s+$2:" | head -1 \
-    | sed -E "s/^[[:space:]]*-[[:space:]]+$2:[[:space:]]*//; s/[[:space:]]*$//" || true
-}
-
-# _wb_bd_resolve_deps <repo> <deps_raw> — turn a buffer's raw `- depends_on:`
-# value into the comma-joined `<repo>--<slug>` stem list the frontmatter
-# stores. Split on commas; per token strip backticks + edge whitespace and
-# skip empties; a token already containing `--` is a full stem (an external
-# or cross-repo dep) kept verbatim; a bare token is a sibling's RAW slug and
-# becomes <repo>--<wb_sanitize(token)> — the same raw-slug-resolved-at-apply
-# convention migrate/move targets use. NO existence check (D2/R4): a
-# same-apply sibling needn't be seeded yet, and readers already fail open
-# on a dangling depends_on: (README "Dependencies").
-#
-# Shape checks live here too, so the validator (which calls this once,
-# discarding stdout, to turn a bad token into a hard parse error) and the
-# executor (which keeps the stdout) can never disagree on what's legal:
-# no interior whitespace in a token (wb_sanitize strips none, mirroring the
-# create-child slug rule), no `..`, a full stem may not contain `/` (it's
-# used verbatim as a filename stem — a bare slug's `/` is fine, it
-# sanitizes to `-`), and the RESOLVED stem must stay within
-# [A-Za-z0-9_.-] — the same charset the parent marker's repo= field is
-# held to. That last check is load-bearing, not cosmetic: the stem is fed
-# to wb_set_frontmatter's `awk -v`, which interprets backslash escapes, so
-# an unfiltered `\n` would inject a second frontmatter line into the child.
-# Returns 1 with the reason on stderr.
-_wb_bd_resolve_deps() {
-  local repo="$1" raw="$2" out="" tok
-  local -a toks
-  IFS=',' read -r -a toks <<< "$raw"
-  for tok in "${toks[@]}"; do
-    tok="${tok//\`/}"
-    tok="${tok#"${tok%%[![:space:]]*}"}"; tok="${tok%"${tok##*[![:space:]]}"}"
-    [ -n "$tok" ] || continue
-    if [[ "$tok" == *[[:space:]]* ]]; then
-      echo "token '$tok' contains whitespace (one backticked slug or <repo>--<slug> stem per comma)" >&2; return 1
-    fi
-    if [[ "$tok" == *..* ]]; then
-      echo "token '$tok' contains '..'" >&2; return 1
-    fi
-    case "$tok" in
-      *--*)
-        if [[ "$tok" == */* ]]; then
-          echo "full stem '$tok' must not contain '/'" >&2; return 1
-        fi ;;
-      *) tok="$repo--$(wb_sanitize "$tok")" ;;
-    esac
-    if [[ "$tok" =~ [^A-Za-z0-9_.-] ]]; then
-      echo "token '$tok' has characters outside [A-Za-z0-9_.-]" >&2; return 1
-    fi
-    out="${out:+$out,}$tok"
-  done
-  printf '%s' "$out"
-}
-
-# _wb_bd_plan_markers_ok <block-text> — exactly one begin-plan then exactly
-# one end-plan, in that order; anything else is unbalanced (KTD1: hard
-# parse error, never silently ignored).
-_wb_bd_plan_markers_ok() {
-  local block="$1" begins ends first_kind
-  begins="$(printf '%s' "$block" | grep -c '<!-- wb-breakdown: begin-plan')"
-  ends="$(printf '%s' "$block" | grep -c '<!-- wb-breakdown: end-plan')"
-  [ "$begins" -eq 1 ] && [ "$ends" -eq 1 ] || return 1
-  first_kind="$(printf '%s' "$block" | grep -oE '<!-- wb-breakdown: (begin|end)-plan' | head -1)"
-  [ "$first_kind" = "<!-- wb-breakdown: begin-plan" ]
-}
-
-# _wb_bd_plan_body <block-text> — lines strictly between begin-plan and
-# end-plan. Caller must have already confirmed _wb_bd_plan_markers_ok.
-_wb_bd_plan_body() {
-  printf '%s' "$1" | awk '
-    /<!-- wb-breakdown: begin-plan/ { inbody = 1; next }
-    /<!-- wb-breakdown: end-plan/   { inbody = 0; next }
-    inbody { print }
-  '
-}
-
-# _wb_breakdown_parse_blocks <path> <array_name> — split <path> into raw
-# block strings, one per `<!-- wb-breakdown: block=... -->` marker (mirrors
-# wb_reconcile_apply's own block splitter). begin-plan/end-plan sub-markers
-# stay embedded inside their owning block's text — only a `block=` marker
-# starts a NEW block.
-_wb_breakdown_parse_blocks() {
-  local path="$1"
-  local -n _wbd_out="$2"
-  _wbd_out=()
-  local block="" line in_block=0
-  while IFS= read -r line; do
-    case "$line" in
-      '<!-- wb-breakdown: block='*)
-        [ "$in_block" = 1 ] && _wbd_out+=("$block")
-        block="$line"$'\n'; in_block=1 ;;
-      *)
-        [ "$in_block" = 1 ] && block+="$line"$'\n' ;;
-    esac
-  done < "$path"
-  [ "$in_block" = 1 ] && _wbd_out+=("$block")
-}
-
-# _wb_breakdown_validate <path> — parse + validate a closed buffer. Prints
-# one TSV row per CONFIRMED (checked and valid) action to stdout:
-#   create\t<n>\t<repo>\t<raw_slug>\t<disp_slug>\t<title>
-#   migrate\t<raw_slug>\t<disp_slug>
-#   plan_rewrite\tparent
-#   move\t<raw_slug>\t<disp_slug>\t<bullet_text>
-# Hard parse errors (mangled/missing markers, duplicate n=, a second
-# migration line, a multi-parent buffer, a whitespace/backtick-bearing
-# slug) abort the WHOLE validate — nothing is trustworthy once the buffer's
-# own structure can't be trusted (KTD1). Per-item validation failures
-# (collisions, an unresolvable migration/move target) print a warning to
-# stderr and are simply left out of the stdout action list (reconcile's
-# warn-and-skip posture) — the caller decides what "skipped" means for
-# exit-code purposes.
-_wb_breakdown_validate() {
-  local path="$1"
-  [ -n "$path" ] || { echo "wb breakdown --apply: usage: wb breakdown --apply <buffer-path>" >&2; return 1; }
-  [ -s "$path" ] || { echo "wb breakdown --apply: no buffer at $path (or it's empty) — nothing to apply" >&2; return 1; }
-
-  # --- orphan-checkbox pre-pass: any real or attempted checkbox line before
-  # the first block= marker means a marker went missing/mangled above it. --
-  local line lineno=0 saw_marker=0 state
-  while IFS= read -r line; do
-    lineno=$((lineno + 1))
-    case "$line" in
-      '<!-- wb-breakdown: block='*) saw_marker=1; continue ;;
-    esac
-    [ "$saw_marker" = 0 ] || continue
-    state="$(_wb_bd_checkbox_state "$line")"
-    if [ "$state" != none ]; then
-      echo "wb breakdown --apply: checkbox-shaped line before any wb-breakdown block marker (line $lineno) — a block marker is missing or mangled: $line" >&2
-      return 2
-    fi
-  done < "$path"
-
-  local -a blocks=()
-  _wb_breakdown_parse_blocks "$path" blocks
-  [ "${#blocks[@]}" -gt 0 ] || { echo "wb breakdown --apply: $path has no wb-breakdown blocks — malformed or empty buffer" >&2; return 2; }
-
-  # --- structural (hard) checks across all blocks ---------------------------
-  local b kind n parent repo
-  local parent_stem="" seen_ns="" mig_count=0 approve_count=0
-  for b in "${blocks[@]}"; do
-    kind="$(_wb_bd_field "$b" block)"
-    parent="$(_wb_bd_field "$b" parent)"
-
-    if [ -z "$parent_stem" ]; then
-      parent_stem="$parent"
-    elif [ "$parent" != "$parent_stem" ]; then
-      echo "wb breakdown --apply: buffer references more than one parent ($parent_stem and $parent) — a breakdown buffer is single-parent" >&2
-      return 2
-    fi
-
-    if [ "$kind" = approve ]; then
-      # No plan body on this block — validate its own checkbox line for
-      # malformed-ness (never silently "none"), then move on; the actual
-      # checked/unchecked state is read separately by wb_breakdown_apply
-      # (approve is a run-level gate, not a create/migrate/move action row).
-      approve_count=$((approve_count + 1))
-      if [ "$approve_count" -gt 1 ]; then
-        echo "wb breakdown --apply: more than one Approve block in this buffer — a run-level gate must be singular, never silently pick one" >&2
-        return 2
-      fi
-      local aline; aline="$(printf '%s' "$b" | grep -P '^\s*[-*]\s*\[' | head -1)"
-      local astate; astate="$(_wb_bd_checkbox_state "$aline")"
-      if [ "$astate" = malformed ]; then
-        echo "wb breakdown --apply: malformed checkbox on the Approve line: $aline" >&2
-        return 2
-      fi
-      continue
-    fi
-
-    if ! _wb_bd_plan_markers_ok "$b"; then
-      echo "wb breakdown --apply: unbalanced begin-plan/end-plan markers in a $kind block (marker line: $(printf '%s' "$b" | head -1))" >&2
-      return 2
-    fi
-
-    if [ "$kind" = child ]; then
-      n="$(_wb_bd_field "$b" n)"
-      case " $seen_ns " in
-        *" $n "*) echo "wb breakdown --apply: duplicate n=$n across child blocks" >&2; return 2 ;;
-      esac
-      seen_ns="$seen_ns $n"
-
-      local -a create_lines=()
-      while IFS= read -r line; do
-        printf '%s' "$line" | grep -q 'create child:' && create_lines+=("$line")
-      done < <(printf '%s' "$b")
-      if [ "${#create_lines[@]}" -ne 1 ]; then
-        echo "wb breakdown --apply: child block n=$n must have exactly one 'create child:' line, found ${#create_lines[@]} (marker: $(printf '%s' "$b" | head -1))" >&2
-        return 2
-      fi
-      local cl_state; cl_state="$(_wb_bd_checkbox_state "${create_lines[0]}")"
-      if [ "$cl_state" = malformed ] || [ "$cl_state" = none ]; then
-        echo "wb breakdown --apply: malformed checkbox on child n=$n's create-child line: ${create_lines[0]}" >&2
-        return 2
-      fi
-      local raw_slug
-      # shellcheck disable=SC2016  # literal backticks in the pattern, not an expansion
-      raw_slug="$(printf '%s' "${create_lines[0]}" | grep -oP 'create child: `\K[^`]*')"
-      if [ -z "$raw_slug" ]; then
-        echo "wb breakdown --apply: child n=$n's create-child line has no backticked slug: ${create_lines[0]}" >&2
-        return 2
-      fi
-      if [[ "$raw_slug" == *[[:space:]]* ]] || [[ "$raw_slug" == *'`'* ]]; then
-        echo "wb breakdown --apply: child n=$n's slug \`$raw_slug\` contains whitespace or a backtick — wb_sanitize doesn't strip either: ${create_lines[0]}" >&2
-        return 2
-      fi
-
-      # repo= is a marker field, not a checkbox-line value like raw_slug, so
-      # it never went through the whitespace/backtick check above — but it
-      # feeds the exact same wb_task_file path-construction (and, once the
-      # child is seeded, its own repo: frontmatter, which cmd_new/cmd_resume/
-      # cmd_done later trust to build repo_dir="$CODE_DIR/$repo" for real git
-      # worktree operations). A repo value containing `/` or `..` would
-      # write/read outside $TASKS_DIR / $CODE_DIR entirely — restrict it to
-      # a plain repo basename, the same charset real repo directory names
-      # actually use (alphanumeric, `-`, `_`, `.`, including the `--` this
-      # store's own cross-repo naming convention relies on).
-      local repo_field; repo_field="$(_wb_bd_field "$b" repo)"
-      if [ -z "$repo_field" ] || [[ "$repo_field" == *[/]* ]] || [[ "$repo_field" == *..* ]] || [[ "$repo_field" =~ [^A-Za-z0-9_.-] ]]; then
-        echo "wb breakdown --apply: child n=$n's repo=$repo_field is missing or unsafe (must be a plain repo basename — no / or ..): $(printf '%s' "$b" | head -1)" >&2
-        return 2
-      fi
-    fi
-
-    if [ "$kind" = parent ]; then
-      local -a mig_lines_here=()
-      while IFS= read -r line; do
-        [ "$(_wb_bd_checkbox_state "$line")" = none ] && continue
-        printf '%s' "$line" | grep -qP 'migrate branch/worktree .* continuing child:' && mig_lines_here+=("$line")
-      done < <(printf '%s' "$b")
-      mig_count=$((mig_count + ${#mig_lines_here[@]}))
-      if [ "${#mig_lines_here[@]}" -gt 1 ]; then
-        echo "wb breakdown --apply: more than one migration line in the parent block (checked or not): ${mig_lines_here[*]}" >&2
-        return 2
-      fi
-      if [ "$mig_count" -gt 1 ]; then
-        echo "wb breakdown --apply: more than one migration line across the parent block" >&2
-        return 2
-      fi
-    fi
-  done
-
-  if [ -z "$parent_stem" ]; then
-    echo "wb breakdown --apply: no parent= field found on any block" >&2
-    return 2
-  fi
-
-  local parent_file parent_repo
-  parent_file="$(wb_resolve_parent_ref "$parent_stem")" || return 2
-  parent_repo="$(wb_get_frontmatter "$parent_file" repo)"
-  if ! _wb_bd_check_no_cycle "$parent_stem"; then
-    return 2
-  fi
-
-  # --- item-level validation + stdout action rows ---------------------------
-  local -a confirmed_child_stems=()
-  for b in "${blocks[@]}"; do
-    [ "$(_wb_bd_field "$b" block)" = child ] || continue
-    n="$(_wb_bd_field "$b" n)"
-    repo="$(_wb_bd_field "$b" repo)"
-    local create_line; create_line="$(printf '%s' "$b" | grep -P '^\s*[-*]\s+\[[ xX]\]\s+create child:' | head -1)"
-    [ "$(_wb_bd_checkbox_state "$create_line")" = checked ] || continue
-
-    local raw_slug disp_slug title size deps_raw
-    # shellcheck disable=SC2016  # literal backticks in the message/pattern, not an expansion
-    raw_slug="$(printf '%s' "$create_line" | grep -oP 'create child: `\K[^`]*')"
-    disp_slug="$(wb_sanitize "$raw_slug")"
-    title="$(_wb_bd_bullet "$b" goal)"
-    # `- size:` / `- depends_on:` are optional sibling bullets of `- goal:`
-    # (D1). A missing or blank bullet is fine (blank size reads as M); a
-    # NON-empty size outside the XS|S|M|L|XL enum is a hard parse error —
-    # whole-apply abort, like the block's other structural guards — never a
-    # silently-dropped value. depends_on is passed through RAW here; the
-    # execute side resolves slugs to stems (_wb_bd_resolve_deps).
-    size="$(_wb_bd_bullet "$b" size)"
-    deps_raw="$(_wb_bd_bullet "$b" depends_on)"
-    if ! _wb_valid_size "$size"; then
-      echo "wb breakdown --apply: child n=$n ($raw_slug) size '$size' is not one of $WB_SIZE_VALUES (or blank)" >&2
-      return 2
-    fi
-    local deps_err
-    if ! deps_err="$(_wb_bd_resolve_deps "$repo" "$deps_raw" 2>&1 >/dev/null)"; then
-      echo "wb breakdown --apply: child n=$n ($raw_slug) depends_on: $deps_err" >&2
-      return 2
-    fi
-    # A literal tab in any bullet value would split the tab-separated create
-    # row below and shift every later field (a tabbed goal lands its tail in
-    # the size slot, past the enum check above) — hard parse error, like the
-    # other structural guards.
-    case "$title$size$deps_raw" in
-      *$'\t'*)
-        echo "wb breakdown --apply: child n=$n ($raw_slug) goal/size/depends_on must not contain a tab character" >&2
-        return 2 ;;
-    esac
-
-    local collision=0
-    local other
-    for other in "${confirmed_child_stems[@]}"; do
-      [ "$other" != "$repo--$disp_slug" ] || { collision=1; break; }
-    done
-    if [ "$collision" = 1 ]; then
-      echo "wb breakdown --apply: skipping child n=$n ($raw_slug) — sanitizes to $repo--$disp_slug, already claimed by another checked child in this buffer" >&2
-      continue
-    fi
-    if [ -f "$TASKS_DIR/$repo--$disp_slug.md" ]; then
-      # KTD5 idempotent re-apply: an existing file already claimed by THIS
-      # parent (a prior run created it) is "already created, skipping" —
-      # not a real collision, just convergence. Anything else (a genuine
-      # collision with an unrelated file) keeps the generic message.
-      if [ "$(wb_get_frontmatter "$TASKS_DIR/$repo--$disp_slug.md" parent)" = "$parent_stem" ]; then
-        echo "wb breakdown --apply: child n=$n ($raw_slug) -> $repo--$disp_slug already created, skipping" >&2
-      else
-        echo "wb breakdown --apply: skipping child n=$n ($raw_slug) — $repo--$disp_slug already exists in the store" >&2
-      fi
-      continue
-    fi
-
-    confirmed_child_stems+=("$repo--$disp_slug")
-    # 8 tab fields: create⇥n⇥repo⇥raw⇥disp⇥title⇥size⇥deps_raw. The last two
-    # are usually empty — wb_tsv_split keeps trailing empty
-    # fields in place, so the execute side's f[6]/f[7] reads stay positional.
-    printf 'create\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$n" "$repo" "$raw_slug" "$disp_slug" "$title" "$size" "$deps_raw"
-  done
-
-  for b in "${blocks[@]}"; do
-    [ "$(_wb_bd_field "$b" block)" = parent ] || continue
-
-    local mig_line; mig_line="$(printf '%s' "$b" | grep -P 'migrate branch/worktree .* continuing child:' | head -1)"
-    if [ -n "$mig_line" ] && [ "$(_wb_bd_checkbox_state "$mig_line")" = checked ]; then
-      local mig_target
-      # shellcheck disable=SC2016  # literal backticks in the pattern, not an expansion
-      mig_target="$(printf '%s' "$mig_line" | grep -oP 'continuing child: `\K[^`]*')"
-      if [ -z "$mig_target" ] || [ "$mig_target" = ___ ]; then
-        echo "wb breakdown --apply: skipping migration — target field is unfilled (\`___\`)" >&2
-      elif [ -z "$(wb_get_frontmatter "$parent_file" branch)" ] && [ -z "$(wb_get_frontmatter "$parent_file" worktree)" ]; then
-        echo "wb breakdown --apply: skipping migration — parent $parent_stem is already session-less (no branch:/worktree: to give)" >&2
-      else
-        local mig_disp; mig_disp="$(wb_sanitize "$mig_target")"
-        local mig_ok=0 cs
-        for cs in "${confirmed_child_stems[@]}"; do
-          [ "$cs" != "$parent_repo--$mig_disp" ] || { mig_ok=1; break; }
-        done
-        if [ "$mig_ok" = 0 ]; then
-          local existing_child
-          for existing_child in $(wb_task_files); do
-            [ "$(wb_get_frontmatter "$existing_child" parent)" = "$parent_stem" ] || continue
-            [ "$(wb_get_frontmatter "$existing_child" branch)" = "$mig_target" ] || continue
-            mig_ok=1; break
-          done
-        fi
-        if [ "$mig_ok" = 1 ]; then
-          printf 'migrate\t%s\t%s\n' "$mig_target" "$mig_disp"
-        else
-          echo "wb breakdown --apply: skipping migration — target \`$mig_target\` is neither a checked child in this buffer nor an existing child of $parent_stem" >&2
-        fi
-      fi
-    fi
-
-    local rewrite_line; rewrite_line="$(printf '%s' "$b" | grep -P '^\s*[-*]\s+\[[ xX]\]\s+rewrite parent ## Plan as below' | head -1)"
-    if [ -n "$rewrite_line" ] && [ "$(_wb_bd_checkbox_state "$rewrite_line")" = checked ]; then
-      printf 'plan_rewrite\tparent\n'
-    fi
-
-    # The parent's open items, one "- <title>" line each: the buffer's
-    # `move follow-up:` text must match exactly one of them.
-    local followups
-    followups="$(_wb_open_item_bullets "$parent_file")"
-    while IFS= read -r line; do
-      [ "$(_wb_bd_checkbox_state "$line")" = checked ] || continue
-      printf '%s' "$line" | grep -qP "move follow-up:" || continue
-      local move_text move_target
-      # `[^"]*` used to stop at the first double quote, so a bullet
-      # containing one could never be moved — the buffer's own checkbox
-      # line has nowhere to put that quote unescaped without prematurely
-      # closing the "..." span. `(?:\\"|[^"])*` accepts a backslash-escaped
-      # `\"` as part of the quoted span instead of ending it, then the sed
-      # below undoes the escaping so $move_text matches the ACTUAL
-      # (unescaped) title of the parent's open item.
-      move_text="$(printf '%s' "$line" | grep -oP 'move follow-up: "\K(?:\\"|[^"])*' | sed 's/\\"/"/g')"
-      # shellcheck disable=SC2016  # literal backticks in the message/pattern, not an expansion
-      move_target="$(printf '%s' "$line" | grep -oP 'child: `\K[^`]*')"
-      local match_count; match_count="$(printf '%s' "$followups" | grep -cxF -- "- $move_text")"
-      if [ "$match_count" -ne 1 ]; then
-        echo "wb breakdown --apply: skipping follow-up move (\"$move_text\") — matched $match_count of $parent_stem's open follow-ups (need exactly 1)" >&2
-        continue
-      fi
-      local move_disp; move_disp="$(wb_sanitize "$move_target")"
-      local move_ok=0 cs2
-      for cs2 in "${confirmed_child_stems[@]}"; do
-        [ "$cs2" != "$parent_repo--$move_disp" ] || { move_ok=1; break; }
-      done
-      if [ "$move_ok" = 0 ]; then
-        local existing_child2
-        for existing_child2 in $(wb_task_files); do
-          [ "$(wb_get_frontmatter "$existing_child2" parent)" = "$parent_stem" ] || continue
-          [ "$(wb_get_frontmatter "$existing_child2" branch)" = "$move_target" ] || continue
-          move_ok=1; break
-        done
-      fi
-      if [ "$move_ok" = 1 ]; then
-        printf 'move\t%s\t%s\t%s\n' "$move_target" "$move_disp" "$move_text"
-      else
-        echo "wb breakdown --apply: skipping follow-up move (\"$move_text\") — target \`$move_target\` is neither a checked child in this buffer nor an existing child of $parent_stem" >&2
-      fi
-    done < <(printf '%s' "$b")
-  done
-
-  return 0
-}
-
-# _wb_bd_check_no_cycle <stem> — walk <stem>'s own parent: chain (bounded to
-# 50 hops) and fail loud if it ever revisits a stem already seen. Defends
-# the (unrelated to this operation) case of a corrupted store already
-# carrying an A->B->A parent chain — this operation never creates one
-# itself, since every new child's parent: is <stem>, a leaf write.
-_wb_bd_check_no_cycle() {
-  local stem="$1" seen_chain=" $1 " cur="$1" depth=0 next_file next_parent
-  while [ "$depth" -lt 50 ]; do
-    next_file="$TASKS_DIR/$cur.md"
-    [ -f "$next_file" ] || return 0
-    next_parent="$(wb_get_frontmatter "$next_file" parent)"
-    [ -n "$next_parent" ] || return 0
-    case "$seen_chain" in
-      *" $next_parent "*)
-        echo "wb breakdown --apply: cycle detected in $stem's existing parent chain at $next_parent — refusing" >&2
-        return 1 ;;
-    esac
-    seen_chain="$seen_chain$next_parent "
-    cur="$next_parent"
-    depth=$((depth + 1))
-  done
-  echo "wb breakdown --apply: $stem's parent chain exceeds 50 hops — refusing (possible cycle)" >&2
-  return 1
-}
-
-# cmd_breakdown --apply <buffer-path> — U2: parse + validate only, no writes
-# (U3 extends this same function with the locked write execution).
-_wb_breakdown_buffer_parent() {
-  grep -oP '(?<= )parent=\K[^ ]+' "$1" 2>/dev/null | head -1
-}
-
-# _wb_breakdown_child_plan_body <path> <n> / _wb_breakdown_parent_plan_body
-# <path> — re-parse the buffer to pull ONE block's plan body on demand.
-# Re-parsing (rather than threading multi-line bodies through the TSV
-# action rows) keeps _wb_breakdown_validate's stdout contract flat and
-# grep-able; these buffers are small local files, not a perf concern.
-_wb_breakdown_child_plan_body() {
-  local path="$1" want_n="$2"
-  local -a blocks=(); _wb_breakdown_parse_blocks "$path" blocks
-  local b
-  for b in "${blocks[@]}"; do
-    [ "$(_wb_bd_field "$b" block)" = child ] || continue
-    [ "$(_wb_bd_field "$b" n)" = "$want_n" ] || continue
-    _wb_bd_plan_body "$b"
-    return 0
-  done
-}
-
-_wb_breakdown_parent_plan_body() {
-  local path="$1"
-  local -a blocks=(); _wb_breakdown_parse_blocks "$path" blocks
-  local b
-  for b in "${blocks[@]}"; do
-    [ "$(_wb_bd_field "$b" block)" = parent ] || continue
-    _wb_bd_plan_body "$b"
-    return 0
-  done
-}
-
-# _wb_breakdown_replace_section <file> <heading> <body> — REPLACE
-# everything under "## <heading>" (up to the next "## " heading or EOF)
-# with <body>. Never routes <body> through awk -v — same reasoning as
-# _wb_insert_plan_body: awk's C escape-sequence processing on a -v
-# assignment would mangle a buffer-authored body's backslashes.
-# Trailing blank lines in <body> are dropped and exactly one blank line is
-# re-emitted before the next heading: a heading left flush against the body
-# fails _wb_append_under_heading's blank-line guard, and the next
-# wb_append_handoff then splices in a duplicate "## Handoffs".
-# Only the FIRST "## <heading>" is replaced: a second copy (a duplicated
-# heading) is left untouched --
-# re-matching it after bodyfile is drained would re-emit the heading bare and
-# drop that copy's original content.
-_wb_breakdown_replace_section() {
-  local file="$1" heading="$2" body="$3" bodyfile
-  bodyfile="$(mktemp)"
-  printf '%s\n' "$body" > "$bodyfile"
-  # shellcheck disable=SC2016  # an awk program, not a shell expansion
-  _wb_awk_inplace "$file" -v h="## $heading" -v bodyfile="$bodyfile" '
-    BEGIN { insec = 0; replaced = 0 }
-    $0 == h && !replaced {
-      replaced = 1
-      print; print ""
-      nblank = 0
-      while ((getline line < bodyfile) > 0) {
-        if (line == "") { nblank++; continue }
-        for (; nblank > 0; nblank--) print ""
-        print line
-      }
-      insec = 1; next
-    }
-    insec && /^## / { insec = 0; print "" }
-    insec { next }
-    { print }
-  '
-  rm -f "$bodyfile"
-}
-
 # _wb_open_item_title <open-item file> — the item's text: its first non-blank
 # line below the frontmatter.
 _wb_open_item_title() {
@@ -3711,340 +2816,6 @@ _wb_open_item_title() {
     fm { next }
     $0 != "" { print; exit }
   ' "$1"
-}
-
-# _wb_open_item_bullets <task_file> — one "- <title>" line per open item, in
-# the shape the breakdown buffer's `move follow-up:` match compares against.
-_wb_open_item_bullets() {
-  local f
-  while IFS= read -r f; do
-    printf -- '- %s\n' "$(_wb_open_item_title "$f")"
-  done < <(_wb_open_items "$1")
-}
-
-# _wb_breakdown_move_followup <parent_file> <target_file> <title> — R11's "a
-# move, never a copy": the parent's open item whose title is exactly <title>
-# MOVES to the child's dossier open-items/ (a numeric suffix keeps an id that
-# is already taken there unique). Both dossiers' views are rebuilt. The caller
-# holds both task locks.
-_wb_breakdown_move_followup() {
-  local parent_file="$1" target_file="$2" title="$3" f src="" n=0
-  [ -f "$target_file" ] || return 1
-  while IFS= read -r f; do
-    [ "$(_wb_open_item_title "$f")" = "$title" ] || continue
-    src="$f"; n=$((n + 1))
-  done < <(_wb_open_items "$parent_file")
-  [ "$n" -eq 1 ] || return 1
-
-  local tdir; tdir="$(_wb_dossier_dir "$target_file")/open-items"
-  mkdir -p "$tdir" || return 1
-  local base id n2=1
-  base="${src##*/}"; base="${base%.md}"
-  id="$base"
-  while [ -e "$tdir/$id.md" ]; do n2=$((n2 + 1)); id="$base-$n2"; done
-  mv "$src" "$tdir/$id.md" || return 1
-  wb_render_views "$target_file"
-  wb_render_views "$parent_file"
-}
-
-# _wb_breakdown_acquire_locks <array_name> <target...> — sorted-path,
-# all-or-nothing acquisition (KTD6): on any failure, releases everything
-# already acquired and returns the failing exit code (75); on success,
-# populates <array_name> (nameref) with the sorted, deduplicated list
-# actually held. MUST be called directly, never via `$(...)`/`<(...)` — a
-# process substitution runs in a subshell, and the locks this function
-# acquires would die with that subshell the instant it exits, silently
-# releasing everything before the caller ever saw the result.
-_wb_breakdown_acquire_locks() {
-  local -n _wbd_acquired="$1"; shift
-  _wbd_acquired=()
-  local -a sorted=()
-  mapfile -t sorted < <(printf '%s\n' "$@" | sort -u)
-  local t rc
-  for t in "${sorted[@]}"; do
-    # `if cmd; then rc=0; else rc=$?; fi` — the only form that is BOTH safe
-    # under this file's `set -e` AND captures the real exit code. Two other
-    # shapes look plausible and are both wrong: `if ! cmd; then rc=$?; fi`
-    # captures the NEGATED condition's own (always-0) status, not cmd's
-    # (wb_reconcile_action_merge's own comment documents that one, caught
-    # live by wb-lock-integration.test.sh). `cmd; rc=$?` as bare statements
-    # looks right and even reads correctly under this file's OWN test
-    # suite — but every test here does `source wb.sh; set +e` before
-    # calling into it, which silently disables the exact errexit behavior
-    # production hits: a bare failing statement (not an if/while/&&/||
-    # condition) triggers `set -e` immediately, aborting the whole PROCESS
-    # before `rc=$?` on the next line ever runs. Reproduced live: `set -e;
-    # inner() { return 75; }; inner; rc=$?; echo reached` never prints
-    # "reached" and exits 75 — confirmed this exact class of bug is what
-    # made the "release everything already acquired" loop below
-    # unreachable in real (non-test) use.
-    if wb_task_lock_acquire_guarded "$t"; then
-      rc=0
-    else
-      rc=$?
-    fi
-    if [ "$rc" -ne 0 ]; then
-      local already
-      for already in "${_wbd_acquired[@]}"; do
-        wb_task_lock_release "$already"
-      done
-      _wbd_acquired=()
-      return "$rc"
-    fi
-    _wbd_acquired+=("$t")
-  done
-  return 0
-}
-
-# _wb_breakdown_execute <path> <parent_file> <parent_stem> <actions_tsv> —
-# KTD5's write order, run only once every lock in the sorted set is held
-# and <actions_tsv> reflects a fresh re-validate against live store state.
-# Per-item failures are reported and skipped (reconcile's warn-and-skip
-# posture) — never abort the rest of the batch. Prints the migration
-# target's file path on its own final line when a migration happened (the
-# caller needs it to re-point @task after releasing the locks), empty
-# otherwise.
-_wb_breakdown_execute() {
-  local path="$1" parent_file="$2" parent_stem="$3" actions="$4"
-  local parent_repo; parent_repo="$(wb_get_frontmatter "$parent_file" repo)"
-  local did_something=0 migration_target_file=""
-  local -a created_children=()
-  local line p_worktrees
-
-  # 1. seed checked children -------------------------------------------------
-  #    Pre-pass: every create row's resolved stem, so a depends_on: naming a
-  #    sibling seeded LATER in this same apply (order-independence) isn't
-  #    mistaken for a dangling ref by the advisory warning below.
-  local all_create_stems=" "
-  while IFS= read -r line; do
-    [ -n "$line" ] || continue
-    local -a f; wb_tsv_split "$line" f
-    [ "${f[0]}" = create ] || continue
-    all_create_stems="$all_create_stems${f[2]}--${f[4]} "
-  done <<< "$actions"
-
-  while IFS= read -r line; do
-    [ -n "$line" ] || continue
-    local -a f; wb_tsv_split "$line" f
-    [ "${f[0]}" = create ] || continue
-    local n="${f[1]}" repo="${f[2]}" raw="${f[3]}" title="${f[5]}" size="${f[6]:-}" deps_raw="${f[7]:-}"
-    local deps; deps="$(_wb_bd_resolve_deps "$repo" "$deps_raw")"
-    # Advisory only (D2 fail-open): warn, never abort, on a resolved dep
-    # that is neither a checked sibling in this buffer nor an existing file.
-    local dep; local -a _dep_arr=()
-    IFS=, read -r -a _dep_arr <<<"$deps"
-    for dep in "${_dep_arr[@]}"; do
-      case "$all_create_stems" in *" $dep "*) continue ;; esac
-      [ -f "$TASKS_DIR/$dep.md" ] \
-        || echo "wb breakdown --apply: warning: child n=$n ($raw) depends_on '$dep' matches neither a checked child in this buffer nor an existing task file (kept as-is; readers fail open on dangling deps)" >&2
-    done
-    local body; body="$(_wb_breakdown_child_plan_body "$path" "$n")"
-    local child_file
-    if child_file="$(printf '%s' "$body" | wb_seed_planned_child "$repo" "$raw" "$parent_stem" "$title" "$size" "$deps")"; then
-      created_children+=("$(basename "$child_file" .md)")
-      did_something=1
-    else
-      echo "wb breakdown --apply: failed to seed child n=$n ($raw) — skipping" >&2
-    fi
-  done <<< "$actions"
-
-  # 2. parent content edits: ## Plan rewrite, then follow-up moves ----------
-  #    Content-idempotent on re-apply: a rewrite to byte-identical content
-  #    (the buffer's checkbox left checked after a prior successful apply)
-  #    doesn't count toward did_something, or every re-run would duplicate
-  #    the archive+handoff step below for no real new progress.
-  while IFS= read -r line; do
-    [ -n "$line" ] || continue
-    local -a f; wb_tsv_split "$line" f
-    [ "${f[0]}" = plan_rewrite ] || continue
-    local body; body="$(_wb_breakdown_parent_plan_body "$path")"
-    local before_plan; before_plan="$(_wb_section_text "$parent_file" "Plan")"
-    _wb_breakdown_replace_section "$parent_file" "Plan" "$body"
-    local after_plan; after_plan="$(_wb_section_text "$parent_file" "Plan")"
-    [ "$before_plan" = "$after_plan" ] || did_something=1
-  done <<< "$actions"
-
-  while IFS= read -r line; do
-    [ -n "$line" ] || continue
-    local -a f; wb_tsv_split "$line" f
-    [ "${f[0]}" = move ] || continue
-    local target_disp="${f[2]}" bullet_text="${f[3]}"
-    local target_file="$TASKS_DIR/$parent_repo--$target_disp.md"
-    if _wb_breakdown_move_followup "$parent_file" "$target_file" "$bullet_text"; then
-      did_something=1
-    else
-      echo "wb breakdown --apply: failed to move follow-up (\"$bullet_text\") — skipping" >&2
-    fi
-  done <<< "$actions"
-
-  # 3. migration: child <- parent's branch/worktree, child -> doing, parent
-  #    blanked. Exactly one file may claim a worktree at any time. ---------
-  while IFS= read -r line; do
-    [ -n "$line" ] || continue
-    local -a f; wb_tsv_split "$line" f
-    [ "${f[0]}" = migrate ] || continue
-    local target_disp="${f[2]}"
-    local target_file="$TASKS_DIR/$parent_repo--$target_disp.md"
-    local -a pf; wb_tsv_split "$(wb_read_task "$parent_file")" pf
-    p_worktrees="${pf[8]:-}"
-    local -a to_child=(branch "${pf[3]:-}" worktree "${pf[2]:-}") to_parent=(branch "" worktree "")
-    [ -z "$p_worktrees" ] || { to_child+=(worktrees "$p_worktrees"); to_parent+=(worktrees ""); }
-    [ "$(wb_get_frontmatter "$target_file" status)" != planned ] || to_child+=(status doing)
-    wb_fm_write "$target_file" "${to_child[@]}"
-    wb_fm_write "$parent_file" "${to_parent[@]}"
-    migration_target_file="$target_file"
-    did_something=1
-  done <<< "$actions"
-
-  # 4. archive the closed buffer + one handoff entry naming it (KTD5) ------
-  #    R6's durable record must outlive gitignored scratch — never skip
-  #    this even when the ONLY thing that happened was a plan_rewrite/move.
-  if [ "$did_something" = 1 ]; then
-    local dossier_dir="$TASKS_DIR/dossiers/$parent_stem"
-    mkdir -p "$dossier_dir"
-    local archived
-    archived="$dossier_dir/$(basename "$path")"
-    cp -a "$path" "$archived"
-    local note="Family split applied via \`wb breakdown --apply\`. Archived buffer: \`${archived#"$HOME"/}\`."
-    if [ "${#created_children[@]}" -gt 0 ]; then
-      local joined; joined="$(printf '%s, ' "${created_children[@]}")"; joined="${joined%, }"
-      note="$note Created: $joined."
-    fi
-    wb_append_handoff "$parent_file" "wb breakdown" "$note"
-  fi
-
-  printf '%s\n' "$migration_target_file"
-}
-
-# _wb_breakdown_repoint_task <parent_file> <target_file> — re-points @task
-# on every LIVE session whose @task currently equals <parent_file> to
-# <target_file> instead (KTD6: after lock release, never inside the
-# critical section — a tmux call is not a task-file write). Warns rather
-# than errors when nothing matches (a session-less parent, or every
-# migrated session already re-pointed by a prior apply).
-_wb_breakdown_repoint_task() {
-  local parent_file="$1" target_file="$2"
-  local session matched=0
-  while IFS= read -r session; do
-    tmux set-option -t "=$session:" @task "$target_file" >/dev/null
-    matched=$((matched + 1))
-  done < <(wb_sessions_with_task "$parent_file")
-  if [ "$matched" -eq 0 ]; then
-    echo "wb breakdown --apply: no live session had @task pointing at $parent_file — nothing to re-point" >&2
-  fi
-}
-
-# _wb_bd_approve_checked <path> — true (state=checked) if the buffer's
-# run-level Approve block is ticked; false for unticked or absent
-# (missing entirely is treated as unapproved — the safe default, so an
-# older buffer authored before this gate existed never silently applies).
-_wb_bd_approve_checked() {
-  local path="$1"
-  local -a blocks=()
-  _wb_breakdown_parse_blocks "$path" blocks
-  local b
-  for b in "${blocks[@]}"; do
-    [ "$(_wb_bd_field "$b" block)" = approve ] || continue
-    local aline; aline="$(printf '%s' "$b" | grep -P '^\s*[-*]\s*\[' | head -1)"
-    [ "$(_wb_bd_checkbox_state "$aline")" = checked ]
-    return
-  done
-  return 1
-}
-
-# wb_breakdown_apply <path> — U3: the full locked apply. Validates twice
-# (once to determine the lock set, once more after acquiring it — KTD5's
-# "never trust the buffer snapshot"), executes under the sorted multi-lock,
-# releases, then re-points @task outside the critical section.
-wb_breakdown_apply() {
-  local path="${1:-}"
-  local pre_out rc
-  # `if cmd; then rc=0; else rc=$?; fi`, never a bare `cmd; rc=$?` — see
-  # _wb_breakdown_acquire_locks's own comment for why the bare-statement
-  # form silently aborts the whole process under this file's `set -e`
-  # before `rc=$?` ever runs, masked only by this suite's own `set +e`.
-  if pre_out="$(_wb_breakdown_validate "$path")"; then rc=0; else rc=$?; fi
-  [ "$rc" -eq 0 ] || return "$rc"
-
-  if ! _wb_bd_approve_checked "$path"; then
-    echo "wb breakdown --apply: not approved — the top-level Approve line is unticked, nothing applied"
-    return 0
-  fi
-
-  if [ -z "$pre_out" ]; then
-    echo "wb breakdown --apply: nothing checked — no-op"
-    return 0
-  fi
-
-  local parent_stem; parent_stem="$(_wb_breakdown_buffer_parent "$path")"
-  local parent_file; parent_file="$(wb_resolve_parent_ref "$parent_stem")" || return 2
-  local parent_repo; parent_repo="$(wb_get_frontmatter "$parent_file" repo)"
-
-  local -a lock_targets=("$parent_file")
-  local line
-  while IFS= read -r line; do
-    [ -n "$line" ] || continue
-    local -a f; wb_tsv_split "$line" f
-    case "${f[0]}" in
-      create)            lock_targets+=("$TASKS_DIR/${f[2]}--${f[4]}.md") ;;
-      migrate|move)       lock_targets+=("$TASKS_DIR/$parent_repo--${f[2]}.md") ;;
-    esac
-  done <<< "$pre_out"
-
-  _wb_lock_trap_append_if_top_level wb_task_lock_release_all
-  local -a acquired=()
-  local acquire_rc
-  if _wb_breakdown_acquire_locks acquired "${lock_targets[@]}"; then acquire_rc=0; else acquire_rc=$?; fi
-  [ "$acquire_rc" -eq 0 ] || return "$acquire_rc"
-
-  # Re-validate against live store state — never trust the buffer snapshot
-  # (KTD5): something could have changed in the window between the
-  # pre-lock parse above and now.
-  local out
-  if out="$(_wb_breakdown_validate "$path")"; then rc=0; else rc=$?; fi
-  if [ "$rc" -ne 0 ]; then
-    local t; for t in "${acquired[@]}"; do wb_task_lock_release "$t"; done
-    return "$rc"
-  fi
-  if ! _wb_bd_approve_checked "$path"; then
-    local t; for t in "${acquired[@]}"; do wb_task_lock_release "$t"; done
-    echo "wb breakdown --apply: not approved — the top-level Approve line is unticked, nothing applied"
-    return 0
-  fi
-  if [ -z "$out" ]; then
-    local t; for t in "${acquired[@]}"; do wb_task_lock_release "$t"; done
-    echo "wb breakdown --apply: nothing checked — no-op"
-    return 0
-  fi
-
-  local migration_target_file
-  migration_target_file="$(_wb_breakdown_execute "$path" "$parent_file" "$parent_stem" "$out")"
-
-  local t; for t in "${acquired[@]}"; do wb_task_lock_release "$t"; done
-
-  if [ -n "$migration_target_file" ]; then
-    _wb_breakdown_repoint_task "$parent_file" "$migration_target_file"
-  fi
-
-  local n_create n_migrate n_move
-  n_create="$(printf '%s\n' "$out" | grep -c $'^create\t')"
-  n_migrate="$(printf '%s\n' "$out" | grep -c $'^migrate\t')"
-  n_move="$(printf '%s\n' "$out" | grep -c $'^move\t')"
-  echo "wb breakdown --apply: $n_create child(ren) created, migration: $([ "$n_migrate" -gt 0 ] && echo yes || echo no), $n_move follow-up move(s) applied"
-  return 0
-}
-
-cmd_breakdown() {
-  case "${1:-}" in
-    --apply)
-      shift
-      wb_breakdown_apply "${1:-}"
-      ;;
-    *)
-      echo "usage: wb breakdown --apply <buffer-path>" >&2
-      return 1
-      ;;
-  esac
 }
 
 # ---------------------------------------------------------------------------
@@ -4373,8 +3144,7 @@ cmd_unsafe_rewind() {
 # shim over the shared buffer script of the decide skill
 # (~/.claude/skills/decide/scripts/open-buffer.sh), which owns the
 # tmux-split + wait-for recipe (and its channel-uniqueness rule) for every
-# caller of it — `wb done --review`, /wb-breakdown small proposals,
-# /wb-jira-create, wb.sh's own internal callers below. See
+# caller of it — `wb done --review`, /wb-jira-create, wb.sh's own internal callers below. See
 # ~/.claude/skills/decide/references/open-buffer.md for the full contract.
 # The stowed copy is tried first; if it isn't there (the main checkout has
 # pulled the move but not re-stowed yet) the copy in the checkout this wb.sh
@@ -4481,7 +3251,7 @@ wb_append_handoff() {
   local file="$1" source="$2" message="$3"
   local entry; entry="### $(date '+%Y-%m-%d %H:%M') — $source (auto)"
   local body; body="$entry"$'\n\n'"$message"
-  # The callers (cmd_pause/cmd_done/cmd_resume/cmd_down/breakdown) already
+  # The callers (cmd_pause/cmd_done/cmd_resume/cmd_down) already
   # hold the lock.
   wb_handoff_write "$file" "$body"
 }
@@ -4591,7 +3361,7 @@ cmd_append() {
 }
 
 # ---------------------------------------------------------------------------
-# Dossier layout (stage 2, U10) — record files, generated views, `wb now`,
+# Dossier layout (stage 2, U10) — record files, `wb now`,
 # `wb decide-supersede`. Every task is on this layout; `layout: dossier` in
 # its frontmatter is a marker for wb-store, and nothing here branches on it. Callers hold the per-task lock
 # (cmd_append/cmd_now/cmd_decide_supersede take it; wb_append_handoff's
@@ -4662,7 +3432,7 @@ _wb_write_atomic() {
 # _wb_record_write_file <task_file> <decisions|open-items> <supersedes-id|""> <text>
 # — write ONE record file (KTD17) and leave its id (file name without .md) in
 # WB_RECORD_ID. Creates the dossier and series dir on first write. A name
-# collision gets -2, -3. Does not rebuild views (callers do, once).
+# collision gets -2, -3.
 _wb_record_write_file() {
   local file="$1" series="$2" sup="$3" text="$4"
   local dir; dir="$(_wb_dossier_dir "$file")"
@@ -4696,8 +3466,8 @@ _wb_record_write_file() {
 }
 
 # wb_record_write <task_file> <decisions|open-items> [<text>|-] — write a
-# record file from stdin (or <text>) and rebuild the views. CALLER HOLDS THE
-# TASK LOCK (cmd_append does); the write and rebuild must not interleave.
+# record file from stdin (or <text>). CALLER HOLDS THE TASK LOCK (cmd_append
+# does).
 wb_record_write() {
   local file="$1" series="$2" text
   if [ $# -lt 3 ] || [ "$3" = "-" ]; then text="$(cat)"; else text="$3"; fi
@@ -4706,7 +3476,6 @@ wb_record_write() {
   else
     _wb_record_write_file "$file" "$series" "" "$text" || return 1
   fi
-  wb_render_views "$file"
 }
 
 # _wb_followup_items <text> — split follow-up text at its top-level bullets
@@ -4749,8 +3518,7 @@ _wb_followup_items() {
 
 # _wb_record_write_followups <task_file> <text> — write one open-items/
 # record per follow-up in <text> (see _wb_followup_items); an item ticked
-# `[x]` is written closed. Does not rebuild views (wb_record_write does,
-# once, after all items). Leaves the last id in WB_RECORD_ID and every
+# `[x]` is written closed. Leaves the last id in WB_RECORD_ID and every
 # written path in WB_RECORD_IDS (comma-separated, for the append message).
 _wb_record_write_followups() {
   local file="$1" item st
@@ -4873,8 +3641,7 @@ _wb_handoff_move_entry() {
 # wb_append_handoff (the automatic stamps). Every entry currently under the
 # task file's "## Handoffs" (normally just the newest) moves to
 # handoffs/<ts>.md, THEN <body> replaces the section, so a crash between the
-# two steps duplicates rather than loses. Rebuilds the views. CALLER HOLDS
-# THE TASK LOCK.
+# two steps duplicates rather than loses. CALLER HOLDS THE TASK LOCK.
 wb_handoff_write() {
   local file="$1" body="$2"
   local dir; dir="$(_wb_dossier_dir "$file")"
@@ -4895,342 +3662,6 @@ wb_handoff_write() {
   else
     _wb_append_under_heading "$file" "Handoffs" "$body" || return 1
   fi
-  wb_render_views "$file"
-}
-
-# --- generated views (KTD18) -----------------------------------------------
-
-# _wb_view_install <tmp> <dest> — move <tmp> over <dest> only when the bytes
-# differ, so a rebuild with nothing new touches nothing.
-_wb_view_install() {
-  if [ -f "$2" ] && cmp -s "$1" "$2"; then rm -f "$1"; else mv "$1" "$2"; fi
-}
-
-# _wb_render_decisions <dossier_dir> <stem> — decisions.md on stdout: proposed
-# decisions first (own heading, omitted when there are none), then in-force
-# ones, superseded ones collapsed under one heading; newest first. A record
-# with some other status is listed with the in-force ones, its status shown.
-# The view prints no time (the id is the file name); a record with
-# `time: none` needs nothing extra.
-_wb_render_decisions() {
-  local d="$1" stem="$2"
-  local -a files=()
-  mapfile -t files < <(find "$d/decisions" -maxdepth 1 -type f -name '*.md' | LC_ALL=C sort -r)
-  printf '<!-- generated by wb from dossiers/%s/decisions/*.md; do not edit -->\n' "$stem"
-  printf '# Decisions — %s\n\n' "$stem"
-  [ "${#files[@]}" -gt 0 ] || return 0
-  awk '
-    function trimb(b) {
-      while (b ~ /^\n/) sub(/^\n/, "", b)
-      while (b ~ /\n\n$/) sub(/\n$/, "", b)
-      return b
-    }
-    function entry(i,   b) {
-      print "### " (title[i] == "" ? ids[i] : title[i])
-      print ""
-      print "- id: `" ids[i] "`"
-      if (st[i] != "in-force") print "- status: " st[i]
-      if (sup[i] != "" && sup[i] != "[]") print "- supersedes: " sup[i]
-      if (by[i] != "" && by[i] != "[]") print "- superseded by: " by[i]
-      if (rv[i] != "") print "- review at: " rv[i]
-      b = trimb(body[i])
-      if (b != "") { print ""; printf "%s", b }
-      print ""
-    }
-    FNR == 1 { n++; fm = 0; id = FILENAME; sub(/^.*\//, "", id); sub(/\.md$/, "", id)
-               ids[n] = id; st[n] = "in-force"; sup[n] = ""; by[n] = ""; rv[n] = ""
-               title[n] = ""; tdone[n] = 0; body[n] = "" }
-    {
-      if (FNR == 1 && $0 == "---") { fm = 1; next }
-      if (fm == 1) {
-        if ($0 == "---") { fm = 2; next }
-        k = $0; sub(/:.*/, "", k); v = $0; sub(/^[^:]*:[ \t]*/, "", v); sub(/[ \t]+#.*$/, "", v)
-        if (k == "status") st[n] = v
-        else if (k == "supersedes") sup[n] = v
-        else if (k == "superseded_by") by[n] = v
-        else if (k == "review_at") rv[n] = v
-        next
-      }
-      if (!tdone[n] && $0 ~ /^# /) { title[n] = substr($0, 3); tdone[n] = 1; next }
-      body[n] = body[n] $0 "\n"
-    }
-    END {
-      nf = 0; ns = 0; np = 0
-      for (i = 1; i <= n; i++) if (st[i] == "superseded") ns++; else if (st[i] == "proposed") np++; else nf++
-      if (np > 0) {
-        print "## Proposed (" np ")"; print ""
-        for (i = 1; i <= n; i++) if (st[i] == "proposed") entry(i)
-      }
-      print "## In force (" nf ")"; print ""
-      for (i = 1; i <= n; i++) if (st[i] != "superseded" && st[i] != "proposed") entry(i)
-      if (ns > 0) {
-        print "## Superseded (" ns ")"; print ""
-        print "<details>"; print "<summary>Show the " ns " superseded decisions</summary>"; print ""
-        for (i = 1; i <= n; i++) if (st[i] == "superseded") entry(i)
-        print "</details>"
-      }
-    }
-  ' "${files[@]}"
-}
-
-# _wb_render_handoffs <dossier_dir> <stem> — handoffs.md on stdout, newest
-# first. The newest handoff itself stays in the task file.
-_wb_render_handoffs() {
-  local d="$1" stem="$2"
-  local -a files=()
-  mapfile -t files < <(find "$d/handoffs" -maxdepth 1 -type f -name '*.md' | LC_ALL=C sort -r)
-  printf '<!-- generated by wb from dossiers/%s/handoffs/*.md; do not edit -->\n' "$stem"
-  printf '# Handoffs — %s\n\n' "$stem"
-  # shellcheck disable=SC2016  # literal backticks in the message/pattern, not an expansion
-  printf 'Older handoffs, newest first. The current one is in the task file under `## Handoffs`.\n\n'
-  [ "${#files[@]}" -gt 0 ] || return 0
-  awk '
-    FNR == 1 { n++; fm = 0; id = FILENAME; sub(/^.*\//, "", id); sub(/\.md$/, "", id)
-               ids[n] = id; src[n] = ""; auto[n] = ""; tnone[n] = 0; body[n] = ""; first[n] = 1 }
-    {
-      if (FNR == 1 && $0 == "---") { fm = 1; next }
-      if (fm == 1) {
-        if ($0 == "---") { fm = 2; next }
-        k = $0; sub(/:.*/, "", k); v = $0; sub(/^[^:]*:[ \t]*/, "", v)
-        if (k == "source") src[n] = v
-        else if (k == "auto") auto[n] = v
-        else if (k == "time" && v == "none") tnone[n] = 1
-        next
-      }
-      if (first[n] && $0 ~ /^### /) { first[n] = 0; next }
-      if ($0 != "") first[n] = 0
-      body[n] = body[n] $0 "\n"
-    }
-    END {
-      for (i = 1; i <= n; i++) {
-        # a record with `time: none` had no time in its source: head it with
-        # the date alone (its file id, which carries only a sequence number,
-        # goes on a line of its own)
-        if (tnone[i]) { print "## " substr(ids[i], 1, 10); print ""; print "- id: `" ids[i] "`" }
-        else { print "## " ids[i]; print "" }
-        print "- source: " src[i] (auto[i] == "true" ? " (auto)" : "")
-        b = body[i]
-        while (b ~ /^\n/) sub(/^\n/, "", b)
-        while (b ~ /\n\n$/) sub(/\n$/, "", b)
-        if (b != "") { print ""; printf "%s", b }
-        print ""
-      }
-    }
-  ' "${files[@]}"
-}
-
-# _wb_page_meta <file> — one TSV line: title, tags (comma list), rung,
-# retire_when, url; "-" for an empty field. A page's frontmatter block (R28)
-# sits at the top of a .md, or inside an HTML comment at the top of a .html:
-# it is the first `---` line within the first five lines up to the next one.
-_wb_page_meta() {
-  awk '
-    function clip(s) { sub(/[ \t]+#.*$/, "", s); sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }
-    function dash(s) { return (s == "" ? "-" : s) }
-    {
-      if (fm == 0 && !done && FNR <= 5 && $0 ~ /^[ \t]*---[ \t]*$/) { fm = 1; next }
-      if (fm == 1) {
-        if ($0 ~ /^[ \t]*---[ \t]*$/) { fm = 2; done = 1; next }
-        k = $0; sub(/:.*/, "", k); v = $0; sub(/^[^:]*:[ \t]*/, "", v); v = clip(v)
-        if (k == "tags") { gsub(/\[/, "", v); gsub(/\]/, "", v); gsub(/[ \t]*,[ \t]*/, ",", v); tags = v }
-        else if (k == "rung") rung = v
-        else if (k == "retire_when") rw = v
-        else if (k == "url") url = v
-        next
-      }
-      if (title == "" && $0 ~ /^# /) title = substr($0, 3)
-      if (title == "" && match($0, /<title>[^<]*<\/title>/)) { title = substr($0, RSTART + 7, RLENGTH - 15) }
-    }
-    END { printf "%s\t%s\t%s\t%s\t%s\n", dash(title), dash(tags), dash(rung), dash(rw), dash(url) }
-  ' "$1"
-}
-
-# _wb_retire_met <dossier_dir> <retire_when> — true when a page's trigger is
-# met and can be checked without the network: `decision:<id> recorded` (the
-# decision file exists), `task:<stem> done` (that task file has status: done;
-# test guides use it, so they retire when their task closes) or
-# `date:<YYYY-MM-DD>` (that day has come). A `pr:<n> merged` trigger is NOT
-# evaluated here (wb has no PR data); the Go reader does that, so such a page
-# stays current in this view.
-_wb_retire_met() {
-  local d="$1" rw="$2" id
-  case "$rw" in
-    decision:*)
-      id="${rw#decision:}"; id="${id%% *}"
-      [ -n "$id" ] && [ -f "$d/decisions/$id.md" ] ;;
-    task:*)
-      id="${rw#task:}"; id="${id%% *}"
-      [ -n "$id" ] && [[ "$id" != */* ]] && [ -f "$TASKS_DIR/$id.md" ] \
-        && [ "$(wb_get_frontmatter "$TASKS_DIR/$id.md" status)" = "done" ] ;;
-    date:*)
-      id="${rw#date:}"; id="${id%% *}"
-      [[ "$id" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || return 1
-      [[ ! "$id" > "$(date '+%Y-%m-%d')" ]] ;;
-    *) return 1 ;;
-  esac
-}
-
-# _wb_index_pages <dossier_dir> <link_prefix> <heading_hashes> — the page
-# listing for one dossier: plans and specs pinned first, then one group per
-# tag, then untagged pages, then retired pages behind one <details> link.
-# Pages are *.md / *.html at depth <= 2, minus the generated views and the
-# record series dirs; an .html with a .md beside it is shown as that page's
-# "html" link rather than a second page.
-_wb_index_pages() {
-  local d="$1" prefix="$2" h="$3" f rel meta line pinned t
-  local title tags rung rw url ord grp
-  local -a rows=() tagarr=()
-  local retired_n=0 prev_grp="" prev_ord=""
-  while IFS= read -r f; do
-    rel="${f#"$d"/}"
-    case "$rel" in
-      index.md|decisions.md|handoffs.md|decisions/*|handoffs/*|open-items/*|.*|*/.*) continue ;;
-      *.html) if [ -f "$d/${rel%.html}.md" ]; then continue; fi ;;
-    esac
-    meta="$(_wb_page_meta "$f")"
-    IFS=$'\t' read -r title tags rung rw url <<< "$meta"
-    [ "$title" != "-" ] || title="$rel"
-    line="- [$title]($prefix$rel)"
-    [ "$rung" = "-" ] || line+=" — rung $rung"
-    if [ "${rel##*.}" = "md" ] && [ -f "$d/${rel%.md}.html" ]; then line+=" ([html]($prefix${rel%.md}.html))"; fi
-    if [ "$rw" != "-" ] && _wb_retire_met "$d" "$rw"; then
-      rows+=("9"$'\t'"Retired"$'\t'"$rel"$'\t'"$line (retired: $rw)")
-      continue
-    fi
-    pinned=0
-    case ",$tags," in *,plan,*|*,spec,*) pinned=1 ;; esac
-    case "$rel" in spec.md|plan.md) pinned=1 ;; esac
-    if [ "$pinned" -eq 1 ]; then
-      rows+=("0"$'\t'"Plans and specs"$'\t'"$rel"$'\t'"$line")
-    elif [ "$tags" = "-" ]; then
-      rows+=("2"$'\t'"Other"$'\t'"$rel"$'\t'"$line")
-    else
-      IFS=, read -ra tagarr <<< "$tags"
-      for t in "${tagarr[@]}"; do rows+=("1"$'\t'"$t"$'\t'"$rel"$'\t'"$line"); done
-    fi
-  done < <(find "$d" -maxdepth 2 -type f \( -name '*.md' -o -name '*.html' \) | LC_ALL=C sort)
-
-  if [ "${#rows[@]}" -eq 0 ]; then printf '_No pages yet._\n\n'; return 0; fi
-  while IFS=$'\t' read -r ord grp rel line; do
-    if [ "$ord$grp" != "$prev_grp" ]; then
-      if [ -n "$prev_grp" ]; then
-        if [ "$prev_ord" = 9 ]; then printf '\n</details>\n'; fi
-        printf '\n'
-      fi
-      if [ "$ord" = 9 ]; then
-        retired_n="$(printf '%s\n' "${rows[@]}" | grep -c "^9$(printf '\t')")"
-        printf '%s Retired (%s)\n\n<details>\n<summary>Show %s retired pages</summary>\n\n' "$h" "$retired_n" "$retired_n"
-      else
-        printf '%s %s\n\n' "$h" "$grp"
-      fi
-      prev_grp="$ord$grp"; prev_ord="$ord"
-    fi
-    printf '%s\n' "$line"
-  done < <(printf '%s\n' "${rows[@]}" | LC_ALL=C sort -t "$(printf '\t')" -k1,1 -k2,2 -k3,3)
-  if [ "$prev_ord" = 9 ]; then printf '\n</details>\n'; fi
-  printf '\n'
-}
-
-# _wb_render_index <task_file> <dossier_dir> <stem> — index.md on stdout.
-_wb_render_index() {
-  local d="$2" stem="$3" c cdir
-  printf '<!-- generated by wb from dossiers/%s/…; do not edit -->\n' "$stem"
-  printf '# %s — dossier index\n\n' "$stem"
-  local views=""
-  [ ! -f "$d/decisions.md" ] || views+="- [decisions](decisions.md)"$'\n'
-  [ ! -f "$d/handoffs.md" ] || views+="- [handoffs](handoffs.md)"$'\n'
-  if [ -n "$views" ]; then printf '## Records\n\n%s\n' "$views"; fi
-  _wb_index_pages "$d" "" "##"
-  # A parent lists each child's pages under that child (R29). A cheap grep
-  # skips the whole-store family walk for the common childless task.
-  if grep -lqs "^parent:[[:space:]]*${stem}[[:space:]]*\$" "$TASKS_DIR"/*.md 2>/dev/null; then
-    local first=1
-    while IFS= read -r c; do
-      [ "$c" != "$stem" ] || continue
-      cdir="$TASKS_DIR/dossiers/$c"
-      [ -d "$cdir" ] || continue
-      if [ "$first" -eq 1 ]; then printf '## Children\n\n'; first=0; fi
-      printf '### %s\n\n' "$c"
-      _wb_index_pages "$cdir" "../$c/" "####"
-    done < <(_wb_family_tree "$stem")
-  fi
-}
-
-# wb_render_views <task_file> — rebuild decisions.md, handoffs.md and
-# index.md in the task's dossier from the record files and page frontmatter.
-# Deterministic (a second run changes no byte). Nothing is read back from the
-# views themselves. CALLER HOLDS THE TASK LOCK.
-wb_render_views() {
-  local file="$1"
-  local d; d="$(_wb_dossier_dir "$file")"
-  local stem="${file##*/}"; stem="${stem%.md}"
-  [ -d "$d" ] || return 0
-  local tmp
-  if [ -d "$d/decisions" ] && [ -n "$(find "$d/decisions" -maxdepth 1 -type f -name '*.md' -print -quit)" ]; then
-    tmp="$d/.decisions.md.tmp.$$"
-    _wb_render_decisions "$d" "$stem" > "$tmp" && _wb_view_install "$tmp" "$d/decisions.md"
-  fi
-  if [ -d "$d/handoffs" ] && [ -n "$(find "$d/handoffs" -maxdepth 1 -type f -name '*.md' -print -quit)" ]; then
-    tmp="$d/.handoffs.md.tmp.$$"
-    _wb_render_handoffs "$d" "$stem" > "$tmp" && _wb_view_install "$tmp" "$d/handoffs.md"
-  fi
-  tmp="$d/.index.md.tmp.$$"
-  _wb_render_index "$file" "$d" "$stem" > "$tmp" && _wb_view_install "$tmp" "$d/index.md"
-}
-
-# cmd_views <task>...|--all — rebuild the generated views (decisions.md,
-# handoffs.md, index.md) of each task, under its own task lock. The views are
-# not in git (the store ignores them), so this is how a fresh clone gets them
-# and how a pull's hook refreshes them. A task named by an exact stem is taken
-# as that task (not fuzzy-matched, so a stem that prefixes another still
-# resolves). A task with no dossier yet has nothing to rebuild and is left
-# alone (no dossier is created). A task whose lock is held is skipped (exit 1)
-# so a rerun can catch it. Returns (never exits) so tests can source wb.sh.
-cmd_views() {
-  local all=0 arg
-  local -a names=()
-  for arg in "$@"; do
-    case "$arg" in
-      --all) all=1 ;;
-      -*)    echo "usage: wb views <task>... | --all" >&2; return 1 ;;
-      *)     names+=("$arg") ;;
-    esac
-  done
-  if { [ "$all" -eq 1 ] && [ "${#names[@]}" -gt 0 ]; } || { [ "$all" -eq 0 ] && [ "${#names[@]}" -eq 0 ]; }; then
-    echo "usage: wb views <task>... | --all" >&2
-    return 1
-  fi
-
-  local -a files=()
-  local f
-  if [ "$all" -eq 1 ]; then
-    while IFS= read -r f; do files+=("$f"); done < <(wb_task_files)
-  else
-    for arg in "${names[@]}"; do
-      f="$(_wb_append_resolve_task "$arg" "wb views")" || return 1
-      files+=("$f")
-    done
-  fi
-
-  _wb_lock_trap_append_if_top_level wb_task_lock_release_all
-  local n_ok=0 n_held=0 rc=0 stem
-  for f in "${files[@]}"; do
-    stem="${f##*/}"; stem="${stem%.md}"
-    if ! wb_task_lock_acquire_guarded "$f" >/dev/null 2>&1; then
-      n_held=$((n_held + 1)); rc=1
-      echo "wb views: $stem SKIPPED, lock held" >&2
-      continue
-    fi
-    wb_render_views "$f"
-    wb_task_lock_release "$f"
-    n_ok=$((n_ok + 1))
-  done
-  if [ "$all" -eq 1 ] || [ "${#files[@]}" -gt 1 ]; then
-    echo "wb views: $n_ok rebuilt, $n_held skipped (lock held)"
-  elif [ "$n_ok" -eq 1 ]; then
-    echo "wb views: rebuilt the views of $stem"
-  fi
-  return "$rc"
 }
 
 # cmd_now <task-ref> [<body>|-] — replace the task file's "## Now" block
@@ -5267,7 +3698,7 @@ cmd_now() {
 # cmd_decide_supersede <task-ref> <old-id> [<text>|-] — KTD19, one locked
 # operation: write the new decision from stdin with
 # `supersedes: [<old-id>]`, flip the old decision file to `status:
-# superseded` + `superseded_by: [<new-id>]`, rebuild the views. <old-id> is
+# superseded` + `superseded_by: [<new-id>]`. <old-id> is
 # the old file's name without .md. An unknown or already-superseded <old-id>
 # exits 1 with nothing written.
 cmd_decide_supersede() {
@@ -5298,11 +3729,9 @@ cmd_decide_supersede() {
   _wb_record_write_file "$file" decisions "$old" "$text" || { wb_task_lock_release "$file"; exit 1; }
   local new="$WB_RECORD_ID"
   if ! wb_fm_write "$oldf" status superseded superseded_by "[$new]"; then
-    wb_render_views "$file"
     wb_task_lock_release "$file"
     _wb_die "wb decide-supersede: wrote $new but could not mark '$old' superseded; fix $oldf by hand (status: superseded, superseded_by: [$new])"
   fi
-  wb_render_views "$file"
   wb_task_lock_release "$file"
   echo "wb decide-supersede: $new supersedes $old in $(basename -- "$file")"
 }
@@ -5399,8 +3828,7 @@ cmd_followup_done() {
     exit 1
   fi
   local pref="${picked%%$'\t'*}" ptitle="${picked#*$'\t'}"
-  _wb_item_close "$(_wb_dossier_dir "$file")/open-items/$pref.md" "$today" "$note" \
-    && wb_render_views "$file" || rc=1
+  _wb_item_close "$(_wb_dossier_dir "$file")/open-items/$pref.md" "$today" "$note" || rc=1
   wb_task_lock_release "$file"
   if [ "$rc" -ne 0 ]; then
     echo "wb followup-done: could not mark '$ptitle' done in $(basename -- "$file")" >&2
@@ -6033,9 +4461,8 @@ cmd_week() {
 # concurrency-safety machine needs on this host: points $TASKS_DIR's
 # core.hooksPath at U6's reference-transaction hook (stowed path — a real
 # checkout of $TASKS_DIR needs to actually find the file at runtime, not a
-# dotfiles-repo-relative path; it is the DIRECTORY that is set, so the
-# post-merge and post-rewrite hooks that rebuild the generated views, and any
-# later hook added there, are picked up with no further wiring once stowed), hardens gc/reflog retention (X5) so a
+# dotfiles-repo-relative path; it is the DIRECTORY that is set, so any later
+# hook added there is picked up with no further wiring once stowed), hardens gc/reflog retention (X5) so a
 # sentinel-blessed rewind stays recoverable by policy rather than GC luck,
 # pre-creates the git-hook kill-switch (X4) unless the operator has marked
 # the hook as deliberately enabled, and VERIFIES (never edits — Decision
@@ -9097,9 +7524,9 @@ if [ "${BASH_SOURCE[0]}" = "${0}" ]; then
   # running _<verb>. Only listed names route, so `wb _wb_write_atomic` is
   # not callable.
   wb_verbs=(
-    new resume restart reconcile breakdown "done" pause down pr-open reviewed
+    new resume restart reconcile "done" pause down pr-open reviewed
     task-file notes page review worktree jira-set unsafe-rewind append now
-    decide-supersede followups followup-done views family week status set
+    decide-supersede followups followup-done family week status set
     install-hooks
   )
   picker_verbs=(

@@ -275,7 +275,7 @@ def script_safe(text):
 
 
 def meta_lines(doc):
-    """The page's metadata block body, in the format wb.sh's _wb_page_meta reads."""
+    """The page's metadata block body, in the format wb-store's page reader reads."""
     page = doc.get("page") or {}
     out = []
     if page.get("tags"):
