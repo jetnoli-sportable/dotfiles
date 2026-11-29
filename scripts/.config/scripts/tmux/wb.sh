@@ -1855,11 +1855,19 @@ _wb_new_add_worktree() {
 # and the branch was not just cut or attached. Prints what moved, or ONE line
 # saying how far behind the branch is and why it stayed; silent when it is at or
 # ahead of the start point. Never fails the caller.
+# Every reattach runs it, and finding the start point fetches origin and asks
+# GitHub about each blocker, each bounded only by its own timeout. So it first
+# probes origin with one short ls-remote (WB_ORIGIN_PROBE_TIMEOUT seconds,
+# default 5) and skips silently when origin can't be reached: offline, a
+# `wb resume` stays quick instead of waiting out every timeout.
 _wb_new_fast_forward() {
   local repo_dir="$1" repo="$2" branch="$3" wt="$4" own_file="$5" deps_csv="$6"
   local gitdir
   gitdir="$(git -C "$wt" rev-parse --absolute-git-dir 2>/dev/null)" || return 0
   git -C "$wt" show-ref --verify --quiet "refs/heads/$branch" || return 0
+  local -a probe_to=()
+  command -v timeout >/dev/null 2>&1 && probe_to=(timeout "${WB_ORIGIN_PROBE_TIMEOUT:-5}")
+  GIT_TERMINAL_PROMPT=0 "${probe_to[@]}" git -C "$repo_dir" ls-remote -q origin HEAD >/dev/null 2>&1 || return 0
 
   local start
   start="$(_wb_new_start_point "$repo_dir" "$repo" "$branch" "$own_file" "$deps_csv" quiet)"
@@ -2416,7 +2424,8 @@ _wb_restart_back() {
 # after a crash. For each task stem: skip it with a reason when there is no
 # task file named exactly <stem>.md (R10) or its session is still open; run
 # `wb resume` as a subprocess (cmd_resume exits on error, which would end this
-# loop); then clear the agent window's pre-typed command and type
+# loop), bounded by WB_RESTART_RESUME_TIMEOUT seconds (default 120) so one hung
+# resume is reported as FAIL and the batch moves on; then clear the agent window's pre-typed command and type
 # `claude "/wb-resume"` WITHOUT Enter, so each Claude starts only when its
 # window is visited. The typing waits for the window to show a shell (KTD6).
 cmd_restart() {
@@ -2462,7 +2471,10 @@ cmd_restart() {
   fi
 
   local agent_cmd='claude "/wb-resume"' timeout="${WB_RESTART_PROMPT_TIMEOUT:-20}"
-  local ok=0 skipped=0 failed=0 i pcmd sess
+  local ok=0 skipped=0 failed=0 i pcmd sess rrc
+  local resume_timeout="${WB_RESTART_RESUME_TIMEOUT:-120}"
+  local -a resume_to=()
+  command -v timeout >/dev/null 2>&1 && resume_to=(timeout "$resume_timeout")
   # Targeted at this pane: with several clients attached, a bare display-message
   # can name another client's session.
   _WB_RESTART_ORIG="$(tmux display-message -p ${TMUX_PANE:+-t "$TMUX_PANE"} '#S' 2>/dev/null || true)"
@@ -2484,7 +2496,11 @@ cmd_restart() {
       echo "WOULD $stem: wb resume, then pre-type: $agent_cmd"; ok=$((ok + 1)); continue
     fi
     wb_continue_drop "$stem" restart "wb restart"
-    if ! bash "$SELF" resume "$stem" >/dev/null </dev/null; then
+    rrc=0
+    "${resume_to[@]}" bash "$SELF" resume "$stem" >/dev/null </dev/null || rrc=$?
+    if [ "$rrc" = 124 ] && [ "${#resume_to[@]}" -gt 0 ]; then
+      echo "FAIL  $stem: wb resume timed out after ${resume_timeout}s"; failed=$((failed + 1)); continue
+    elif [ "$rrc" != 0 ]; then
       echo "FAIL  $stem: wb resume failed"; failed=$((failed + 1)); continue
     fi
     if ! tmux has-session -t "=$sess" 2>/dev/null; then

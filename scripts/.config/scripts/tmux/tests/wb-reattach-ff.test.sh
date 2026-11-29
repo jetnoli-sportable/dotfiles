@@ -118,6 +118,18 @@ assert "ff: message names the move, 3 commits and the start point" \
   "wb new: fast-forwarded ff-basic ${OLD:0:7}\.\.[0-9a-f]{7} \(3 commits\) to origin/development" "$out"
 session_exists ff-basic && echo "ok   - ff: session created" || { echo "FAIL - ff: session created"; fail=1; }
 
+# --- origin unreachable: skipped silently, even with a newer cached ref -----
+mk ff-offline
+OFF_OLD="$(tip ff-offline)"
+advance 2
+git -C "$PROJ" fetch -q origin development
+git -C "$PROJ" remote set-url origin "$FIXTURE_GIT/gone.git"
+out="$(new proj ff-offline)"
+git -C "$PROJ" remote set-url origin "$BARE"
+assert_eq "offline: branch untouched" "$OFF_OLD" "$(tip ff-offline)"
+refute "offline: nothing printed" 'fast-forward|behind' "$out"
+session_exists ff-offline && echo "ok   - offline: session still created" || { echo "FAIL - offline: session created"; fail=1; }
+
 # --- already at the start point: silent -------------------------------------
 out="$(new proj ff-basic)"
 refute "at start point (session exists now): nothing printed" 'fast-forward|behind' "$out"
