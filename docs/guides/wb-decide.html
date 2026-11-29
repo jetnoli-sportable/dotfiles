@@ -236,138 +236,66 @@
 <div class="statusbar">
   <span class="crumb"><a href="../HUB.html">⌂ Hub</a> <span class="sep">/</span> skills</span>
   <span class="gen">docgen · generated from <b>docs/guides/wb-decide.md</b> — edit the .md, not this file</span>
-  <span class="right">updated 2026-10-25</span>
+  <span class="right">updated 2026-11-29</span>
 </div>
 <div class="shell">
   <nav class="toc">
     <div class="brand">wb-decide</div>
-    <div class="brand-sub">Record a decision into the task&#39;s decisions — and review the ones a background sweep drafted, waiting on a per-task shelf, at /wb-save, /close-out and the weekly review.</div>
+    <div class="brand-sub">Record a decision into the task&#39;s decisions, tell the family sessions it affects, and offer to promote it into the family&#39;s CONCEPTS.md.</div>
     <p class="backlink"><a href="../HUB.html">&larr; back to the hub</a></p>
     <ul>
       <li><a href="#overview">Overview</a></li>
       <li><a href="#try-it-now">Try it now</a></li>
       <li><a href="#reference">Reference</a></li>
       <li><a href="#known-rough-edges">Known rough edges</a></li>
-      <li><a href="#next-steps--reverting">Next steps / reverting</a></li>
     </ul>
   </nav>
   <main>
     <header class="doc guide-banner">
       <span class="eyebrow">skills · guide</span>
       <h1>wb-decide</h1>
-      <p class="dek">Record a decision into the task&#39;s decisions — and review the ones a background sweep drafted, waiting on a per-task shelf, at /wb-save, /close-out and the weekly review.</p>
+      <p class="dek">Record a decision into the task&#39;s decisions, tell the family sessions it affects, and offer to promote it into the family&#39;s CONCEPTS.md.</p>
       <div class="meta">
         <span class="chip ok">current</span>
       </div>
     </header>
     <article>
 <h2 id="overview">Overview</h2>
-<p><code>/wb-decide</code> is the &quot;record&quot; half of decision auto-capture. Decisions made
-in a wb session used to vanish unless someone remembered to write them
-into the task's dossier as a decision file. That matters because
-the recorded decisions are what a later session, a reviewer, or you in a month
-reads to learn <em>why</em> the code looks the way it does.</p>
-<p>The <code>wb-capture</code> plugin (<code>claude/.claude/skills/wb-capture/</code>, hooks only)
-closes the gap in the background. A model &quot;sweep&quot; reads the session's
-transcript, finds decisions nobody recorded, and drafts each one as its
-own small file on the task's <strong>shelf</strong> (a per-task folder of drafts
-waiting for your review). Nobody is nudged and nothing is injected into
-the agent's context. A draft just waits until you are already reviewing
-work: a <code>/wb-save</code>, a <code>/close-out</code>, or the weekly review. In between, a
-count of waiting drafts shows in the tmux status bar.
-Hooks never write the task store; accepting a draft is an ordinary
-<code>wb append … Decisions</code> that the review step runs for you.</p>
-<p><strong>The lifecycle, in plain words:</strong></p>
-<pre><code>  async sweep (Stop hook, after 4 quiet turns) ─┐
-  checkpoint sweep (/wb-save, /close-out,       ├─&gt; model reads the new turns,
-                    /wb-decide shelved)        ─┘    your decisions, and the shelf
-                                                          │
-                          one file per drafted decision   ▼
-              ~/.local/state/wb/capture/shelved/&lt;task&gt;/&lt;timestamp&gt;-&lt;session&gt;.md
-                          │                                │
-        ✎N in the status bar                               ▼
-        (you can see it is waiting)              review at a checkpoint:
-                                                 /wb-save · /close-out · /wb-decide shelved
-                                                 ├─ accept / edit -&gt; wb append Decisions, then
-                                                 │                   accept: file moves to resolved/
-                                                 ├─ dismiss       -&gt; file moves to resolved/
-                                                 └─ leave         -&gt; stays on the shelf (logged)
-                                                          │
-                          weekly review: drafts older than 7 days, whatever the task's
-                          status, plus any left at 3+ reviews (offered for dismissal)
-</code></pre>
-<p><strong>Step by step:</strong></p>
-<ol>
-<li><strong>The sweep drafts.</strong> After the task file has gone 4 turns unchanged
-(the <em>async sweep</em>, an async <code>Stop</code> hook), or whenever a checkpoint
-asks for one (the <em>checkpoint sweep</em>), a headless model reads the new
-part of the transcript. It also sees three lists: your recorded
-decisions, the drafts already waiting on the shelf, and the
-drafts you dismissed in the last 14 days, so a later turn that recaps
-a decision does not draft it twice or revive a rejected one. If it
-finds unrecorded decisions it writes up to 3 entries, and each entry
-is shelved as its own file (so &quot;one draft&quot; always means &quot;one
-decision&quot;). If it finds none it answers NONE and nothing is written.</li>
-<li><strong>The count shows.</strong> The tmux status bar shows <code>✎N</code> (peach) for the
-current session's task when N drafts are waiting, and nothing at zero
-or when the session has no task. <code>/wb-decide shelved</code> lists every
-task's drafts.</li>
-<li><strong>A checkpoint reviews.</strong> <code>/wb-save</code>, <code>/close-out</code> and <code>/wb-decide shelved</code> all run the same procedure (&quot;step 2b&quot; in the <code>wb-decide</code>
-skill): run one checkpoint sweep and wait for it, then show each of
-the task's drafts one at a time and ask accept, edit, dismiss or
-leave. Accepting records the entry as a decision file and moves the
-draft to <code>resolved/</code>. Dismissing moves it to <code>resolved/</code>. Leaving
-keeps it on the shelf and logs that this review showed it.</li>
-<li><strong>The weekly review catches stragglers.</strong> <code>/weekly-review</code> lists
-every shelved draft older than seven days, whatever its task's
-status (so tasks that never close still get reviewed), together with
-drafts left behind by finished tasks. A draft you have seen and left
-at 3 or more reviews is offered for dismissal: it is probably not a
-real decision, or the review has become tiresome. The skill offers,
-it never dismisses unasked.</li>
-</ol>
-<p>Nothing is ever deleted unseen. An accepted or dismissed draft is moved
-to <code>~/.local/state/wb/capture/resolved/&lt;task&gt;/</code>, where the reaper keeps
-it for 30 days.</p>
-<p><strong>What changed (2026-10-24).</strong> The agent-facing nudge and phrase
-matching are gone. The log from the first five days showed why: of 38
-nudges, 3 were genuinely followed by the agent, and phrase matches were
-nearly all recaps of old decisions. Every draft that was ever accepted
-was accepted by a person reviewing it (10 of 12 reviewed), so the drafts
-now go to you at moments you are reviewing, not to the agent in the
-middle of a request. The strikes, follow/ignore bookkeeping and the
-two-phase <code>accept --begin</code> went with the nudge.</p>
-<p><strong>After a record: telling the rest of the family (2026-10-25).</strong> A
-recorded decision now reaches the other live sessions it affects in the
-same task family. Other running sessions never see this task's
-decisions, so without this a sibling session could keep building on
-an assumption that had just changed. After any successful Decisions append, the skill
-(step 6) lists the family's live sessions (<code>wb family &lt;task&gt; --sessions</code>,
-which gives each Claude's SendMessage name, matched by name against
-ListAgents), reads each one's <code>## Plan</code> and latest
-Handoffs entry, and messages only those the decision changes something
-for. The default is nobody. A session waiting on its user is named but
-not messaged. A session busy in a shell command (a decision buffer, say)
-is messaged, and the message waits for its next tool round. A family
-session where no Claude's name could be read is listed as &quot;no Claude
-found&quot;, so you can check by hand whether one was running. (Fixed
-2026-10-26: long session names and <code>shell</code> sessions used to be skipped.)
-A shelf review sends once at its end, <code>/close-out</code> once per
-run, and the weekly review once per family, never once per draft. Each
-message starts <code>[wb-propagate]</code> and tells the recipient to act only
-within its own task, not to reply or forward, and not to send on any
-decision it records because of the message. Such a decision ends with a
-<code>- Prompted-by: [wb-propagate] from &lt;task&gt;</code> bullet, which every later
-send skips; the background sweep adds it to drafts too.</p>
-<p>Step 7 is the promotion offer: copying a decision that changes how the
-system behaves into the family's <code>CONCEPTS.md</code>, which every new session
-in the family loads. It shows the exact lines, the target file, which
-tasks it reaches and what each line supersedes, and writes only what you
-approve. <code>/close-out</code> always offers it. Mid-session it is offered only
-when the family already has a <code>CONCEPTS.md</code> and another family session
-is live. Creating a family's first <code>CONCEPTS.md</code> happens only at
-<code>/close-out</code>, followed by <code>wb family &lt;task&gt; --reseed</code> so existing
-worktrees import it.</p>
+<p><code>/wb-decide</code> records a decision made in a wb session. Decisions made in a
+session vanish unless someone writes them into the task's dossier as a
+decision file. That matters because the recorded decisions are what a later
+session, a reviewer, or you in a month reads to learn <em>why</em> the code looks the
+way it does.</p>
+<p>The live agent is the only one with the full conversation, so it makes the call
+and does the write: an ordinary <code>wb append … Decisions</code>. <code>/wb-save</code> and
+<code>/close-out</code> also draft the session's decisions this way, without asking first,
+and list the titles so a wrong one can be replaced.</p>
+<p><strong>After a record: telling the rest of the family.</strong> A recorded decision reaches
+the other live sessions it affects in the same task family. Other running
+sessions never see this task's decisions, so without this a sibling session
+could keep building on an assumption that had just changed. After any
+successful Decisions append, the skill (step 6) lists the family's live
+sessions (<code>wb family &lt;task&gt; --sessions</code>, which gives each Claude's SendMessage
+name, matched by name against ListAgents), reads each one's <code>## Plan</code> and
+latest Handoffs entry, and messages only those the decision changes something
+for. The default is nobody. A session waiting on its user is named but not
+messaged. A session busy in a shell command (a decision buffer, say) is
+messaged, and the message waits for its next tool round. A family session where
+no Claude's name could be read is listed as &quot;no Claude found&quot;, so you can check
+by hand whether one was running. <code>/close-out</code> sends once per run, not once per
+entry. Each message starts <code>[wb-propagate]</code> and tells the recipient to act only
+within its own task, not to reply or forward, and not to send on any decision it
+records because of the message. Such a decision ends with a
+<code>- Prompted-by: [wb-propagate] from &lt;task&gt;</code> bullet, which every later send
+skips.</p>
+<p>Step 7 is the promotion offer: copying a decision that changes how the system
+behaves into the family's <code>CONCEPTS.md</code>, which every new session in the family
+loads. It shows the exact lines, the target file, which tasks it reaches and
+what each line supersedes, and writes only what you approve. <code>/close-out</code>
+always offers it. Mid-session it is offered only when the family already has a
+<code>CONCEPTS.md</code> and another family session is live. Creating a family's first
+<code>CONCEPTS.md</code> happens only at <code>/close-out</code>, followed by
+<code>wb family &lt;task&gt; --reseed</code> so existing worktrees import it.</p>
 <h2 id="try-it-now">Try it now</h2>
 <p>In any wb session, after something is actually settled:</p>
 <pre><code>/wb-decide
@@ -382,15 +310,7 @@ and duplicate checks read those files, and a decision that reverses an earlier o
 goes through <code>wb decide-supersede &lt;task&gt; &lt;old-id&gt; -</code>. That writes the new file with
 <code>supersedes: [&lt;old-id&gt;]</code> and flips the old file to <code>status: superseded</code>, in one
 locked step. The family's concepts file is <code>concepts.md</code> in the dossier.</p>
-<p>To review what the sweep drafted, any time:</p>
-<pre><code>/wb-decide shelved
-</code></pre>
-<p>It runs a checkpoint sweep first (so turns not yet swept are covered),
-then walks the drafts. And to check the machinery:</p>
-<pre><code>/wb-decide status
-</code></pre>
 <h2 id="reference">Reference</h2>
-<p><strong>Modes of <code>/wb-decide</code></strong></p>
 <table>
 <thead>
 <tr>
@@ -401,356 +321,31 @@ then walks the drafts. And to check the machinery:</p>
 <tbody>
 <tr>
 <td><code>/wb-decide [hint]</code></td>
-<td>Compose a new entry from the conversation and <code>wb append</code> it as a decision file. If nothing was actually decided it says so and writes nothing. Shelved drafts are not part of this path.</td>
-</tr>
-<tr>
-<td><code>/wb-decide shelved</code></td>
-<td>Run the checkpoint review: one checkpoint sweep, then each of this task's drafts one at a time: accept (optionally edited), dismiss, or leave. Ends with one line counting recorded / dismissed / left.</td>
-</tr>
-<tr>
-<td><code>/wb-decide dismiss &lt;path&gt;</code></td>
-<td>Dismiss one shelved draft by path (moves it to <code>resolved/</code>). A bare <code>dismiss</code> with no path is a usage error.</td>
-</tr>
-<tr>
-<td><code>/wb-decide mute</code> / <code>unmute</code></td>
-<td>Per-session mute flag: silences the async sweep and makes a checkpoint sweep print <code>skipped: muted</code>. Existing drafts can still be reviewed. Each is logged.</td>
-</tr>
-<tr>
-<td><code>/wb-decide status</code></td>
-<td>Print mute state, the session id, the log path, and one <code>shelved: &lt;path&gt;</code> line per draft on this task's shelf (<code>(stale)</code> after a stale one; <code>shelved: none</code>). Read-only.</td>
+<td>Compose a new entry from the conversation and <code>wb append</code> it as a decision file. If nothing was actually decided it says so and writes nothing.</td>
 </tr>
 </tbody>
 </table>
-<p>Entries are append-only; a correction is a new entry carrying a
-<code>(supersedes: &lt;date&gt; &quot;&lt;title fragment&gt;&quot;)</code> line that names the one it replaces
-(the date plus a quoted substring of its title). The write uses a
-<code>&lt;&lt;'WB_DECISION_END'</code> heredoc rather than <code>&lt;&lt;'EOF'</code>, so a draft line reading
+<p>Entries are append-only; a correction is a new entry made with
+<code>wb decide-supersede</code>, never a rewrite. The write uses a
+<code>&lt;&lt;'WB_DECISION_END'</code> heredoc rather than <code>&lt;&lt;'EOF'</code>, so an entry line reading
 exactly <code>EOF</code> can't end it early.</p>
-<p><strong>Accepting is one step.</strong> Chain the append and the accept with <code>&amp;&amp;</code>, so
-a failed append skips the accept and the draft stays shelved:</p>
-<pre><code>wb append &lt;task&gt; Decisions - &lt;&lt;'WB_DECISION_END' &amp;&amp; ~/.config/scripts/tmux/wb-capture.sh accept &lt;path&gt;
-…the entry…
-WB_DECISION_END
-</code></pre>
-<p><strong>The checkpoint sweep.</strong> <code>wb-capture.sh sweep</code> runs the sweep in forced
-mode and waits for it (up to about two minutes: its child timeout is 60
-seconds, doubled for its one stale rerun, about $0.12 at the default
-model). It ignores the four-quiet-turns rule and the failure backoff,
-because one attempt at a checkpoint is the point, and it skips the model
-call when nothing was written since the last sweep. It prints exactly one
-line and always exits 0, so a skill always goes on to the review:</p>
-<table>
-<thead>
-<tr>
-<th>Line</th>
-<th>Meaning</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>drafted N</code></td>
-<td>N drafts were shelved for this task</td>
-</tr>
-<tr>
-<td><code>none</code></td>
-<td>the model found nothing unrecorded</td>
-</tr>
-<tr>
-<td><code>nothing new</code></td>
-<td>nothing written to the transcript since the last sweep (no model call)</td>
-</tr>
-<tr>
-<td><code>skipped: &lt;reason&gt;</code></td>
-<td><code>off</code> (kill switch, <code>WB_CAPTURE_SWEEP</code> or <code>sweep=off</code>), <code>muted</code>, <code>no session</code>, <code>no transcript</code>, <code>no jq</code></td>
-</tr>
-<tr>
-<td><code>failed: &lt;reason&gt;</code></td>
-<td><code>timeout</code>, <code>error</code> (model or shelving failed) or <code>invalid</code> (the model broke the output contract)</td>
-</tr>
-</tbody>
-</table>
-<p>It does not wait on an async sweep. If the two overlap, the worst case
-is a duplicate draft, which the review dismisses in one step.</p>
-<p><strong>Stale drafts.</strong> The sweep snapshots the task's decisions
-(the exact text the model is shown), then waits up to a minute for the
-model. Edits elsewhere in the task file don't count. If the decisions
-changed in that window (usually <code>/wb-decide</code> recording the very
-decision being drafted), the answer is thrown away and the model is
-asked once more against the current decisions, so it either answers NONE
-or drafts something genuinely new (<code>sweep_ran</code> logs <code>rerun: true</code>). Only
-if the decisions change <em>again</em> during the rerun is the draft shelved but
-flagged stale (a <code>.stale</code> sidecar file beside it): the review shows it
-next to the newest decisions and asks whether it is already
-recorded. Events about a stale draft carry <code>&quot;stale&quot;:true</code>.</p>
-<p><strong>Closed tasks and no session.</strong> A shelved draft whose task is already
-closed is still resolvable from any wb session, or from none: path-carrying
-<code>accept</code>, <code>dismiss</code> and <code>keep</code> ignore the kill switch and need no <code>@task</code>.
-The task stem comes from <code>--task &lt;stem&gt;</code>, else the session's task, else
-the command exits 1 with a message. With no session the event is logged
-with an empty <code>session_id</code>. <code>wb-capture.sh shelved --task &lt;stem&gt;</code> lists
-one task's drafts and <code>shelved --all</code> lists every task's, grouped by task.
-Drafts left by <code>wb done --leave-shelved</code> are reachable this way.</p>
-<p><strong><code>wb done</code> won't strand decision drafts.</strong> <code>wb done</code> refuses (before it
-touches anything, including a store-only close) while the task's shelf
-holds any draft. It asks <code>wb-capture.sh pending-for-task</code> rather than
-reading the state dir itself, prints each path as <code>shelved: &lt;path&gt;</code>, and
-points to <code>/close-out</code> or <code>/wb-decide shelved</code>, or to re-running with
-<code>wb done --leave-shelved</code> to close anyway. <code>--leave-shelved</code> closes, logs
-one <code>shelved_left{count}</code> line to the capture log (via <code>wb-capture.sh log-shelved-left</code>) and notes the left drafts in the task's <code>wb done</code>
-Handoffs entry. <code>/close-out</code> runs <code>wb done</code> in the foreground and relays the refusal;
-it never adds <code>--leave-shelved</code> on its own.</p>
-<p><strong>Paths</strong></p>
-<table>
-<thead>
-<tr>
-<th>What</th>
-<th>Where</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>State root</td>
-<td><code>~/.local/state/wb/capture/</code> (honours <code>XDG_STATE_HOME</code>)</td>
-</tr>
-<tr>
-<td>Per-session state</td>
-<td><code>~/.local/state/wb/capture/&lt;session_id&gt;/</code> (sweep bookkeeping: <code>taskhash</code>, <code>unchanged</code>, <code>muted</code>, <code>ended</code>, <code>taskpath</code>, <code>transcript</code>, <code>sweep_offset</code>, <code>received</code> (the last few <code>[wb-propagate]</code> messages this session got, so a later sweep can still mark a draft Prompted-by), …)</td>
-</tr>
-<tr>
-<td>Event log</td>
-<td><code>~/.local/state/wb/capture/log.jsonl</code> (rotated to <code>log.jsonl.1</code> above 5 MB)</td>
-</tr>
-<tr>
-<td>Config (optional, untracked)</td>
-<td><code>~/.config/wb/capture.conf</code></td>
-</tr>
-<tr>
-<td>Kill switch</td>
-<td><code>~/.local/state/wb/disable-capture</code></td>
-</tr>
-<tr>
-<td>Shelved drafts</td>
-<td><code>~/.local/state/wb/capture/shelved/&lt;task-stem&gt;/&lt;timestamp&gt;-&lt;session&gt;.md</code>, one decision per file (a <code>.stale</code> sidecar marks a stale one; <code>shelved/_unknown/</code> when the task wasn't known)</td>
-</tr>
-<tr>
-<td>Resolved drafts</td>
-<td><code>~/.local/state/wb/capture/resolved/&lt;task-stem&gt;/&lt;timestamp&gt;-&lt;outcome&gt;-&lt;name&gt;.md</code>, where <code>&lt;outcome&gt;</code> is <code>shelved_accepted</code> or <code>shelved_dismissed</code> and <code>&lt;name&gt;</code> is the shelved file's name (kept 30 days, then pruned by the hourly reaper; to recover one, copy it back into <code>shelved/&lt;task&gt;/</code>)</td>
-</tr>
-<tr>
-<td>Scripts</td>
-<td><code>~/.config/scripts/tmux/wb-capture.sh</code> (verbs: <code>hook-prompt</code>, <code>hook-stop</code>, <code>hook-end</code>, <code>hook-posttool</code> (a silent no-op kept for sessions started before the change); <code>accept|dismiss|keep [--task &lt;stem&gt;] &lt;shelved path&gt;</code>; <code>sweep</code>; <code>mute</code>, <code>unmute</code>, <code>status</code>; store verbs that need no session: <code>shelved [--all [--min-age-days &lt;N&gt;] | --task &lt;stem&gt; | --count --task &lt;stem&gt;]</code>, <code>pending-for-task &lt;task-file&gt;</code>, <code>log-shelved-left &lt;stem&gt; &lt;count&gt;</code>); the sweep itself is <code>wb-capture-sweep.sh</code>; the status-bar segment is <code>capture-status.sh</code></td>
-</tr>
-</tbody>
-</table>
-<p>The hooks do a few small jobs: <code>hook-prompt</code> and <code>hook-stop</code> record the
-session's transcript path (the checkpoint sweep reads it from there),
-<code>hook-stop</code> also records the task path and counts quiet turns, <code>hook-end</code>
-marks the session ended, and an hourly reaper tidies old session dirs, moves any leftover pre-change
-per-session draft to the shelf (reason <code>reaped</code>) and prunes <code>resolved/</code>.</p>
-<p><strong>Config keys</strong> — <code>KEY=value</code> lines in <code>capture.conf</code>, parsed line by line
-(never sourced), unknown keys and bad values ignored/defaulted:</p>
-<table>
-<thead>
-<tr>
-<th>Key</th>
-<th>Default</th>
-<th>Meaning</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>sweep_every</code></td>
-<td><code>4</code></td>
-<td>unchanged turns before an async sweep</td>
-</tr>
-<tr>
-<td><code>sweep</code></td>
-<td><code>on</code></td>
-<td><code>on</code> / <code>off</code> — the background model sweep (a checkpoint sweep then prints <code>skipped: off</code>)</td>
-</tr>
-<tr>
-<td><code>sweep_timeout</code></td>
-<td><code>60</code></td>
-<td>seconds for the sweep child (<code>0</code> means the default 60; the reaper's grace for an ended session, 2 x timeout + 60s, uses the same fallback)</td>
-</tr>
-<tr>
-<td><code>sweep_max_failures</code></td>
-<td><code>3</code></td>
-<td>consecutive failed sweeps before the async sweep stops for the session (<code>0</code> = never stop)</td>
-</tr>
-<tr>
-<td><code>sweep_model</code></td>
-<td><code>sonnet</code></td>
-<td>model alias or id for the sweep child (letters, digits, <code>.</code>, <code>_</code>, <code>-</code>, not starting with <code>-</code>; anything else falls back to the default). Measured 2026-10-22 on a sweep-sized call: Haiku about $0.006, Sonnet 5.5 at medium effort about $0.124, both about 2s</td>
-</tr>
-<tr>
-<td><code>sweep_effort</code></td>
-<td><code>medium</code></td>
-<td><code>low</code> / <code>medium</code> / <code>high</code> / <code>xhigh</code> / <code>max</code> — the child's <code>--effort</code> (anything else falls back to the default)</td>
-</tr>
-</tbody>
-</table>
-<p><strong>Log events</strong> (<code>log.jsonl</code>, one JSON object per line: <code>ts</code>, <code>session_id</code>,
-<code>task</code>, <code>event</code>, plus event fields). Every event about one drafted decision
-carries a <code>draft</code> field holding the shelf file's name, which is how a
-decision is followed from shelving to review:</p>
-<table>
-<thead>
-<tr>
-<th>Event</th>
-<th>Fields</th>
-<th>Logged when</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>draft_shelved</code></td>
-<td><code>reason</code> (<code>sweep</code>, or <code>reaped</code> for a leftover pre-change draft), <code>draft</code>, <code>stale: true</code> when stale</td>
-<td>a drafted decision is written to the shelf (once per file)</td>
-</tr>
-<tr>
-<td><code>shelved_accepted</code></td>
-<td><code>draft</code>, <code>stale: true</code> when stale</td>
-<td><code>accept</code> moved a draft to <code>resolved/</code></td>
-</tr>
-<tr>
-<td><code>shelved_dismissed</code></td>
-<td><code>draft</code>, <code>stale: true</code> when stale</td>
-<td><code>dismiss</code> moved a draft to <code>resolved/</code></td>
-</tr>
-<tr>
-<td><code>shelved_kept</code></td>
-<td><code>draft</code></td>
-<td><code>keep</code> — a review showed the draft and you left it; the file stays</td>
-</tr>
-<tr>
-<td><code>shelved_left</code></td>
-<td><code>count</code> (empty <code>session_id</code>)</td>
-<td><code>wb done --leave-shelved</code> closed a task with drafts still shelved</td>
-</tr>
-<tr>
-<td><code>sweep_ran</code></td>
-<td><code>result</code> (<code>none</code>, <code>draft</code>, <code>invalid</code>, <code>error</code>, <code>timeout</code>), <code>model</code>, <code>effort</code>; <code>entries</code> on a draft (1-3: how many files it became); <code>rerun: true</code>; <code>stale: true</code></td>
-<td>a sweep's model call finished. <code>invalid</code> means an answer that is neither NONE nor a <code>### </code> entry: its excerpt is retried once, then skipped, and it never counts toward <code>sweep_max_failures</code></td>
-</tr>
-<tr>
-<td><code>sweep_skipped</code></td>
-<td><code>reason</code>: <code>disabled</code>, <code>muted</code>, <code>backoff</code>, <code>no_new_content</code></td>
-<td>a sweep ended without a model call</td>
-</tr>
-<tr>
-<td><code>muted</code> / <code>unmuted</code></td>
-<td>none</td>
-<td><code>/wb-decide mute</code> / <code>unmute</code></td>
-</tr>
-</tbody>
-</table>
-<p>Events from before the 2026-10-24 change (<code>nudge_fired</code>, <code>followed</code>,
-<code>ignored</code>, <code>dismissed</code>, <code>pending_at_end</code>, <code>pending_orphaned</code>) stay in old
-logs but nothing writes them now. <code>draft_shelved</code>, <code>shelved_accepted</code> and
-<code>shelved_dismissed</code> lines from before it have no <code>draft</code> field, which is
-how the queries below tell old drafts from new ones.</p>
-<p><strong>Measuring it</strong> — three measures, over drafts shelved after the
-2026-10-24 rollout only (a draft with no <code>draft</code> field is older and is
-left out). They match the graduation review's gates:</p>
-<ul>
-<li><strong>Accuracy</strong> — accepted out of accepted + dismissed. It says whether
-drafts are <em>right</em>. A draft you chose to leave counts for neither side,
-because leaving is often legitimate (not decided yet, waiting on
-something outside the session). The review's gate is at least 70% over
-at least 10 resolved drafts.</li>
-<li><strong>Delivery</strong> — every draft is shown at a review (a <code>shelved_kept</code>,
-<code>shelved_accepted</code> or <code>shelved_dismissed</code> event) within 7 days of being
-shelved. It says whether drafts actually <em>reach you</em>. A draft nobody
-showed you for a week is a failure of the checkpoints, not of the
-model.</li>
-<li><strong>Left 3+ times</strong> — drafts shown at 3 or more reviews and still on the
-shelf. Reported, not gated: probably not real decisions, or review
-fatigue. The weekly review offers them for dismissal.</li>
-</ul>
-<pre><code class="language-bash">jq -s --argjson now &quot;$(date +%s)&quot; '
-def epoch: capture(&quot;^(?&lt;t&gt;.*)(?&lt;s&gt;[+-])(?&lt;h&gt;[0-9]{2}):(?&lt;m&gt;[0-9]{2})$&quot;)
-  | ((.t + &quot;Z&quot;) | fromdateiso8601)
-    - (if .s == &quot;+&quot; then 1 else -1 end) * ((.h | tonumber) * 3600 + (.m | tonumber) * 60);
-def pct($a;$b): if $b == 0 then null else (($a * 1000 / $b | round) / 10) end;
-def has_draft: ((.draft // &quot;&quot;) != &quot;&quot;);
-[ .[] | select(.event == &quot;draft_shelved&quot; and has_draft) ] as $shelved
-| [ .[] | select(.event | IN(&quot;shelved_kept&quot;,&quot;shelved_accepted&quot;,&quot;shelved_dismissed&quot;))
-          | select(has_draft) ] as $reviews
-| ( $shelved | map( . as $s
-    | ($reviews | map(select(.draft == $s.draft))) as $r
-    | { draft: $s.draft, task: $s.task, shelved_at: ($s.ts | epoch),
-        first_shown_at: ($r | map(.ts | epoch) | min),
-        kept: ($r | map(select(.event == &quot;shelved_kept&quot;)) | length),
-        outcome: ( if   any($r[]; .event == &quot;shelved_accepted&quot;)  then &quot;accepted&quot;
-                   elif any($r[]; .event == &quot;shelved_dismissed&quot;) then &quot;dismissed&quot;
-                   else &quot;waiting&quot; end ) } ) ) as $d
-| ($d | map(select(.outcome == &quot;accepted&quot;))  | length) as $acc
-| ($d | map(select(.outcome == &quot;dismissed&quot;)) | length) as $dis
-| 604800 as $week
-| {
-    shelved_since_rollout: ($d | length),
-    accuracy: { accepted: $acc, dismissed: $dis, resolved: ($acc + $dis),
-                accuracy_pct: pct($acc; $acc + $dis),
-                enough_sample: (($acc + $dis) &gt;= 10) },
-    delivery: {
-      shown_within_7d: ($d | map(select(.first_shown_at != null and (.first_shown_at - .shelved_at) &lt;= $week)) | length),
-      shown_late:      ($d | map(select(.first_shown_at != null and (.first_shown_at - .shelved_at) &gt;  $week)) | length),
-      never_shown_over_7d: ($d | map(select(.first_shown_at == null and ($now - .shelved_at) &gt; $week)) | length),
-      waiting_under_7d:    ($d | map(select(.first_shown_at == null and ($now - .shelved_at) &lt;= $week)) | length) },
-    left_3_plus_times: ($d | map(select(.outcome == &quot;waiting&quot; and .kept &gt;= 3) | {task, draft, kept}))
-  }' ~/.local/state/wb/capture/log.jsonl
-</code></pre>
-<p>Reading it: the delivery gate passes when <code>shown_late</code> and
-<code>never_shown_over_7d</code> are both 0. The accuracy gate passes when
-<code>enough_sample</code> is true and <code>accuracy_pct</code> is 70 or more. Fewer than 10
-resolved drafts by the review date moves the review out a week.</p>
-<p><strong>Close-out interaction.</strong> <code>/close-out</code> step 4 runs the same checkpoint
-review (sweep, then each draft) before the wind-down. If the task has
-no decisions after it, the agent either writes a real entry or appends
-an affirmed marker (<code>### &lt;timestamp&gt; — close-out</code> / <code>_No decisions: &lt;reason&gt;_</code>) via <code>wb append</code>. An empty <code>decisions/</code> with no marker keeps meaning
-&quot;nobody checked&quot;. Tasks closed with bare <code>wb done</code> (no <code>/close-out</code>) are
-left unmarked.</p>
-<p><strong><code>/wb-save</code> interaction.</strong> <code>/wb-save</code> runs the review before composing
-its entry, so the Handoffs entry can say how many decisions were
-recorded, dismissed and left.</p>
-<p><strong>Rollout.</strong> Stow (<code>stow --no-folding -t &quot;$HOME&quot; claude scripts tmux</code> from
-the main checkout after fast-forwarding) and restart Claude sessions. The
-plugin loads automatically as <code>wb-capture@skills-dir</code>. Already-running
-sessions keep calling the old <code>hook-posttool</code> registration (a silent
-no-op) until restarted; editing the scripts takes effect live, but
-adding or removing a hook entry needs a restart. A draft left in the old
-per-session slot is moved to the shelf once by hand at rollout; nothing
-writes that slot any more.</p>
+<p><strong>One choice per entry.</strong> When the conversation settled two choices that could
+change separately, each gets its own call, so a later reversal replaces a whole
+entry.</p>
+<p><strong>Close-out interaction.</strong> <code>/close-out</code> step 4 drafts the session's decisions
+before the wind-down. If the task has no decisions after it, the agent either
+writes a real entry or appends an affirmed marker
+(<code>### &lt;timestamp&gt; — close-out</code> / <code>_No decisions: &lt;reason&gt;_</code>) via <code>wb append</code>.
+An empty <code>decisions/</code> with no marker keeps meaning &quot;nobody checked&quot;. Tasks
+closed with bare <code>wb done</code> (no <code>/close-out</code>) are left unmarked.</p>
+<p><strong><code>/wb-save</code> interaction.</strong> <code>/wb-save</code> drafts the session's decisions before
+composing its entry, so the Handoffs entry's <strong>Done</strong> can name them by title.</p>
 <h2 id="known-rough-edges">Known rough edges</h2>
 <ul>
-<li>Only works inside a wb tmux session with <code>@task</code> set; elsewhere the
-agent verbs are silent no-ops (the store verbs and path-carrying
-<code>accept</code>, <code>dismiss</code>, <code>keep</code> work anywhere).</li>
-<li>A draft sees only a transcript excerpt, so it can be wrong or already
-recorded. Accuracy (above) measures how often.</li>
-<li>A checkpoint sweep and an async sweep don't lock against each other: the
-worst case is a duplicate draft (dismissed in one step) or a draft that
-lands just after a review (it stays on the shelf and in the count).</li>
-<li>The status count follows the current session's task, not a total across
-tasks. <code>/wb-decide shelved</code> lists every task's drafts.</li>
+<li>Only works inside a wb tmux session with <code>@task</code> set; elsewhere it stops
+with a one-line error and writes nothing.</li>
 <li><code>/clear</code> and <code>wb resume</code> session-id behaviour is still being confirmed
 live.</li>
-</ul>
-<h2 id="next-steps--reverting">Next steps / reverting</h2>
-<p>A graduation review (<code>dotfiles--capture-graduation-review</code>, due
-2026-11-02) decides, from the accuracy, delivery and left-3+-times
-figures above, whether to keep the feature, retune it, or drop it. It
-also gates on no task closing after rollout with an unmarked empty
-decisions.</p>
-<p>To turn it off, in order of bluntness:</p>
-<ul>
-<li><strong>Kill switch (all sessions, instant):</strong> <code>touch ~/.local/state/wb/disable-capture</code>;
-<code>rm</code> the file to re-enable. (Resolving a shelved draft by path or <code>--task</code> still
-works with it on: that is cleanup of existing drafts, not capture.)</li>
-<li><strong>Sweep only:</strong> <code>sweep=off</code> in <code>~/.config/wb/capture.conf</code>.</li>
-<li><strong>One session:</strong> <code>/wb-decide mute</code> (and <code>/wb-decide unmute</code>).</li>
-<li><strong>Removal:</strong> delete the plugin dir and restart sessions.</li>
 </ul>
 </article>
     <footer>

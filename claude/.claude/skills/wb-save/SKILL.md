@@ -1,6 +1,6 @@
 ---
 name: wb-save
-description: Write a rich, structured snapshot of the current session's progress — what's done, what's in flight, the immediate next action — into the current task file's `## Handoffs` section, so the human can safely `/clear` without losing continuity. Use when the user types `/wb-save`, or says "save my progress", "checkpoint this", "save state before I clear", "write a handoff snapshot" — always immediately before a manual `/clear`. Locates the task file via the current tmux session's `@task` option, never cwd/branch inference. Append-only; never invokes `/clear` or touches its own pane or tmux state itself (the one exception: decisions accepted in its shelf review are messaged to affected live family sessions).
+description: Write a rich, structured snapshot of the current session's progress — what's done, what's in flight, the immediate next action — into the current task file's `## Handoffs` section, so the human can safely `/clear` without losing continuity. Use when the user types `/wb-save`, or says "save my progress", "checkpoint this", "save state before I clear", "write a handoff snapshot" — always immediately before a manual `/clear`. Locates the task file via the current tmux session's `@task` option, never cwd/branch inference. Append-only; never invokes `/clear` or touches its own pane or tmux state itself.
 ---
 
 # wb-save
@@ -23,11 +23,9 @@ to survive the clear; the human runs `/clear` themselves.
 
 - **Writes into the current session's task file only.** No picking among
   multiple candidate tasks — the tmux session this skill runs in names its own
-  task file via `@task`. The cross-session reads are the propagate call at the
-  end of step 2's shelf review (`/wb-decide` step 6), which reads which family
-  sessions are live and their task files, and step 3's drift check, which reads
-  the parent task, its dossier and the top parent's `concepts.md`. Both are
-  read-only; neither ever writes another task's file.
+  task file via `@task`. The one cross-session read is step 3's drift check,
+  which reads the parent task, its dossier and the top parent's `concepts.md`.
+  It is read-only and never writes another task's file.
 - **Never invokes `/clear`, never sends any keystroke to any pane, never
   touches tmux session state beyond the one read-only `@task` lookup in
   step 1.** This boundary is load-bearing, not incidental caution — see
@@ -37,21 +35,15 @@ to survive the clear; the human runs `/clear` themselves.
   route around. Continuing in a fresh context without a manual `/clear` is
   `/wb-continue`'s job, and even there a Stop hook does the restart, never a
   skill; this skill only stages a request file (step 5) that Jet can release
-  later. One narrow exception: when step 2's review records decisions,
-  `/wb-decide` step 6 may read `wb family --sessions` (a read of other sessions'
-  `@task`) and ListAgents, and send `[wb-propagate]` messages with SendMessage to
-  *other* sessions it affects. Nothing is ever sent to this session's own pane.
+  later.
 - **Dossier layout:** step 5 first replaces `## Now` through `wb now`, and
   `wb append … Handoffs -` then moves the previous handoff to `handoffs/` instead
   of piling it up. See `docs/wb-guide.md`, "Dossier layout".
 - **Append-only.** Never overwrites any existing content in the task file —
   including prior `## Handoffs` entries, `## Plan`, the decision files, or
   anything else already there. The other writes are decision records: step 2
-  records the session's own decisions through `wb append <task> Decisions -`,
-  and in step 2's checkpoint review, when Jet accepts a shelved decision draft it goes in through
-  `wb append <task> Decisions -`, and the `wb-capture.sh` verbs (`sweep`,
-  `shelved`, `accept`, `dismiss`, `keep`) move or log drafts; they read the pane's
-  capture id themselves, and this skill still sends nothing to any pane. Nothing else.
+  records the session's own decisions through `wb append <task> Decisions -`.
+  Nothing else.
 - **Trigger phrasing:** `/wb-save`, "save my progress", "checkpoint this",
   "save state before I clear", "write a handoff snapshot".
 
@@ -85,29 +77,18 @@ hand.
   this session's @task, but missing on disk.`
 - Otherwise, proceed to step 2 with the path in hand.
 
-### 2. Draft this session's decisions, then review the shelved drafts
+### 2. Draft this session's decisions
 
-**Draft first.** Read back over the conversation since the last `/wb-save` (or
-the session start) for every real call that got made: what was picked, what
-was turned down, and why. Skip any already in the task's `decisions/` (read the
-files), and any a shelved draft already covers
-(`~/.config/scripts/tmux/wb-capture.sh shelved --task <stem>` lists them; the
-review below settles those). Write each one in `/wb-decide`'s step 3 format and record it with its
-own `wb append <task> Decisions -` call. Don't ask before each one; the entry's
+Read back over the conversation since the last `/wb-save` (or the session
+start) for every real call that got made: what was picked, what was turned
+down, and why. Skip any already in the task's `decisions/` (read the files).
+Write each one in `/wb-decide`'s step 3 format and record it with its own
+`wb append <task> Decisions -` call. Don't ask before each one; the entry's
 **Done** lists their titles, so a wrong one can be replaced later with
-`wb decide-supersede`. None found is fine: say nothing. This replaces waiting
-for the background sweep to find them.
-
-**Then review the shelf.** Run `/wb-decide`'s step 2b, the shared checkpoint review procedure, here: one
-`wb-capture.sh sweep` (Bash `timeout: 300000`), its result line in one sentence,
-then each of this task's shelved drafts one at a time for accept / edit / dismiss
-/ leave. Dismiss a draft that duplicates a decision recorded in the drafting step
-above. Don't restate the procedure here; follow it there. Do it before composing
-the entry so the entry can say how many decisions were recorded, dismissed or left.
+`wb decide-supersede`. None found is fine: say nothing.
 
 Skip this step silently only when the session has no `@task` (step 1 already
-stopped there). Otherwise always run it: when capture is disabled or muted the sweep
-prints its `skipped:` line and the review of any existing shelved drafts still runs.
+stopped there).
 
 ### 3. Check for drift
 
@@ -141,8 +122,7 @@ before **Done**:
 
 - **Done** — what has actually been completed this session, concrete and
   specific enough to be useful without the rest of the transcript. Name the
-  decisions step 2 drafted, by title. If step 2 reviewed shelved drafts, say
-  how many were recorded, dismissed and left.
+  decisions step 2 drafted, by title.
 - **In flight** — what's partially done or mid-change right now.
 - **Next** — the immediate next action to take on resume, specific enough
   that a future `/wb-resume` reader (a fresh session with none of this
@@ -348,8 +328,7 @@ Never invoke `/clear` yourself, never send it (or anything else) via
 `~/.local/state/wb/continue/`, not tmux state; the restart that may follow is the
 wb-continue hook's, started by Jet's release. This is intentional, not an oversight to work
 around — see the intro above for why it's a closed door, not an open
-question. The only exception is step 2's propagate call (see Scope), which
-messages *other* sessions and never this one.
+question.
 
 ## Test scenarios (behavior to follow for each)
 
@@ -377,15 +356,6 @@ messages *other* sessions and never this one.
   `decisions/` with its own `wb append … Decisions -`, without asking first,
   and **Done** names them by title. A session that decided nothing records
   nothing.
-- **Edge case — shelved drafts waiting:** step 2 runs the `/wb-decide` step 2b
-  procedure (sweep, then each draft: accept / edit / dismiss / leave) before the
-  Handoffs entry, and the entry's **Done** says how many were recorded, dismissed and
-  left. If the sweep prints `skipped:` or `failed:`, say so and still review the
-  drafts already shelved.
-- **Edge case — the shelf review records a decision:** step 2b's own item 5 runs
-  `/wb-decide` step 6 once for the batch, and the Handoffs entry's **Done** can
-  quote its confirm line. A `/clear` and then another `/wb-save` doesn't send it
-  again, because each review propagates only the entries it recorded.
 - **Edge case — not a wb-managed session (no `@task` set):** stop before
   touching the file at all; one clear error line, no partial write
   anywhere.

@@ -241,11 +241,11 @@
 <div class="shell">
   <nav class="toc">
     <div class="brand">Status bar marks</div>
-    <div class="brand-sub">What ✳ ✔ ✎ on the tmux status bar mean, when each appears, and what clears it.</div>
+    <div class="brand-sub">What ✳ ✔ on the tmux status bar mean, when each appears, and what clears it.</div>
     <p class="backlink"><a href="../HUB.html">&larr; back to the hub</a></p>
     <ul>
       <li><a href="#overview">Overview</a></li>
-      <li><a href="#the-three-marks">The three marks</a></li>
+      <li><a href="#the-two-marks">The two marks</a></li>
       <li><a href="#reference">Reference</a></li>
       <li><a href="#known-rough-edges">Known rough edges</a></li>
       <li><a href="#turning-a-mark-off">Turning a mark off</a></li>
@@ -255,21 +255,21 @@
     <header class="doc guide-banner">
       <span class="eyebrow">workflow · guide</span>
       <h1>Status bar marks</h1>
-      <p class="dek">What ✳ ✔ ✎ on the tmux status bar mean, when each appears, and what clears it.</p>
+      <p class="dek">What ✳ ✔ on the tmux status bar mean, when each appears, and what clears it.</p>
       <div class="meta">
         <span class="chip ok">current</span>
       </div>
     </header>
     <article>
 <h2 id="overview">Overview</h2>
-<p>The tmux status bar carries three small marks about Claude sessions. Each one
+<p>The tmux status bar carries two small marks about Claude sessions. Each one
 means something is waiting for you. Each mark appears only while that is true,
 so an empty bar means nothing needs you. A number after a mark is a count. The
 bar redraws every 5 seconds.</p>
-<pre><code> ✳4 ✔1   1 nvim  2 agent  3 shell                 ✎2   agent   dotfiles--coordinator
- └─ left: agents waiting on you                     └─ right: drafts waiting on you
+<pre><code> ✳4 ✔1   1 nvim  2 agent  3 shell                      agent   dotfiles--coordinator
+ └─ left: agents waiting on you
 </code></pre>
-<h2 id="the-three-marks">The three marks</h2>
+<h2 id="the-two-marks">The two marks</h2>
 <table>
 <thead>
 <tr>
@@ -295,13 +295,6 @@ bar redraws every 5 seconds.</p>
 <td>N Claude panes <strong>finished a long turn</strong> (30 s or more) that you haven't looked at yet</td>
 <td>you focus that pane</td>
 </tr>
-<tr>
-<td><strong>✎N</strong></td>
-<td>right, leftmost</td>
-<td>peach</td>
-<td>N <strong>shelved decision drafts</strong> for this session's task, written by the background capture sweep and waiting for your review</td>
-<td>you review them: <code>/wb-decide shelved</code>, or the review inside <code>/wb-save</code>, <code>/close-out</code> and <code>wb done</code></td>
-</tr>
 </tbody>
 </table>
 <h3 id="-and--agents-waiting-on-you">✳ and ✔: agents waiting on you</h3>
@@ -317,12 +310,6 @@ prompt leaves no mark in the transcript, so this file is how prompts per week
 get counted; <code>wc -l</code> or <code>cut -f3 | sort | uniq -c</code> over a date range answers it.</p>
 <p>The count covers every pane in every tmux session, not just the one you're in.
 Use the wb picker (<code>prefix</code> + <code>a</code>) to find which ones.</p>
-<h3 id="-decision-drafts-to-review">✎: decision drafts to review</h3>
-<p>The capture sweep reads a wb session's conversation in the background and
-drafts decisions that weren't recorded. It never puts them in front of the
-agent. Each draft waits on its task's shelf. The count is per session: a
-session shows only its own task's drafts, and a session with no task shows
-nothing.</p>
 <h2 id="reference">Reference</h2>
 <table>
 <thead>
@@ -340,31 +327,22 @@ nothing.</p>
 <td><code>claude-status.sh</code></td>
 <td><code>tmux.conf</code>, <code>status-left</code></td>
 </tr>
-<tr>
-<td>✎</td>
-<td>the capture sweep (<code>wb-capture.sh</code>, shelf files)</td>
-<td><code>capture-status.sh &quot;#{@task}&quot;</code></td>
-<td><code>tmux.conf</code>, prepended to <code>status-right</code></td>
-</tr>
 </tbody>
 </table>
 <p>The theme (catppuccin) owns the rest of the right side: the window name, then
 the session name. The block before the session name turns red while the tmux
 prefix key is active.</p>
 <p>Check a mark by hand:</p>
-<pre><code>~/.config/scripts/tmux/wb-capture.sh shelved --count --task &lt;stem&gt; # ✎ count for a task
-tmux list-panes -a -F '#{session_name} #{@claude_blocked}' | grep -v ' $'   # which panes light ✳ ✔
+<pre><code>tmux list-panes -a -F '#{session_name} #{@claude_blocked}' | grep -v ' $'   # which panes light ✳ ✔
 </code></pre>
 <h2 id="known-rough-edges">Known rough edges</h2>
 <ul>
 <li><strong>✳ and ✔ don't say which session.</strong> The count is global; the picker
 tells you where.</li>
-<li><strong>✎ only shows in a session with a task.</strong> Drafts for a task whose session is
-closed show on the weekly review and in <code>wb-capture.sh shelved --all</code>.</li>
 </ul>
 <h2 id="turning-a-mark-off">Turning a mark off</h2>
-<p>Each mark is one block in <code>~/.config/tmux/tmux.conf</code>. Remove <code>status-left</code> for
-✳ and ✔, or the <code>run-shell</code> line that prepends ✎, then reload tmux
+<p>The marks are one block in <code>~/.config/tmux/tmux.conf</code>. Remove <code>status-left</code> for
+✳ and ✔, then reload tmux
 (<code>prefix</code> + <code>r</code>).</p>
 </article>
     <footer>

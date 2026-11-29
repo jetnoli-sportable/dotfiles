@@ -1,20 +1,14 @@
 ---
 name: wb-decide
-description: Record a decision made in this session into the current task's decision files — what was decided, the rejected alternative(s), and why — or review the background-drafted ones waiting on the task's shelf (accept, edit, dismiss or leave each). Use when the user types `/wb-decide` (optionally with a one-line hint), or says "record that decision", "log this decision", "note that we decided", "write that down in Decisions". Subcommands `/wb-decide shelved` (sweep, then review shelved drafts), `/wb-decide dismiss <path>`, `/wb-decide mute`, `/wb-decide unmute`, `/wb-decide status` control auto-capture. Locates the task file via the current tmux session's `@task` option, never cwd/branch inference. Append-only via `wb append`; never Edit/Write the task file. After a record it messages the live sessions in the task's family that the decision affects (default nobody), and may offer to promote a behaviour-changing decision into the family's CONCEPTS.md.
+description: Record a decision made in this session into the current task's decision files — what was decided, the rejected alternative(s), and why. Use when the user types `/wb-decide` (optionally with a one-line hint), or says "record that decision", "log this decision", "note that we decided", "write that down in Decisions". Locates the task file via the current tmux session's `@task` option, never cwd/branch inference. Append-only via `wb append`; never Edit/Write the task file. After a record it messages the live sessions in the task's family that the decision affects (default nobody), and may offer to promote a behaviour-changing decision into the family's CONCEPTS.md.
 ---
 
 # wb-decide
 
-`/wb-decide` is the "record" half of the decision auto-capture loop. The
-`wb-capture` plugin's background sweep reads a wb session's transcript and
-drafts decisions nobody recorded; each draft waits on the task's shelf until
-Jet reviews it at a checkpoint (`/wb-save`, `/close-out`, `/wb-decide
-shelved`, the weekly review). Nothing about drafts is ever injected into the
-agent's context. Hooks never write the task store (KTD5 in
-`docs/plans/2026-09-22-002-feat-store-auto-capture-plan.md`); the live agent
-— the only one with the full conversation — makes the call and does the
-write, and this skill is how. Run it whenever a real decision has been made
-and isn't recorded yet.
+`/wb-decide` records a decision made in this session. Hooks never write the
+task store; the live agent, the only one with the full conversation, makes the
+call and does the write, and this skill is how. Run it whenever a real decision
+has been made and isn't recorded yet.
 
 > **Store-only field/status edits:** never Edit/Write a task file's frontmatter by
 > hand — `wb status <task-ref> <planned|paused|doing|review>` flips status and
@@ -45,35 +39,7 @@ and isn't recorded yet.
   and write nothing.
 - **Trigger phrasing:** `/wb-decide`, "record that decision", "log this
   decision".
-- The capture verbs (`~/.config/scripts/tmux/wb-capture.sh <verb>`) are
-  silent no-ops outside a wb tmux session or when capture is disabled (kill
-  switch: `~/.local/state/wb/disable-capture`). Before the first prompt of a
-  session they print `wb-capture: no capture session recorded on this pane
-  yet (@wb_capture_sid unset)`. Relay whatever they print; don't treat the
-  silence or that message as a failure. Exception: `accept`/`dismiss`/`keep` that carry a
-  shelved `<path>` or `--task <stem>` work with no wb session at all (see step 2b).
-
 ## What to do
-
-### 0. Subcommand passthroughs
-
-If the argument is exactly `mute`, `unmute` or `status`, or is `dismiss <path>`
-(a shelved draft's path), run:
-
-```bash
-~/.config/scripts/tmux/wb-capture.sh <verb> [<path>]
-```
-
-`mute` now just silences the background sweep for this session (`unmute` turns it
-back on); a muted session's checkpoint `sweep` also prints `skipped: muted`. A bare
-`dismiss` with no path is a usage error in the script: don't run it, say it needs a
-path and point to `/wb-decide shelved`. Report the output (or say it printed
-nothing — a silent no-op) and stop. For
-`status`, relay **every** `shelved:` line verbatim (path and any `(stale)`
-marker) — don't compress them into a count or a one-line summary; the user
-needs the paths to pick one. Nothing else in this skill applies. The argument
-`shelved` is not a passthrough: run step 1, then follow step 2b. Any other
-argument is a free-text hint for the default mode below.
 
 ### 1. Locate the task file via `@task`
 
@@ -94,72 +60,7 @@ task_file=$(tmux show -t "=$session:" -v @task)
 ### 2. Go straight to composing
 
 Compose from the conversation (step 3), using the user's hint, if any, to pick
-which decision. Shelved drafts are not part of this path: they are reviewed only
-at a checkpoint or when the user asks (`/wb-decide shelved`, step 2b). A draft
-that covers the same decision is dismissed there, not here.
-
-### 2b. Shelved drafts: the checkpoint review procedure
-
-This is the one review procedure. `/wb-save` and `/close-out` run it by
-reference (they don't copy it), and `/wb-decide shelved` runs it on request. A
-background sweep drafts each decision it finds into its own file on the task's
-shelf, and nothing nudges anyone, so a draft waits there until this review.
-
-1. **Sweep first.** One Bash call with `timeout: 300000` (the sweep makes a model
-   call, up to about two minutes):
-   `~/.config/scripts/tmux/wb-capture.sh sweep`. It drafts any decisions in turns
-   not swept yet, waits for that, and prints exactly one line: `drafted N`,
-   `none`, `nothing new`, `skipped: <reason>` or `failed: <reason>`. It always
-   exits 0. Report the line in one sentence ("The sweep drafted 2 decisions.",
-   "The sweep skipped: muted."). On `skipped:` or `failed:` carry on anyway:
-   drafts from earlier sweeps are still waiting.
-2. **List this task's drafts:** `~/.config/scripts/tmux/wb-capture.sh shelved`
-   prints one path per line, with ` (stale)` after a draft whose task's Decisions
-   changed while it was being drafted. None listed: say so in one line and stop.
-3. **Review them one at a time.** Read the draft and show it. For a `(stale)` one,
-   first compare it with the newest decision files: it may already be
-   recorded. Then ask: **accept**, **edit**, **dismiss** or **leave**. Accept only a
-   draft that reflects a real decision made in this task: a sweep draft sees a
-   transcript excerpt and can be wrong or already recorded.
-   - **accept / edit** — do any confirming or editing FIRST, then compose and record
-     as in steps 3-4, in ONE Bash call chained with `&&` so a failed append skips the
-     accept (the draft then stays shelved):
-     `wb append <task> Decisions - <<'WB_DECISION_END' && ~/.config/scripts/tmux/wb-capture.sh accept <path>`,
-     followed by the heredoc body and the `WB_DECISION_END` terminator line. `accept`
-     moves the draft to `resolved/` (kept 30 days) and logs `shelved_accepted`. A draft
-     left from before the one-decision-per-file change may hold up to 3 `### `
-     entries: review each and record each accepted one with its OWN `wb append` call
-     (one decision per call, so each gets its own file and id), then
-     run `accept <path>` even if only some were accepted.
-   - **dismiss** — `~/.config/scripts/tmux/wb-capture.sh dismiss <path>` (moves it to
-     `resolved/`, kept 30 days, logs `shelved_dismissed`). Also the answer when none of
-     a multi-entry draft's entries is accepted.
-   - **leave** — `~/.config/scripts/tmux/wb-capture.sh keep <path>` (logs `shelved_kept`;
-     the file stays on the shelf). Always run it: it is how the log tells "shown and
-     left" from "never shown", which the graduation review counts.
-4. **Finish with one line** counting what happened (recorded N, dismissed N, left N).
-   `/wb-save` quotes it in the Handoffs entry.
-5. **Propagate once for the batch.** When the review recorded at least one entry,
-   run step 6 once with the titles of every entry it recorded, each against the task
-   whose `decisions/` it landed in. The accept path above never passes through
-   step 5, so this is the only place shelf accepts propagate. Skip it when the
-   calling skill says it propagates the whole run itself (`/close-out` does), so no
-   session gets two messages from one run.
-
-A shelved draft of a task that is already closed (or any other task) is still
-resolvable from this session, or from no wb session at all (path-carrying
-`accept`/`dismiss`/`keep` ignore the kill switch and need no `@task`; without a
-session they log with an empty session id; with no `--task` and no `@task` they exit
-1 with a message): `~/.config/scripts/tmux/wb-capture.sh shelved --task <stem>` lists
-one task's drafts (`shelved --all` lists every task's, grouped), and
-`dismiss --task <stem> <path>`, `keep --task <stem> <path>` and
-`accept --task <stem> <path>` resolve one. Drafts left behind by `wb done
---leave-shelved` stay resolvable this way. An accepted closed-task draft is
-recorded into THAT task's `decisions/` (`wb append <that task> Decisions -`),
-not this session's.
-
-Never delete a shelved file by hand; `accept`/`dismiss`/`keep` refuse any path
-outside the shelved dir of this task (or of the `--task` stem).
+which decision.
 
 ### 3. Compose the entry
 
@@ -203,9 +104,6 @@ checkpoint skip it:
 - Prompted-by: [wb-propagate] from <stem> (<plain description from the message>); not propagated
 ```
 
-The background sweep adds the same bullet to a draft it makes from such a
-message; keep it when you accept or edit that draft.
-
 If nothing was actually decided, say so plainly and stop — no write.
 
 ### 4. Append with `wb append`
@@ -222,14 +120,12 @@ wb append "$task_file" Decisions - <<'WB_DECISION_END'
 WB_DECISION_END
 ```
 
-The delimiter is deliberately unusual: a draft or entry line reading exactly
+The delimiter is deliberately unusual: an entry line reading exactly
 `EOF` would end a plain `<<'EOF'` heredoc early and truncate the entry.
 
 Use the real current time (`date '+%Y-%m-%d %H:%M'`) in the heading — the
 quoted heredoc doesn't expand `$(…)`, so compute it first and paste it in.
-`-` reads the body from stdin; `wb append` writes the entry as a new file in `decisions/`. When several draft entries were
-accepted, put them all in the one heredoc, one dated `###` heading each, so the
-record is a single `wb append` call.
+`-` reads the body from stdin; `wb append` writes the entry as a new file in `decisions/`.
 
 ### 5. Confirm
 
@@ -242,11 +138,11 @@ append ends here: no step 6.
 ### 6. Propagate to the live family sessions it affects
 
 Runs only after a successful Decisions append: from step 5 for an on-the-spot
-record, from step 2b item 5 once per review, or when a checkpoint skill calls it
-(`/close-out` once per run, `/weekly-review` once per family). It takes the batch
+record, or when a checkpoint skill calls it
+(`/close-out` once per run). It takes the batch
 just recorded as (task file, entry titles) pairs, all from one family: usually one
-pair, but a review can accept entries into two family tasks at once. Never for a
-draft, a dismissal, a failed append or a `_No decisions:_` marker. Other sessions
+pair, but a checkpoint run can record entries into two family tasks at once. Never for a
+failed append or a `_No decisions:_` marker. Other sessions
 haven't read this task file, so a message is the only way a running session hears
 about a decision. (An edit to a `CONCEPTS.md` a session already imports does reach
 it, as a changed-file notice on its next prompt; a newly created one, or a new
@@ -274,14 +170,13 @@ import line in `CLAUDE.local.md`, doesn't until `/clear` or a restart. Checked l
    next tool round. Treat `busy` the same way.
 
    **Before selecting candidates, check the registry.** Get the caller's tmux session name: step 1's `$session`,
-   or `tmux display-message -p '#S'` for a caller that never ran step 1 (`/close-out`,
-   `/weekly-review`, a step 2b review). If that session appears in the `wb family`
+   or `tmux display-message -p '#S'` for a caller that never ran step 1 (`/close-out`). If that session appears in the `wb family`
    output but the caller's own name does not, the session registry `wb` reads names
    from is unreadable (no `jq`, or a Claude Code change). Say "not propagated:
    session registry unreadable", list the family sessions by stem and title for Jet
    to relay by hand, and stop. Never report that as "no live family session". The
    check doesn't apply when the caller isn't in tmux or its session isn't in the
-   output (a `/weekly-review` run from outside the family, say).
+   output.
    No candidates: say "no live family session", and stop.
 3. **Judge relevance; default nobody.** For each candidate, read its task file
    (`~/code/tasks/<stem>.md`): `## Plan` and the newest `## Handoffs` entry. Message
@@ -373,33 +268,7 @@ procedure; `/close-out` runs it by reference.
 - [ ] **Happy path:** a real decision was made, `/wb-decide` run — read
   `@task`, read `decisions/` for style, compose decided/rejected/why,
   `wb append` it, confirm in one line.
-- [ ] **Shelved drafts:** `/wb-decide shelved` runs `sweep` (300000 ms timeout),
-  reports its one result line, lists `shelved`, and reviews each draft one at a time —
-  accept/edit → `wb append … && accept <path>` in ONE call, dismiss → `dismiss
-  <path>`, leave → `keep <path>`; a closed task's drafts take `--task <stem>` on
-  each; never a hand `rm`.
-- [ ] **Sweep skipped or failed:** the `skipped:`/`failed:` line is reported and the
-  review of existing shelved drafts still runs.
-- [ ] **Stale draft:** `shelved` marks it `(stale)` — show the draft beside the newest
-  Decisions entries and ask; a duplicate gets `dismiss` (say so), a distinct one is
-  accepted/edited as usual.
-- [ ] **Multi-entry draft (older shelf file, up to 3 `### ` blocks):** review each
-  entry; append the accepted ones in ONE `wb append` (each with its own dated
-  heading), then `accept <path>` even though only some were accepted; if none is
-  accepted, `dismiss <path>`.
-- [ ] **Draft edit + accept:** draft is roughly right but misses the rejected
-  alternative or the why — edit it from session context, append the edited version,
-  then `accept <path>`.
-- [ ] **Hinted run with drafts waiting:** compose from the conversation and leave the
-  shelf alone; shelved drafts are reviewed only at a checkpoint or `/wb-decide shelved`.
 - [ ] **Nothing decided:** say so, no write.
-- [ ] **mute / unmute:** `/wb-decide mute` and `/wb-decide unmute` pass
-  straight through to `wb-capture.sh`; report its output.
-- [ ] **dismiss:** `/wb-decide dismiss <path>` passes through; a bare `/wb-decide
-  dismiss` is not run — say it needs a path.
-- [ ] **status:** `/wb-decide status` passes through and reports the output
-  (including the `@wb_capture_sid unset` message before a session's first
-  prompt) and every `shelved:` line verbatim.
 - [ ] **Not a wb session (no `@task`):** one clear error line
   (`wb-decide: <session> has no @task — not a wb task session`), no write.
 - [ ] **Stale `@task` (file missing):** distinct error naming the path
@@ -432,17 +301,15 @@ procedure; `/close-out` runs it by reference.
 - [ ] **Propagate, empty name on another session:** a family session prints an
   empty `name`. It isn't messaged, and the confirm line lists it as "no Claude
   found in <stem> (<title>)".
-- [ ] **Shelf review propagates once:** `/wb-decide shelved` accepts two drafts.
-  One step 6 run at the end of the review, not one per draft.
 - [ ] **Loop guard:** the decision was recorded because of a `[wb-propagate]`
   message. The entry ends with the `- Prompted-by: [wb-propagate] …; not propagated`
   bullet, nothing is sent, and the confirm line says why. A later checkpoint that
   batches this entry skips it too.
 - [ ] **Run-level propagate:** `/close-out` writes an entry through this skill and says
   it propagates the whole run. Step 5 confirms and stops; no step 6 here.
-- [ ] **Batch across two family tasks:** a review accepts entries into two tasks of one
+- [ ] **Batch across two family tasks:** a run records entries into two tasks of one
   family. Each recipient gets one message with a group per task, each task file named.
-- [ ] **No propagate on non-records:** a dismissed draft or a failed append runs no
+- [ ] **No propagate on non-records:** a failed append runs no
   step 6.
 - [ ] **ListAgents unavailable:** one "not propagated" line; the entry stays recorded.
 - [ ] **Outside the family:** the decision names an affected task outside the
@@ -459,8 +326,6 @@ procedure; `/close-out` runs it by reference.
   same `wb append` write path, same append-only posture.
 - `/close-out` step 4 can call this skill, or run the same `wb append …
   Decisions -` itself, when it finds an unrecorded decision at wind-down.
-- Capture tuning (sweep on/off, sweep cadence) lives in the optional
-  `~/.config/wb/capture.conf`, not here.
 - Steps 6-7 are a stop gap until stage 5's cross-agent sync
   (`dotfiles--feat-store-cross-agent-sync`) is re-planned. That work should
   replace step 6, not run alongside it.

@@ -126,14 +126,10 @@ explicitly avoids.
 real call that got made: what was picked, what was turned down, and why — not
 a restatement of the diff, the *why* a `git log` can't show. Skip any already
 in the task's `decisions/` (read the files; a mid-session `/wb-decide` or
-`/wb-save` may have written them), and any a shelved draft already covers
-(`~/.config/scripts/tmux/wb-capture.sh shelved --task <stem>` lists them; the
-shelf review settles those). Write each one in `/wb-decide`'s step 3
+`/wb-save` may have written them). Write each one in `/wb-decide`'s step 3
 format and record it with its own `wb append <task> Decisions -` call. Then
 list the recorded titles to the user in one short list, so a wrong one can be
-replaced with `wb decide-supersede`. This replaces waiting for the background
-sweep to find them. In any shelf review that follows, dismiss a draft that
-duplicates a decision recorded here. Step 3 already linked each spun-off task
+replaced with `wb decide-supersede`. Step 3 already linked each spun-off task
 with `wb append <task> Follow-ups -`; don't add a second follow-up for it.
 
 Then settle the task's **open follow-ups**: run `wb followups <task>` (read-only,
@@ -147,22 +143,12 @@ If the task file already has this filled in from earlier in the session
 (e.g. a mid-session `/wb-save` already wrote rich decision files),
 don't duplicate — extend only where the sweep in step 2 added something new.
 
-Then check for **decision drafts**: background-drafted decisions nobody has
-accepted or dismissed. Run `/wb-decide`'s step 2b, the shared checkpoint review
-procedure, here: one `~/.config/scripts/tmux/wb-capture.sh sweep` (Bash `timeout:
-300000`) with its result line reported in one sentence, then each of this task's
-shelved drafts one at a time for accept / edit / dismiss / leave. Don't restate the
-procedure here; follow it there, except its item 5: skip the review's own propagate
-call, because this skill propagates the whole run once at the end of this step. Never
-drop one silently. `wb done` refuses while a shelved draft remains for the task, so
-skipping this only defers it.
-
 After folding real Decisions, if `decisions/` is **still empty**, review the
 session and decide whether anything was actually decided:
 
 - **Yes** — write it now (via `/wb-decide`, or the same `wb append <task>
   Decisions -`), as a real entry. No marker.
-- **No** — the draft review above has already run, so append a marker entry
+- **No** — append a marker entry
   through `wb append <task> Decisions -`:
 
   ```
@@ -180,8 +166,8 @@ unmarked (accepted). Never Edit the task file for this; `wb append` only.
 because `wb down` and `wb done` end the session:
 
 - **Propagate.** Once this step's last Decisions append has landed, run `/wb-decide`'s
-  step 6 once, covering every real entry this run recorded: the drafts accepted in the
-  review above, plus the entries folded or written directly in this step. When you
+  step 6 once, covering every real entry this run recorded: the entries folded or written
+  directly in this step. When you
   write one here through `/wb-decide`, tell it this skill propagates the whole run, so
   its step 5 skips step 6; this one call covers it. Never include the `_No decisions:_` marker. If the run recorded nothing,
   skip this.
@@ -295,7 +281,7 @@ is right, not just a flag on the same one:
   - If `--close` applies to the current session, surface the self-kill
     hazard below **before** running the command.
   - Run `wb done [--close]` as one plain, synchronous Bash call. Never pass
-    `--review`, and never pass `--keep`, `--throwaway` or `--leave-shelved`
+    `--review`, and never pass `--keep` or `--throwaway`
     on your own.
   - Relay `wb done`'s own stdout/stderr verbatim, whatever it printed: the
     closing line, a stop, the optional pending-counts nudge. Quote it; don't
@@ -314,18 +300,11 @@ nothing changed, on:
   `decisions` or `notes.md`, or a kept directory holding a symlink). The
   message names each entry and the ways to settle it.
 - **A dirty worktree** (`git status --porcelain` output follows).
-- **Undecided shelved decision drafts** (`N decision draft(s) shelved for
-  <task> would be stranded (nothing changed)`, one `shelved: <path>` line each).
 
 **On any stop: relay the message and end the turn.** Do not re-run `wb done`.
-Do not add `--keep`, `--throwaway` or `--leave-shelved` to get past it, and do
+Do not add `--keep` or `--throwaway` to get past it, and do
 not guess what the user wants for an unknown entry. The user decides: they
-add a `wb-done-sweep.list` rule or answer with the flags, resolve the drafts
-(`/wb-decide shelved`, or step 4 again), or ask for `--leave-shelved`, which
-closes anyway and logs that the drafts were left on purpose. Drafts left that
-way stay resolvable by task stem from any session:
-`~/.config/scripts/tmux/wb-capture.sh shelved --task <stem>` lists them, and
-`dismiss --task <stem> <path>` / `accept --task <stem> <path>` resolve one.
+add a `wb-done-sweep.list` rule or answer with the flags.
 A flag the user names in a later message is theirs to give; pass it then.
 
 #### The `--close` self-kill hazard
@@ -399,8 +378,6 @@ never whether the record gets written first.
 - **Unknown gitignored file at wind-down** — `wb done` stops with its message
   naming the entry; the message is relayed, the turn ends, and `wb done` is
   not run again and no `--keep`/`--throwaway` is added.
-- **Undecided drafts at wind-down** — `wb done` refuses; the refusal is
-  relayed and `--leave-shelved` is not added.
 - **Winding down two other sessions** — one `wb done --close <session>` each,
   by name from `tmux list-sessions`, results relayed one by one; the caller's
   own session never gets `--close` from the batch. No proof step and no
@@ -430,20 +407,15 @@ never whether the record gets written first.
 - **Open follow-ups at `wb done`** — each is closed (done or moot) or moved
   before `wb done` runs; none is left open on a done task. A PR-open exit
   (`wb down`) skips this.
-- **Empty Decisions, nothing decided** — the draft review (sweep, then each shelved
-  draft) has run; step 4 then appends the `### <timestamp> — close-out` /
+- **Empty Decisions, nothing decided** — step 4 appends the `### <timestamp> — close-out` /
   `_No decisions: <reason>_` marker.
-- **Shelved drafts at close-out** — step 4 runs `/wb-decide` step 2b: `sweep`, then
-  each draft accepted (`wb append … && accept <path>`), dismissed (`dismiss <path>`)
-  or left (`keep <path>`) before the wind-down. A `skipped:`/`failed:` sweep line
-  doesn't stop the review.
-- **Empty Decisions, but the sweep found a decision** — a real entry is
+- **Empty Decisions, but the session did settle a decision** — a real entry is
   written; no marker.
 - **Decisions already populated** — no marker.
 - **Marker write path** — always `wb append <task> Decisions -`, never Edit.
-- **Propagate once per close-out** — two shelved drafts accepted and one entry
-  written directly: one `/wb-decide` step 6 run covers all three, the step 2b review
-  inside step 4 sends nothing itself, and it all happens before `wb down`/`wb done`.
+- **Propagate once per close-out** — two entries recorded through `/wb-decide` and
+  one written directly: one `/wb-decide` step 6 run covers all three, and it all
+  happens before `wb down`/`wb done`.
 - **Marker only** — a run whose only append is the `_No decisions:_` marker sends
   nothing.
 - **Promotion offer** — a Decisions entry that changes how the system behaves gets

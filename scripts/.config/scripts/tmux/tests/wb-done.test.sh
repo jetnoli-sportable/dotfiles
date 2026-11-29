@@ -30,8 +30,8 @@ set -uo pipefail
 WB="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/wb.sh"
 FIXTURE_CODE="$(mktemp -d -t wb-done-code.XXXXXX)"
 FIXTURE_TASKS="$(mktemp -d -t wb-done-tasks.XXXXXX)"
-FIXTURE_STATE="$(mktemp -d -t wb-done-state.XXXXXX)"   # XDG_STATE_HOME: wb-capture's shelved drafts + log
-SLUGS=(alpha beta gamma dirty delta epsilon zeta eta theta kappa lambda mu nu nyheld)
+FIXTURE_STATE="$(mktemp -d -t wb-done-state.XXXXXX)"   # XDG_STATE_HOME and scratch files
+SLUGS=(alpha beta gamma dirty delta epsilon zeta mu nyheld)
 session_for() { printf 'wb-done-test-%s-%s\n' "$1" "$$"; }   # <slug> -> its fixture session name
 trap '
   rm -rf "$FIXTURE_CODE" "$FIXTURE_TASKS" "$FIXTURE_STATE"
@@ -121,7 +121,6 @@ set +e   # wb.sh sets -e; this test intentionally captures non-zero exits
 TASKS_DIR="$FIXTURE_TASKS"
 CODE_DIR="$FIXTURE_CODE"
 export XDG_STATE_HOME="$FIXTURE_STATE"
-CAPROOT="$FIXTURE_STATE/wb/capture"
 wb_open_buffer() { :; }   # no interactive nvim in a test run
 
 status_of() { wb_get_frontmatter "$FIXTURE_TASKS/proj--$1.md" status; }   # <task-file-slug>; reuses wb.sh's own frontmatter reader
@@ -290,116 +289,6 @@ fi
   || echo "ok   - U10 nudge: zeta's real worktree removed (repo_dir resolved correctly)"
 status_of_docgen_zeta() { wb_get_frontmatter "$FIXTURE_TASKS/docgen--zeta.md" status; }
 assert "U10 nudge: zeta task flipped to done" '^done$' "$(status_of_docgen_zeta)"
-
-# --- shelved-draft guard (D13 #6): wb done refuses while wb-capture holds ----
-# --- shelved decision drafts for the task, unless --leave-shelved ------------
-eta_session="$(session_for eta)"; eta_file="$FIXTURE_TASKS/proj--eta.md"
-mkdir -p "$CAPROOT/shelved/proj--eta" "$CAPROOT/shelved/proj--other"
-printf '### Chose B\n- decided: B\n' >"$CAPROOT/shelved/proj--eta/20261018T100000-sid-a.md"
-printf '### Chose C\n' >"$CAPROOT/shelved/proj--eta/20261018T110000-sid-b.md"
-: >"$CAPROOT/shelved/proj--eta/20261018T110000-sid-b.md.stale"
-printf 'x\n' >"$CAPROOT/shelved/proj--other/20261018T090000-sid-z.md"
-eta_before="$(cat "$eta_file")"
-out="$(cmd_done "$eta_session" --close 2>&1)"; rc=$?
-[ "$rc" -ne 0 ] && echo "ok   - shelved guard: non-zero exit" || { echo "FAIL - shelved guard: exit $rc"; fail=1; }
-assert "shelved guard: names the first draft" "$CAPROOT/shelved/proj--eta/20261018T100000-sid-a\\.md" "$out"
-assert "shelved guard: names the second draft" "$CAPROOT/shelved/proj--eta/20261018T110000-sid-b\\.md" "$out"
-assert "shelved guard: counts drafts, not sidecars" '2 decision draft' "$out"
-assert "shelved guard: points at /close-out and /wb-decide shelved" '/close-out or /wb-decide shelved' "$out"
-assert "shelved guard: points at --leave-shelved" '\-\-leave-shelved' "$out"
-assert "shelved guard: labels the shelved drafts" 'shelved: .*20261018T100000-sid-a\.md' "$out"
-case "$out" in *"pending in session"*|*"pending in a session"*) echo "FAIL - shelved guard: shelved-only refusal mentions a session draft"; fail=1 ;; *) echo "ok   - shelved guard: no session-draft remedy when none is pending" ;; esac
-assert "shelved guard: says nothing changed" 'nothing changed' "$out"
-[ -d "$FIXTURE_CODE/proj/.worktrees/eta" ] && echo "ok   - shelved guard: worktree untouched" || { echo "FAIL - shelved guard: worktree removed"; fail=1; }
-assert "shelved guard: task not flipped" '^doing$' "$(status_of eta)"
-[ "$(cat "$eta_file")" = "$eta_before" ] && echo "ok   - shelved guard: task file byte-identical" || { echo "FAIL - shelved guard: task file changed"; fail=1; }
-tmux has-session -t "=$eta_session" 2>/dev/null && echo "ok   - shelved guard: session survives (--close did not run)" || { echo "FAIL - shelved guard: session killed"; fail=1; }
-[ -f "$CAPROOT/shelved/proj--eta/20261018T100000-sid-a.md" ] && echo "ok   - shelved guard: drafts untouched" || { echo "FAIL - shelved guard: draft removed"; fail=1; }
-[ ! -e "$CAPROOT/log.jsonl" ] && echo "ok   - shelved guard: refusal logs nothing" || { echo "FAIL - shelved guard: refusal wrote a log"; fail=1; }
-
-out="$(cmd_done "$eta_session" --leave-shelved 2>&1)"; rc=$?
-[ "$rc" -eq 0 ] && echo "ok   - --leave-shelved: exits 0" || { echo "FAIL - --leave-shelved: exit $rc: $out"; fail=1; }
-assert "--leave-shelved: task flipped to done" '^done$' "$(status_of eta)"
-[ -d "$FIXTURE_CODE/proj/.worktrees/eta" ] && { echo "FAIL - --leave-shelved: worktree not removed"; fail=1; } || echo "ok   - --leave-shelved: worktree removed"
-[ -f "$CAPROOT/shelved/proj--eta/20261018T100000-sid-a.md" ] && echo "ok   - --leave-shelved: drafts left in place" || { echo "FAIL - --leave-shelved: a draft was removed"; fail=1; }
-assert "--leave-shelved: logs shelved_left with the count" '"event":"shelved_left".*"count":2|"count":2.*"event":"shelved_left"' "$(cat "$CAPROOT/log.jsonl" 2>/dev/null)"
-assert "--leave-shelved: log line names the task" '"task":"proj--eta"' "$(cat "$CAPROOT/log.jsonl" 2>/dev/null)"
-[ "$(wc -l <"$CAPROOT/log.jsonl" | tr -d ' ')" = 1 ] && echo "ok   - --leave-shelved: exactly one log line" || { echo "FAIL - --leave-shelved: log line count"; fail=1; }
-assert "--leave-shelved: handoff line records the left drafts" 'left in .*shelved/proj--eta' "$(cat "$eta_file")"
-assert "--leave-shelved: handoff line still says the session stays open" 'Worktree removed, session left open \(`wb done` without `--close`\); --leave-shelved: 2 decision draft' "$(cat "$eta_file")"
-
-# an empty (or non-draft-only) shelved dir, and a dir for another task, don't block
-theta_session="$(session_for theta)"
-mkdir -p "$CAPROOT/shelved/proj--theta"; printf 'n\n' >"$CAPROOT/shelved/proj--theta/notes.txt"
-out="$(cmd_done "$theta_session" 2>&1)"; rc=$?
-[ "$rc" -eq 0 ] && echo "ok   - shelved guard: empty shelved dir does not block" || { echo "FAIL - shelved guard: empty dir blocked: $out"; fail=1; }
-assert "shelved guard: empty dir -> done" '^done$' "$(status_of theta)"
-[ "$(wc -l <"$CAPROOT/log.jsonl" | tr -d ' ')" = 1 ] && echo "ok   - shelved guard: nothing left, nothing logged" || { echo "FAIL - shelved guard: spurious log line"; fail=1; }
-assert "shelved guard: plain close keeps the plain handoff line" 'Worktree removed, session left open \(`wb done` without `--close`\)\.$' "$(cat "$FIXTURE_TASKS/proj--theta.md")"
-
-# store-only close (no live session) is guarded too, before any mutation
-iota_file="$FIXTURE_TASKS/proj--iota.md"
-printf -- '---\nstatus: planned\nrepo: proj\ntags: []\ncreated: 2026-07-07\nclosed:\n---\n# Title\n' >"$iota_file"
-mkdir -p "$CAPROOT/shelved/proj--iota"; printf 'd\n' >"$CAPROOT/shelved/proj--iota/20261018T100000-sid-i.md"
-iota_before="$(cat "$iota_file")"
-out="$(cmd_done proj--iota 2>&1)"; rc=$?
-[ "$rc" -ne 0 ] && echo "ok   - shelved guard (store-only): non-zero exit" || { echo "FAIL - shelved guard (store-only): exit $rc"; fail=1; }
-assert "shelved guard (store-only): names the draft" "shelved/proj--iota/20261018T100000-sid-i\\.md" "$out"
-[ "$(cat "$iota_file")" = "$iota_before" ] && echo "ok   - shelved guard (store-only): task file byte-identical" || { echo "FAIL - shelved guard (store-only): task file changed"; fail=1; }
-out="$(cmd_done proj--iota --leave-shelved 2>&1)"; rc=$?
-[ "$rc" -eq 0 ] && echo "ok   - --leave-shelved (store-only): exits 0" || { echo "FAIL - --leave-shelved (store-only): exit $rc: $out"; fail=1; }
-assert "--leave-shelved (store-only): task done" '^done$' "$(wb_get_frontmatter "$iota_file" status)"
-assert "store-only: handoff line says nothing was torn down" 'Closed in the store only \(`wb done`\): no live session, nothing torn down; --leave-shelved: 1 decision draft' "$(cat "$iota_file")"
-[ "$(wc -l <"$CAPROOT/log.jsonl" | tr -d ' ')" = 2 ] && echo "ok   - --leave-shelved (store-only): logged" || { echo "FAIL - --leave-shelved (store-only): log line count"; fail=1; }
-
-# --- end-to-end: a shelf file (written directly: hook-end no longer shelves a draft), ---
-# --- the guard refuses, `wb-capture.sh dismiss <path>` resolves it, wb done proceeds ---
-CAPTURE="$(dirname "$WB")/wb-capture.sh"
-kappa_session="$(session_for kappa)"; kappa_file="$FIXTURE_TASKS/proj--kappa.md"
-tmux set-option -t "=$kappa_session:" @task "$kappa_file" >/dev/null
-kappa_pane="$(tmux display-message -p -t "=$kappa_session:" '#{pane_id}')"
-kappa_tmux="$(tmux display-message -p -t "=$kappa_session:" '#{socket_path},#{pid},0')"
-kcap() { TMUX="$kappa_tmux" TMUX_PANE="$kappa_pane" bash "$CAPTURE" "$@"; }
-mkdir -p "$CAPROOT/shelved/proj--kappa"; printf '### Chose K\n- decided: K\n' >"$CAPROOT/shelved/proj--kappa/20261018T120000-sid-kappa.md"
-kappa_draft="$CAPROOT/shelved/proj--kappa/20261018T120000-sid-kappa.md"
-# hook-end must not shelve anything now: a stray per-session draft stays a stray
-mkdir -p "$CAPROOT/sid-kappa"; printf 'stray\n' >"$CAPROOT/sid-kappa/draft"
-printf '{"session_id":"sid-kappa"}' | kcap hook-end
-[ "$(ls "$CAPROOT"/shelved/proj--kappa/ | wc -l | tr -d ' ')" = 1 ] && echo "ok   - e2e: hook-end shelved nothing extra" || { echo "FAIL - e2e: hook-end shelved a draft"; fail=1; }
-rm -rf "$CAPROOT/sid-kappa"
-kappa_before="$(cat "$kappa_file")"
-out="$(cmd_done "$kappa_session" 2>&1)"; rc=$?
-[ "$rc" -ne 0 ] && echo "ok   - e2e: wb done refuses the real shelved draft" || { echo "FAIL - e2e: wb done exit $rc"; fail=1; }
-assert "e2e: refusal names the draft" "sid-kappa\\.md" "$out"
-[ "$(cat "$kappa_file")" = "$kappa_before" ] && echo "ok   - e2e: task file untouched by the refusal" || { echo "FAIL - e2e: task file changed"; fail=1; }
-tmux set-option -p -t "$kappa_pane" @wb_capture_sid sid-kappa >/dev/null
-kcap dismiss "$kappa_draft"
-[ ! -e "$kappa_draft" ] && echo "ok   - e2e: dismiss <path> removed the shelved draft" || { echo "FAIL - e2e: draft still present"; fail=1; }
-assert "e2e: shelved_dismissed logged" '"event":"shelved_dismissed"' "$(cat "$CAPROOT/log.jsonl" 2>/dev/null)"
-out="$(cmd_done "$kappa_session" 2>&1)"; rc=$?
-[ "$rc" -eq 0 ] && echo "ok   - e2e: wb done proceeds once dismissed" || { echo "FAIL - e2e: wb done exit $rc: $out"; fail=1; }
-assert "e2e: task flipped to done" '^done$' "$(status_of kappa)"
-
-# --- a stray per-session draft is not a shelved draft: wb done is not blocked by it ---
-# --- (drafts left in that old slot are moved to the shelf by hand at rollout, KTD10) ---
-lambda_session="$(session_for lambda)"; lambda_file="$FIXTURE_TASKS/proj--lambda.md"
-mkdir -p "$CAPROOT/sid-live"
-printf '### Chose L\n- decided: L\n' >"$CAPROOT/sid-live/draft"; printf '%s\n' "$lambda_file" >"$CAPROOT/sid-live/taskpath"
-logn_before="$(wc -l <"$CAPROOT/log.jsonl" | tr -d ' ')"
-out="$(cmd_done "$lambda_session" 2>&1)"; rc=$?
-[ "$rc" -eq 0 ] && echo "ok   - stray session draft: wb done not blocked" || { echo "FAIL - stray session draft: blocked: $out"; fail=1; }
-assert "stray session draft: task done" '^done$' "$(status_of lambda)"
-case "$out" in *"pending in"*|*"decision draft"*) echo "FAIL - stray session draft: refusal wording appeared"; fail=1 ;; *) echo "ok   - stray session draft: no draft refusal" ;; esac
-[ -f "$CAPROOT/sid-live/draft" ] && echo "ok   - stray session draft: left untouched" || { echo "FAIL - stray session draft: removed"; fail=1; }
-[ "$(wc -l <"$CAPROOT/log.jsonl" | tr -d ' ')" = "$logn_before" ] && echo "ok   - stray session draft: nothing logged" || { echo "FAIL - stray session draft: log line written"; fail=1; }
-
-# wb-capture.sh missing next to wb.sh: the guard is best-effort, so the close proceeds with a stderr note
-nu_session="$(session_for nu)"; nu_file="$FIXTURE_TASKS/proj--nu.md"
-mkdir -p "$CAPROOT/shelved/proj--nu"; printf 'd\n' >"$CAPROOT/shelved/proj--nu/20261018T100000-sid-n.md"
-out="$(SCRIPT_DIR="$FIXTURE_STATE/no-such-dir" cmd_done "$nu_session" 2>&1)"; rc=$?
-[ "$rc" -eq 0 ] && echo "ok   - missing wb-capture.sh: close proceeds" || { echo "FAIL - missing wb-capture.sh: exit $rc: $out"; fail=1; }
-assert "missing wb-capture.sh: says the guard was skipped" 'wb-capture\.sh unavailable.*skipping' "$out"
-assert "missing wb-capture.sh: task done" '^done$' "$(status_of nu)"
 
 # =============================================================================
 # W6: the rewired wb done — classify first, stop before any change on an
@@ -802,14 +691,6 @@ out="$(cmd_done "$(session_for "$slug")" 2>&1)"; rc=$?
 assert "W6 retry: status flipped" '^done$' "$(w6_status "$slug")"
 case "$(cat "$(w6_file "$slug")")" in *$'\nkept:'*|*$'\ndiscarded:'*) echo "FAIL - W6 retry: record carries kept/discarded lines"; fail=1 ;; *) echo "ok   - W6 retry: no kept/discarded lines" ;; esac
 
-# --- the undecided-drafts check still comes first, before any classification -
-slug=w6dossier-drafts; w6_new "$slug" dossier
-mkdir -p "$(w6_wt "$slug")/scratch"; echo x > "$(w6_wt "$slug")/scratch/n.txt"
-mkdir -p "$CAPROOT/shelved/swp--$slug"; printf 'd\n' > "$CAPROOT/shelved/swp--$slug/20261018T100000-sid-w6.md"
-out="$(cmd_done "$(session_for "$slug")" 2>&1)"; rc=$?
-assert "W6 drafts first: the draft refusal, not the unknown stop" 'decision draft.*nothing changed' "$out"
-case "$out" in *"unknown:"*) echo "FAIL - W6 drafts first: classifier ran first"; fail=1 ;; *) echo "ok   - W6 drafts first: classifier not reached" ;; esac
-
 # --- ctrl-x on a worktree with an unknown entry shows the stop in a popup ----
 slug=w6dossier-ctrlx; w6_new "$slug" dossier
 mkdir -p "$(w6_wt "$slug")/scratch"; echo x > "$(w6_wt "$slug")/scratch/n.txt"
@@ -1139,9 +1020,9 @@ assert "MX invalid entry: reported" "skipping worktrees: entry 'swp/\\.worktrees
 [ -d "$SWP/.worktrees/$slug-other" ] && echo "ok   - MX invalid entry: its worktree is not removed" || { echo "FAIL - MX invalid entry: removed"; fail=1; }
 [ ! -d "$(mx_wt "$slug")" ] && [ ! -d "$(w6_wt "$slug")" ] && echo "ok   - MX invalid entry: the valid worktrees are removed" || { echo "FAIL - MX invalid entry: valid worktree remains"; fail=1; }
 
-# --- wb help lists all five flags -------------------------------------------
+# --- wb help lists all four flags -------------------------------------------
 help_out="$(bash "$WB" help 2>&1)"
-for flag in --close --leave-shelved --review --keep --throwaway; do
+for flag in --close --review --keep --throwaway; do
   assert "W6 help: wb done usage line lists $flag" "wb done \\[.*\\${flag}" "$help_out"
 done
 

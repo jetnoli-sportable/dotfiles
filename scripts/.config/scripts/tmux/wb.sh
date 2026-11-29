@@ -18,10 +18,9 @@
 #   wb                               the picker (replaces s + ca)
 #   wb help                          this verb list (also --help/-h); any other unknown
 #                                    token exits 2 rather than opening the picker
-#   wb done [--close] [--leave-shelved] [--review] [--keep <path>] [--throwaway <path>] [<session>]
+#   wb done [--close] [--review] [--keep <path>] [--throwaway <path>] [<session>]
 #                                    safe wind-down (defaults to the current session); --close also kills the tmux
-#                                    session; refuses while shelved decision drafts (wb-capture) of the task
-#                                    remain unless --leave-shelved; sorts every gitignored entry of the worktree
+#                                    session; sorts every gitignored entry of the worktree
 #                                    into keep (copied to the task's dossier) / throwaway (deleted with it) /
 #                                    unknown (stops the run before anything changes); --keep/--throwaway <path>
 #                                    (repeatable) classify one entry for this run; --review opens the task file
@@ -2854,33 +2853,6 @@ _wb_resolve_session_and_task() {
   [ -f "$_wb_rst_task" ] || _wb_die "wb $_wb_rst_verb: no task file for $_wb_rst_session ($_wb_rst_task)"
 }
 
-# _wb_down_shelf_warn <task-file> <closing: 1|0> — the first thing wb down and wb pause do
-# (KTD11): print how many decision drafts the task's shelf holds and, at a terminal, wait
-# for one key (Ctrl-C then leaves nothing written and the session open). Before any
-# write because a line printed after the session is killed is lost with the pane. The
-# count ignores the capture kill switch, like wb done's shelf check; a missing capture
-# script prints nothing, so no line. Sets _WB_DOWN_PAUSED=1 when it waited, so the
-# picker's _down can fold its own prompt into this one. Never refuses.
-_WB_DOWN_PAUSED=0
-_wb_down_shelf_warn() {
-  local stem n
-  _WB_DOWN_PAUSED=0
-  stem="$(basename -- "$1" .md)"
-  n="$(_wb_capture_verb shelved --count --task "$stem" 2>/dev/null)" || return 0
-  [[ "$n" =~ ^[0-9]+$ ]] && [ "$((10#$n))" -gt 0 ] || return 0
-  echo "wb down: $((10#$n)) shelved decision draft(s) not yet reviewed — list them: wb-capture.sh shelved --task $stem"
-  if [ -t 0 ]; then
-    if [ "$2" = 1 ]; then
-      read -rn1 -p "wb down: press any key to close, Ctrl-C to keep the session "
-    else
-      read -rn1 -p "wb down: press any key to continue (the session stays open), Ctrl-C to cancel "
-    fi
-    echo
-    _WB_DOWN_PAUSED=1
-  fi
-  return 0
-}
-
 # cmd_down [--keep-session] [<session>] — close <session> (or the current
 # one) while leaving the worktree untouched: snapshot every conversation
 # id currently on disk for the worktree into claude_sessions: (record-only,
@@ -2893,23 +2865,19 @@ _wb_down_shelf_warn() {
 # picker). Typing `wb down` yourself from inside your own session is
 # intentional self-close and stays unguarded here, same precedent as
 # `wb done --close` (_ctrl_x's own header comment).
-# It first warns when the task's shelf still holds decision drafts (see
-# _wb_down_shelf_warn): one line, then a one-key pause at a terminal.
 cmd_down() {
-  local keep_session=0 no_status_flip=0 shelf_warned=0
+  local keep_session=0 no_status_flip=0
   local -a args=()
   while [ $# -gt 0 ]; do
     case "$1" in
       --keep-session)   keep_session=1; shift ;;
       --no-status-flip) no_status_flip=1; shift ;;
-      --shelf-warned)   shelf_warned=1; shift ;;   # cmd_pause already warned, before its own writes
       *)                args+=("$1"); shift ;;
     esac
   done
 
   local session task_file
   _wb_resolve_session_and_task down session task_file "${args[0]:-}"
-  [ "$shelf_warned" = 1 ] || _wb_down_shelf_warn "$task_file" "$((1 - keep_session))"
 
   local repo branch worktree_rel worktree_path
   repo="$(wb_get_frontmatter "$task_file" repo)"
@@ -2980,9 +2948,6 @@ cmd_pr_open() {
 cmd_pause() {
   local session task_file
   _wb_resolve_session_and_task pause session task_file "${1:-}"
-  # Warn before the status write below: Ctrl-C at the prompt must not leave a paused
-  # task with a live session (cmd_down is told not to warn a second time).
-  _wb_down_shelf_warn "$task_file" 1
 
   _wb_lock_trap_append_if_top_level wb_task_lock_release_all
   wb_continue_drop "$(basename -- "$task_file" .md)" pause "wb pause"
@@ -2998,7 +2963,7 @@ cmd_pause() {
   # cmd_down's own inferred review flip, or a task paused while its branch
   # already has an open PR would silently end at status:review instead of
   # the paused status just printed above.
-  cmd_down --no-status-flip --shelf-warned "$session"
+  cmd_down --no-status-flip "$session"
 }
 
 # ---------------------------------------------------------------------------
@@ -4707,16 +4672,6 @@ wb_pending_counts() {
 }
 
 
-# _wb_capture_verb <verb> [args...] — run a wb-capture.sh store verb, best-effort. The
-# script is looked up next to wb.sh (like lib.sh and the other sibling helpers), run in
-# its own bash and never sourced, so wb.sh knows nothing of the capture layout. Prints
-# the verb's stdout; returns 1 when the script is missing or the verb fails.
-_wb_capture_verb() {
-  local sh="$SCRIPT_DIR/wb-capture.sh"
-  [ -f "$sh" ] || return 1
-  bash "$sh" "$@"
-}
-
 # _wb_done_join <item>... — the items as one comma-separated list.
 _wb_done_join() {
   local out="" i
@@ -5077,12 +5032,11 @@ cmd_done() {
   # Index/shift case parser, not a single-token foreach — mirrors cmd_new's
   # --parent handling so --close can appear before, after, or without the
   # optional session positional.
-  local close=0 leave_shelved=0 review=0
+  local close=0 review=0
   local -a args=() sweep_flags=()
   while [ $# -gt 0 ]; do
     case "$1" in
       --close)         close=1; shift ;;
-      --leave-shelved) leave_shelved=1; shift ;;
       --review)        review=1; shift ;;
       --keep|--throwaway)
         [ $# -ge 2 ] && [ -n "$2" ] || _wb_die "wb done: $1 needs a path"
@@ -5125,32 +5079,6 @@ cmd_done() {
   _wb_lock_trap_append_if_top_level wb_task_lock_release_all
 
   local repo; repo="$(wb_get_frontmatter "$task_file" repo)"
-
-  # Draft guard: the background sweep shelves unreviewed decision drafts under
-  # <capture root>/shelved/<task-stem>/ (outliving the session), where only
-  # /close-out or /wb-decide shelved can accept or dismiss them. Closing the task
-  # first would strand them, so refuse — before any mutation, store-only closes
-  # included — unless --leave-shelved says leaving them is deliberate. What counts
-  # as a draft of this task, and where it lives, is wb-capture.sh's business
-  # (`pending-for-task`); wb.sh only counts the paths it prints. Best-effort: a
-  # missing or failing wb-capture.sh lets the close proceed, with a note.
-  local -a shelved_drafts=()
-  local sf pending_out
-  if pending_out="$(_wb_capture_verb pending-for-task "$task_file" 2>/dev/null)"; then
-    while IFS= read -r sf; do
-      [ -n "$sf" ] && shelved_drafts+=("$sf")
-    done <<<"$pending_out"
-  else
-    echo "wb done: wb-capture.sh unavailable next to wb.sh; skipping the decision-draft guard" >&2
-  fi
-  if [ "${#shelved_drafts[@]}" -gt 0 ] && [ "$leave_shelved" = 0 ]; then
-    {
-      echo "wb done: ${#shelved_drafts[@]} decision draft(s) shelved for $task_stem would be stranded (nothing changed):"
-      for sf in "${shelved_drafts[@]}"; do echo "  shelved: $sf"; done
-      echo "wb done: run /close-out or /wb-decide shelved first to accept or dismiss them, or re-run with --leave-shelved to close anyway"
-    } >&2
-    exit 1
-  fi
 
   local repo_dir worktree_path
   # Every worktree to sort, keep from and remove (KTD10): the primary first
@@ -5333,14 +5261,6 @@ cmd_done() {
     # shellcheck disable=SC2016  # literal backticks in the message/pattern, not an expansion
     done_note='Worktree removed, session left open (`wb done` without `--close`)'
   fi
-  if [ "${#shelved_drafts[@]}" -gt 0 ]; then
-    local left_dirs="" left_d
-    for sf in "${shelved_drafts[@]}"; do
-      left_d="${sf%/*}"
-      case ", $left_dirs," in *", $left_d,"*) ;; *) left_dirs="${left_dirs:+$left_dirs, }$left_d" ;; esac
-    done
-    done_note="$done_note; --leave-shelved: ${#shelved_drafts[@]} decision draft(s) left in place: $left_dirs"
-  fi
   # R22: which gitignored entries went to the dossier and which were deleted.
   local handoff_msg="$done_note."
   if [ -n "$ex_repos" ]; then
@@ -5375,9 +5295,6 @@ cmd_done() {
   rm -f "$ny_file"
   wb_task_lock_release "needs-you-$task_stem"
   if [ -n "$ny_dropped" ]; then echo "wb done: open /decide surfaces dropped: $ny_dropped"; fi
-  if [ "${#shelved_drafts[@]}" -gt 0 ]; then
-    _wb_capture_verb log-shelved-left "$task_stem" "${#shelved_drafts[@]}" >/dev/null 2>&1 || true
-  fi
 
   if [ "$store_only" = 1 ]; then
     echo "wb done: $task_file closed (store-only — no live session, nothing torn down)"
@@ -7175,11 +7092,6 @@ _down() {
     if ! cmd_down --keep-session "$session"; then
       read -rn1 -p "wb: down failed — press any key "
       return 1
-    fi
-    # the shelf-draft prompt already held the terminal: say this without a second wait
-    if [ "$_WB_DOWN_PAUSED" = 1 ]; then
-      echo "wb: not closing '$session' via p — it's your current session; run 'wb down' yourself once you're ready"
-      return 0
     fi
     read -rn1 -p "wb: not closing '$session' via p — it's your current session; run 'wb down' yourself once you're ready — press any key "
     return 0

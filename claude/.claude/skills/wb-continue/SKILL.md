@@ -38,7 +38,7 @@ The script decides the lane, never this skill. The skill can only decline (step
 ### 1. Save
 
 Run `/wb-save`'s procedure, steps 1 to 5 (`claude/.claude/skills/wb-save/SKILL.md`):
-locate the task through `@task`, the shelf review, the drift check, compose the
+locate the task through `@task`, the drift check, compose the
 entry, and the two locked writes. The instruction is the save's next action:
 
 - **Next:** describes it in plain words.

@@ -371,7 +371,7 @@ wbrh_hook() {
 # his answer to the question. A prompt that opens with a marker of a turn nobody
 # typed (another session's message, a background or task notification, a system
 # note, the usage-limit reset; wb-store's autoMarkers, here as the raw prompt
-# text the way wb-capture.sh's hook_prompt_stamp sees it) is not, nor is the
+# text) is not, nor is the
 # review pointer `deliver` types.
 wbrh_prompt() {
   local stem q input prompt

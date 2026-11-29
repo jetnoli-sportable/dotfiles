@@ -1,7 +1,0 @@
-{
-  "name": "wb-capture",
-  "description": "Decision auto-capture for wb sessions: a propose-only background model sweep drafts unrecorded decisions onto a per-task shelf for review at checkpoints; the agent is never nudged. Hooks only; logic lives in ~/.config/scripts/tmux/wb-capture*.sh.",
-  "author": {
-    "name": "jetnoli-sportable"
-  }
-}

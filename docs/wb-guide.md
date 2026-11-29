@@ -417,7 +417,7 @@ artifacts, without thinking or tool output, following new turns live. In a
 wb session the view also stacks the task's earlier sessions (before any
 `/clear`) above the current one, matched through the `task:` field the
 `reply-log` plugin's Stop hook records. That hook runs beside the notify
-hook and wb-capture's hooks and never changes what they do. See
+hook and never changes what it does. See
 [the reply-log guide](guides/reply-log.html).
 
 After a [wb continue](#continuing-in-a-fresh-context-wb-continue) restart, turns
@@ -525,7 +525,7 @@ resumes cold, which is correct: there's nothing left to warm-resume into.
 ## wb done — wind down, safely
 
 ```
-$ wb done [--close] [--leave-shelved] [--review] [--keep <path>] [--throwaway <path>] [<session>]
+$ wb done [--close] [--review] [--keep <path>] [--throwaway <path>] [<session>]
                                      # no session = the one you're in
 ```
 
@@ -535,11 +535,7 @@ time:
 
 1. **Fails fast** if the worktree is dirty — prints `git status --porcelain`
    and stops. Nothing is touched.
-2. **Refuses while decision drafts are undecided.** If wb-capture holds
-   shelved drafts for the task, it lists them and stops. Resolve them with
-   `/close-out` or `/wb-decide shelved`, or pass `--leave-shelved` to close
-   anyway (the handoff then says the drafts were left on purpose).
-3. **Sorts every gitignored file and directory of the worktree** into three
+2. **Sorts every gitignored file and directory of the worktree** into three
    piles. *Keep* means copy it into the task's dossier. *Throwaway* means
    delete it with the worktree. *Unknown* means `wb done` has no rule for it.
    The rules come from `wb-done-sweep.list` (see
@@ -873,14 +869,11 @@ notice on its next prompt; a newly created one doesn't until `/clear` or a resta
   decision affects. The default is nobody. Sessions waiting on their user are named
   but not messaged; sessions busy in a shell command are messaged, and it queues;
   family sessions where no Claude's name could be read are listed as "no Claude found".
-  On-the-spot records propagate straight away, a shelf review propagates once at its
-  end, `/close-out` once per run, and `/weekly-review` once per family. Each message
+  On-the-spot records propagate straight away, and `/close-out` once per run. Each message
   starts with `[wb-propagate]` and carries its own rule: act only within your own
   task, don't reply or forward, and tell your user only if it matters to them. A
   decision recorded because of such a message ends with a
-  `- Prompted-by: [wb-propagate] from <task>` bullet and is not sent on again; the
-  background sweep adds the same bullet to drafts, so a weekly-review accept is
-  caught too. A batch spanning two family tasks goes out as one message naming
+  `- Prompted-by: [wb-propagate] from <task>` bullet and is not sent on again. A batch spanning two family tasks goes out as one message naming
   each task's file.
 - **Promotion to `CONCEPTS.md`.** `/close-out` offers to copy decisions that change
   how the system behaves into the family's `CONCEPTS.md`, showing the exact lines,

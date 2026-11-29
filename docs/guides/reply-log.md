@@ -125,7 +125,7 @@ session in that gap still stacks the task's earlier sessions. It switches
 over as soon as the first turn lands.
 
 **What is skipped.** Subagent turns (no SubagentStop hook), headless
-`claude -p` runs, the wb-capture sweep's own child session, `/clear` and
+`claude -p` runs, `/clear` and
 other local commands, `!` shell commands, and compaction summaries.
 
 ## The context card
