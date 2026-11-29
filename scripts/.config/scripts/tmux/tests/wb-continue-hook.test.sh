@@ -195,7 +195,6 @@ wait_shell() { # <pane>
   done
   return 1
 }
-# hooked <session-id> — what the session's SessionStart hook leaves behind
 hooked() { mkdir -p "$XDG_STATE_HOME/wb/continue/hooked" && : >"$XDG_STATE_HOME/wb/continue/hooked/$1"; }
 # arm_req <instruction> [transcript] — arm this case's request as its session
 arm_req() {

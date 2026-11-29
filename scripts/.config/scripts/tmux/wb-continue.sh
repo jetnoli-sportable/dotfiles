@@ -303,7 +303,6 @@ _wbc_model() {
 
 _wbc_born() { [ -n "${CLAUDE_CODE_SESSION_ID:-}" ] && [ -e "$(wb_continue_state_root)/born/$CLAUDE_CODE_SESSION_ID" ]; }
 
-# _wbc_hooked — this session's SessionStart hook ran (see the header).
 _wbc_hooked() {
   local d; d="$(wb_continue_state_root)/hooked"
   find "$d" -type f -mtime +30 -delete 2>/dev/null || true

@@ -686,7 +686,6 @@ printf 'a plan the session wrote' | wbc_arm "$(tf proj--q3)" >/dev/null 2>&1
 restarting proj--q3 "$SID_NEW"
 assert "an unreleased session-written command keeps the old line" '^Command source: written by the saving session, not by Jet$' "$(pickup_as "$SID_NEW" "$(id_of proj--q3)")"
 
-# 22 Nov: a Claude that started before the hook was installed never restarts
 echo "# fix forward: a session without the hook"
 no_transcript
 mk_task proj--h1
@@ -712,7 +711,6 @@ lane proj--h1 '/ce-code-review' >/dev/null
 assert_eq "arm sweeps markers over 30 days old, keeps this session's" "no yes" \
   "$([ -e "$XDG_STATE_HOME/wb/continue/hooked/ancient" ] && echo yes || echo no) $([ -e "$XDG_STATE_HOME/wb/continue/hooked/$SID_OLD" ] && echo yes || echo no)"
 
-# the pick-up ends with the one line the fresh Claude prints
 echo "# fix forward: the pick-up's last line"
 last2() { printf '%s\n' "$1" | tail -n 2 | paste -sd'|'; }
 mk_task proj--e1
