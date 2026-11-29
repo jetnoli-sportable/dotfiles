@@ -1,6 +1,6 @@
 ---
 name: haircut
-description: Use when the user types `/haircut`, or says "comment sweep", "trim the comments", "clean up comments before review". Also run it unasked after implementation and any simplification pass, before any code review starts — ce-work's shipping step, a `/wb-resume` run directive that starts a review, or a review asked for by hand.
+description: "Use when Jet types /haircut or says \"comment sweep\", \"trim the comments\" or \"clean up comments before review\". Also run it unasked after implementation and any simplification pass, before any code review starts."
 ---
 
 # haircut
@@ -153,6 +153,13 @@ git rev-parse HEAD > "$(git rev-parse --path-format=absolute --git-path haircut-
 The file sits in this worktree's git dir, so it is never committed. The gate
 accepts it until a new code commit lands or a rebase rewrites the swept
 commit. After that, run `/haircut` again.
+
+The review gate (`haircut-gate-hook.sh`, on the Skill tool and on typed
+prompts) stops a `/ce-code-review` of the current branch when no haircut
+commit, and no recorded clean sweep, follows the branch's newest code commit.
+Run `/haircut`, commit its result, then retry. The gate only sees commits:
+code edited after the last haircut and left uncommitted passes it unswept,
+so still run `/haircut` first.
 
 ### 2. Decide
 

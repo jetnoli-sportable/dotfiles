@@ -1,6 +1,6 @@
 ---
 name: wb-decide
-description: Record a decision made in this session into the current task's decision files — what was decided, the rejected alternative(s), and why. Use when the user types `/wb-decide` (optionally with a one-line hint), or says "record that decision", "log this decision", "note that we decided", "write that down in Decisions". Locates the task file via the current tmux session's `@task` option, never cwd/branch inference. Append-only via `wb append`; never Edit/Write the task file. After a record it messages the live sessions in the task's family that the decision affects (default nobody), and may offer to promote a behaviour-changing decision into the family's CONCEPTS.md.
+description: "Use when Jet types /wb-decide or says \"record that decision\", \"log this decision\", \"note that we decided\" or \"write that down in Decisions\"."
 ---
 
 # wb-decide

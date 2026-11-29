@@ -1,6 +1,6 @@
 ---
 name: research
-description: Pick the right approach for a research question and run it. Routes looking up facts, exploring, comparing options, checking a direction, a best-practices pass, and evaluating a tool, repo or skill to the skill that fits, and runs fact lookups, best-practices passes and skill vetting itself. Use when Jet types /research, asks which skill to use for some research, or another skill needs a best-practices pass, a fact lookup or a vetting pass.
+description: "Use when Jet types /research, asks which skill or approach fits a research question, or another skill needs a best-practices pass, a fact lookup or a vetting pass on a tool, repo or skill."
 ---
 
 # /research

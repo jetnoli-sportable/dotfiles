@@ -1,6 +1,6 @@
 ---
 name: validate-review-comments
-description: Check Jet's unsubmitted (pending) PR review comments against the code before Jet submits — for each draft comment, state what it is taken to ask, give a verdict (agree, partly, drop) with code evidence, say whether the point is stronger or weaker than worded, and run a short "is this relevant now?" gap pass — then publish the result as a page in the task's dossier. Use when Jet types /validate-review-comments with a PR number or URL or a stacked list of PRs, or says "check my draft comments", "validate my review comments", "do my comments hold up", "check my pending review before I submit". A re-run re-checks only comments edited since the last run. Never posts, edits or submits anything on GitHub. NOT a code review of the PR (use /ce-code-review), NOT a pre-review orientation (use /review-guide).
+description: "Use when Jet types /validate-review-comments with a PR or stacked PRs, or says \"check my draft comments\", \"do my comments hold up\" or \"check my pending review before I submit\". Not a code review (/ce-code-review) or orientation (/review-guide)."
 ---
 
 # validate-review-comments

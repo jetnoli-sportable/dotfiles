@@ -1,14 +1,6 @@
 ---
 name: compare-page
-description: Build a self-contained HTML page that compares 2-5 options for one
-  decision, each with its own auto-drawn component diagram, numbered steps, pros
-  and cons, plus a side-by-side table and a recommendation. Use when Jet asks to
-  "compare these options", "show me a diagram of each option", "component diagram
-  of your recommendation and an alternative", "pros and cons with diagrams", "a
-  comparison page", or when one decision's options differ in structure (which
-  components exist, where they run, how data flows) and prose can't show it. NOT
-  for collecting answers to a batch of decisions (use `/decide`; a compare
-  page is often linked from one of its items).
+description: "Use when Jet asks to compare 2-5 options for one decision on a page, wants a diagram, pros and cons for each option, or when the options differ in structure (components, where they run, data flow) and prose can't show it. Not for a batch of decisions (/decide)."
 ---
 
 # compare-page

@@ -1,6 +1,6 @@
 ---
 name: wb-resume
-description: Reads a task's `## Handoffs` log in a freshly `/clear`ed Claude Code session and picks the work back up — locates the most recent `/wb-save`-authored rich entry (its `**Done:**`/`**In flight:**`/`**Next:**` fields) and continues directly into the recorded next action, unless one or more terse automatic entries (`wb pause`/`wb done`/`wb resume`) landed after it, in which case it states the recorded plan and the gap explicitly and asks the human to confirm or redirect before proceeding rather than assuming the old plan still holds. Use when the user types `/wb-resume`, or a session that was just `/clear`ed needs to pick a task back up. A session started by a wb-continue restart runs `/wb-resume --continue <request-id>`, which acts only on what `wb continue pickup` prints. Read-only against the task file — never appends to `## Handoffs` itself (that's `/wb-save`'s and `wb.sh`'s job) and never shells out to the unrelated `wb resume <task>` CLI command (a different, infra-level mechanism that recreates a torn-down worktree/session).
+description: "Use when Jet types /wb-resume in a freshly cleared session to pick a task back up from its Handoffs log, or a wb-continue restart runs /wb-resume --continue <request-id>."
 disable-model-invocation: true
 ---
 

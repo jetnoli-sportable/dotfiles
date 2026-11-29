@@ -1,6 +1,6 @@
 ---
 name: prototype
-description: Build a throwaway prototype to answer one design question, whether a state model or logic feels right or what a UI should look like. Use when Jet types /prototype or asks to prototype, sketch or try out a state machine or a UI direction. Prefer this over compound-engineering:ce-prototype.
+description: "Use when Jet types /prototype or asks to prototype, sketch or try out a state model, logic or UI direction with throwaway code. Prefer this over compound-engineering:ce-prototype."
 ---
 
 # Prototype

@@ -1,6 +1,6 @@
 ---
 name: handoff
-description: Route one piece of the current, in-conversation discussion to the worker that should own it — switch to an already-live tmux session (clipboard handoff) or spin up a fresh one via `wb new --agent`, seeding the target task file with rich context first. Use when the user types `/handoff`, says "hand this off", "route this to <repo>", "spin up an agent for this", or mid-conversation asks to send a tangential piece of the discussion to its own worker. Single-target only — not for splitting one discussion into several linked tasks.
+description: "Use when Jet types /handoff or says \"hand this off\", \"route this to <repo>\" or \"spin up an agent for this\", or asks to send one tangential piece of the discussion to its own worker. Single target only."
 ---
 
 # Handoff

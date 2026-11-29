@@ -1,6 +1,6 @@
 ---
 name: diagram
-description: Draw a diagram in the format that fits where it will be read. Hand-written SVG on a page for diagrams Jet reads; D2 for diagrams kept in a repo and for large or generated graphs. Covers designing, mapping existing code, explaining and reviewing, at system, frontend, backend or infra level. Use when Jet types /diagram or asks for a diagram, architecture picture, flow, sequence, ERD or map of a codebase or change, or when another skill needs one drawn.
+description: "Use when Jet types /diagram or asks for a diagram, architecture picture, flow, sequence, ERD or map of a codebase or change, or when another skill needs one drawn."
 ---
 
 # /diagram

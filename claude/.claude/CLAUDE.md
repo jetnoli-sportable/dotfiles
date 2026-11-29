@@ -24,13 +24,13 @@ When creating a new git worktree in **any** repo, copy the gitignored local boot
 
 Repo-specific specifics live in that repo's own memory/AGENTS.md; this rule is the general principle.
 
-## wb sessions → reviews stamp themselves; check for the message
+## wb sessions → reviews stamp themselves
 
-When a `/ce-code-review` of the session's own branch finishes inside a `wb` session, the review-stamp hook (`review-stamp-hook.sh`, on Stop and SubagentStop) runs `wb reviewed`, which stamps the task file's `reviewed:` frontmatter field with today's date (wb-store's task output shows it). The session then shows a one-line "stamped" message. If that message doesn't appear after a finished review (the hook's settings entries aren't live yet, the review targeted another PR or branch, or stamping failed and the message says why), run `wb reviewed` by hand.
+A finished `/ce-code-review` of the session's own branch stamps the task's `reviewed:` field through the review-stamp hook, and prints a one-line "stamped" message. If that message doesn't appear, run `wb reviewed` by hand.
 
 ## Before any code review → run `/haircut` first
 
-After implementation and any simplification pass, and before any code review starts, run `/haircut` on the branch diff and commit its result. This covers `ce-work`'s shipping step (after simplify, before `ce-code-review`), a review started by a `/wb-resume` `run` directive in a fresh session, and a review Jet asks for by hand. The rules for what it keeps, removes and flags live in `~/.claude/skills/haircut/SKILL.md`; don't restate them here. The haircut gate (`haircut-gate-hook.sh`, on the Skill tool and on typed prompts) stops a `/ce-code-review` of the current branch when no haircut commit follows the branch's newest code commit; run `/haircut` and commit its result, then retry. A sweep with nothing to trim makes no commit. It records the swept HEAD in the worktree's git dir, and the gate accepts that. The gate only sees commits: code edited after the last haircut and left uncommitted passes it unswept, so still run `/haircut` first.
+After implementation and any simplification pass, and before any code review starts (`ce-work`'s shipping step, a review started by a `/wb-resume` directive, or one Jet asks for), run `/haircut` on the branch diff and commit its result. A gate hook stops a review of the branch until that has happened; the haircut skill says how the gate works.
 
 ## Live cloud commands → Jet runs them; hand over a command card
 
@@ -89,7 +89,11 @@ When Jet asks what something means or why it matters, answer so each point stand
 
 ## Prose → unslop, not ce-noslop
 
-`unslop` replaces compound-engineering's `ce-noslop` everywhere (Jet, 2026-11-26). `ce-noslop` is switched off with `skillOverrides` in `~/.claude/settings.json`. When a skill tells you to write something through `ce-noslop` (`ce-plan`, `ce-pov`, `ce-code-review`, `ce-commit-push-pr`, `ce-brainstorm`, `ce-doc-review` and others do), load `unslop` with the Skill tool and apply its rules instead. Keep every fact, number, identifier, path and error text the source has: unslop changes the wording, never the content.
+`unslop` replaces compound-engineering's `ce-noslop` everywhere (Jet, 2026-11-26). `ce-noslop` stays listed, because `skillOverrides` can't switch off a plugin's skills. When a skill tells you to write something through `ce-noslop` (`ce-plan`, `ce-pov`, `ce-code-review`, `ce-commit-push-pr`, `ce-brainstorm`, `ce-doc-review` and others do), load `unslop` with the Skill tool and apply its rules instead. Keep every fact, number, identifier, path and error text the source has: unslop changes the wording, never the content.
+
+## Subagents → name the model and effort every time
+
+Every Agent call passes `model`, and passes `effort` wherever the agent's definition allows it, so a subagent never inherits the main session's model and effort by default. Pick the tier for the work: Haiku or Sonnet at low or medium for searching, reading and well-specified building; Opus for judgement and review. A subagent that inherits Opus by default is where most of the avoidable spend went (effort review, 26 Nov 2026).
 
 ## Identifiers → always with a plain description
 

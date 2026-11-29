@@ -1,6 +1,6 @@
 ---
 name: close-out
-description: End-of-session wind-down for a wb task — sweep the session for anything worth a follow-up task or a park note, fold the session's real decisions and follow-ups into the task's dossier, then either `wb down` (worktree kept, warm resume — when the branch has an open PR) or `wb done` (run directly in the foreground, to remove the worktree and flip the task to done; its output is relayed as it is). Use when the user asks "anything deserving a task or discussion", "wb done and close this out", "wrap this up, what am I missing", "close out this worktree", or types /close-out. Also the place for winding down other sessions with `wb done --close <session>`.
+description: "Use when Jet types /close-out or says \"wrap this up\", \"close out this worktree\", \"wb done and close this out\" or \"anything deserving a task or discussion\" at the end of a wb task's session, or wants another session wound down."
 ---
 
 # close-out

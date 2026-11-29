@@ -1,6 +1,6 @@
 ---
 name: pragmatic-review
-description: Review a long-term plan, version ladder, or wb task family for how it is ordered and how big it is, judged against the real scale and risks of the business it is for. The main pass reorders steps so real use comes first (flagging abstractions before their second consumer, hardening before first use, forward dependencies, habit-driven order, false serialisation, buried prerequisites, steps with no consumer); the second gives every step a verdict (needed now, needed later with its trigger, not needed, move). Asks only the business questions its verdicts depend on, keeps confirmed answers per business in the task store, and applies approved reorders as depends_on edits. Use when Jet types /pragmatic-review, or says "pragmatic review", "is this plan over-engineered", "sanity-check this ladder's order", "right-size this plan", "is this sequenced sensibly". NOT for plan coherence or feasibility (use ce-doc-review), NOT for what a plan changes (the plan-review diff view), NOT for splitting one task into children.
+description: "Use when Jet types /pragmatic-review or says \"pragmatic review\", \"is this plan over-engineered\", \"right-size this plan\" or \"is this sequenced sensibly\" about a plan, version ladder or wb task family. Not for plan coherence (ce-doc-review) or splitting a task."
 ---
 
 # pragmatic-review
