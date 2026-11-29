@@ -205,7 +205,7 @@ arm_req() {
     printf '%s' "${1-}" | wbc_arm "$(tf "$STEM")"
   ) >/dev/null 2>&1
 }
-stage_req_nosnap() { (
+stage_req_nosnap() { hooked "$SID"; (
   export CLAUDE_CODE_SESSION_ID="$SID" TMUX_PANE="$PANE"
   wbc_stage "$(tf "$STEM")"
 ) >/dev/null 2>&1; }
@@ -288,7 +288,7 @@ assert_eq "outside tmux: no marker" no "$([ -e "$HK/mark-notmux" ] && echo yes |
 : >"$HS/wb/disable-continue"
 hk %5 "$(payload SessionStart-startup.json mark-killed)"
 rm -f "$HS/wb/disable-continue"
-assert_eq "kill switch on: no marker" no "$([ -e "$HK/mark-killed" ] && echo yes || echo no)"
+assert_eq "kill switch on: the marker is still written" yes "$([ -e "$HK/mark-killed" ] && echo yes || echo no)"
 hk %5 "$(payload SessionStart-startup.json mark-sdk)" CLAUDE_CODE_ENTRYPOINT=sdk-cli
 assert_eq "an SDK session: no marker" no "$([ -e "$HK/mark-sdk" ] && echo yes || echo no)"
 hk %5 '{"session_id":"../../escape","source":"startup"}'
@@ -1091,6 +1091,19 @@ refute "no snapshot: nothing respawned" 'respawn-pane' "$(tlog)"
 snap_req
 echo pickup >"$FIX/claude-mode"
 assert "once a turn end is recorded the same release goes" "$STEM: released" "$(wbc_release "$(tf "$STEM")" 2>&1)"
+wait_gone "$STEM" 15
+end_case
+
+# =============================================================================
+echo "# round 2: a save from a Claude with no hook can be released"
+# =============================================================================
+new_case
+rm -f "$XDG_STATE_HOME/wb/continue/hooked/$SID"
+(export CLAUDE_CODE_SESSION_ID="$SID" TMUX_PANE="$PANE"; wbc_stage "$(tf "$STEM")") >/dev/null 2>&1
+assert_eq "staged with no marker: the request records no_hook" 1 "$(wbc_get "$STEM" no_hook)"
+assert_eq "... and has no turn end" "" "$(wbc_get "$STEM" last_stop)"
+echo pickup >"$FIX/claude-mode"
+assert "no hook, no turn end: the release still goes" "$STEM: released" "$(wbc_release "$(tf "$STEM")" 2>&1)"
 wait_gone "$STEM" 15
 end_case
 

@@ -91,7 +91,6 @@ wbch_find() {
 case "$WBCH_VERB" in
   hook-stop | hook-session-start)
     exec >/dev/null 2>&1
-    [ -e "$WBCH_STATE/disable-continue" ] && exit 0
     [ "${CLAUDE_CODE_SESSION_ATTENDED:-}" = 0 ] && exit 0
     case "${CLAUDE_CODE_ENTRYPOINT:-}" in sdk*) exit 0 ;; esac
     [ -n "${TMUX_PANE:-}" ] || exit 0
@@ -106,6 +105,9 @@ case "$WBCH_VERB" in
       [ -d "$WBCH_STATE/continue/hooked" ] || mkdir -p "$WBCH_STATE/continue/hooked"
       : >"$WBCH_STATE/continue/hooked/$WBCH_SID"
     fi
+    # The kill switch comes after the mark, so a session started while it was on
+    # still reads as hooked once it is lifted.
+    [ -e "$WBCH_STATE/disable-continue" ] && exit 0
     wbch_any_request || exit 0
     if [ "$WBCH_VERB" = hook-stop ]; then
       wbch_find session_id "$WBCH_SID" || exit 0
@@ -731,7 +733,9 @@ wbch_release_check() {
   esac
   busy="$(wbc_get "$stem" last_busy)"
   stop="$(wbc_get "$stem" last_stop)"
-  if [ -z "$stop" ]; then
+  # A Claude with no hook never records a turn end; the pane checks below stand in.
+  if [ "$(wbc_get "$stem" no_hook)" = 1 ]; then busy=0
+  elif [ -z "$stop" ]; then
     echo "no turn end was recorded since the save (is the wb-continue hook loaded?)"
     return 1
   fi

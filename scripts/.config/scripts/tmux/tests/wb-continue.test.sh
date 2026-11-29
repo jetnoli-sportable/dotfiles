@@ -701,7 +701,10 @@ assert_eq "the same typed request with the marker -> armed" armed "$(lane proj--
 no_transcript
 assert_eq "with the marker, the review -> armed" armed "$(lane proj--h1 '/ce-code-review')"
 assert_eq "no session id at all -> ready" "ready" "$(CLAUDE_CODE_SESSION_ID='' lane proj--h1 '/ce-code-review')"
-assert_eq "a declined request keeps its own reason" "the session declined an automatic restart" "$(rm -f "$XDG_STATE_HOME/wb/continue/hooked/$SID_OLD"; lane proj--h1 '/ce-code-review' --decline >/dev/null; wbc_get proj--h1 reason)"
+assert "a declined request with no marker gives the no-hook reason" 'restart Claude to get the hook' "$(rm -f "$XDG_STATE_HOME/wb/continue/hooked/$SID_OLD"; lane proj--h1 '/ce-code-review' --decline >/dev/null; wbc_get proj--h1 reason)"
+assert_eq "... and records no_hook" 1 "$(wbc_get proj--h1 no_hook)"
+hooked "$SID_OLD"
+assert_eq "with the marker, a declined request keeps its own reason, no_hook 0" "the session declined an automatic restart 0" "$(lane proj--h1 '/ce-code-review' --decline >/dev/null; echo "$(wbc_get proj--h1 reason) $(wbc_get proj--h1 no_hook)")"
 hooked "$SID_OLD"
 : >"$XDG_STATE_HOME/wb/disable-continue"
 assert_eq "kill switch on -> ready, naming the kill switch" "ready the wb-continue hooks are switched off (wb/disable-continue exists)" "$(lane proj--h1 '/ce-code-review') $(wbc_get proj--h1 reason)"
@@ -733,6 +736,11 @@ assert "... and the last line carries his words on one line" 'carrying out: tell
 mk_task proj--e4 "$(printf '### 2026-11-15 10:00 — wb-save\n\n**Done:** x\n\n**Next:** think')"
 wbc_stage "$(tf proj--e4)" >/dev/null 2>&1; restarting proj--e4 "$SID_NEW"
 assert "no command: the last line points at the Next" "carrying out: the entry's Next$" "$(pickup_as "$SID_NEW" "$(id_of proj--e4)" | tail -n 1)"
+mk_task proj--e5 "$(printf '### 2026-11-15 10:00 — wb-save\n\n**Done:** x\n\n**Next:** run the suite\n\n```run\nmake test\n```')"
+wbc_stage "$(tf proj--e5)" >/dev/null 2>&1; restarting proj--e5 "$SID_NEW"
+out="$(pickup_as "$SID_NEW" "$(id_of proj--e5)")"
+refute "a run-block command without a slash gets no summary note" 'summary in plain words' "$out"
+assert "... and the last line carries it" 'carrying out: make test$' "$(printf '%s\n' "$out" | tail -n 1)"
 
 # the call sites are in the verbs themselves
 for v in cmd_pause cmd_down cmd_done cmd_restart; do

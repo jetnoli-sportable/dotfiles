@@ -121,8 +121,12 @@ A Claude that started before the `wb-continue-hook` plugin was installed has no
 hooks (a `/clear` doesn't load plugins), so nothing would ever restart it. The
 hook's SessionStart and Stop leave a marker per session under
 `~/.local/state/wb/continue/hooked/`; `wb continue arm` in a session without one
-puts the save in the ready list with "restart Claude to get the hook". Release it
-from the picker, and quit and start Claude again to get the hook for next time.
+puts the save in the ready list with "restart Claude to get the hook", even when
+the session declined the restart. Release it from the picker, and quit and start
+Claude again to get the hook for next time. Without the hook nothing records that
+session's turn ends, so a release can't tell whether you kept talking after the
+save (it still refuses when files or the branch moved): if you did, save again
+before releasing.
 
 The pick-up's last line, `Picked up the save of <time> (<request id>); carrying
 out: …`, is the line the fresh Claude prints first. When the saving session
