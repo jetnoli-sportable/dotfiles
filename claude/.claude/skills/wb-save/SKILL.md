@@ -90,7 +90,9 @@ hand.
 **Draft first.** Read back over the conversation since the last `/wb-save` (or
 the session start) for every real call that got made: what was picked, what
 was turned down, and why. Skip any already in the task's `decisions/` (read the
-files). Write each one in `/wb-decide`'s step 3 format and record it with its
+files), and any a shelved draft already covers
+(`~/.config/scripts/tmux/wb-capture.sh shelved --task <stem>` lists them; the
+review below settles those). Write each one in `/wb-decide`'s step 3 format and record it with its
 own `wb append <task> Decisions -` call. Don't ask before each one; the entry's
 **Done** lists their titles, so a wrong one can be replaced later with
 `wb decide-supersede`. None found is fine: say nothing. This replaces waiting
@@ -99,7 +101,8 @@ for the background sweep to find them.
 **Then review the shelf.** Run `/wb-decide`'s step 2b, the shared checkpoint review procedure, here: one
 `wb-capture.sh sweep` (Bash `timeout: 300000`), its result line in one sentence,
 then each of this task's shelved drafts one at a time for accept / edit / dismiss
-/ leave. Don't restate the procedure here; follow it there. Do it before composing
+/ leave. Dismiss a draft that duplicates a decision recorded in the drafting step
+above. Don't restate the procedure here; follow it there. Do it before composing
 the entry so the entry can say how many decisions were recorded, dismissed or left.
 
 Skip this step silently only when the session has no `@task` (step 1 already

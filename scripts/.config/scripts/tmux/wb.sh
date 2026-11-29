@@ -80,7 +80,7 @@
 #   wb decide-supersede <task> <old-id> [<body>|-]
 #                                    write the new decision (body or stdin) with
 #                                    supersedes: [<old-id>], flip the old decision file to
-#                                    status: superseded, rebuild the views — one locked step; an
+#                                    status: superseded — one locked step; an
 #                                    unknown or already-superseded <old-id> exits 1, nothing written
 #   wb decide-path [--task <task>] [--page <slug>]
 #                                    print a fresh path for /decide's answers: the buffer's answer
@@ -118,8 +118,7 @@
 #                                    exact id, else a case-insensitive substring of the id or
 #                                    title matching exactly one open item (several: exit 1 and
 #                                    list them; none, or already done: exit 1). Sets
-#                                    status: closed + closed: <date> (and "Closed <date>: <note>"),
-#                                    views rebuilt
+#                                    status: closed + closed: <date> (and "Closed <date>: <note>")
 #   wb continue stage [<task>]       what /wb-save calls after writing its entry: record the live
 #                                    Handoffs entry as a `ready` continue request (one per task)
 #   wb continue arm [--decline] [<task>]
@@ -3433,7 +3432,7 @@ _wb_write_atomic() {
 # _wb_record_write_file <task_file> <decisions|open-items> <supersedes-id|""> <text>
 # — write ONE record file (KTD17) and leave its id (file name without .md) in
 # WB_RECORD_ID. Creates the dossier and series dir on first write. A name
-# collision gets -2, -3. Does not rebuild views (callers do, once).
+# collision gets -2, -3.
 _wb_record_write_file() {
   local file="$1" series="$2" sup="$3" text="$4"
   local dir; dir="$(_wb_dossier_dir "$file")"
@@ -3519,8 +3518,7 @@ _wb_followup_items() {
 
 # _wb_record_write_followups <task_file> <text> — write one open-items/
 # record per follow-up in <text> (see _wb_followup_items); an item ticked
-# `[x]` is written closed. Does not rebuild views (wb_record_write does,
-# once, after all items). Leaves the last id in WB_RECORD_ID and every
+# `[x]` is written closed. Leaves the last id in WB_RECORD_ID and every
 # written path in WB_RECORD_IDS (comma-separated, for the append message).
 _wb_record_write_followups() {
   local file="$1" item st
@@ -3643,8 +3641,7 @@ _wb_handoff_move_entry() {
 # wb_append_handoff (the automatic stamps). Every entry currently under the
 # task file's "## Handoffs" (normally just the newest) moves to
 # handoffs/<ts>.md, THEN <body> replaces the section, so a crash between the
-# two steps duplicates rather than loses. Rebuilds the views. CALLER HOLDS
-# THE TASK LOCK.
+# two steps duplicates rather than loses. CALLER HOLDS THE TASK LOCK.
 wb_handoff_write() {
   local file="$1" body="$2"
   local dir; dir="$(_wb_dossier_dir "$file")"
@@ -3701,7 +3698,7 @@ cmd_now() {
 # cmd_decide_supersede <task-ref> <old-id> [<text>|-] — KTD19, one locked
 # operation: write the new decision from stdin with
 # `supersedes: [<old-id>]`, flip the old decision file to `status:
-# superseded` + `superseded_by: [<new-id>]`, rebuild the views. <old-id> is
+# superseded` + `superseded_by: [<new-id>]`. <old-id> is
 # the old file's name without .md. An unknown or already-superseded <old-id>
 # exits 1 with nothing written.
 cmd_decide_supersede() {

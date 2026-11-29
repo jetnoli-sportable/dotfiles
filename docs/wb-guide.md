@@ -1152,8 +1152,8 @@ rows anymore — only live sessions/agents do. Two places to look instead:
 
 - **Follow-ups** are files in `~/code/tasks/dossiers/<stem>/open-items/`; open
   ones have `status: open`. Scan them all at once:
-  `grep -l '^status: open' ~/code/tasks/dossiers/*/open-items/*.md`, or read a
-  task's generated `index.md`. `wb followups <task>` lists the open ones;
+  `grep -l '^status: open' ~/code/tasks/dossiers/*/open-items/*.md`.
+  `wb followups <task>` lists the open ones;
   `wb followup-done <task> <ref> [<note>]` marks one done (it sets
   `status: closed` and `closed:` on the file).
 - **Captured items** live in the standing weekly-capture doc

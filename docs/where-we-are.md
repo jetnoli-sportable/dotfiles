@@ -90,9 +90,6 @@ alternatives for a specific shape of the problem.
   <div class="wwa-card"><h3>Scope an open question</h3>
     <p class="use">/ce-brainstorm → /ce-plan</p>
     <p>Brainstorm for what to build, <code>/ce-ideate</code> for generating options, <code>/verify-plan</code> before <code>/ce-plan</code> to agree how the work will be proven (it writes the numbered requirements when none exist), <code>/ce-pov</code> for "should we adopt X?".</p></div>
-  <div class="wwa-card"><h3>Split something too big</h3>
-    <p class="use">/wb-breakdown</p>
-    <p>Turns one oversized task or Jira ticket into a parent/child family, via an approved proposal that <code>wb breakdown --apply</code> writes. <a href="wb-guide.html#wb-breakdown--split-an-oversized-task-into-a-family">wb guide</a></p></div>
   <div class="wwa-card"><h3>Start or reopen work</h3>
     <p class="use">wb  ·  wb new  ·  wb resume &lt;task&gt;</p>
     <p>The picker (<kbd>prefix</kbd>+<kbd>m</kbd>) lists live and dormant sessions. <code>wb new</code> makes a worktree, session and task file. <code>wb resume</code> rebuilds a torn-down one from its task file. <a href="wb-guide.html">wb guide</a></p></div>
@@ -131,7 +128,7 @@ so it has a fair chance of being tried.
   <div class="wwa-card new"><h3>/quick-wins <span class="chip mut">0 uses</span></h3>
     <p>You have an hour and want to finish something: it ranks planned tasks and captured items by effort, isolation and ownership. <em>Example:</em> Friday afternoon, "which planned dotfiles tasks are S-sized and need nothing from anyone?"</p></div>
   <div class="wwa-card new"><h3>/visual-explore <span class="chip ok">4 uses</span></h3>
-    <p>Choosing the look of a new HTML surface by comparing 3–4 mockups side by side before building. <em>Example:</em> the <code>/wb-breakdown</code> review page (T3 below).</p></div>
+    <p>Choosing the look of a new HTML surface by comparing 3–4 mockups side by side before building. <em>Example:</em> the <code>/wb-breakdown</code> review page (T3 below; dropped when <code>/wb-breakdown</code> was removed on 2026-11-29).</p></div>
   <div class="wwa-card new"><h3>/find-skills <span class="chip mut">0 uses</span></h3>
     <p>When you think "there's probably a skill for this": search installable skills before writing a new one. <em>Example:</em> before building a custom statusline or a new Jira helper.</p></div>
 </div>
@@ -197,7 +194,7 @@ piece audit, re-checked against the refreshed counts.
 | done skill | <span class="wwa-num">11</span> | <span class="wwa-num">1</span> | <span class="chip warn">retired</span> | Retired in W7, the skill retirement; close-out runs `wb done` directly. |
 | park | <span class="wwa-num">5</span> | <span class="wwa-num">4</span> | <span class="chip ok">keep</span> | Plus 19 capture-doc entries; now feeds the weekly review. |
 | wb-jira-create | <span class="wwa-num">5</span> | <span class="wwa-num">2</span> | <span class="chip ok">keep</span> | Was zero on the undercount. |
-| wb-breakdown | <span class="wwa-num">4</span> | <span class="wwa-num">2</span> | <span class="chip warn">keep · revamp</span> | Proposal moves to the review page, see T3. |
+| wb-breakdown | <span class="wwa-num">4</span> | <span class="wwa-num">2</span> | <span class="chip mut">retired 2026-11-29</span> | Removed in the wb strip-back; families it made are plain frontmatter. |
 | visual-explore | <span class="wwa-num">4</span> | <span class="wwa-num">1</span> | <span class="chip acc">too new · in use</span> | |
 | review-page | <span class="wwa-num">1</span> | <span class="wwa-num">1</span> | <span class="chip warn">retired</span> | Shipped 2026-09-14; replaced by `/decide`, which weekly-review now uses underneath. |
 | weekly-review | <span class="wwa-num">1</span> | <span class="wwa-num">1</span> | <span class="chip acc">too new</span> | Has run once (W38). |
@@ -241,7 +238,7 @@ into task files, and distinct transcripts that ran it through Bash.
 | `wb board` | 25 transcripts | removed 2026-11-28; `wb-store serve` replaces it |
 | `wb reconcile` | 12 transcripts; first evidence step of the weekly review | <span class="chip ok">keep</span> · duplicate detection → T1 |
 | `wb week` | 10 transcripts | <span class="chip acc">too new</span> |
-| `wb breakdown` | 8 auto entries | <span class="chip warn">keep · refine</span> → T3 |
+| `wb breakdown` | 8 auto entries | removed 2026-11-29 in the wb strip-back |
 | `wb down` · `wb pause` · `wb pr-open` · `wb append` · `wb install-hooks` | Used by close-out, wb-resume, handoff, wb-save and weekly-review | <span class="chip ok">keep</span> |
 | `wb reviewed` · `wb jira-set` · `wb sync` · `wb unsafe-rewind` | Rare by design (stamps and escape hatches) | <span class="chip ok">keep (light)</span> |
 | `wb family` | New: used by `/wb-decide`'s propagate step (`--sessions`) and by promotion to `CONCEPTS.md` (`--concepts` picks the file, `--reseed` re-links worktrees) | <span class="chip acc">too new</span> |
@@ -336,8 +333,8 @@ decisions written down.
     <p>The parent for the five-step direction above; the <code>size</code>/<code>priority</code>/<code>value</code> policy is decided here. <code>dotfiles--feat-task-store-schema-owner</code></p></div>
   <div class="wwa-card task"><h3>T2a · <code>--json</code> read output <span class="chip">M</span></h3>
     <p>Which commands get it, the JSON shape and versioning, and how store-specialist consumes it. <code>dotfiles--feat-task-store-json-read</code></p></div>
-  <div class="wwa-card task"><h3>T3 · /wb-breakdown on the review page <span class="chip">M</span></h3>
-    <p>Replace the buffer or keep it as a fallback, what replaces the approve gate, and how answers reach <code>wb breakdown --apply</code>. <code>dotfiles--feat-wb-breakdown-review-page</code></p></div>
+  <div class="wwa-card task"><h3>T3 · /wb-breakdown on the review page <span class="chip mut">dropped</span></h3>
+    <p>Dropped on 2026-11-29: the wb strip-back removed <code>/wb-breakdown</code> and <code>wb breakdown</code>. <code>dotfiles--feat-wb-breakdown-review-page</code></p></div>
 </div>
 
 ### Queued behind those

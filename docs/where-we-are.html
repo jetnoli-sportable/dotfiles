@@ -338,9 +338,6 @@ alternatives for a specific shape of the problem.</p>
   <div class="wwa-card"><h3>Scope an open question</h3>
     <p class="use">/ce-brainstorm → /ce-plan</p>
     <p>Brainstorm for what to build, <code>/ce-ideate</code> for generating options, <code>/verify-plan</code> before <code>/ce-plan</code> to agree how the work will be proven (it writes the numbered requirements when none exist), <code>/ce-pov</code> for "should we adopt X?".</p></div>
-  <div class="wwa-card"><h3>Split something too big</h3>
-    <p class="use">/wb-breakdown</p>
-    <p>Turns one oversized task or Jira ticket into a parent/child family, via an approved proposal that <code>wb breakdown --apply</code> writes. <a href="wb-guide.html#wb-breakdown--split-an-oversized-task-into-a-family">wb guide</a></p></div>
   <div class="wwa-card"><h3>Start or reopen work</h3>
     <p class="use">wb  ·  wb new  ·  wb resume &lt;task&gt;</p>
     <p>The picker (<kbd>prefix</kbd>+<kbd>m</kbd>) lists live and dormant sessions. <code>wb new</code> makes a worktree, session and task file. <code>wb resume</code> rebuilds a torn-down one from its task file. <a href="wb-guide.html">wb guide</a></p></div>
@@ -376,7 +373,7 @@ so it has a fair chance of being tried.</p>
   <div class="wwa-card new"><h3>/quick-wins <span class="chip mut">0 uses</span></h3>
     <p>You have an hour and want to finish something: it ranks planned tasks and captured items by effort, isolation and ownership. <em>Example:</em> Friday afternoon, "which planned dotfiles tasks are S-sized and need nothing from anyone?"</p></div>
   <div class="wwa-card new"><h3>/visual-explore <span class="chip ok">4 uses</span></h3>
-    <p>Choosing the look of a new HTML surface by comparing 3–4 mockups side by side before building. <em>Example:</em> the <code>/wb-breakdown</code> review page (T3 below).</p></div>
+    <p>Choosing the look of a new HTML surface by comparing 3–4 mockups side by side before building. <em>Example:</em> the <code>/wb-breakdown</code> review page (T3 below; dropped when <code>/wb-breakdown</code> was removed on 2026-11-29).</p></div>
   <div class="wwa-card new"><h3>/find-skills <span class="chip mut">0 uses</span></h3>
     <p>When you think "there's probably a skill for this": search installable skills before writing a new one. <em>Example:</em> before building a custom statusline or a new Jira helper.</p></div>
 </div>
@@ -496,8 +493,8 @@ several &quot;keep (light)&quot; verdicts were really core pieces. Source:
 <td>wb-breakdown</td>
 <td><span class="wwa-num">4</span></td>
 <td><span class="wwa-num">2</span></td>
-<td><span class="chip warn">keep · revamp</span></td>
-<td>Proposal moves to the review page, see T3.</td>
+<td><span class="chip mut">retired 2026-11-29</span></td>
+<td>Removed in the wb strip-back; families it made are plain frontmatter.</td>
 </tr>
 <tr>
 <td>visual-explore</td>
@@ -654,7 +651,7 @@ into task files, and distinct transcripts that ran it through Bash.</p>
 <tr>
 <td><code>wb breakdown</code></td>
 <td>8 auto entries</td>
-<td><span class="chip warn">keep · refine</span> → T3</td>
+<td>removed 2026-11-29 in the wb strip-back</td>
 </tr>
 <tr>
 <td><code>wb down</code> · <code>wb pause</code> · <code>wb pr-open</code> · <code>wb append</code> · <code>wb install-hooks</code></td>
@@ -792,8 +789,8 @@ decisions written down.</p>
     <p>The parent for the five-step direction above; the <code>size</code>/<code>priority</code>/<code>value</code> policy is decided here. <code>dotfiles--feat-task-store-schema-owner</code></p></div>
   <div class="wwa-card task"><h3>T2a · <code>--json</code> read output <span class="chip">M</span></h3>
     <p>Which commands get it, the JSON shape and versioning, and how store-specialist consumes it. <code>dotfiles--feat-task-store-json-read</code></p></div>
-  <div class="wwa-card task"><h3>T3 · /wb-breakdown on the review page <span class="chip">M</span></h3>
-    <p>Replace the buffer or keep it as a fallback, what replaces the approve gate, and how answers reach <code>wb breakdown --apply</code>. <code>dotfiles--feat-wb-breakdown-review-page</code></p></div>
+  <div class="wwa-card task"><h3>T3 · /wb-breakdown on the review page <span class="chip mut">dropped</span></h3>
+    <p>Dropped on 2026-11-29: the wb strip-back removed <code>/wb-breakdown</code> and <code>wb breakdown</code>. <code>dotfiles--feat-wb-breakdown-review-page</code></p></div>
 </div>
 <h3 id="queued-behind-those">Queued behind those</h3>
 <ul>

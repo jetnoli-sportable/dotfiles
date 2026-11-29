@@ -1432,8 +1432,8 @@ rows anymore — only live sessions/agents do. Two places to look instead:</p>
 <ul>
 <li><strong>Follow-ups</strong> are files in <code>~/code/tasks/dossiers/&lt;stem&gt;/open-items/</code>; open
 ones have <code>status: open</code>. Scan them all at once:
-<code>grep -l '^status: open' ~/code/tasks/dossiers/*/open-items/*.md</code>, or read a
-task's generated <code>index.md</code>. <code>wb followups &lt;task&gt;</code> lists the open ones;
+<code>grep -l '^status: open' ~/code/tasks/dossiers/*/open-items/*.md</code>.
+<code>wb followups &lt;task&gt;</code> lists the open ones;
 <code>wb followup-done &lt;task&gt; &lt;ref&gt; [&lt;note&gt;]</code> marks one done (it sets
 <code>status: closed</code> and <code>closed:</code> on the file).</li>
 <li><strong>Captured items</strong> live in the standing weekly-capture doc

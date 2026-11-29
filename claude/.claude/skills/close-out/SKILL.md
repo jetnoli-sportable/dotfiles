@@ -126,13 +126,15 @@ explicitly avoids.
 real call that got made: what was picked, what was turned down, and why — not
 a restatement of the diff, the *why* a `git log` can't show. Skip any already
 in the task's `decisions/` (read the files; a mid-session `/wb-decide` or
-`/wb-save` may have written them). Write each one in `/wb-decide`'s step 3
+`/wb-save` may have written them), and any a shelved draft already covers
+(`~/.config/scripts/tmux/wb-capture.sh shelved --task <stem>` lists them; the
+shelf review settles those). Write each one in `/wb-decide`'s step 3
 format and record it with its own `wb append <task> Decisions -` call. Then
 list the recorded titles to the user in one short list, so a wrong one can be
 replaced with `wb decide-supersede`. This replaces waiting for the background
-sweep to find them. Add a
-follow-up (a file in `open-items/`) for every task file spun off in step 3 (park lines
-don't need a mirror entry here — they live in their own ledger).
+sweep to find them. In any shelf review that follows, dismiss a draft that
+duplicates a decision recorded here. Step 3 already linked each spun-off task
+with `wb append <task> Follow-ups -`; don't add a second follow-up for it.
 
 Then settle the task's **open follow-ups**: run `wb followups <task>` (read-only,
 `<ref><TAB><title>` per open item) and compare the list with what
