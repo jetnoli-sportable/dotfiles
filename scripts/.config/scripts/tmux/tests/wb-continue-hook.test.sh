@@ -280,6 +280,8 @@ assert_eq "startup, no request anywhere: the marker is written" yes "$([ -e "$HK
 hk %5 "$(payload SessionStart-clear.json mark-clear)"
 assert_eq "clear: the marker is written" yes "$([ -e "$HK/mark-clear" ] && echo yes || echo no)"
 hk %5 "$(payload SessionStart-startup.json mark-resume | jq -c '.source = "resume"')"
+run_hook hook-stop %5 "$(payload Stop.json mark-stop)" XDG_STATE_HOME="$HS"
+assert_eq "a Stop marks a session already running when the hook gained the marker" yes "$([ -e "$HK/mark-stop" ] && echo yes || echo no)"
 assert_eq "resume: the marker is written" yes "$([ -e "$HK/mark-resume" ] && echo yes || echo no)"
 hk "" "$(payload SessionStart-startup.json mark-notmux)"
 assert_eq "outside tmux: no marker" no "$([ -e "$HK/mark-notmux" ] && echo yes || echo no)"

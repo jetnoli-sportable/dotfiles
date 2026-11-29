@@ -119,7 +119,7 @@ save yet; without that record it can't tell whether background work is running.
 
 A Claude that started before the `wb-continue-hook` plugin was installed has no
 hooks (a `/clear` doesn't load plugins), so nothing would ever restart it. The
-hook's SessionStart leaves a marker per session under
+hook's SessionStart and Stop leave a marker per session under
 `~/.local/state/wb/continue/hooked/`; `wb continue arm` in a session without one
 puts the save in the ready list with "restart Claude to get the hook". Release it
 from the picker, and quit and start Claude again to get the hook for next time.

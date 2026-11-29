@@ -17,7 +17,7 @@
 # needed), appends one line to .../wb/continue.log, and rewrites `row`.
 # wb/continue/born/<session-id> marks a session a restart started; "born" can
 # never be a task stem, which always contains "--". wb/continue/hooked/<session-id>
-# is written by the hook's SessionStart: a session without one started before
+# is written by the hook (SessionStart and Stop): a session without one started before
 # the hook was installed (a /clear does not load plugins), so its Stop hook will
 # never restart it; arm sends its requests to the ready list. Arm sweeps markers
 # over 30 days old.
