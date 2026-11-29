@@ -4,7 +4,7 @@ status: current
 tile: Save and carry on in a fresh context, without visiting the pane to type /clear and /wb-resume.
 group: skills
 kind: guide
-updated: 2026-11-15
+updated: 2026-11-29
 ---
 
 ## Overview
@@ -116,6 +116,18 @@ then be refused.
 A release also waits, with "no turn end was recorded since the save (is the
 wb-continue hook loaded?)", when the Stop hook has not recorded a turn end for the
 save yet; without that record it can't tell whether background work is running.
+
+A Claude that started before the `wb-continue-hook` plugin was installed has no
+hooks (a `/clear` doesn't load plugins), so nothing would ever restart it. The
+hook's SessionStart leaves a marker per session under
+`~/.local/state/wb/continue/hooked/`; `wb continue arm` in a session without one
+puts the save in the ready list with "restart Claude to get the hook". Release it
+from the picker, and quit and start Claude again to get the hook for next time.
+
+The pick-up's last line, `Picked up the save of <time> (<request id>); carrying
+out: …`, is the line the fresh Claude prints first. When the saving session
+passed its next step in plain words, the pick-up labels that as its summary and
+points at the entry's **Next:**, which holds the whole plan.
 
 A restart is **refused**, and the save is left untouched, when the save entry
 changed, a newer Handoffs entry landed, the branch moved, or the working tree

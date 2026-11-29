@@ -17,7 +17,8 @@
 #                        for an armed request apply the guards (age, background
 #                        work, scheduled jobs, a /decide surface, Jet looking)
 #                        and, when all clear, claim it and start the helper
-#   hook-session-start   a /clear by hand drops the pane's request
+#   hook-session-start   marks the session as hooked (continue/hooked/<id>);
+#                        a /clear by hand drops the pane's request
 #   helper <stem> <id> [release]
 #                        run by the tmux server (so it outlives the pane it
 #                        respawns): settle, re-check, confirm the pane's Claude,
@@ -93,10 +94,19 @@ case "$WBCH_VERB" in
     [ "${CLAUDE_CODE_SESSION_ATTENDED:-}" = 0 ] && exit 0
     case "${CLAUDE_CODE_ENTRYPOINT:-}" in sdk*) exit 0 ;; esac
     [ -n "${TMUX_PANE:-}" ] || exit 0
-    wbch_any_request || exit 0
     WBCH_INPUT=""
-    [ -t 0 ] || IFS= read -r -d '' WBCH_INPUT || true # builtin: no fork
+    if [ "$WBCH_VERB" = hook-session-start ]; then
+      [ -t 0 ] || IFS= read -r -d '' WBCH_INPUT || true # builtin: no fork
+      # Every source, before the request check: `wb continue arm` reads this to
+      # tell a session that loaded the hook from one started before it existed.
+      if [[ "$WBCH_INPUT" =~ \"session_id\"[[:space:]]*:[[:space:]]*\"([A-Za-z0-9._-]+)\" ]]; then
+        [ -d "$WBCH_STATE/continue/hooked" ] || mkdir -p "$WBCH_STATE/continue/hooked"
+        : >"$WBCH_STATE/continue/hooked/${BASH_REMATCH[1]}"
+      fi
+    fi
+    wbch_any_request || exit 0
     if [ "$WBCH_VERB" = hook-stop ]; then
+      [ -t 0 ] || IFS= read -r -d '' WBCH_INPUT || true # builtin: no fork
       [[ "$WBCH_INPUT" =~ \"session_id\"[[:space:]]*:[[:space:]]*\"([A-Za-z0-9._-]+)\" ]] || exit 0
       WBCH_SID="${BASH_REMATCH[1]}"
       wbch_find session_id "$WBCH_SID" || exit 0

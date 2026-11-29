@@ -195,8 +195,11 @@ wait_shell() { # <pane>
   done
   return 1
 }
+# hooked <session-id> — what the session's SessionStart hook leaves behind
+hooked() { mkdir -p "$XDG_STATE_HOME/wb/continue/hooked" && : >"$XDG_STATE_HOME/wb/continue/hooked/$1"; }
 # arm_req <instruction> [transcript] — arm this case's request as its session
 arm_req() {
+  hooked "$SID"
   (
     export CLAUDE_CODE_SESSION_ID="$SID" TMUX_PANE="$PANE"
     [ -z "${2:-}" ] || export WBC_TRANSCRIPT="$2" WB_CONTINUE_TEST=1
@@ -266,6 +269,32 @@ assert_eq "a request for another session: no tmux, jq, date, cat... runs" "" "$(
 run_hook hook-session-start "$PANE" "$(payload SessionStart-startup.json "$SID")" PATH="$FIX/spy"
 assert_eq "SessionStart that is not a clear: no external command runs" "" "$(cat "$FIX/spy.log")"
 end_case
+
+# =============================================================================
+echo "# fix forward: SessionStart marks the session as hooked"
+# =============================================================================
+HS="$FIX/state-hooked"; HK="$HS/wb/continue/hooked"
+mkdir -p "$HS/wb"
+hk() { run_hook hook-session-start "$1" "$2" XDG_STATE_HOME="$HS" "${@:3}"; }
+hk %5 "$(payload SessionStart-startup.json mark-startup)"
+assert_eq "startup, no request anywhere: the marker is written" yes "$([ -e "$HK/mark-startup" ] && echo yes || echo no)"
+hk %5 "$(payload SessionStart-clear.json mark-clear)"
+assert_eq "clear: the marker is written" yes "$([ -e "$HK/mark-clear" ] && echo yes || echo no)"
+hk %5 "$(payload SessionStart-startup.json mark-resume | jq -c '.source = "resume"')"
+assert_eq "resume: the marker is written" yes "$([ -e "$HK/mark-resume" ] && echo yes || echo no)"
+hk "" "$(payload SessionStart-startup.json mark-notmux)"
+assert_eq "outside tmux: no marker" no "$([ -e "$HK/mark-notmux" ] && echo yes || echo no)"
+: >"$HS/wb/disable-continue"
+hk %5 "$(payload SessionStart-startup.json mark-killed)"
+rm -f "$HS/wb/disable-continue"
+assert_eq "kill switch on: no marker" no "$([ -e "$HK/mark-killed" ] && echo yes || echo no)"
+hk %5 "$(payload SessionStart-startup.json mark-sdk)" CLAUDE_CODE_ENTRYPOINT=sdk-cli
+assert_eq "an SDK session: no marker" no "$([ -e "$HK/mark-sdk" ] && echo yes || echo no)"
+hk %5 '{"session_id":"../../escape","source":"startup"}'
+assert_eq "an id with a slash writes nothing outside the marker dir" no "$([ -e "$HS/wb/escape" ] && echo yes || echo no)"
+: >"$FIX/spy.log"
+hk %5 "$(payload SessionStart-startup.json mark-spy)" PATH="$FIX/spy"
+assert_eq "with the marker dir present: written, and no external command runs" "yes " "$([ -e "$HK/mark-spy" ] && echo yes || echo no) $(cat "$FIX/spy.log")"
 
 # =============================================================================
 echo "# AE1: a quiet Stop for an armed request restarts the pane, once (live mode)"
@@ -581,6 +610,7 @@ end_case
 
 # the pane's Claude is not the saving session
 new_live_case
+hooked some-other-id
 (
   export CLAUDE_CODE_SESSION_ID="some-other-id" TMUX_PANE="$PANE"
   printf '' | wbc_arm "$(tf "$STEM")"

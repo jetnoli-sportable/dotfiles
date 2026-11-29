@@ -16,7 +16,11 @@
 # the lock `continue-<stem>` (taken before the task lock whenever both are
 # needed), appends one line to .../wb/continue.log, and rewrites `row`.
 # wb/continue/born/<session-id> marks a session a restart started; "born" can
-# never be a task stem, which always contains "--".
+# never be a task stem, which always contains "--". wb/continue/hooked/<session-id>
+# is written by the hook's SessionStart: a session without one started before
+# the hook was installed (a /clear does not load plugins), so its Stop hook will
+# never restart it; arm sends its requests to the ready list. Arm sweeps markers
+# over 30 days old.
 #
 # States: armed (the Stop hook may restart the pane), claimed, restarting,
 # ready (waits for a release), refused, failed.
@@ -299,6 +303,15 @@ _wbc_model() {
 
 _wbc_born() { [ -n "${CLAUDE_CODE_SESSION_ID:-}" ] && [ -e "$(wb_continue_state_root)/born/$CLAUDE_CODE_SESSION_ID" ]; }
 
+# _wbc_hooked — this session's SessionStart hook ran (see the header).
+_wbc_hooked() {
+  local d; d="$(wb_continue_state_root)/hooked"
+  find "$d" -type f -mtime +30 -delete 2>/dev/null || true
+  [ -n "${CLAUDE_CODE_SESSION_ID:-}" ] && [ -e "$d/$CLAUDE_CODE_SESSION_ID" ]
+}
+
+WBC_NO_HOOK_REASON="this Claude has no wb-continue hook (it started before the hook was installed); restart Claude to get the hook"
+
 # _wbc_run_block <entry-file> — the lines of the entry's first ```run fence.
 _wbc_run_block() {
   awk '/^```run[ \t]*$/ && !seen { inb = 1; seen = 1; next } inb && /^```/ { exit } inb { print }' "$1"
@@ -405,6 +418,9 @@ _wbc_make() {
   local state reason
   if [ "$verb" = stage ]; then state=ready; reason="saved; waits for a release"
   elif [ "$decline" = 1 ]; then state=ready; reason="the session declined an automatic restart"
+  elif [ -e "${XDG_STATE_HOME:-$HOME/.local/state}/wb/disable-continue" ]; then
+    state=ready; reason="the wb-continue hooks are switched off (wb/disable-continue exists)"
+  elif ! _wbc_hooked; then state=ready; reason="$WBC_NO_HOOK_REASON"
   elif [ "$typed" = 1 ]; then state=armed; reason="typed by Jet"
   elif [ "$born" = 1 ]; then state=ready; reason="a restart-born session cannot restart itself"
   else
@@ -549,15 +565,27 @@ wbc_pickup() {
   echo "=== Frozen save entry (verbatim) ==="
   printf '%s\n' "$entry"
   echo "=== End of frozen save entry ==="
+  # A session-written command in plain words is the saving session's summary of
+  # its plan; the entry's **Next:** holds the whole of it (29 Nov: a one-sentence
+  # summary stood in for a multi-step Next).
+  local lead="${command#"${command%%[![:space:]]*}"}" summary=0 say
+  [ -z "$command" ] || [ "$typed" = 1 ] || [[ "$lead" == /* ]] || summary=1
   if [ -n "$command" ]; then
     if [ "$typed" = 1 ]; then echo "Command source: typed by Jet"
     elif [ "$released" = 1 ]; then echo "Command source: written by the saving session, not by Jet; Jet released the restart"
     else echo "Command source: written by the saving session, not by Jet"; fi
     echo "Command to carry out:"
     printf '%s\n' "$command"
+    [ "$summary" = 0 ] || echo "This is the saving session's summary in plain words, not a command: the plan to carry out is the entry's **Next:** in full."
   else
     echo "Command to carry out: none recorded; follow the entry's Next prose."
   fi
+  # Last, so the fresh Claude finds it at the end of what it read.
+  if [ -z "$command" ]; then say="the entry's Next"
+  elif [ "$summary" = 1 ]; then say="the entry's Next in full"
+  else say="$(_wbc_oneline "$command")"; fi
+  echo "=== Print this line first, word for word, then carry out the command ==="
+  echo "Picked up the save of $ts ($id); carrying out: $say"
 }
 
 # wbc_release <task> | --all | --pane <pane-id> — Jet's release of a ready, failed

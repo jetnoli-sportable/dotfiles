@@ -83,6 +83,13 @@ export CLAUDE_CODE_SESSION_ID="$SID_OLD"
 # restarting <stem> <new-session-id> — what a later unit's helper will do
 restarting() { _wbc_lock "$1"; wbc_set test "$1" restarting "test" "new_session_id=$2"; _wbc_unlock "$1"; }
 pickup_as() { ( CLAUDE_CODE_SESSION_ID="$1"; wbc_pickup "$2" 2>&1 ); }
+# the command lines of a pick-up's output (stdin), without the lines after them
+CMD_END='/^This is the saving session.s summary|^=== Print this line/'
+cmd_lines() { awk "$CMD_END { exit } f; /^Command to carry out:/ { f = 1 }"; }
+source_lines() { awk "$CMD_END { exit } /^Command source:/ { f = 1 } f"; }
+# every session the tests arm from loaded the hook, unless a test removes it
+hooked() { mkdir -p "$XDG_STATE_HOME/wb/continue/hooked" && : >"$XDG_STATE_HOME/wb/continue/hooked/$1"; }
+hooked "$SID_OLD"
 id_of() { wbc_get "$1" id; }
 
 # =============================================================================
@@ -302,7 +309,7 @@ printf 'do the other thing' | wbc_arm "$(tf proj--c1)" >/dev/null 2>&1
 restarting proj--c1 "$SID_NEW"
 out="$(pickup_as "$SID_NEW" "$(id_of proj--c1)")"; rc=$?
 assert_eq "pickup with instruction: exit 0" 0 "$rc"
-cmd_after="$(printf '%s\n' "$out" | awk '/^Command to carry out:/{f=1;next} f')"
+cmd_after="$(printf '%s\n' "$out" | cmd_lines)"
 assert_eq "pickup prints only the instruction as the command" "do the other thing" "$cmd_after"
 assert "pickup prints the frozen entry verbatim" '\*\*Done:\*\* built the thing' "$out"
 
@@ -311,7 +318,7 @@ mk_task proj--c2
 printf '%s' "$RAW" | wbc_arm "$(tf proj--c2)" >/dev/null 2>&1
 restarting proj--c2 "$SID_NEW"
 out="$(pickup_as "$SID_NEW" "$(id_of proj--c2)")"
-cmd_after="$(printf '%s\n' "$out" | awk '/^Command to carry out:/{f=1;next} f')"
+cmd_after="$(printf '%s\n' "$out" | cmd_lines)"
 assert_eq "quotes, newlines, a leading slash command round-trip through pickup" "$RAW" "$cmd_after"
 
 # no instruction: the run block is the command
@@ -319,7 +326,7 @@ mk_task proj--c3
 wbc_stage "$(tf proj--c3)" >/dev/null 2>&1
 restarting proj--c3 "$SID_NEW"
 out="$(pickup_as "$SID_NEW" "$(id_of proj--c3)")"
-assert_eq "no instruction: the run block is the command" "/ce-code-review" "$(printf '%s\n' "$out" | awk '/^Command to carry out:/{f=1;next} f')"
+assert_eq "no instruction: the run block is the command" "/ce-code-review" "$(printf '%s\n' "$out" | cmd_lines)"
 # no instruction, empty run block
 mk_task proj--c4 "$(printf '### 2026-11-15 10:00 — wb-save\n\n**Done:** x\n\n**Next:** think')"
 wbc_stage "$(tf proj--c4)" >/dev/null 2>&1
@@ -346,7 +353,7 @@ no_transcript
 restarting proj--c7 "$SID_NEW"
 out="$(pickup_as "$SID_NEW" "$(id_of proj--c7)")"
 assert "a typed command is labelled typed by Jet" '^Command source: typed by Jet$' "$out"
-assert_eq "... right above the command" "Command source: typed by Jet|Command to carry out:|do the typed thing" "$(printf '%s\n' "$out" | awk '/^Command source:/{f=1} f' | paste -sd'|')"
+assert_eq "... right above the command" "Command source: typed by Jet|Command to carry out:|do the typed thing" "$(printf '%s\n' "$out" | source_lines | paste -sd'|')"
 mk_task proj--c8
 printf 'a plan the session wrote' | wbc_arm "$(tf proj--c8)" >/dev/null 2>&1
 restarting proj--c8 "$SID_NEW"
@@ -665,7 +672,7 @@ mk_task proj--q1
 printf 'a plan the session wrote' | wbc_arm "$(tf proj--q1)" >/dev/null 2>&1
 _wbc_lock proj--q1; wbc_set test proj--q1 restarting test "new_session_id=$SID_NEW" released=1; _wbc_unlock proj--q1
 out="$(pickup_as "$SID_NEW" "$(id_of proj--q1)")"
-assert_eq "a released session-written command: the line says Jet released the restart" "Command source: written by the saving session, not by Jet; Jet released the restart|Command to carry out:|a plan the session wrote" "$(printf '%s\n' "$out" | awk '/^Command source:/{f=1} f' | paste -sd'|')"
+assert_eq "a released session-written command: the line says Jet released the restart" "Command source: written by the saving session, not by Jet; Jet released the restart|Command to carry out:|a plan the session wrote" "$(printf '%s\n' "$out" | source_lines | paste -sd'|')"
 mk_task proj--q2
 { tr_user human "$(typed_prompt 'do the typed thing')"; } > "$T"; use_transcript
 wbc_arm "$(tf proj--q2)" </dev/null >/dev/null 2>&1
@@ -678,6 +685,56 @@ mk_task proj--q3
 printf 'a plan the session wrote' | wbc_arm "$(tf proj--q3)" >/dev/null 2>&1
 restarting proj--q3 "$SID_NEW"
 assert "an unreleased session-written command keeps the old line" '^Command source: written by the saving session, not by Jet$' "$(pickup_as "$SID_NEW" "$(id_of proj--q3)")"
+
+# 22 Nov: a Claude that started before the hook was installed never restarts
+echo "# fix forward: a session without the hook"
+no_transcript
+mk_task proj--h1
+rm -f "$XDG_STATE_HOME/wb/continue/hooked/$SID_OLD"
+out="$(printf '/ce-code-review' | wbc_arm "$(tf proj--h1)" 2>&1)"
+assert_eq "no marker, a review the session asked for -> ready" ready "$(state_of proj--h1)"
+assert "... and arm's line says to restart Claude" '^wb continue: ready — this Claude has no wb-continue hook .*restart Claude to get the hook' "$out"
+{ tr_user human "$(typed_prompt 'do the typed thing')"; } > "$T"; use_transcript
+assert_eq "no marker, typed by Jet -> ready too" "ready 1" "$(lane proj--h1 'x') $(wbc_get proj--h1 typed)"
+assert "... with the restart reason" 'restart Claude to get the hook' "$(wbc_get proj--h1 reason)"
+hooked "$SID_OLD"
+assert_eq "the same typed request with the marker -> armed" armed "$(lane proj--h1 'x')"
+no_transcript
+assert_eq "with the marker, the review -> armed" armed "$(lane proj--h1 '/ce-code-review')"
+assert_eq "no session id at all -> ready" "ready" "$(CLAUDE_CODE_SESSION_ID='' lane proj--h1 '/ce-code-review')"
+assert_eq "a declined request keeps its own reason" "the session declined an automatic restart" "$(rm -f "$XDG_STATE_HOME/wb/continue/hooked/$SID_OLD"; lane proj--h1 '/ce-code-review' --decline >/dev/null; wbc_get proj--h1 reason)"
+hooked "$SID_OLD"
+: >"$XDG_STATE_HOME/wb/disable-continue"
+assert_eq "kill switch on -> ready, naming the kill switch" "ready the wb-continue hooks are switched off (wb/disable-continue exists)" "$(lane proj--h1 '/ce-code-review') $(wbc_get proj--h1 reason)"
+rm -f "$XDG_STATE_HOME/wb/disable-continue"
+mkdir -p "$XDG_STATE_HOME/wb/continue/hooked"; : >"$XDG_STATE_HOME/wb/continue/hooked/ancient"; touch -d '40 days ago' "$XDG_STATE_HOME/wb/continue/hooked/ancient"
+lane proj--h1 '/ce-code-review' >/dev/null
+assert_eq "arm sweeps markers over 30 days old, keeps this session's" "no yes" \
+  "$([ -e "$XDG_STATE_HOME/wb/continue/hooked/ancient" ] && echo yes || echo no) $([ -e "$XDG_STATE_HOME/wb/continue/hooked/$SID_OLD" ] && echo yes || echo no)"
+
+# the pick-up ends with the one line the fresh Claude prints
+echo "# fix forward: the pick-up's last line"
+last2() { printf '%s\n' "$1" | tail -n 2 | paste -sd'|'; }
+mk_task proj--e1
+wbc_stage "$(tf proj--e1)" >/dev/null 2>&1; restarting proj--e1 "$SID_NEW"; ide1="$(id_of proj--e1)"
+out="$(pickup_as "$SID_NEW" "$ide1")"
+assert_eq "a run-block command: the last line names the save and the command" \
+  "=== Print this line first, word for word, then carry out the command ===|Picked up the save of 2026-11-15 10:00 ($ide1); carrying out: /ce-code-review" "$(last2 "$out")"
+refute "... and gets no summary note" 'summary in plain words' "$out"
+mk_task proj--e2
+printf 'check the thing\nthen the other' | wbc_arm "$(tf proj--e2)" >/dev/null 2>&1; restarting proj--e2 "$SID_NEW"
+out="$(pickup_as "$SID_NEW" "$(id_of proj--e2)")"
+assert "a session-written plain-words command: the note points at the full Next" "^This is the saving session's summary in plain words, not a command: the plan to carry out is the entry's \*\*Next:\*\* in full\.$" "$out"
+assert "... and the last line says so, on one line" "carrying out: the entry's Next in full$" "$(printf '%s\n' "$out" | tail -n 1)"
+mk_task proj--e3
+{ tr_user human "$(typed_prompt $'tell me where\nthings stand')"; } > "$T"; use_transcript
+wbc_arm "$(tf proj--e3)" </dev/null >/dev/null 2>&1; no_transcript; restarting proj--e3 "$SID_NEW"
+out="$(pickup_as "$SID_NEW" "$(id_of proj--e3)")"
+refute "Jet's typed plain words get no summary note" 'summary in plain words' "$out"
+assert "... and the last line carries his words on one line" 'carrying out: tell me where things stand$' "$(printf '%s\n' "$out" | tail -n 1)"
+mk_task proj--e4 "$(printf '### 2026-11-15 10:00 — wb-save\n\n**Done:** x\n\n**Next:** think')"
+wbc_stage "$(tf proj--e4)" >/dev/null 2>&1; restarting proj--e4 "$SID_NEW"
+assert "no command: the last line points at the Next" "carrying out: the entry's Next$" "$(pickup_as "$SID_NEW" "$(id_of proj--e4)" | tail -n 1)"
 
 # the call sites are in the verbs themselves
 for v in cmd_pause cmd_down cmd_done cmd_restart; do
