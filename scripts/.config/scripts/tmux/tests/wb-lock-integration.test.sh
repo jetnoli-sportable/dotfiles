@@ -4,7 +4,7 @@
 # every real wb.sh/handoff.sh write burst, plus the caller-side dead-holder
 # retry wrapper (wb_task_lock_acquire_guarded). Unlike wb-locks.test.sh (U1, unit tests
 # against wb-locks.sh alone), this sources the REAL wb.sh so every scenario
-# below exercises the actual wrapper + the real cmd_*/wb_reconcile_action_*
+# below exercises the actual wrapper + the real cmd_*
 # lock bursts, not a hand-rolled stand-in.
 #
 # Real concurrent background processes and flock contention timing — run ONLY inside this repo's Docker test sandbox, never bare on
@@ -271,128 +271,6 @@ assert "incident-1: repo: field correctly set, not garbled" '^repo: proj$' "$(ca
 assert "incident-1: branch: field correctly set, not garbled" '^branch: incident1-new$' "$(cat "$INC1_TASK_FILE")"
 assert "incident-1: worktree: field correctly set, not garbled" '^worktree: \.worktrees/incident1-new$' "$(cat "$INC1_TASK_FILE")"
 assert "incident-1: status flipped planned->doing exactly once" '^status: doing$' "$(cat "$INC1_TASK_FILE")"
-
-# =============================================================================
-# Scenario: reconcile — `_merge` on a missing-worktree finding no longer
-# merges two task files (each task's records live in its own dossier), so it
-# takes NO locks: even with a pair member locked by another process it
-# returns 0, says to merge by hand, and leaves both files untouched.
-# =============================================================================
-
-mk_merge_task() { # <file> <branch> <worktree>
-  printf -- '---\nlayout: dossier\nstatus: doing\nrepo: proj\nbranch: %s\nworktree: %s\ntags: []\ncreated: 2026-07-08\nclosed:\n---\n# Title\n\n## Now\n\nSome plan.\n\n' \
-    "$2" "$3" > "$1"
-}
-MERGE_FIRST="$TASKS_DIR/aaa--merge-first.md"
-MERGE_SECOND="$TASKS_DIR/zzz--merge-second.md"
-mk_merge_task "$MERGE_FIRST" branch-first worktree-first
-mk_merge_task "$MERGE_SECOND" branch-second worktree-second
-MERGE_BLOCK=$'- [x] survivor: this finding (new stub)\n'
-merge_before="$(cat "$MERGE_FIRST" "$MERGE_SECOND")"
-
-merge_holder1="$(spawn_holder "$MERGE_FIRST" 2 "merge-order-irrelevant-session")"
-_wait_for_holder "$MERGE_FIRST" "$merge_holder1"
-merge_err1="$(wb_reconcile_action_merge missing proj branch-second worktree-second "$MERGE_SECOND" "$(basename "$MERGE_FIRST")" "$MERGE_BLOCK" 2>&1 1>/dev/null)"
-merge_rc1=$?
-assert_eq "reconcile _merge (missing): a locked pair member does not stop it (no locks taken, rc 0)" 0 "$merge_rc1"
-assert "reconcile _merge (missing): says to merge by hand and skips" 'merge them by hand — skipping this finding' "$merge_err1"
-assert_eq "reconcile _merge (missing): neither task file touched" "$merge_before" "$(cat "$MERGE_FIRST" "$MERGE_SECOND")"
-wait "$merge_holder1" 2>/dev/null
-
-# =============================================================================
-# Scenario: reconcile — `_remove` under contention halts rather than
-# deleting mid-write (a bare `rm -f` racing another writer's tmp+mv could
-# otherwise resurrect the file if unlocked, per W10).
-# =============================================================================
-
-REMOVE_TASK="$TASKS_DIR/proj--remove-contend.md"
-mk_merge_task "$REMOVE_TASK" branch-remove worktree-remove
-remove_holder="$(spawn_holder "$REMOVE_TASK" 2 "remove-order-irrelevant-session")"
-_wait_for_holder "$REMOVE_TASK" "$remove_holder"
-remove_err="$(wb_reconcile_action_remove missing proj branch-remove worktree-remove "$REMOVE_TASK" 2>&1 1>/dev/null)"
-remove_rc=$?
-assert_eq "reconcile _remove: under contention, halts (75) rather than deleting" 75 "$remove_rc"
-assert "reconcile _remove: contention message names the target" "$(basename "$REMOVE_TASK")" "$remove_err"
-[ -f "$REMOVE_TASK" ] && echo "ok   - reconcile _remove: task file NOT deleted while contended" || { echo "FAIL - reconcile _remove: task file was deleted despite contention"; fail=1; }
-wait "$remove_holder" 2>/dev/null
-
-# =============================================================================
-# Scenario (code-review regression): wb_reconcile_apply's real loop over a
-# batch of 2+ checked findings degrades a contended finding to a per-finding
-# skip instead of aborting the WHOLE --apply run under set -e. Every
-# wb_reconcile_action_* call is now lock-guarded (W10), which can return 75
-# on contention — routine, not rare, at this feature's ~10-concurrent-agent
-# scale — and a prior version called each action as a bare statement with no
-# `||` guard, so the FIRST contended finding in a batch killed the entire
-# process, silently skipping every finding after it.
-# =============================================================================
-
-BATCH_TASK_A="$TASKS_DIR/proj--batch-a.md"
-BATCH_TASK_B="$TASKS_DIR/proj--batch-b.md"
-mk_merge_task "$BATCH_TASK_A" branch-batch-a worktree-batch-a
-mk_merge_task "$BATCH_TASK_B" branch-batch-b worktree-batch-b
-BATCH_REPORT="$(mktemp -u -t wb-lock-integ-batch-report.XXXXXX.md)"
-ALL_TMP+=("$BATCH_REPORT")
-cat > "$BATCH_REPORT" <<EOF
-# wb reconcile — review
-
-## 1. missing worktree — proj / batch-a
-
-<!-- wb-reconcile: kind=missing repo=proj branch=branch-batch-a worktree=worktree-batch-a taskfile=$BATCH_TASK_A -->
-
-- [ ] do nothing
-- [x] remove
-- [ ] discuss
-
-## 2. missing worktree — proj / batch-b
-
-<!-- wb-reconcile: kind=missing repo=proj branch=branch-batch-b worktree=worktree-batch-b taskfile=$BATCH_TASK_B -->
-
-- [ ] do nothing
-- [x] remove
-- [ ] discuss
-EOF
-
-wb_reconcile_report_path() { printf '%s' "$BATCH_REPORT"; }
-batch_holder="$(spawn_holder "$BATCH_TASK_A" 2 "batch-order-irrelevant-session")"
-_wait_for_holder "$BATCH_TASK_A" "$batch_holder"
-
-batch_out="$(wb_reconcile_apply 2>&1)"
-assert "reconcile --apply batch: reports partial completion (1 applied, 1 skipped)" '1 applied, 1 skipped' "$batch_out"
-[ -f "$BATCH_TASK_A" ] && echo "ok   - reconcile --apply batch: contended finding (A) left untouched, not deleted" || { echo "FAIL - reconcile --apply batch: contended finding (A) was deleted"; fail=1; }
-[ ! -f "$BATCH_TASK_B" ] && echo "ok   - reconcile --apply batch: uncontended finding (B) still applied despite A's contention" || { echo "FAIL - reconcile --apply batch: uncontended finding (B) was never reached (whole batch aborted)"; fail=1; }
-wait "$batch_holder" 2>/dev/null
-unset -f wb_reconcile_report_path
-
-# =============================================================================
-# Scenario: reconcile — existing checked-box gate behavior is unchanged (a
-# quick smoke test only; wb-reconcile-review.test.sh already covers this
-# logic in depth). Real fixture repo + worktree, faked `gh`, stubbed
-# wb_open_buffer/wb_reconcile_report_path/wb_reconcile_repos.
-# =============================================================================
-
-SMOKE_REPORT="$(mktemp -u -t wb-lock-integ-smoke-report.XXXXXX.md)"
-ALL_TMP+=("$SMOKE_REPORT")
-cat > "$STUB_BIN/gh" <<'EOF'
-#!/usr/bin/env bash
-echo '[]'
-EOF
-chmod +x "$STUB_BIN/gh"
-
-git init -q "$CODE_DIR/smokeproj"
-git -C "$CODE_DIR/smokeproj" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init
-git -C "$CODE_DIR/smokeproj" worktree add -q -b smoke-orphan ".worktrees/smoke-orphan" >/dev/null 2>&1
-
-wb_open_buffer() { :; }
-wb_reconcile_report_path() { printf '%s' "$SMOKE_REPORT"; }
-wb_reconcile_repos() { printf '%s\n' "$CODE_DIR/smokeproj"; }
-
-cmd_reconcile --review >/dev/null 2>&1
-sed -i '0,/^- \[ \] do nothing$/s//- [x] do nothing/' "$SMOKE_REPORT"
-cmd_reconcile --apply >/dev/null 2>&1
-[ -d "$CODE_DIR/smokeproj/.worktrees/smoke-orphan" ] \
-  && echo "ok   - reconcile smoke test: checked-box gate unchanged (do-nothing left the worktree alone)" \
-  || { echo "FAIL - reconcile smoke test: worktree was removed despite 'do nothing'"; fail=1; }
 
 # =============================================================================
 # Scenario: cmd_done — the lock must NOT be held while wb_open_buffer runs.

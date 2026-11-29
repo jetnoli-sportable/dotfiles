@@ -277,19 +277,6 @@ else
   echo "FAIL - dup cleared: machine mode not empty"; fail=1
 fi
 
-# The review-doc generator never sees duplicate rows (they have no action).
-mk_dup 'proj--jira-b.md' planned proj branch-jb '.worktrees/jb' 'SFB-100'
-mk_dup 'proj--ghost2.md' doing proj ghost2-br '.worktrees/ghost2' ''   # missing worktree -> a real review finding
-REVIEW_PATH="$DUP_TASKS/review.md"
-wb_reconcile_report_path() { printf '%s\n' "$REVIEW_PATH"; }
-wb_open_buffer() { :; }
-wb_reconcile_generate_review >/dev/null 2>&1
-if /usr/bin/grep -q 'ghost2' "$REVIEW_PATH" && ! /usr/bin/grep -qi 'duplicate\|SFB-100\|jira-b' "$REVIEW_PATH"; then
-  echo "ok   - review doc excludes duplicate findings (still has the real missing one)"
-else
-  echo "FAIL - review doc must hold the missing finding and no duplicate findings"; fail=1
-fi
-
 # wb_reconcile_collect: a file whose line 1 is not --- has NO frontmatter; a
 # body horizontal rule followed by repo:/worktree: lines must not be read as
 # one (it would raise a bogus 'missing' finding).

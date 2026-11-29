@@ -787,9 +787,8 @@ The task file above grows without limit: every save, decision and follow-up
 lands in it, so it gets slow to read and its sections get quoted by half the
 tools. The dossier layout stops that. A task whose frontmatter has
 `layout: dossier` keeps only what is current in its file, and moves each record
-into its own file in the task's dossier. Every task uses it: `wb new`,
-`wb new --planned` and `wb reconcile`'s "create a
-task" all get `layout: dossier`, a `## Now` placeholder that points at the
+into its own file in the task's dossier. Every task uses it: `wb new` and
+`wb new --planned` both give a task `layout: dossier`, a `## Now` placeholder that points at the
 dossier's `brief.md` (where `/handoff` writes the opening ask), and a drafted
 `brief.md`. Nothing in `wb` branches on the marker; it is there for
 wb-store. (`wb migrate`, the one-off converter from the old section-based

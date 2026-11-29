@@ -318,7 +318,7 @@ mode_direct() {
   local path="$1"
   # No state file, no @claude_blocked (R16) — matches wb_open_buffer()'s
   # existing non-tmux branch (wb.sh:2800-2802) exactly, for wb.sh's own
-  # non-agent callers (wb reconcile --review, sweep-review call sites)
+  # non-agent callers (wb_open_buffer outside tmux, sweep-review call sites)
   # that block synchronously and were never agent-driven.
   WB_REVIEW_BUFFER=1 "${EDITOR:-nvim}" "$path"
 }

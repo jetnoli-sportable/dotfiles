@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Tests for U12 (script half, part A): wb.sh / handoff.sh readers of the
 # dossier — _wb_concepts_paths, `wb new`'s seed (+ brief.md), `wb notes`, the
-# follow-up count, the picker preview, the reconcile merge refusal and handoff.sh's follow-up writer — and
+# follow-up count, the picker preview and handoff.sh's follow-up writer — and
 # the prefix+T notes key. Every task is on the dossier layout.
 #
 # Run in the Docker sandbox (see tests/Dockerfile):
@@ -188,17 +188,6 @@ printf -- '---\nsource: wb-save\nauto: false\n---\n### 2026-07-04 09:00 — wb-s
 out="$(_preview "" "$TASKS_DIR/proj--pv-lay2.md" task 2>&1 | sed 's/\x1b\[[0-9;]*m//g')"
 assert "preview task-file rich entry shown" 'the current entry' "$out"
 assert_not "preview handoffs/ not consulted when the file has a rich one" 'an older entry' "$out"
-# --- reconcile merge: refused, each task's records live in its own dossier ----
-mk_task proj--rc-a
-mk_task proj--rc-b
-RC_BLOCK=$'<!-- wb-reconcile: kind=missing -->\n- [x] survivor: this finding\n'
-before_a="$(cat "$TASKS_DIR/proj--rc-a.md")"; before_b="$(cat "$TASKS_DIR/proj--rc-b.md")"
-out="$(wb_reconcile_action_merge missing proj b w "$TASKS_DIR/proj--rc-a.md" proj--rc-b.md "$RC_BLOCK" 2>&1)"; rc=$?
-assert_eq "reconcile merge: returns 0 (skipped)" 0 "$rc"
-assert "reconcile merge: says to merge by hand" 'merge them by hand' "$out"
-assert_eq "reconcile merge: first file untouched" "$before_a" "$(cat "$TASKS_DIR/proj--rc-a.md")"
-assert_eq "reconcile merge: second file untouched (not deleted)" "$before_b" "$(cat "$TASKS_DIR/proj--rc-b.md" 2>/dev/null)"
-
 # --- handoff.sh: follow-up writer -----------------------------------------------------------
 mk_task proj--ho-lay
 wb_task_lock_acquire_guarded "$TASKS_DIR/proj--ho-lay.md"

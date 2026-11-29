@@ -692,7 +692,7 @@ _wb_valid_size() {
 
 # wb_resolve_parent_ref <ref> — validate <ref> (a "<repo>--<slug>" task-file
 # stem) exists in the store; print its path, or fail loudly. Shared by
-# `wb new --parent` and `wb reconcile --apply`'s create-task action so a
+# `wb new --parent` so a
 # parent must always be a real, pre-existing task file — never an arbitrary
 # string, same fail-loud-on-no-match convention as `wb resume`.
 wb_resolve_parent_ref() {
@@ -704,8 +704,7 @@ wb_resolve_parent_ref() {
 
 # wb_task_own_parent <candidate_parent_stem> <own_stem> — exit 0 (safe) when
 # candidate is NOT own_stem's own file; exit 1 (self-reference) when it is.
-# Single shared check for the write path (wb new --parent, wb reconcile
-# --apply's create-task action) and the picker's grouping read path so the
+# Single shared check for the write path (wb new --parent) and the picker's grouping read path so the
 # rule can't drift between call sites.
 wb_task_own_parent() {
   [ "$1" != "$2" ] || return 1
@@ -839,14 +838,14 @@ wb_tsv_split() {
 # ---------------------------------------------------------------------------
 # Lock integration (U3) — the caller-side dead-holder retry layer built on
 # top of wb-locks.sh's (U1) generic, liveness-agnostic primitives. Every
-# cmd_*/wb_reconcile_action_* call site below (and handoff.sh's own write
+# cmd_* call site below (and handoff.sh's own write
 # site) uses wb_task_lock_acquire_guarded instead of calling
 # wb_task_lock_acquire directly, so the retry decision lives in exactly one
 # place.
 # ---------------------------------------------------------------------------
 
 # wb_task_lock_acquire_guarded <task_file> — the ONE call site every cmd_*
-# verb, wb_reconcile_action_*, and handoff.sh's own write site uses instead
+# verb and handoff.sh's own write site uses instead
 # of calling wb_task_lock_acquire directly. wb_task_lock_acquire (U1) never
 # auto-retries by design (W9) — retry is explicitly a caller-level decision,
 # and this is that caller.
@@ -881,7 +880,7 @@ wb_task_lock_acquire_guarded() {
 }
 
 # _wb_lock_trap_append_if_top_level <cleanup-command> — every cmd_*/
-# wb_reconcile_action_*/handoff.sh call site below uses THIS instead of
+# handoff.sh call site below uses THIS instead of
 # calling wb_lock_trap_append (U1) directly, guarding it on
 # `$BASH_SUBSHELL = 0` (i.e. this process IS the top-level shell, not a
 # subshell forked for a command substitution, background job, or explicit
@@ -901,7 +900,7 @@ wb_task_lock_acquire_guarded() {
 # trap the ENCLOSING caller happened to have installed — which in every
 # existing test file is a destructive `trap 'rm -rf "$FIXTURE" ...' EXIT`.
 # Confirmed live while building wb-lock-integration.test.sh: wrapping
-# wb_reconcile_action_merge in `$(...)` to capture its stderr silently
+# a write action in `$(...)` to capture its stderr silently
 # deleted the test's own fixture mid-run, and the SAME shape broke
 # wb-pause.test.sh's `out="$(cmd_pause "$SESSION" 2>&1)"` the moment
 # cmd_pause gained its own wb_lock_trap_append call.
@@ -913,8 +912,8 @@ wb_task_lock_acquire_guarded() {
 # safety net is pure redundancy there, so skipping it costs nothing.
 #
 # Installs at most once per top-level process (_WB_LOCK_TRAP_INSTALLED),
-# regardless of how many cmd_*/wb_reconcile_action_* calls run in it — e.g.
-# `wb reconcile --apply` looping over N checked findings would otherwise
+# regardless of how many cmd_* calls run in it — e.g. a loop over N
+# writes in one process would otherwise
 # re-append the identical `wb_task_lock_release_all` cleanup N times, and
 # wb_lock_trap_append's own `trap -p EXIT` + eval re-parse of the whole
 # accumulated trap string on every call makes that cost grow with N, not
@@ -1180,9 +1179,7 @@ _wb_seed_concepts_file() {
 # caller explicitly passed a value for it (parent/depends_on) — an
 # explicit value always wins, same precedent `parent:` already set below.
 # <parent_ref>/<file_override>/<depends_on_csv> are all
-# optional (default to empty) so wb_reconcile_action_create_task's
-# pre-existing 3/4-arg calls keep working unchanged — it never sets
-# `parent:`. <file_override> is KTD7's directional escape hatch for `wb
+# optional (default to empty), so 3/4-arg calls keep working unchanged. <file_override> is KTD7's directional escape hatch for `wb
 # resume`: post-migration, a continuing child's own branch:/worktree: equal
 # the PARENT's original identity, so re-deriving the task file from
 # repo+slug via wb_task_file would resolve back to the PARENT's file —
@@ -2511,8 +2508,7 @@ cmd_restart() {
 # ---------------------------------------------------------------------------
 # wb reconcile — drift detection (task store vs. git worktree reality)
 # ---------------------------------------------------------------------------
-# Detection only. The review-doc + six-action flow over these findings is a
-# separate, still-pending unit — this just reports.
+# Detection only: it reports and never changes a task or worktree.
 
 # wb_reconcile_repos — every repo directory to scan for orphaned worktrees.
 # Indirection point so tests can stub in fixture repos instead of scanning
@@ -2754,8 +2750,6 @@ wb_reconcile_collect_duplicates() {
 
 cmd_reconcile() {
   case "${1:-}" in
-    --review)  shift; wb_reconcile_generate_review "$@"; return ;;
-    --apply)   shift; wb_reconcile_apply "$@"; return ;;
     # R28/KTD5: publish wb_reconcile_collect's existing TSV verbatim rather
     # than reshaping it — a caller (the weekly review, U7) parses THIS,
     # never wb_reconcile_collect directly, so a future internal refactor of
@@ -2811,246 +2805,6 @@ cmd_reconcile() {
   if [ "${#dup_rows[@]}" -gt 0 ]; then
     echo "Duplicate task claims (report-only):"
     { printf 'CLASS\tREPO\tKEY\tTASKS\n'; printf '%s\n' "${dup_rows[@]}"; } | column -t -s $'\t'
-  fi
-}
-
-# ---------------------------------------------------------------------------
-# wb reconcile --review / --apply — the persistent review doc + six-action
-# flow (U7). Each finding renders with a `<!-- wb-reconcile: ... -->`
-# marker carrying its identifying fields, immune to whatever the user edits
-# around it — --apply reads markers back, not prose.
-#
-# "merge with task" on an orphaned worktree IS attaching: it has no task file
-# of its own, so there is nothing else to combine. On a MISSING-worktree
-# finding (two real task files) it is reported and skipped: each task's
-# records are files in its own dossier, and two tasks are merged by hand.
-# ---------------------------------------------------------------------------
-
-# wb_reconcile_report_path — logs/reconcile.md in THIS repo (dotfiles).
-wb_reconcile_report_path() {
-  local root
-  root="$(git -C "$SCRIPT_DIR" rev-parse --show-toplevel 2>/dev/null)" || true
-  [ -n "$root" ] || root="$CODE_DIR/dotfiles"
-  printf '%s/logs/reconcile.md\n' "$root"
-}
-
-# wb_reconcile_generate_review — (re)writes the persistent review doc from
-# a fresh detection pass, then opens it for editing. Refuses to clobber a
-# prior report that still has unchecked findings (R17) — an unresolved
-# review is work in progress, not something to silently discard.
-wb_reconcile_generate_review() {
-  local path; path="$(wb_reconcile_report_path)"
-  if [ -f "$path" ] && grep -q '<!-- wb-reconcile:' "$path" && grep -qE '^- \[ \]' "$path"; then
-    echo "wb reconcile --review: $path has unresolved findings from a prior review." >&2
-    echo "wb reconcile --review: check/act on them (or delete the file) before re-running." >&2
-    return 1
-  fi
-
-  mkdir -p "$(dirname "$path")"
-  local n=0 line kind repo branch worktree extra
-  local -a f
-  {
-    echo "# wb reconcile — review"
-    echo
-    echo "> Check the action(s) you want for each finding, save and close."
-    echo "> Run \`wb reconcile --apply\` to execute what you checked — nothing"
-    echo "> here is automatic, an unchecked finding is left exactly as-is."
-    while IFS= read -r line; do
-      wb_tsv_split "$line" f
-      kind="${f[0]}"; repo="${f[1]}"; branch="${f[2]}"; worktree="${f[3]}"; extra="${f[4]}"
-      n=$((n + 1))
-      echo
-      if [ "$kind" = orphan ]; then
-        echo "## $n. orphaned worktree — $repo / $branch"
-        echo
-        echo "<!-- wb-reconcile: kind=orphan repo=$repo branch=$branch worktree=$worktree -->"
-        echo
-        echo "- Worktree: \`$worktree\`"
-        echo "- Merge status: $extra"
-      else
-        echo "## $n. missing worktree — $repo / $(basename "$extra" .md)"
-        echo
-        echo "<!-- wb-reconcile: kind=missing repo=$repo branch=$branch worktree=$worktree taskfile=$extra -->"
-        echo
-        echo "- Task file: \`$(basename "$extra")\`"
-        echo "- Missing worktree: \`$worktree\`"
-      fi
-      echo
-      echo "- [ ] do nothing"
-      echo "- [ ] remove"
-      echo "- [ ] discuss"
-      echo "- [ ] create a task (optional parent: \`___\`)"
-      echo "- [ ] attach to task: \`___\`"
-      # Two real task files are merged by hand, so a missing-worktree
-      # finding doesn't offer it (wb_reconcile_action_merge).
-      if [ "$kind" = orphan ]; then echo "- [ ] merge with task: \`___\`"; fi
-    done < <(wb_reconcile_collect)
-    [ "$n" -eq 0 ] && { echo; echo "No drift found."; }
-  } > "$path"
-
-  echo "wb reconcile --review: wrote $path ($n finding(s))"
-  [ "$n" -gt 0 ] && wb_open_buffer "$path"
-}
-
-# wb_reconcile_action_remove <kind> <repo> <branch> <worktree> <taskfile>
-wb_reconcile_action_remove() {
-  local kind="$1" repo="$2" branch="$3" worktree="$4" taskfile="$5" repo_dir
-  if [ "$kind" = orphan ]; then
-    repo_dir="$(wb_repo_dir "$repo")"
-    if [ -d "$repo_dir/$worktree" ]; then
-      git -C "$repo_dir" worktree remove "$repo_dir/$worktree" --force
-    fi
-    git -C "$repo_dir" branch -D "$branch" 2>/dev/null || true
-    echo "wb reconcile --apply: removed $repo/$worktree and branch $branch"
-  else
-    # W10: a bare `rm -f` racing another writer's tmp+mv can resurrect the
-    # file if unlocked — lock the target task file for this remove too.
-    _wb_lock_trap_append_if_top_level wb_task_lock_release_all
-    wb_task_lock_acquire_guarded "$taskfile" || return $?
-    if [ -f "$taskfile" ]; then
-      rm -f "$taskfile"
-      echo "wb reconcile --apply: removed stale task file $taskfile"
-    else
-      echo "wb reconcile --apply: $taskfile already gone, nothing to remove" >&2
-    fi
-    wb_task_lock_release "$taskfile"
-  fi
-}
-
-# wb_reconcile_action_create_task <kind> <repo> <branch> <worktree> [<parent_ref>]
-wb_reconcile_action_create_task() {
-  local kind="$1" repo="$2" branch="$3" worktree="$4" parent="${5:-}"
-  if [ "$kind" != orphan ]; then
-    echo "wb reconcile --apply: 'create a task' is a no-op on a missing-worktree finding (a task already exists) — skipping" >&2
-    return 0
-  fi
-  if [ -n "$parent" ]; then
-    if ! wb_resolve_parent_ref "$parent" >/dev/null; then
-      echo "wb reconcile --apply: skipping this finding's create-task action — invalid parent" >&2
-      return 0
-    fi
-    if ! wb_task_own_parent "$parent" "${repo}--$(wb_sanitize "$branch")"; then
-      echo "wb reconcile --apply: skipping this finding's create-task action — --parent cannot be the task's own reference" >&2
-      return 0
-    fi
-  fi
-  # Same W5 shape as cmd_new: acquire in THIS (outer) scope before the
-  # $(wb_seed_task ...) command substitution, using the wb_task_file-derived
-  # path — wb_seed_task's own file resolution is repo + sanitize(branch).
-  local file; file="$(wb_task_file "$repo" "$(wb_sanitize "$branch")")"
-  _wb_lock_trap_append_if_top_level wb_task_lock_release_all
-  wb_task_lock_acquire_guarded "$file" || return $?
-  local was_new=0; [ -f "$file" ] || was_new=1
-  file="$(wb_seed_task "$repo" "$branch" "$worktree" "$parent")"
-  # Like every other way a task is born: brief.md and a ## Now placeholder.
-  [ "$was_new" = 0 ] || _wb_new_seed "$file"
-  wb_task_lock_release "$file"
-  echo "wb reconcile --apply: created task $file (status: doing)"
-}
-
-# wb_reconcile_action_attach <kind> <repo> <worktree> <target_basename>
-wb_reconcile_action_attach() {
-  local kind="$1" worktree="$2" target="$3" target_file
-  if [ "$kind" != orphan ]; then
-    echo "wb reconcile --apply: 'attach to task' doesn't apply to a missing-worktree finding (it already is one); to combine two tasks, merge them by hand — skipping" >&2
-    return 0
-  fi
-  target_file="$TASKS_DIR/$target"
-  if [ ! -f "$target_file" ]; then
-    echo "wb reconcile --apply: attach target '$target' not found in $TASKS_DIR — skipping this finding" >&2
-    return 0
-  fi
-  _wb_lock_trap_append_if_top_level wb_task_lock_release_all
-  wb_task_lock_acquire_guarded "$target_file" || return $?
-  wb_set_frontmatter "$target_file" worktree "$worktree"
-  wb_task_lock_release "$target_file"
-  echo "wb reconcile --apply: attached $worktree to $target_file"
-}
-
-# wb_reconcile_action_merge <kind> <repo> <branch> <worktree> <taskfile> <target>
-# For an orphan finding, merge == attach (no task content of its own to
-# combine). For a missing-worktree finding there is no automatic merge: each
-# task's records are files in its own dossier, so two tasks are merged by
-# hand. The finding is reported and skipped.
-wb_reconcile_action_merge() {
-  local kind="$1" worktree="$4" taskfile="$5" target="$6"
-  if [ "$kind" = orphan ]; then
-    wb_reconcile_action_attach "$kind" "$worktree" "$target"
-    return
-  fi
-  echo "wb reconcile --apply: not merging $taskfile and $TASKS_DIR/$target — each task's records are files in its own dossier and no automatic merge exists; merge them by hand — skipping this finding" >&2
-  return 0
-}
-
-# wb_reconcile_apply — parse the closed review doc's marker-delimited
-# blocks and execute exactly the checked actions.
-wb_reconcile_apply() {
-  local path; path="$(wb_reconcile_report_path)"
-  [ -f "$path" ] || { echo "wb reconcile --apply: no report at $path — run 'wb reconcile --review' first" >&2; return 1; }
-
-  local -a blocks=()
-  local block="" line in_block=0
-  while IFS= read -r line; do
-    case "$line" in
-      '<!-- wb-reconcile: '*)
-        [ "$in_block" = 1 ] && blocks+=("$block")
-        block="$line"$'\n'; in_block=1 ;;
-      *)
-        [ "$in_block" = 1 ] && block+="$line"$'\n' ;;
-    esac
-  done < "$path"
-  [ "$in_block" = 1 ] && blocks+=("$block")
-
-  local applied_count=0 skipped_count=0
-  local b kind repo branch worktree taskfile target
-  for b in "${blocks[@]}"; do
-    kind="$(printf '%s' "$b" | grep -oP 'kind=\K[^ ]+' | head -1)"
-    repo="$(printf '%s' "$b" | grep -oP 'repo=\K[^ ]+' | head -1)"
-    branch="$(printf '%s' "$b" | grep -oP 'branch=\K[^ ]*' | head -1)"
-    worktree="$(printf '%s' "$b" | grep -oP 'worktree=\K[^ ]*' | head -1)"
-    taskfile="$(printf '%s' "$b" | grep -oP 'taskfile=\K[^ ]+' | head -1)"
-
-    if printf '%s' "$b" | grep -qE '^- \[x\] do nothing'; then
-      continue
-    elif printf '%s' "$b" | grep -qE '^- \[x\] discuss'; then
-      continue
-    elif printf '%s' "$b" | grep -qE '^- \[x\] remove'; then
-      # Every action call below is guarded with `|| { ...; continue; }`:
-      # each one now goes through a lock (W10), which can return 75 on
-      # contention -- routine, not rare, at this feature's ~10-concurrent-
-      # agent scale. wb.sh runs under `set -e`, so an UNGUARDED bare call
-      # here would abort this WHOLE --apply batch on the very first
-      # contended finding, silently skipping every finding after it with
-      # no report distinguishing "skipped" from "intentionally left
-      # alone" — degrade to a per-finding skip instead.
-      wb_reconcile_action_remove "$kind" "$repo" "$branch" "$worktree" "$taskfile" \
-        || { echo "wb reconcile --apply: skipped this finding (remove, rc=$?)" >&2; skipped_count=$((skipped_count + 1)); continue; }
-      applied_count=$((applied_count + 1))
-    elif printf '%s' "$b" | grep -qE '^- \[x\] create a task'; then
-      local parent_ref=""
-      # shellcheck disable=SC2016  # literal backticks in the message/pattern, not an expansion
-      parent_ref="$(printf '%s' "$b" | grep -oP 'create a task \(optional parent: `\K[^`]+' | head -1)"
-      [ "$parent_ref" != '___' ] || parent_ref=""
-      wb_reconcile_action_create_task "$kind" "$repo" "$branch" "$worktree" "$parent_ref" \
-        || { echo "wb reconcile --apply: skipped this finding (create a task, rc=$?)" >&2; skipped_count=$((skipped_count + 1)); continue; }
-      applied_count=$((applied_count + 1))
-    elif printf '%s' "$b" | grep -qP "^- \[x\] attach to task: \`[^\`_]+\`"; then
-      # shellcheck disable=SC2016  # literal backticks in the message/pattern, not an expansion
-      target="$(printf '%s' "$b" | grep -oP '^- \[x\] attach to task: `\K[^`]+' | head -1)"
-      wb_reconcile_action_attach "$kind" "$worktree" "$target" \
-        || { echo "wb reconcile --apply: skipped this finding (attach to task, rc=$?)" >&2; skipped_count=$((skipped_count + 1)); continue; }
-      applied_count=$((applied_count + 1))
-    elif printf '%s' "$b" | grep -qP "^- \[x\] merge with task: \`[^\`_]+\`"; then
-      # shellcheck disable=SC2016  # literal backticks in the message/pattern, not an expansion
-      target="$(printf '%s' "$b" | grep -oP '^- \[x\] merge with task: `\K[^`]+' | head -1)"
-      wb_reconcile_action_merge "$kind" "$repo" "$branch" "$worktree" "$taskfile" "$target" \
-        || { echo "wb reconcile --apply: skipped this finding (merge with task, rc=$?)" >&2; skipped_count=$((skipped_count + 1)); continue; }
-      applied_count=$((applied_count + 1))
-    fi
-  done
-
-  if [ "$skipped_count" -gt 0 ]; then
-    echo "wb reconcile --apply: $applied_count applied, $skipped_count skipped (contended or otherwise failed — re-run \`wb reconcile --apply\` to retry the skipped finding(s); the review doc is unchanged, so already-applied findings won't be re-applied)" >&2
   fi
 }
 
