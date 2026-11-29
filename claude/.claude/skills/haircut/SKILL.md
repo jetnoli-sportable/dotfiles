@@ -195,22 +195,16 @@ uncommitted and unstaged.
   report; do not commit. The same goes for changes that were already staged
   before the sweep. Never use `--word-diff` as the check: it hides
   indentation changes and removed blank lines.
-- **Pre-commit hooks can add files after that check.** In a repo whose hook
-  stages its own output (this dotfiles repo's docgen hook regenerates
-  `docs/` from the working tree and runs `git add docs/` when a staged file
-  is one it reads), first stop if `git status --porcelain -- docs/` shows
-  anything, or if a file the hook reads holds other uncommitted edits. The
-  hook would put them in the haircut commit.
-- **Then commit any drift on its own, before the haircut commit.** docgen's
-  index also reads files outside the sweep (`~/code/tasks`,
-  `logs/decisions/`), so rebuilt docs can differ for reasons the sweep did
-  not cause. Run the hook's regeneration yourself before committing (in
-  this repo, with `DOTFILES` set to the checkout:
-  `scripts/.config/scripts/build-try-it.sh`, then
-  `~/.config/scripts/docgen.sh all`). If `git status --porcelain -- docs/`
-  now shows changes, commit only `docs/` first, as
-  `docs: regenerate`. The haircut commit's hook run then finds nothing new
-  to stage.
+- **Pre-commit hooks can add files after that check.** This dotfiles repo's
+  hook writes nothing: it checks and never stages, so the commit holds only
+  what you staged. A hook in another repo may stage its own output; there,
+  stop if `git status --porcelain` shows files the hook would add.
+- **docs/INDEX.md is rebuilt by hand, not by the hook.** If the sweep added or
+  renamed a bind, script, skill or doc, rebuild it with
+  `DOTFILES=<checkout> ~/.config/scripts/docgen.sh index` and, if
+  `git status --porcelain -- docs/` shows changes, commit them on their own
+  as `docs: regenerate INDEX` before the haircut commit. A comment-only sweep
+  needs nothing here.
 - Then plain `git commit`. Not `git commit -- <file>`: a pathspec commits the
   whole working file, uncommitted code included. Never `--no-verify`.
 - After the commit, check it: `git show --name-only --format= HEAD` lists

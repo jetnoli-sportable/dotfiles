@@ -23,8 +23,8 @@
 #      PR's head commit (or behind it) is skipped, and listed so Jet can see it
 #      was considered; commits added after the merge keep it live.
 # A file overlapping an item's paths stops the item. Generated files
-# (docs/INDEX.md, docs/HUB.html, docs/try-it.*, and docs/**/*.html that has a
-# .md sibling) never stop by name — they change in nearly every PR; `commit`
+# (docs/INDEX.md, plus docs/HUB.html and docs/**/*.html that has a .md sibling,
+# which are no longer committed but may sit in an older branch) never stop by name — they change in nearly every PR; `commit`
 # mode instead runs a git merge dry run against the live branch and stops only
 # on a real conflict. Lookups fail closed: if the PRs, or any source's git
 # changes, can't be listed, an item that could conflict must stop, so the run
@@ -354,7 +354,7 @@ overlaps() { # <file> <planned path>...: equal, or under a planned dir ending in
 }
 is_generated() { # <file>
   case "$1" in
-    docs/INDEX.md | docs/HUB.html | docs/try-it.*) return 0 ;;
+    docs/INDEX.md | docs/HUB.html) return 0 ;;
     docs/*.html) G cat-file -e "$base:${1%.html}.md" 2>/dev/null && return 0 ;;
   esac
   return 1
