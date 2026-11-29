@@ -99,9 +99,9 @@ check "items layout: with nothing answered, nothing is default taken" "
   const spec = DC.normalize(load('items'));
   const s = DC.summarize(spec, {}, false);
   assert.strictEqual(s.counts.default, 0); assert.strictEqual(s.answered, 0); assert.strictEqual(s.counts.unanswered, 4);
-  // a note alone does not answer, so it does not unlock defaults either
+  // a note alone answers its own row, but does not unlock defaults on other rows
   const n = DC.summarize(spec, { legend: { note: 'hm' } }, false);
-  assert.strictEqual(n.counts.default, 0)"
+  assert.strictEqual(n.counts.default, 0); assert.strictEqual(n.counts.noted, 1); assert.strictEqual(n.answered, 1)"
 
 check "a field edit with no pick is not a status: the core has no edited, the row counts as blank" "
   const spec = DC.normalize(load('verdicts'));
@@ -194,5 +194,41 @@ check "normalise defaults: rev 1, neutral tone, global note on unless false" "
   const s = DC.normalize({ title: 't', layout: 'verdicts', verdicts: [{id:'a',label:'A',tone:'purple'},{id:'b',label:'B'}], items: [{ id: 'x', title: 'X' }] });
   assert.strictEqual(s.rev, '1'); assert.strictEqual(s.verdicts[0].tone, 'neutral'); assert.ok(s.globalNote);
   assert.strictEqual(DC.normalize({ title: 't', layout: 'items', global_note: false, items: [] }).globalNote, null)"
+
+check "items layout: a note-only row with a default is noted, not default taken; blank spaces do not count" "
+  const spec = DC.normalize(load('items'));
+  const ans = { 'busy-colour': { choice: 'amber' }, legend: { note: '  my own idea  ' } };
+  const s = DC.summarize(spec, ans, false);
+  assert.deepStrictEqual(s.byId.legend, { status: 'noted', value: '' });
+  assert.strictEqual(s.counts.noted, 1); assert.strictEqual(s.answered, 2);
+  assert.ok(!s.unansweredIds.includes('legend'));
+  assert.ok(/2 answered \\(1 by note\\)/.test(DC.tallyText(spec, s)), DC.tallyText(spec, s));
+  assert.strictEqual(DC.headerText(s), '2 of ' + s.total + ' answered' + (s.counts.default ? ', ' + s.counts.default + ' default taken' : ''));
+  const blank = DC.summarize(spec, { 'busy-colour': { choice: 'amber' }, legend: { note: '   ' } }, false);
+  assert.strictEqual(blank.counts.noted, 0); assert.strictEqual(blank.byId.legend.status, 'default');
+  assert.strictEqual(s.counts.noted, 1);
+  assert.strictEqual(DC.submittedDoc(spec, s, {}, 'n').counts.noted, 1);
+  assert.ok(/1 by note/.test(DC.commentText(spec, s, false)))"
+
+check "items layout: a note-only row with no default is noted, not unanswered" "
+  const spec = DC.normalize(load('items'));
+  const s = DC.summarize(spec, { 'no-default': { note: 'see me' } }, false);
+  assert.strictEqual(s.byId['no-default'].status, 'noted'); assert.strictEqual(s.counts.noted, 1);
+  assert.ok(!s.unansweredIds.includes('no-default')); assert.strictEqual(s.answered, 1)"
+
+check "verdicts layout: a note-only row is noted, with the accept box off and on, and never takes its suggestion" "
+  const spec = DC.normalize(big(6));
+  const ans = { r0: { choice: 'skip' }, r1: { note: 'wait, why?' } };
+  for (const box of [false, true]) {
+    const s = DC.summarize(spec, ans, box);
+    assert.deepStrictEqual(s.byId.r1, { status: 'noted', value: '' });
+    assert.strictEqual(s.counts.noted, 1); assert.strictEqual(s.counts.chosen, 1);
+    assert.strictEqual(s.counts.suggestion, box ? 4 : 0); assert.strictEqual(s.counts.carried, box ? 0 : 4);
+    assert.strictEqual(s.answered, box ? 6 : 2);
+    assert.ok(!s.unansweredIds.includes('r1'));
+    assert.ok(/by note/.test(DC.tallyText(spec, s)), DC.tallyText(spec, s));
+  }
+  const noSg = DC.normalize({ title: 't', layout: 'verdicts', verdicts: [{id:'a'}], items: [{ id: 'x', title: 'X' }] });
+  assert.strictEqual(DC.summarize(noSg, { x: { note: 'n' } }, false).byId.x.status, 'noted')"
 
 exit $FAIL
