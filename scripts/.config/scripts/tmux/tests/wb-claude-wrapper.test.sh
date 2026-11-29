@@ -227,7 +227,7 @@ assert_contains "verify-behaviour/wb pane: claude runs with the launch marker" "
 for want in "/verify-behaviour" "--model sonnet" "--autocompact 225k" "SendMessage" "Edit" "Write" "NotebookEdit" \
     "Bash(tmux send*)" "Bash(tmux * send*)" "Bash(tmux paste*)" "Bash(tmux * paste*)" "Bash(tmux run*)" \
     "Bash(wb append*)" "Bash(*wb.sh append*)" "Bash(wb set*)" "Bash(wb status*)" "Bash(wb done*)" \
-    "Bash(wb pause*)" "Bash(wb jira-set*)" "Bash(wb breakdown*)" "Bash(*wb.sh done*)" \
+    "Bash(wb pause*)" "Bash(wb jira-set*)" "Bash(*wb.sh done*)" \
     "Bash(*wb-capture.sh dismiss*)" "Bash(*wb-capture.sh accept*)"; do
   assert_contains "verify-behaviour/wb pane: claude args include '$want'" "$LOG_DIR/claude.log" "$want"
 done

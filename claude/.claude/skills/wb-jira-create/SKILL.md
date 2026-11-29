@@ -1,6 +1,6 @@
 ---
 name: wb-jira-create
-description: Turn a wb task (or a /wb-breakdown family) into new Jira tickets in a chosen project (SFB by default, or SW, or another) through a human-approved proposal buffer, writing each created ticket's URL back into the task's jira: field. Use when the user types `/wb-jira-create`, says "create tickets for this", "file these as SFB tickets", "file these as SW tickets", "make Jira tickets from this family", "emit these tasks to Jira", or asks — often right after /wb-breakdown — to turn a scoped task or family into real tickets for the team. Create-only: never updates, transitions, or edits existing tickets. The only task-store write is `wb jira-set`; every ticket is created agent-side over the Atlassian MCP behind an approval gate.
+description: Turn a wb task (or a task family) into new Jira tickets in a chosen project (SFB by default, or SW, or another) through a human-approved proposal buffer, writing each created ticket's URL back into the task's jira: field. Use when the user types `/wb-jira-create`, says "create tickets for this", "file these as SFB tickets", "file these as SW tickets", "make Jira tickets from this family", "emit these tasks to Jira", or asks to turn a scoped task or family into real tickets for the team. Create-only: never updates, transitions, or edits existing tickets. The only task-store write is `wb jira-set`; every ticket is created agent-side over the Atlassian MCP behind an approval gate.
 ---
 
 # wb-jira-create
@@ -9,7 +9,7 @@ description: Turn a wb task (or a /wb-breakdown family) into new Jira tickets in
 > (`docs/verification/2026-07-16-jira-emit-verification.html`). It still creates real tickets
 > in the shared tracker, so the approval buffer remains the gate: never create without it.
 
-Turns a wb task, or a whole `/wb-breakdown` **family** (a parent plus its
+Turns a wb task, or a whole **family** (a parent plus its
 `parent:`-linked children), into new Jira tickets in a chosen project
 (**SFB** by default, or another such as **SW**) — one issue per
 task that doesn't already carry a `jira:` value — and writes each created
@@ -17,12 +17,12 @@ ticket's canonical URL back into that task's `jira:` frontmatter. This is
 the *emit* direction: an idea scoped into tasks locally becomes real tickets
 the team can see, without leaving the workbench.
 
-Like `/wb-breakdown`, this skill is the **authoring + orchestration half**:
+This skill is the **authoring + orchestration half**:
 it gathers the tasks, decides the proposed tickets, and writes a proposal
 buffer for a human to check and edit. Nothing is created in Jira until the
 human approves the buffer. The tickets themselves are created **agent-side
-over the Atlassian MCP** (bash cannot create them) — so, unlike
-`/wb-breakdown`, there is no all-in-one bash apply. The only task-store
+over the Atlassian MCP** (bash cannot create them) — so there is no
+all-in-one bash apply. The only task-store
 write is the per-ticket URL stamp, and that goes through one dedicated
 locked verb, `wb jira-set` (`scripts/.config/scripts/tmux/wb.sh`, search
 `cmd_jira_set`).
@@ -67,9 +67,7 @@ locked verb, `wb jira-set` (`scripts/.config/scripts/tmux/wb.sh`, search
   default type.
 - **Trigger phrasing:** `/wb-jira-create`, `/wb-jira-create <stem>`,
   "create tickets for this", "file these as SFB tickets", "file these as SW
-  tickets", "make Jira tickets from this family", "emit these to Jira", or the
-  natural chain
-  after `/wb-breakdown` ("...now create the tickets").
+  tickets", "make Jira tickets from this family", or "emit these to Jira".
 
 ## Flow
 
@@ -77,7 +75,7 @@ locked verb, `wb jira-set` (`scripts/.config/scripts/tmux/wb.sh`, search
 
 - **Single task**: a task-file stem (`<repo>--<slug>`, with or without
   `.md`) or a fuzzy match against one — the same substring-with-ambiguity
-  guard `wb resume`/`wb append`/`/wb-breakdown` use (0 or 2+ matches fail
+  guard `wb resume`/`wb append` use (0 or 2+ matches fail
   loud rather than guessing). Resolve it to a real file before continuing.
 - **Family**: **always run the child-scan on the resolved stem** — you can't
   know a task is a family parent without it. Enumerate every task whose
@@ -144,8 +142,7 @@ One buffer per invocation, at `logs/jira-create/<stem>.md` in the dotfiles
 repo (`<stem>` = the resolved single task's, or the family parent's, stem).
 
 **Refuse to clobber a prior GENUINELY OPEN buffer, keyed off state-file
-liveness, not box state (R14)** — the same rule `/wb-breakdown` step 5 now
-uses. Before authoring a fresh proposal at that path, check whether
+liveness, not box state (R14)**. Before authoring a fresh proposal at that path, check whether
 `logs/jira-create/<stem>.md.buffer-state` exists and whether the process it
 records is still alive — the same duplicate-waiter check
 `claude/.claude/skills/decide/scripts/open-buffer.sh` itself
@@ -451,7 +448,7 @@ Relay, per the MCP's actual returns (never a guess):
 Record the `getIssueLinkTypes` finding as a note so the "Relates" choice
 can be revisited for a directional link or Epic upgrade later (KTD5).
 Optionally archive the approved buffer under
-`~/code/tasks/dossiers/<stem>/`, mirroring `/wb-breakdown`'s durable record.
+`~/code/tasks/dossiers/<stem>/` as a durable record.
 
 ## Test scenarios this skill's behavior must cover
 
@@ -513,8 +510,8 @@ Jira access stays create-only.
 - `~/code/tasks/README.md` documents the `jira:` frontmatter field
   (verbatim, one-way, never re-derived) this skill stamps via `wb jira-set`.
 - The reverse direction — pulling the user's current-sprint SFB tickets into
-  wb tasks — is Phase 2 (a separate `wb-jira-pull` companion that reuses
-  `/wb-breakdown`'s ticket→task path); it is not part of this skill.
+  wb tasks — is Phase 2 (a separate `wb-jira-pull` companion, needing its own
+  ticket→task seeding step now that `/wb-breakdown` is gone); it is not part of this skill.
 - A real Epic hierarchy (parent → Epic + epic-linked children) and the
   native `parent` field are a deferred upgrade; the single `Parent ticket:`
   field is forward-compatible and can later drive an epic-link with no

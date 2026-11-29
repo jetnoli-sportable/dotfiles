@@ -212,7 +212,7 @@ verify-behaviour() {
     'Bash(tmux send*)' 'Bash(tmux * send*)' 'Bash(tmux paste*)' 'Bash(tmux * paste*)'
     'Bash(tmux run*)' 'Bash(tmux * run*)')
   local v
-  for v in append set status new resume reconcile breakdown done pause down \
+  for v in append set status new resume reconcile done pause down \
       pr-open reviewed jira-set unsafe-rewind install-hooks; do
     deny+=("Bash(wb $v*)" "Bash(*wb.sh $v*)")
   done

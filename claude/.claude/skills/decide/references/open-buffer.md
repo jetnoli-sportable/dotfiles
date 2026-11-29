@@ -9,7 +9,8 @@ implementation.
 ## Why a script, not prose
 
 The tmux open/wait recipe used to be prose copied into several places
-(decision-buffer, wb-breakdown, wb-jira-create) plus one real
+(decision-buffer, wb-breakdown, wb-jira-create; the first two since
+retired) plus one real
 implementation (`wb_open_buffer()` in `scripts/.config/scripts/tmux/wb.sh`).
 One executable implementation now backs all of them; the other skills call
 this script instead of repeating the recipe. It moved here from the retired
@@ -25,7 +26,7 @@ mode):
 
 | Flag | Who calls it | Blocks? | Writes state file? | Sets `@claude_blocked`? |
 |---|---|---|---|---|
-| `--tmux` (default) | `wb done --review`, wb-breakdown, wb-jira-create, inside tmux | yes (`tmux wait-for`) | yes | yes |
+| `--tmux` (default) | `wb done --review`, wb-jira-create, inside tmux | yes (`tmux wait-for`) | yes | yes |
 | `--terminal` | the same callers, graphical session, no tmux | yes (`gnome-terminal --wait`) | yes | best-effort, only if a tmux pane happens to be present |
 | `--manual` | the same callers, headless (no tmux, no terminal spawn) | no — prints a copyable `! nvim <path>` command and returns immediately | yes (records the offer was made) | no |
 | `--direct` | `wb.sh`'s own non-agent callers (`wb reconcile --review`, sweep-review call sites) | yes, synchronously in the calling shell | **no** | no |

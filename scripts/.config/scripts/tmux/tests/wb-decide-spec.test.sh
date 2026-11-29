@@ -130,16 +130,10 @@ assert_eq "previous, a renamed (new) id passes" 0 "$rc"
 out="$(check "$FIXD/items.json" --previous "$FIXD/items.json")"; rc=$?
 assert_eq "previous given after the spec: also accepted" 0 "$rc"
 
-# A spec with an extra top-level `breakdown` object (/wb-breakdown's) passes:
-# the page ignores keys it doesn't know.
-m="$(mutate items '. + {breakdown: {parent: "x--y", repo: "x", continuing: false, plans: [], moves: []}}')"; out="$(check "$m")"; rc=$?
-assert_eq "unknown top-level breakdown key: exit 0" 0 "$rc"
-BD="$REPO_ROOT/claude/.claude/skills/wb-breakdown/scripts/fixtures/spec.json"
-if [ -f "$BD" ]; then
-  out="$(check "$BD")"; rc=$?
-  assert_eq "wb-breakdown's own fixture spec: exit 0" 0 "$rc"
-  assert "wb-breakdown's own fixture spec: ok" '^ok: ' "$out"
-fi
+# A spec with an extra top-level key passes: the page ignores keys it
+# doesn't know.
+m="$(mutate items '. + {extra: {parent: "x--y"}}')"; out="$(check "$m")"; rc=$?
+assert_eq "unknown top-level key: exit 0" 0 "$rc"
 
 # Usage and bad input.
 out="$(check)"; rc=$?

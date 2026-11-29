@@ -295,7 +295,7 @@ import line in `CLAUDE.local.md`, doesn't until `/clear` or a restart. Checked l
    affected, ask Jet first. Only on a yes, run `wb family <that task> --sessions`, keep
    the rows whose stem is that task, and message the matching live ListAgents row (the
    same name join as item 2). Never match a session by its tmux session name: after
-   `wb breakdown --apply` a session can keep a parent's name while working on a child.
+   the retired `wb breakdown --apply` a session can keep a parent's name while working on a child.
 6. **Message.** Send one message per recipient per batch, with SendMessage to the
    row's name, in this shape:
 

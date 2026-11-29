@@ -188,8 +188,7 @@ declared.
 through) and `size:` (a rough XS–XL effort bucket) are display metadata,
 set after creation with `wb set <task> path <stages>` and
 `wb set <task> size <bucket>`. A blank `path:` reads as `plan,work,review`
-and a blank `size:` as `M`. `/wb-breakdown` buffers carry `size` per child
-as a `- size:` bullet.
+and a blank `size:` as `M`.
 
 | Window | Name | What's in it |
 |---|---|---|
@@ -232,7 +231,7 @@ What reads `worktrees:`: the review page (one tab per repo), the turn
 snapshot (Last turn in every tab), `wb done` (checks and removes every
 worktree), `wb review` (opens when any worktree is on disk), and
 `wb reconcile` (a listed worktree is the task's, not an
-orphan). `wb breakdown --apply` moves the field to the continuing child.
+orphan).
 The picker, `wb continue`, the session layout and `wb resume` stay on the
 primary; recreating extra worktrees on `wb resume` is a follow-up.
 
@@ -395,7 +394,7 @@ path — it's the fastest way to reread the plan or jot a note mid-task.
 
 It resolves through the session's `@task` option (the same lookup
 `/wb-save` and `/wb-resume` use), *not* the working directory or branch
-name. That matters after `wb breakdown --apply` migrates a session to a
+name. That matters for a session the retired `wb breakdown --apply` migrated to a
 child task: `@task` gets re-pointed at the child, so `prefix+t` opens the
 child's file rather than the parent's.
 
@@ -619,35 +618,10 @@ same rules):
   without a warning. Only the picker's <kbd>Ctrl</kbd>+<kbd>x</kbd> guards
   against closing its own session.
 
-## wb breakdown — split an oversized task into a family
-
-A task whose `## Plan` has grown into a week of work becomes a
-**session-less parent** plus one or more session-sized **children**, one
-of which (the "continuing" child) inherits the parent's actual git
-branch/worktree/session — nothing already in flight gets interrupted.
-
-```
-/wb-breakdown <stem-or-ticket>   # authors a proposal buffer, opens it for you
-wb breakdown --apply <buffer>    # (invoked for you) validates + writes the family
-```
-
-`/wb-breakdown` (the skill, `claude/.claude/skills/wb-breakdown/SKILL.md`)
-does the thinking — it climbs the richest available evidence (a ticket's
-subtasks, a linked plan doc, a substantive `## Plan`, or a fresh read) and
-writes a checkbox buffer for you to edit and approve. `wb breakdown
---apply` does the writing — under one locked, all-or-nothing transaction:
-seed the checked children, rewrite the parent's `## Plan`, move any
-checked follow-ups to the child they belong to, migrate the continuing
-child's branch/worktree away from the parent, and archive the closed
-buffer under `~/code/tasks/dossiers/<parent-stem>/`. `/wb-breakdown` with
-no argument lists tasks already tagged `breakdown-candidate`. Closing the
-last open child of a family, `wb done` prints the exact command to close
-the parent too.
-
 ## /wb-jira-create — file a task or family as Jira tickets
 
-The reverse of `wb breakdown`'s ticket→task path: take a task (or a whole
-breakdown family) you scoped locally and **emit** it as new Jira tickets the
+Take a task (or a whole
+family) you scoped locally and **emit** it as new Jira tickets the
 team can see — in a chosen project (**SFB** by default, or **SW**, or
 another) — each created ticket's URL written back into the task's `jira:`
 field.
@@ -814,7 +788,7 @@ lands in it, so it gets slow to read and its sections get quoted by half the
 tools. The dossier layout stops that. A task whose frontmatter has
 `layout: dossier` keeps only what is current in its file, and moves each record
 into its own file in the task's dossier. Every task uses it: `wb new`,
-`wb new --planned`, `wb breakdown` children and `wb reconcile`'s "create a
+`wb new --planned` and `wb reconcile`'s "create a
 task" all get `layout: dossier`, a `## Now` placeholder that points at the
 dossier's `brief.md` (where `/handoff` writes the opening ask), and a drafted
 `brief.md`. Nothing in `wb` branches on the marker; it is there for

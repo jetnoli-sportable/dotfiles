@@ -450,7 +450,7 @@ _wb_decide_has_task_source() {
 # spec against the rules in claude/.claude/skills/decide/references/page-spec.md
 # ("Checker rules"): printed one problem per line, naming the item, exit 1;
 # `ok: <n> items` and exit 0 when clean. Top-level keys it doesn't know
-# (/wb-breakdown's `breakdown`) are the page's to ignore, so they pass.
+# are the page's to ignore, so they pass.
 # With --previous, an item id present in both specs must keep its title and
 # its option ids, so an old answer never attaches to a changed question.
 cmd_decide_spec_check() {
