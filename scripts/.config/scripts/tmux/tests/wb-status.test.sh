@@ -144,6 +144,20 @@ content="$(cat "$TASKS_DIR/proj--status-d.md")"
 assert "trailing comment preserved: status updated, comment intact" '^status: doing  # lifecycle state note$' "$content"
 
 # =============================================================================
+# Scenario: reopening a done task (done -> planned) clears closed: in the same
+# write; a status change on an open task leaves closed: alone.
+# =============================================================================
+
+mk_task "proj--status-reopen.md" done status-reopen
+sed -i 's/^closed:$/closed: 2026-10-26/' "$TASKS_DIR/proj--status-reopen.md"
+out="$(cmd_status "status-reopen" planned 2>&1)"; rc=$?
+assert_eq "reopen: exit 0" 0 "$rc"
+content="$(cat "$TASKS_DIR/proj--status-reopen.md")"
+assert "reopen: status planned" '^status: planned$' "$content"
+assert "reopen: closed: cleared" '^closed: ?$' "$content"
+assert_not "reopen: old closed date gone" '2026-10-26' "$content"
+
+# =============================================================================
 # Scenario: refuses when a LIVE tmux session's @task points at the resolved
 # file — this verb is for store-only tasks. Skipped if this harness has no
 # usable tmux server.
@@ -159,6 +173,15 @@ if tmux new-session -d -s "$SESSION" 2>/dev/null; then
   assert "live session refusal: names the live session" "has a live session $SESSION" "$out"
   content="$(cat "$LIVE_FILE")"
   assert "live session refusal: status untouched" '^status: doing$' "$content"
+
+  # The task's own session may change its status: the caller's tmux session
+  # (read through TMUX/TMUX_PANE) is the one whose @task names the file.
+  own_tmux="$(tmux display-message -p -t "=$SESSION:" '#{socket_path},#{pid},0')"
+  own_pane="$(tmux display-message -p -t "=$SESSION:" '#{pane_id}')"
+  out="$(TMUX="$own_tmux" TMUX_PANE="$own_pane" cmd_status "status-live" review 2>&1)"; rc=$?
+  assert_eq "own session: exit 0" 0 "$rc"
+  assert "own session: status updated" '^status: review$' "$(cat "$LIVE_FILE")"
+  assert_not "own session: no refusal message" 'has a live session' "$out"
 
   tmux kill-session -t "=$SESSION" 2>/dev/null
 else

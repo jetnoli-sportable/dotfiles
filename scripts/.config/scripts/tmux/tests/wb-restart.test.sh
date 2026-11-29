@@ -38,6 +38,7 @@ wt="$(awk -F': *' '/^worktree:/ { print $2; exit }' "$TASKS_DIR/$2.md" 2>/dev/nu
 [ -z "$wt" ] || s="${2%%--*}--$(printf '%s' "${wt#.worktrees/}" | tr '/' '-')"
 case "$2" in
   *--bad-*) exit 1 ;;
+  *--hang-*) sleep 30 ;;
   *--slow-*) tmux new-session -d -s "$s" -n agent 'sleep 300' ;;
   *) tmux new-session -d -s "$s" -n agent
      sleep 0.5   # let the shell draw its prompt first, as wb's layout does by the time restart types
@@ -133,6 +134,17 @@ assert "later entry still runs after a failure" 'OK    proj--good' "$out"
 assert "summary counts" '1 ok, 3 skipped, 1 failed' "$out"
 assert_eq "exit status reflects the failure only" 1 "$rc"
 assert_eq "client returned to the starting session after failures" "switch-client -t =start" "$(sw_last)"
+
+# --- a hung resume times out as FAIL and the batch moves on ---------------------
+task proj--hang-one doing; task proj--after-hang doing
+LIST3="$FIXTURE_BIN/list3"
+printf 'proj--hang-one\nproj--after-hang\n' > "$LIST3"
+start_s=$SECONDS
+out="$(WB_RESTART_RESUME_TIMEOUT=1 cmd_restart "$LIST3" 2>&1)"; rc=$?
+assert "hung resume: reported as a timeout" 'FAIL  proj--hang-one: wb resume timed out after 1s' "$out"
+assert "hung resume: the next entry still runs" 'OK    proj--after-hang' "$out"
+assert_eq "hung resume: exit 1" 1 "$rc"
+[ $((SECONDS - start_s)) -lt 20 ] && echo "ok   - hung resume: did not wait for the hang" || { echo "FAIL - hung resume: waited $((SECONDS - start_s))s"; fail=1; }
 
 # --- dry run ---------------------------------------------------------------
 task proj--dry doing

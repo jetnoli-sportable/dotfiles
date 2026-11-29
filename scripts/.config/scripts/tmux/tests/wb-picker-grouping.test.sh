@@ -827,6 +827,7 @@ assert_eq "U5 header (dormant): DORMANT line, no need-you count" \
   "wb · DORMANT · 4 agents live (warn >= $WB_AGENT_WARN_AT)" "$(printf '%s\n' "$dplain" | line_n 1)"
 dleg="$(printf '%s\n' "$dh" | line_n 2)"
 assert_has "U5 legend (dormant): doing is yellow" "${Y33}doing"  "$dleg"
+assert_has "U5 legend (dormant): needs you is magenta" $'\033[1;35mneeds you' "$dleg"
 assert_has "U5 legend (dormant): review is cyan"  "${C36}review" "$dleg"
 assert_has "U5 legend (dormant): paused is grey"  "${G90}paused" "$dleg"
 assert_lacks "U5 legend (dormant): no live statuses" "finished" "$(printf '%s' "$dleg" | strip_ansi)"

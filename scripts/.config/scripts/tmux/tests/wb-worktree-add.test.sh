@@ -107,6 +107,18 @@ assert_eq "created nothing" "$before" "$(wt_count other3)"
 assert "listed it" "other3/.worktrees/feat" "$(field)"
 assert_eq "bootstrap still ran on it" "SECRET=other3" "$(cat "$FIXTURE_CODE/other3/.worktrees/feat/.env" 2>/dev/null)"
 
+echo "# add: a registered worktree another task already owns is refused, not adopted"
+mk_repo shared
+git -C "$FIXTURE_CODE/shared" worktree add -q -b feat .worktrees/feat >/dev/null 2>&1
+printf -- '---\nstatus: doing\nrepo: shared\nbranch: feat\nworktree: .worktrees/feat\ntags: []\ncreated: 2026-11-24\nclosed:\n---\n# Owner\n' \
+  > "$FIXTURE_TASKS/shared--feat.md"
+snap="$(cat "$TASK")"
+out="$(cmd_worktree add shared proj--feat 2>&1)"; rc=$?
+assert_eq "exit 1" 1 "$rc"
+assert "names the owning task" "already belongs to shared--feat" "$out"
+assert_eq "task file unchanged" "$snap" "$(cat "$TASK")"
+rm -f "$FIXTURE_TASKS/shared--feat.md"
+
 echo "# add: the task's branch checked out in the main checkout is refused, naming it (AE6)"
 git -C "$FIXTURE_CODE/other4" checkout -q -b feat
 snap="$(cat "$TASK")"
