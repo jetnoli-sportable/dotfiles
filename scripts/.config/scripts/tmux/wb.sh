@@ -5843,7 +5843,7 @@ collect_dormant_rows() {
   # aren't doing/review/paused at all), not just the handful that end up
   # qualifying, so per-file fork overhead here scales with store size, not
   # with how many dormant rows actually exist.
-  local f status repo worktree branch title rank urank
+  local f status repo worktree branch title rank urank lstatus
   local worktree_abs transcripts newest age
   while IFS=$'\t' read -r f status repo worktree branch _; do
     [ -n "$f" ] || continue
@@ -5869,8 +5869,15 @@ collect_dormant_rows() {
     # orders by it any more: _refresh_dormant groups by repo and sorts on
     # field 13 (the newest transcript), like the live tab.
     urank=$(( rank * 10000000000 + (9999999999 - newest) ))
+    # An open /decide buffer or page outlives `wb down` (see
+    # wb_needs_you_file): the row needs Jet, rank 0 and the needs-you label
+    # (wb_format_for_display colours it like a live needs-you row).
+    lstatus="$status"
+    if [ -s "$(wb_needs_you_file "$(basename -- "$f" .md)")" ]; then
+      urank=0; lstatus="needs-you"
+    fi
     printf '%s\t%s\t%s\t%s\t~ %s %sd\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
-      "$repo" "$title" "[$branch]" "$urank" "$status" "$age" "" "" "$f" task 0 "$branch" "" "$newest"
+      "$repo" "$title" "[$branch]" "$urank" "$lstatus" "$age" "" "" "$f" task 0 "$branch" "" "$newest"
   done < <(wb_read_tasks_batch "${all_files[@]}")
 }
 
@@ -6026,7 +6033,7 @@ wb_format_for_display() {
         nd = (!dorm && !hs && $4 != "" && $4 + 0 == 0 && ($9 == "agent" || $(10) + 0 <= 1 || $5 ~ /^\? /))
         if (dorm) {
           w = lbl; sub(/ .*/, "", w)
-          c = (w == "doing") ? ye : (w == "review") ? cy : dim
+          c = (w == "needs-you") ? mg : (w == "doing") ? ye : (w == "review") ? cy : dim
         } else if (lbl == "needs you") c = mg
         else if (lbl == "finished" || lbl == "ready to continue" || lbl == "restart failed") c = cy
         else if (lbl == "done")       c = gr
@@ -6168,7 +6175,8 @@ render_rows() {
   export WB_PICKER_MODE
   wb_column_header
   if [ "$view" = dormant ]; then
-    # No snapshot here: a dormant row never needs Jet, and the live
+    # No snapshot here: a dormant row has no pane for `u` to jump to (one
+    # with an open /decide surface is only coloured needs-you), and the live
     # snapshot stays as the live tab last left it.
     cat "${2}.cache" 2>/dev/null | wb_format_for_display
   else

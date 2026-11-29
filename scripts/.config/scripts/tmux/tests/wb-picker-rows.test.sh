@@ -147,6 +147,19 @@ out="$(collect_dormant_rows normal | grep 'proj--two-days-old\.md')"
 assert "age rendering: 2 days old reads 2d" '2d' "$out"
 tmux kill-session -t "=proj--doing-live" 2>/dev/null
 
+# --- a downed task with an open /decide surface still needs Jet ------------
+DN_STATE="$(mktemp -d -t wb-picker-dnstate.XXXXXX)"
+mkdir -p "$DN_STATE/wb/needs-you"
+printf 'page https://example.test/a r1\n' > "$DN_STATE/wb/needs-you/proj--doing-dormant"
+out="$(XDG_STATE_HOME="$DN_STATE" collect_dormant_rows normal)"
+row="$(printf '%s\n' "$out" | grep 'proj--doing-dormant\.md')"
+assert "dormant needs-you: marked row is rank 0" '^0$' "$(printf '%s' "$row" | cut -f4)"
+assert "dormant needs-you: labelled needs-you" '^~ needs-you ' "$(printf '%s' "$row" | cut -f5)"
+other="$(printf '%s\n' "$out" | grep 'proj--in-review\.md')"
+assert "dormant needs-you: an unmarked row keeps its status label" '^~ review ' "$(printf '%s' "$other" | cut -f5)"
+assert "dormant needs-you: drawn in the needs-you colour" $'^\033\\[1;35m' "$(printf '%s\n' "$row" | WB_PICKER_SESSION= wb_format_for_display)"
+rm -rf "$DN_STATE"
+
 # --- KTD8: a renamed live session still suppresses its dormant row ---------
 mk_task 'proj--renamed-src' doing proj feat/renamed-src
 mkdir -p "$FIXTURE_CODE/proj/.worktrees/feat/renamed-src"
