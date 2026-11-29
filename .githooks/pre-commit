@@ -85,35 +85,47 @@ fi
 patterns="$(grep -vE '^[[:space:]]*(#|$)' "$denylist" || true)"
 [ -n "$patterns" ] || exit 0
 hit=0
-# Added paths first (added, copied, renamed), then added lines per file.
-while IFS= read -r path; do
-  [ -n "$path" ] || continue
-  while IFS= read -r pat; do
-    if grep -qiE -e "$pat" <<<"$path"; then
-      echo "pre-commit: denylist match in file path: $path" >&2
-      echo "    pattern: $pat" >&2
-      hit=1
-    fi
-  done <<<"$patterns"
-done <<<"$(git diff --cached --name-only --diff-filter=ACR)"
-file=""
-while IFS= read -r line; do
-  case "$line" in
-    "+++ b/"*) file="${line#+++ b/}"; continue ;;
-    "+++ "*|"--- "*) continue ;;
-    "+"*) ;;
-    *) continue ;;
-  esac
-  text="${line#+}"
-  while IFS= read -r pat; do
-    if grep -qiE -e "$pat" <<<"$text"; then
-      trimmed="$(sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' <<<"$text" | cut -c1-200)"
-      echo "pre-commit: denylist match in $file: $trimmed" >&2
-      echo "    pattern: $pat" >&2
-      hit=1
-    fi
-  done <<<"$patterns"
-done <<<"$(git diff --cached -U0 --no-color --diff-filter=ACMR)"
+# Matching is done in bulk: one grep per pattern over all added paths, and one
+# per pattern over all added line texts (a text-only stream, so ^ anchors the
+# line and a pattern cannot match the file name). A parallel list gives each
+# text line's file. Hits are sorted back into diff order before printing.
+mapfile -t pats <<<"$patterns"
+work="$(mktemp -d)"
+trap 'rm -rf "$work" "${snap:-}"' EXIT
+git diff --cached --name-only --diff-filter=ACR >"$work/paths"
+: >"$work/hits"
+for i in "${!pats[@]}"; do
+  { grep -niE -e "${pats[$i]}" "$work/paths" || true; } | cut -d: -f1 | sed "s/\$/ $i/" >>"$work/hits"
+done
+if [ -s "$work/hits" ]; then
+  mapfile -t pathlist <"$work/paths"
+  while read -r n i; do
+    echo "pre-commit: denylist match in file path: ${pathlist[$((n - 1))]}" >&2
+    echo "    pattern: ${pats[$i]}" >&2
+    hit=1
+  done < <(sort -k1,1n -k2,2n "$work/hits")
+fi
+# Added lines: texts (one per added line) and files (the same count, in step).
+git diff --cached -U0 --no-color --diff-filter=ACMR | awk -v T="$work/texts" -v F="$work/files" '
+  substr($0, 1, 6) == "+++ b/" { file = substr($0, 7); next }
+  substr($0, 1, 4) == "+++ " || substr($0, 1, 4) == "--- " { next }
+  substr($0, 1, 1) == "+" { print substr($0, 2) > T; print file > F }
+'
+: >>"$work/texts"
+: >"$work/hits"
+for i in "${!pats[@]}"; do
+  { grep -niE -e "${pats[$i]}" "$work/texts" || true; } | cut -d: -f1 | sed "s/\$/ $i/" >>"$work/hits"
+done
+if [ -s "$work/hits" ]; then
+  mapfile -t texts <"$work/texts"
+  mapfile -t files <"$work/files"
+  while read -r n i; do
+    trimmed="$(sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' <<<"${texts[$((n - 1))]}" | cut -c1-200)"
+    echo "pre-commit: denylist match in ${files[$((n - 1))]}: $trimmed" >&2
+    echo "    pattern: ${pats[$i]}" >&2
+    hit=1
+  done < <(sort -k1,1n -k2,2n "$work/hits")
+fi
 if [ "$hit" -ne 0 ]; then
   echo "pre-commit: work names in this commit — remove them, or bypass with: git commit --no-verify" >&2
   exit 1
