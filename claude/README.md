@@ -34,7 +34,7 @@ re-run `stow --no-folding -t "$HOME" claude` for any new skill dirs. Don't
 hand-edit vendored SKILL.md files — the lockfile hash would drift; override
 paths/vocabulary in the invocation prompt instead.
 
-- `skills/find-skills/` — vercel-labs/skills; search skills.sh from inside a session
+(none at the moment)
 
 ## Deliberately NOT tracked (this pass)
 

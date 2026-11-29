@@ -8,8 +8,7 @@ description: Build a self-contained HTML page that compares 2-5 options for one
   comparison page", or when one decision's options differ in structure (which
   components exist, where they run, how data flows) and prose can't show it. NOT
   for collecting answers to a batch of decisions (use `/decide`; a compare
-  page is often linked from one of its items), nor for comparing visual styles
-  (use `visual-explore`).
+  page is often linked from one of its items).
 ---
 
 # compare-page

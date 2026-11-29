@@ -1,6 +1,6 @@
 ---
 name: research
-description: Pick the right approach for a research question and run it. Routes looking up facts, exploring, comparing options, checking a direction, a best-practices pass, and evaluating a tool, repo or skill to the skill that fits, and runs fact lookups, best-practices passes and skill vetting itself. Use when Jet types /research, asks which skill to use for some research, or another skill needs a best-practices pass, a fact lookup or a vetting pass. Not for a request that already asks for a thorough cited report on a topic; that is deep-research.
+description: Pick the right approach for a research question and run it. Routes looking up facts, exploring, comparing options, checking a direction, a best-practices pass, and evaluating a tool, repo or skill to the skill that fits, and runs fact lookups, best-practices passes and skill vetting itself. Use when Jet types /research, asks which skill to use for some research, or another skill needs a best-practices pass, a fact lookup or a vetting pass.
 ---
 
 # /research
@@ -15,7 +15,7 @@ Arguments: `$ARGUMENTS` (the question, or nothing to ask for one)
 | Type | Signals | Route |
 |---|---|---|
 | Look up facts | a question with a definite answer that a primary source owns: what an API, flag, config key or spec does, what a version changed, how a library behaves | Section 5, here |
-| Explore | "what's out there", "how do people do X", no options yet | `deep-research` for a sourced report; `compound-engineering:ce-ideate` for ideas grounded in this project |
+| Explore | "what's out there", "how do people do X", no options yet | a sourced report from an extended web search (WebSearch `mode: "extended"`, several searches in one turn), here; `compound-engineering:ce-ideate` for ideas grounded in this project |
 | Compare | there are named options, and the question is which one | `compound-engineering:ce-pov` with the options as an approach set; `compound-engineering:ce-bakeoff` when an option has to be built out before it can be judged |
 | Check a direction | "is this sound", "are we missing anything", a plan or approach already chosen | `compound-engineering:ce-pov` for a position or a holistic take; `compound-engineering:ce-doc-review` when it's a written plan or spec |
 | Best practices | a common problem, and the question is how it is usually handled | Section 3, here |
@@ -29,9 +29,8 @@ compare: running ce-pov with the three options." If two types fit, pick the
 narrower one. If the type isn't clear, ask one question in chat with the
 likely types as options and a recommendation.
 
-Size the effort to the question. deep-research starts subagents and costs
-far more than a few searches, so use it only when Jet wants a report, not
-a quick answer. A fact that one page settles is answered inline, with its
+Size the effort to the question. An extended search costs several times a
+standard one, so use it only when Jet wants a report, not a quick answer. A fact that one page settles is answered inline, with its
 source, not sent to a background agent.
 
 When another skill calls this one, it names the type and where the result
