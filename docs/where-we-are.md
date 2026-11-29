@@ -251,7 +251,7 @@ into task files, and distinct transcripts that ran it through Bash.
 | Page | Updated | Verdict |
 |---|---|---|
 | [where-we-are](where-we-are.html) (this page) | 2026-09-22 | <span class="chip ok">keep</span>: the strategy page |
-| [try-it](try-it.html) · [ceremonies](ceremonies.html) · guides: [weekly-review](guides/weekly-review.html) · [park](guides/park.html) · [decide](guides/decide.html) | 2026-09-09 → 09-22 | <span class="chip ok">keep</span> |
+| [ceremonies](ceremonies.html) · guides: [weekly-review](guides/weekly-review.html) · [park](guides/park.html) · [decide](guides/decide.html) | 2026-09-09 → 09-22 | <span class="chip ok">keep</span> |
 | [wb-guide](wb-guide.html) | 2026-08-24 | <span class="chip ok">keep</span>: its board section was rewritten for the rebuilt four-view board |
 | [roadmap](roadmap.html) | 2026-07-18 | <span class="chip mut">retired 2026-11-28</span>: long-form history; the dotfiles coordinator's plan replaces it |
 | [handoff-guide](handoff-guide.html) | 2026-07-19 | <span class="chip warn">keep · stale</span>: still documents pane mode, whose skill was removed in #52 |
