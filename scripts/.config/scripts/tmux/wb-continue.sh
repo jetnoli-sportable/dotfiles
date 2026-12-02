@@ -39,7 +39,7 @@
 
 WBC_FIELDS=(id stem task_file state reason typed declined restart_born command
   session_id pane tmux_session model entry_sha entry_heading tip tree_sha
-  worktree created updated new_session_id chain_depth
+  worktree created updated new_session_id chain_depth save_tip save_tree
   last_stop last_busy effort permission_mode model_fallback stops_since_save released no_hook)
 
 wbc_dir() { printf '%s/%s\n' "$(wb_continue_state_root)" "$1"; }
@@ -316,11 +316,19 @@ _wbc_chain_depth() {
   printf '%s\n' "$d"
 }
 
+_wbc_cap_reason() { printf 'the restart chain reached its cap (depth %s, cap %s); a release starts a new chain\n' "$1" "$2"; }
+
 _wbc_chain_cap() {
   if [[ "${WB_CONTINUE_CHAIN_CAP:-}" =~ ^[1-9][0-9]*$ ]]; then printf '%s\n' "$WB_CONTINUE_CHAIN_CAP"; else echo 3; fi
 }
 
-_wbc_tree_clean() { [ -z "$(GIT_OPTIONAL_LOCKS=0 git -C "$1" status --porcelain=v1 -uall 2>/dev/null)" ]; }
+# _wbc_tree_clean <dir> — the tree has no changes; a git error is not clean.
+_wbc_tree_clean() {
+  local out
+  [ -d "$1" ] || return 1
+  out="$(GIT_OPTIONAL_LOCKS=0 git -C "$1" status --porcelain=v1 -uall 2>/dev/null)" || return 1
+  [ -z "$out" ]
+}
 
 _wbc_hooked() {
   local d; d="$(wb_continue_state_root)/hooked"
@@ -457,12 +465,14 @@ _wbc_make() {
   local dir; dir="$(wbc_dir "$stem")"
   # What the save saw of git, when the request on file is this same save
   # (/wb-save's stage, or an earlier arm of it): the automatic lane needs
-  # the branch and tree unchanged since then.
+  # the branch and tree unchanged since then. save_tip/save_tree carry the
+  # first snapshot forward, so a re-arm can't adopt a later one.
   local entry_sha save_tip="" save_tree="" same_save=0
   entry_sha="$(printf '%s\n' "$entry" | _wbc_sha)"
   if [ -f "$dir/request" ] && [ "$(wbc_get "$stem" entry_heading)" = "$heading" ] \
     && [ "$(wbc_get "$stem" entry_sha)" = "$entry_sha" ]; then
-    same_save=1; save_tip="$(wbc_get "$stem" tip)"; save_tree="$(wbc_get "$stem" tree_sha)"
+    same_save=1; save_tip="$(wbc_get "$stem" save_tip)"; save_tree="$(wbc_get "$stem" save_tree)"
+    if [ -z "$save_tip" ]; then save_tip="$(wbc_get "$stem" tip)"; save_tree="$(wbc_get "$stem" tree_sha)"; fi
   fi
   mkdir -p "$dir" || { _wbc_unlock "$stem"; return 1; }
   _wbc_write_file "$dir/entry.md" "$entry"$'\n'
@@ -487,8 +497,10 @@ _wbc_make() {
   elif [ "$decline" = 1 ]; then state=ready; reason="the session declined an automatic restart"
   elif [ "$typed" = 1 ]; then state=armed; reason="typed by Jet"
   elif [ "$depth" -ge "$cap" ]; then
-    state=ready; reason="the restart chain reached its cap ($depth automatic restarts in a row, cap $cap); a release starts a new chain"
+    state=ready; reason="$(_wbc_cap_reason "$depth" "$cap")"
   elif ! _wbc_auto_class "$raw_command"; then state=ready; reason="$WBC_AUTO_REASON"
+  elif [ -z "$tip" ]; then
+    state=ready; reason="the branch tip could not be read; an automatic restart needs it"
   elif [ "$same_save" = 1 ] && [ "$tip" != "$save_tip" ]; then
     state=ready; reason="the branch moved since the save; an automatic restart needs it unchanged"
   elif [ "$same_save" = 1 ] && [ "$tree" != "$save_tree" ]; then
@@ -510,7 +522,9 @@ _wbc_make() {
     "id=$id" "task_file=$task_file" "typed=$typed" "declined=$decline" "restart_born=$born" "chain_depth=$depth" \
     "command=$command" "session_id=${CLAUDE_CODE_SESSION_ID:-}" "pane=$pane" "tmux_session=$tsess" \
     "model=$model" "entry_sha=$entry_sha" "entry_heading=$heading" \
-    "tip=$tip" "tree_sha=$tree" "worktree=$wt" "new_session_id=" "no_hook=$no_hook" \
+    "tip=$tip" "tree_sha=$tree" \
+    "save_tip=$([ "$same_save" = 1 ] && printf '%s' "$save_tip" || printf '%s' "$tip")" \
+    "save_tree=$([ "$same_save" = 1 ] && printf '%s' "$save_tree" || printf '%s' "$tree")" "worktree=$wt" "new_session_id=" "no_hook=$no_hook" \
     "stops_since_save=$([ "$state" = armed ] && echo 0 || echo -1)" || rc=$?
   _wbc_unlock "$stem"
   [ "$rc" = 0 ] || return "$rc"

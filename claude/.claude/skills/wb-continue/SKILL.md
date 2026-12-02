@@ -32,9 +32,9 @@ with a fresh Claude, which picks up exactly this save through
   snapshot). Anything else waits in the picker's "ready to continue" list for Jet
   to release with one key.
 - **A session started by a restart** may restart itself again the same way, up
-  to a chain of 3 automatic restarts in a row (`WB_CONTINUE_CHAIN_CAP`). At the
-  cap its continue goes to the ready list; a release, or a `/wb-continue` Jet
-  types, starts a new chain.
+  to a restart chain depth of 3 (`WB_CONTINUE_CHAIN_CAP`; a restart Jet typed or
+  released is depth 1, each automatic one adds 1). At the cap its continue goes
+  to the ready list; a release, or a `/wb-continue` Jet types, starts a new chain.
 
 The script decides the lane, never this skill. The skill can only decline (step
 3); it cannot make a request qualify.

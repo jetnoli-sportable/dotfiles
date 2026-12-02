@@ -244,7 +244,7 @@ echo 2 > "$BORN"
 assert_eq "depth 2, /haircut -> armed" "armed 2" "$(lane proj--l1 '/haircut') $(wbc_get proj--l1 chain_depth)"
 echo 3 > "$BORN"
 assert_eq "depth 3 (the cap), session-initiated review -> ready" ready "$(lane proj--l1 '/ce-code-review')"
-assert_eq "at the cap: the reason names it" "the restart chain reached its cap (3 automatic restarts in a row, cap 3); a release starts a new chain" "$(wbc_get proj--l1 reason)"
+assert_eq "at the cap: the reason names it" "the restart chain reached its cap (depth 3, cap 3); a release starts a new chain" "$(wbc_get proj--l1 reason)"
 assert_eq "WB_CONTINUE_CHAIN_CAP raises the cap" armed "$(WB_CONTINUE_CHAIN_CAP=4 lane proj--l1 '/ce-code-review')"
 echo junk > "$BORN"
 assert_eq "an unreadable depth counts as 1" "armed 1" "$(lane proj--l1 '/ce-code-review') $(wbc_get proj--l1 chain_depth)"
@@ -259,6 +259,8 @@ mk_task proj--g1
 wbc_stage "$(tf proj--g1)" >/dev/null 2>&1
 git -C "$WT" commit -q --allow-empty -m moved
 assert_eq "tip moved since the staged save -> ready" "ready the branch moved since the save; an automatic restart needs it unchanged" \
+  "$(lane proj--g1 '/ce-code-review') $(wbc_get proj--g1 reason)"
+assert_eq "a re-arm after a refusal still compares with the save" "ready the branch moved since the save; an automatic restart needs it unchanged" \
   "$(lane proj--g1 '/ce-code-review') $(wbc_get proj--g1 reason)"
 mk_task proj--g2
 wbc_stage "$(tf proj--g2)" >/dev/null 2>&1
@@ -280,6 +282,8 @@ mk_task proj--g5 "$(entry_text '2026-11-15 12:05')"
 assert_eq "a staged request for an older save is no snapshot: dirty tree -> ready" "ready the working tree has uncommitted changes; an automatic restart needs it clean" \
   "$(lane proj--g5 '/ce-code-review') $(wbc_get proj--g5 reason)"
 rm -f "$WT/untracked.txt"
+assert_eq "a missing worktree is not a clean tree" no "$(_wbc_tree_clean "$WT/no-such-dir" && echo yes || echo no)"
+assert_eq "a directory outside git is not a clean tree" no "$(_wbc_tree_clean "$XDG_STATE_HOME" && echo yes || echo no)"
 mk_task proj--g6
 assert_eq "no staged save and a clean tree -> armed" armed "$(lane proj--g6 '/ce-code-review')"
 

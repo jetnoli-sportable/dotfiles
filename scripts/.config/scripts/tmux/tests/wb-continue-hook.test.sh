@@ -359,6 +359,19 @@ assert_eq "the fresh session's marker holds depth 3" 3 "$(cat "$XDG_STATE_HOME/w
 end_case
 
 # =============================================================================
+echo "# restart chain: the Stop hook checks the cap with its own environment"
+# =============================================================================
+new_case
+live_on
+mkdir -p "$XDG_STATE_HOME/wb/continue/born"; echo 3 >"$XDG_STATE_HOME/wb/continue/born/$SID"
+WB_CONTINUE_CHAIN_CAP=9 arm_req "/ce-code-review"
+assert_eq "a raised cap in the session's env arms at depth 3" "armed 3" "$(state_of "$STEM") $(wbc_get "$STEM" chain_depth)"
+stop_clean
+assert_eq "the hook sends it to ready" ready "$(state_of "$STEM")"
+assert_eq "with the cap reason" "the restart chain reached its cap (depth 3, cap 3); a release starts a new chain" "$(reason_of "$STEM")"
+end_case
+
+# =============================================================================
 echo "# shadow mode (AE7): checks run, nothing restarts"
 # =============================================================================
 new_case

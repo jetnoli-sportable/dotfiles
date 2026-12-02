@@ -62,7 +62,7 @@ Any plain `/wb-save` can be continued later too:
 | The session called it by itself (a build reaching its review, a plan approved for work) | a stage on the automatic list: a read-only code review (`/ce-code-review`, `/compound-engineering:ce-code-review` or `/code-review`, with no arguments or only the read-only ones listed below), `/ce-work` with no argument or one `.md` plan path, or a bare `/haircut` | yes, when the branch tip and working tree are unchanged since the save and you're not looking at the pane; otherwise it waits in the ready list |
 | The session called it by itself | a listed stage with any other argument, or anything else | no, it waits in the ready list |
 | The session declined (you have to act first, e.g. switch the model) | anything | no, it waits in the ready list |
-| A session started by a restart, by itself | a stage on the automatic list | yes, the same way, until 3 automatic restarts have run in a row; the next waits in the ready list |
+| A session started by a restart, by itself | a stage on the automatic list | yes, the same way, until its restart chain depth reaches 3; the next waits in the ready list |
 | A plain `/wb-save` | any or none | no, it's staged for a release |
 
 The read-only arguments are, for `/ce-code-review` and
@@ -81,8 +81,9 @@ one that restarts by itself". What you typed is never checked this way: any
 Before a session-written stage restarts by itself, `wb continue arm` compares git
 with what the save recorded (the request `/wb-save` staged): when the branch tip
 or the working tree changed after the save, the request waits in the ready list
-with that reason. When there is no staged request for the same save, the working
-tree must be clean. The helper and a release check again against the arm's own
+with that reason. A second arm of the same save still compares with the save's own
+snapshot, not the first arm's. When there is no staged request for the same save, the working
+tree must be clean, and a tree git can't read (a missing worktree) counts as not clean. The helper and a release check again against the arm's own
 snapshot, as before.
 
 **The restart chain.** Each automatic restart records how deep its chain is in the
@@ -90,7 +91,9 @@ fresh session's `born/<session-id>` marker: 1 after a restart you typed or
 released, one more after an automatic one. A session at depth 3
 (`WB_CONTINUE_CHAIN_CAP`) can't arm another automatic restart; its continue
 waits with the reason "the restart chain reached its cap", and releasing it
-starts a new chain. The helper's `helper-restarting` log line names the depth.
+starts a new chain. The Stop hook checks the cap again in its own environment,
+so a session can't lift it by setting `WB_CONTINUE_CHAIN_CAP` for its arm. The
+helper's `helper-restarting` log line names the depth.
 
 The fresh Claude is told who wrote the command: its pick-up prints a `Command
 source:` line, "typed by Jet" for your words or "written by the saving session,

@@ -29,7 +29,7 @@ A Claude session that a `/wb-continue` restart (or a release) started. Its first
 prompt is `/wb-resume --continue <request-id>`, and it is recorded in
 `~/.local/state/wb/continue/born/<session-id>`, which holds its restart chain
 depth. A restart-born session may restart itself again by its own choice until
-the chain reaches 3 automatic restarts in a row; a `/wb-continue` Jet types there
+its restart chain depth reaches 3; a `/wb-continue` Jet types there
 still counts as typed and starts a new chain.
 
 ## Unseen output

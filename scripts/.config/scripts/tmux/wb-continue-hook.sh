@@ -235,6 +235,12 @@ wbch_stop() {
       reason="waiting: a scheduled job is pending"
     elif [ -s "$(wb_needs_you_file "$stem")" ]; then
       reason="waiting: a /decide surface is open"
+    elif [ "$(wbc_get "$stem" typed)" != 1 ] && [[ "$(wbc_get "$stem" chain_depth)" =~ ^[0-9]+$ ]] \
+      && [ "$(wbc_get "$stem" chain_depth)" -ge "$(_wbc_chain_cap)" ]; then
+      # Again here, in the hook's own environment: the arm's cap came from the session's.
+      new_state=ready
+      event=hook-ready
+      reason="$(_wbc_cap_reason "$(wbc_get "$stem" chain_depth)" "$(_wbc_chain_cap)")"
     elif [ "$(wbc_get "$stem" typed)" != 1 ] && wbch_looking "$TMUX_PANE"; then
       new_state=ready
       event=hook-ready
