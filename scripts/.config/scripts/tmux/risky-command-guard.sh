@@ -69,11 +69,12 @@
 #     any other kill/pkill/killall, any other rm -r, find -delete
 #     SQL DROP TABLE|DATABASE|SCHEMA, TRUNCATE TABLE (not in git/gh/echo
 #       text)
-#     every gcloud, gsutil and bq call, reads included and inside $( ) too
+#     every gcloud, gsutil and bq call not on the read-only list
+#       (cloud_read_only), inside $( ) too
 #       (`curl -H "…$(gcloud auth print-access-token)"`): the global
-#       CLAUDE.md rule is that live cloud commands are approved one by one;
+#       CLAUDE.md rule is that live cloud writes are approved one by one;
 #       `command -v gcloud` is only a lookup and passes
-#       (a Google Cloud SDK container too)
+#       (a Google Cloud SDK container always asks)
 #     terraform/tofu test (run blocks apply by default), terraform init
 #       -migrate-state/-force-copy
 #     kubectl writes and runs (apply, create, patch, edit, scale, delete,
@@ -319,6 +320,49 @@ moves_into_scratch() {
     case "$dest" in /tmp/claude-*|/tmp/compound-engineering-*|"$HOME/.cleanroom"*) return 0 ;; esac
   done
   return 1
+}
+
+# A cloud CLI call that only reads: true when it may run without asking.
+# gcloud: a read verb among the positional words and no write verb anywhere,
+# so a resource named "list" after "delete" still asks. gsutil and bq: the
+# first positional word is the verb. Flags that take a value are skipped so
+# the value isn't read as a verb; anything unclear asks.
+cloud_read_only() {
+  local tool="$1" a pos=() dry=0 skip=0
+  shift
+  for a in "$@"; do
+    if [ $skip = 1 ]; then skip=0; continue; fi
+    case "$a" in
+      *"$SUBST"*) return 1 ;;
+      --dry_run|--dry-run|--dry_run=true) dry=1 ;;
+      --*=*) ;;
+      --project|--account|--region|--zone|--location|--format|--filter|--configuration|--impersonate-service-account|--limit|--sort-by|--page-size|--verbosity|--project_id|--dataset_id|--max_results|-u|-o|-p|-n) skip=1 ;;
+      -*) ;;
+      *) pos+=("$a") ;;
+    esac
+  done
+  [ ${#pos[@]} -gt 0 ] || return 1
+  case "$tool" in
+    gcloud)
+      local read=0
+      for a in "${pos[@]}"; do
+        case "$a" in
+          list|describe|get-iam-policy|ls|read|get-value|info|version|list-grantable-roles|tail) read=1 ;;
+          delete|create|update|deploy|set|unset|add|remove|ssh|scp|execute|import|export|patch|enable|disable|start|stop|reset|resize|cancel|submit|call|publish|cp|mv|rm|rsync|login|revoke|activate-service-account|configure-docker|print-access-token|print-identity-token|access|set-iam-policy|add-iam-policy-binding|remove-iam-policy-binding|suspend|resume|restart|restore|rollback|promote|failover|undelete|apply|attach|detach|connect|proxy|tunnel|upload|download|sign-url|generate|replace|move|clone|wait|init) return 1 ;;
+        esac
+      done
+      [ $read = 1 ] ;;
+    gsutil)
+      case "${pos[0]}" in ls|du|stat) return 0 ;; esac
+      return 1 ;;
+    bq)
+      case "${pos[0]}" in
+        ls|show) return 0 ;;
+        query) [ $dry = 1 ] ;;
+        *) return 1 ;;
+      esac ;;
+    *) return 1 ;;
+  esac
 }
 
 check_segment() {
@@ -600,7 +644,8 @@ check_segment() {
       flag ask "the command word comes from \$( ) or backticks, so the guard can't see what runs"
       ;;
     gcloud|gsutil|bq)
-      flag ask "$w acts on live cloud accounts with Jet's credentials, so every call is confirmed, reads included; prefer handing Jet the exact command, what it does, read-only or mutating, which project, and what to paste back"
+      cloud_read_only "$w" "$@" ||
+        flag ask "$w acts on live cloud accounts with Jet's credentials; only the read-only list (gcloud list/describe/get-iam-policy/ls/read/get-value/info/version, gsutil ls/du/stat, bq ls/show and query --dry_run) runs unasked. Prefer handing Jet the exact command, what it does, read-only or mutating, which project, and what to paste back"
       ;;
     kubectl)
       # skip global options (and the values some take) to reach the verb

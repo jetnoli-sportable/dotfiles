@@ -326,30 +326,43 @@ expect allow 'terraform plan -target=module.apply_jobs'
 expect allow 'grep -rn "terraform apply" docs/'
 expect allow "git commit -m 'never run terraform apply from an agent'"
 
-# --- gcloud / gsutil / bq: every call is confirmed, reads included ----------
+# --- gcloud / gsutil / bq: reads on the list pass, everything else asks ----
 expect ask   'gcloud run jobs delete pp-job --region europe-west2'
-expect ask   'gcloud projects list'
-expect ask   'gcloud config get-value project'
+expect allow 'gcloud projects list'
+expect allow 'gcloud run jobs describe pp-job --region europe-west2 --format json'
+expect allow 'gcloud config get-value project'
+expect allow 'gcloud --project p logging read "severity>=ERROR" --limit 20'
+expect allow 'gcloud projects get-iam-policy p'
 expect ask   'gcloud --version'
+expect ask   'gcloud compute instances delete list'
+expect ask   'gcloud config set project p'
+expect ask   'gcloud secrets versions access latest --secret s'
+expect ask   'gcloud auth print-access-token'
+expect ask   'gcloud run jobs execute pp-job'
 expect ask   'gsutil rm gs://b/x'
-expect ask   'gsutil ls gs://b'
+expect allow 'gsutil ls gs://b'
+expect allow 'gsutil -m du -s gs://b'
+expect ask   'gsutil cp gs://b/x .'
 expect ask   'bq rm -f proj:ds.table'
-expect ask   'bq ls'
+expect allow 'bq ls'
+expect allow 'bq --project_id=p show ds.table'
 expect ask   'bq query --use_legacy_sql=false "SELECT 1"'
-expect ask   '/usr/lib/google-cloud-sdk/bin/gcloud auth list'
+expect allow 'bq query --dry_run --use_legacy_sql=false "SELECT 1"'
+expect allow '/usr/lib/google-cloud-sdk/bin/gcloud auth list'
+expect ask   'gcloud run jobs describe $(cat name)'
 expect ask   'curl -H "Authorization: Bearer $(gcloud auth print-access-token)" https://example.com/v1/x'
 expect ask   'TOKEN=$(gcloud auth print-access-token); curl -H "Authorization: Bearer $TOKEN" https://x'
 expect ask   'curl -H "Authorization: Bearer `gcloud auth print-access-token`" https://x'
-expect ask   'env CLOUDSDK_CORE_PROJECT=p gcloud compute instances list'
-expect ask   'timeout 30 gcloud storage ls'
-expect ask   "bash -c 'gcloud projects list'"
-expect ask   'gcloud projects list | head'
-expect ask   'sudo -u svc gsutil ls'
+expect allow 'env CLOUDSDK_CORE_PROJECT=p gcloud compute instances list'
+expect allow 'timeout 30 gcloud storage ls'
+expect ask   "bash -c 'gcloud projects delete p'"
+expect allow 'gcloud projects list | head'
+expect ask   'sudo -u svc gsutil rm gs://b/x'
 expect allow 'command -v gcloud'
 expect allow 'which gcloud bq gsutil'
 expect allow 'grep -rn gcloud scripts/'
 expect allow "git commit -m 'document the gcloud auth print-access-token rule'"
-expect allow 'echo "run: gcloud projects list"'
+expect allow 'echo "run: gcloud projects delete p"'
 
 # --- forms the code review (2026-11-06) found slipping past -------------
 # --- $( ) before the verb splits the terraform command (adversarial, P1)
@@ -372,10 +385,10 @@ expect deny  'git commit -F - <<EOF
 run `terraform apply` after merge
 EOF'
 expect allow 'cat > notes <<'\''EOF'\''
-$(gcloud projects list)
+$(gcloud projects delete p)
 EOF'
 # --- backslash before the command word (pre-existing parser gap)
-expect ask   '\gcloud projects list'
+expect ask   '\gcloud projects delete p'
 expect deny  '\terraform apply'
 # --- terraform verbs and flags not on the deny list
 expect deny  'terraform workspace delete -force staging'
@@ -386,12 +399,12 @@ expect deny  'terraform state push -force x.tfstate'
 expect allow 'terraform apply -help'
 expect deny  'TF_CLI_ARGS_plan=-lock=false terraform plan'
 # --- wrappers that run their argument as a command
-expect ask   'env -S '\''gcloud projects list'\'''
+expect ask   'env -S '\''gcloud projects delete p'\'''
 expect deny  'env -S "terraform apply"'
-expect ask   'echo '\''gcloud projects list'\'' | bash'
+expect ask   'echo '\''gcloud projects delete p'\'' | bash'
 expect deny  'bash <<< '\''terraform apply'\'''
-expect ask   'script -qc '\''gcloud projects list'\'' /dev/null'
-expect ask   'direnv exec . gcloud projects list'
+expect ask   'script -qc '\''gcloud projects delete p'\'' /dev/null'
+expect ask   'direnv exec . gcloud projects delete p'
 expect deny  'direnv exec . terraform apply'
 expect deny  'flock /tmp/tf.lock terraform apply'
 expect deny  'systemd-run --user --scope terraform apply'
@@ -399,13 +412,13 @@ expect deny  'nix-shell --run "terraform apply"'
 expect deny  'parallel terraform -chdir={} apply ::: a b'
 expect deny  'terragrunt apply'
 expect deny  'docker run --rm -v "$PWD":/w -w /w hashicorp/terraform:1.9 apply'
-expect ask   'cat <(gcloud projects list)'
-expect ask   'g"cloud" projects list'
+expect ask   'cat <(gcloud projects delete p)'
+expect ask   'g"cloud" projects delete p'
 expect deny  'terraform '\''apply'\'''
 # --- the new `command -v` lookup shortcut must stay narrow (testing)
-expect ask   'command -v gcloud && gcloud projects list'
-expect ask   'command gcloud projects list'
-expect ask   'command -p gcloud projects list'
+expect ask   'command -v gcloud && gcloud projects delete p'
+expect ask   'command gcloud projects delete p'
+expect ask   'command -p gcloud projects delete p'
 # --- a substitution as the command word: the guard can't see what runs
 expect ask   '$(cat cmd.txt) --now'
 expect deny  'export TF_CLI_ARGS="-auto-approve"'
@@ -467,26 +480,26 @@ expect deny  'docker run -it --rm -e TF_LOG=debug hashicorp/terraform import a.b
 expect deny  'docker container run -p8080:80 --rm hashicorp/terraform apply'
 expect deny  'podman run --rm hashicorp/terraform:1.9 apply'
 expect deny  'docker run --rm opentofu/opentofu:1.8 apply'
-expect ask   'docker run --rm gcr.io/google.com/cloudsdktool/cloud-sdk:slim gcloud projects list'
+expect ask   'docker run --rm gcr.io/google.com/cloudsdktool/cloud-sdk:slim gcloud projects delete p'
 expect allow 'docker run --rm --name terraform alpine echo hi'
 expect allow 'docker run --rm -v "$PWD":/w -w /w hashicorp/terraform:1.9 plan'
 # --- eval of $( ) keeps asking; env $( ) only sets variables (Jet, 2026-11-08)
 expect ask   'eval "$(ssh-agent -s)"'
 expect allow 'env $(cat .env | xargs) node app.js'
-expect ask   'env $(cat .env | xargs) gcloud projects list'
+expect ask   'env $(cat .env | xargs) gcloud projects delete p'
 # --- quoted code for runuser -c and parallel
 expect deny  "runuser -l jet -c 'terraform apply'"
 expect deny  "parallel 'terraform -chdir={} apply' ::: a b"
-expect ask   "parallel 'gcloud projects describe {}' ::: p1 p2"
+expect ask   "parallel 'gcloud projects delete {}' ::: p1 p2"
 expect allow "parallel 'wc -l {}' ::: a b"
 # --- text piped to a shell, with flags or redirects after it, or unquoted
 expect deny  "echo 'terraform apply' | bash -s"
 expect deny  "echo 'terraform apply' | bash -x"
 expect deny  "echo 'terraform apply' | bash 2>&1 | tee run.log"
 expect deny  "printf '%s\n' 'terraform apply' | bash"
-expect ask   "printf '%s\n' 'gcloud projects list' | bash"
+expect ask   "printf '%s\n' 'gcloud projects delete p' | bash"
 expect deny  'echo terraform apply -auto-approve | bash'
-expect ask   'echo -n gcloud projects list | sh'
+expect ask   'echo -n gcloud projects delete p | sh'
 expect allow "echo 'terraform apply' | grep apply"
 expect allow 'echo terraform apply | tee note.txt'
 expect allow "echo 'terraform apply' | bash -c 'cat'"
@@ -501,8 +514,8 @@ expect deny  'taskset -c 0-3 terraform apply'
 expect deny  'runuser -u svc terraform apply'
 expect deny  'unbuffer terraform apply'
 expect deny  'chronic terraform apply'
-expect ask   "flock /tmp/l -c 'gcloud projects list'"
-expect ask   "sg grp -c 'gcloud projects list'"
+expect ask   "flock /tmp/l -c 'gcloud projects delete p'"
+expect ask   "sg grp -c 'gcloud projects delete p'"
 expect deny  'terragrunt run-all apply'
 expect deny  'terragrunt run -- apply'
 expect allow 'terragrunt run-all plan'
@@ -546,10 +559,10 @@ expect deny  "\\bash <<'EOF'
 terraform apply
 EOF"
 expect ask   "direnv exec . bash <<'EOF'
-gcloud projects list
+gcloud projects delete p
 EOF"
 expect ask   "flock /tmp/l bash <<'EOF'
-gcloud projects list
+gcloud projects delete p
 EOF"
 expect allow "timeout 600 cat <<'EOF'
 terraform apply
@@ -575,7 +588,7 @@ expect deny  'terragrunt destroy-all'
 expect allow 'terragrunt --log-level debug plan'
 # text handed to tmux to run
 expect deny  "tmux new-window -d 'terraform apply'"
-expect ask   "tmux run-shell 'gcloud projects list'"
+expect ask   "tmux run-shell 'gcloud projects delete p'"
 expect deny  "tmux send-keys -t x 'terraform apply' Enter"
 expect deny  'tmux new-window -d terraform apply'
 expect allow "tmux new-window -d 'htop'"
@@ -590,8 +603,8 @@ expect deny  'docker exec -it tf-runner terraform apply'
 expect deny  'docker exec tfbox terraform apply'
 expect deny  'docker exec -e TF_LOG=debug -w /src tfbox terraform apply'
 expect allow 'docker exec tfbox terraform plan'
-expect ask   'docker run --rm my-tools:latest gcloud projects list'
-expect ask   'docker run --rm my-registry/ops-tools gcloud projects list'
+expect ask   'docker run --rm my-tools:latest gcloud projects delete p'
+expect ask   'docker run --rm my-registry/ops-tools gcloud projects delete p'
 expect deny  'mise exec -- terraform apply'
 expect deny  'mise exec terraform@1.9 -- terraform apply'
 expect deny  'asdf exec terraform apply'
@@ -625,7 +638,7 @@ EOF"
 # & inside source <( ) looped forever (patsub_replacement), so the hook timed
 # out, and a timed-out hook doesn't block
 expect deny  'source <(echo a && terraform apply)'
-expect ask   'source <(echo hi && gcloud projects list)'
+expect ask   'source <(echo hi && gcloud projects delete p)'
 expect allow 'source <(kubectl completion bash 2>&1)'
 expect allow 'source <(grep -v x f && echo y)'
 # options whose value is optional bind only as --opt=value; they used to eat
@@ -633,8 +646,8 @@ expect allow 'source <(grep -v x f && echo y)'
 expect deny  'echo x | xargs --replace terraform -chdir={} apply'
 expect deny  'xargs --max-lines terraform apply'
 expect ask   'xargs --eof gcloud x'
-expect ask   'watch --differences gcloud compute instances list'
-expect ask   'watch -d gcloud compute instances list'
+expect ask   'watch --differences gcloud compute instances delete i'
+expect ask   'watch -d gcloud compute instances delete i'
 # a heredoc reaching a shell through a filter stage
 expect deny  "cat <<'EOF' | tee run.log | bash
 terraform apply
