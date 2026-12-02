@@ -8,14 +8,11 @@ implementation.
 
 ## Why a script, not prose
 
-The tmux open/wait recipe used to be prose copied into several places
-(decision-buffer, wb-breakdown, wb-jira-create; the first two since
-retired) plus one real
-implementation (`wb_open_buffer()` in `scripts/.config/scripts/tmux/wb.sh`).
-One executable implementation now backs all of them; the other skills call
-this script instead of repeating the recipe. It moved here from the retired
-`decision-buffer` skill in Nov 2026. `/decide`'s own buffer does not use it:
-that one is `wb decide-buffer` (see `../SKILL.md`, section 3).
+The tmux open/wait recipe is fragile, so one executable implementation backs
+every caller (`wb_open_buffer()` in `scripts/.config/scripts/tmux/wb.sh`,
+`/wb-jira-create`, `/artifact-summary`) instead of each repeating it in prose.
+`/decide`'s own buffer does not use it: that one is `wb decide-buffer` (see
+`../SKILL.md`, section 3).
 
 ## The five modes
 
@@ -32,10 +29,9 @@ mode):
 | `--direct` | `wb.sh`'s own non-agent callers (`wb_open_buffer` outside tmux, sweep-review call sites) | yes, synchronously in the calling shell | **no** | no |
 | `--reattach` | any caller resuming an interrupted `--tmux` wait | yes (`tmux wait-for` again), or returns immediately if the wait shouldn't resume | rewrites nothing; only deletes the state file on completion | yes, while re-waiting |
 
-`--direct` exists only to reproduce `wb_open_buffer()`'s pre-existing
-non-tmux branch (`scripts/.config/scripts/tmux/wb.sh:2800-2802`) exactly —
-same synchronous block, no state, no pane marker — for callers that were
-never agent-driven and have nothing to reattach to. Don't route an
+`--direct` is what `wb_open_buffer()` in `scripts/.config/scripts/tmux/wb.sh`
+calls outside tmux: a synchronous block, no state, no pane marker, for
+callers that were never agent-driven and have nothing to reattach to. Don't route an
 agent-driven open through `--direct`; it has no way to signal an agent
 that was told to end its turn.
 

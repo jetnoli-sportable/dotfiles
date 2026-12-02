@@ -111,9 +111,9 @@ not a shorter copy.
 Apply the global output rules:
 
 - Every identifier gets a plain description. A ticket, PR, commit, task
-  slug, or link is never shown bare ("the BigQuery delivery explainer
-  (`https://claude.ai/artifact/…`)", "dropping the unread BigQuery outputs
-  (SW-6702)").
+  slug, or link is never shown bare ("the book-holds rollout explainer
+  (`https://claude.ai/artifact/…`)", "dropping the unused export tables
+  (ABC-123)").
 - Define a term the page uses as jargon at first use.
 - Don't point back to earlier chat ("the caveat above"); each bullet stands
   on its own.

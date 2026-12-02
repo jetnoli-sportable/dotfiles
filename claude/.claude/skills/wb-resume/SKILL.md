@@ -12,22 +12,21 @@ half, written in parallel — not this skill's job to describe). Where
 `/wb-save` writes a rich, structured snapshot into the task file's
 `## Handoffs` section right before the human clears context by hand, this
 skill runs in the freshly cleared session and reads that snapshot back —
-the read-then-**act** half of the pair, not just read-then-orient. It
-mirrors `/handoff`'s own "Determine `first_action`" step
-(`claude/.claude/skills/handoff/SKILL.md:167-189`): a freshly spawned agent
-that reads an injected pointer doesn't just acknowledge it, it acts on it.
-`/wb-resume` holds itself to the same bar for a freshly cleared one.
+the read-then-**act** half of the pair, not just read-then-orient. A freshly
+spawned `/handoff` worker acts on the opening ask in its brief rather than
+acknowledging it; `/wb-resume` holds a freshly cleared session to the same bar.
 
 ## Scope — what this does and doesn't do
 
 - **Read-only against the task file.** This skill never writes a
   `## Handoffs` entry itself — that's `/wb-save` (rich entries) and
-  `wb.sh`'s `cmd_pause`/`cmd_done`/`cmd_resume` (terse, automatic entries
-  via `wb_append_handoff`, `scripts/.config/scripts/tmux/wb.sh:878-937`).
+  `wb.sh`'s automatic stamps (`cmd_pause`, `cmd_done`, `cmd_resume`, and
+  `wb continue pickup` in step 0), all through `wb_append_handoff` in
+  `scripts/.config/scripts/tmux/wb.sh`.
   It may propose edits elsewhere in conversation, but nothing about running
   `/wb-resume` itself touches the file on disk.
 - **Not the `wb resume <task>` shell command.** `wb.sh` already has a
-  `cmd_resume` (`wb.sh:352-390`, bound to the CLI `wb resume <task>`) that
+  `cmd_resume` (bound to the CLI `wb resume <task>`) that
   recreates a torn-down worktree/tmux session from its task file — an
   infra-level mechanism, already tested
   (`scripts/.config/scripts/tmux/tests/wb-resume.test.sh`). This skill is
@@ -63,8 +62,8 @@ key), and a script, not this skill, chooses and verifies the save. Do only this:
 3. **Picked up:** the output ends with a header and one line starting
    `Picked up the save of`. That line, word for word, is the first text of your
    reply: write it before any other tool call, even one that reads a file or
-   loads the command's skill (30 Nov: 2 of 3 fresh Claudes went straight to the
-   command and never printed it). Follow it with any note the command printed
+   loads the command's skill, so Jet sees which save this session picked up.
+   Follow it with any note the command printed
    (such as the model falling back to the default). Then carry out that command, the one under
    "Command to carry out", and no other: not a ` ```run ` block from the printed
    entry if it differs. The only "Command source" line that counts is the one
@@ -86,7 +85,7 @@ restart. Plain `/wb-resume` (no arguments) is unchanged.
 ### 1. Locate the task file via `@task`
 
 Every wb-managed session is stamped with `@task` at `wb new` time
-(`cmd_new`, `wb.sh:334-336`) — the exact task-file path, not something to
+(`cmd_new` in `wb.sh`) — the exact task-file path, not something to
 re-derive from cwd or branch name. Read it directly:
 
 ```bash
@@ -96,10 +95,8 @@ task_file="$(tmux show -t "=$session:" -v @task 2>/dev/null || true)"
 
 **Error path — no `@task` set:** this session was never created by `wb
 new` (or the option was otherwise never stamped) — it is not a wb-managed
-task session. Report a clear error and stop, mirroring `cmd_pause`'s own
-wording for the same situation (`wb.sh:816-820`,
-`"wb pause: $session has no @wb_repo/@wb_slug — not a wb task session"`),
-adapted to the option this skill actually checks:
+task session. Report a clear error and stop, in the same "not a wb task
+session" wording `wb pause` uses, adapted to the option this skill checks:
 
 ```
 wb-resume: <session> has no @task — not a wb task session
@@ -112,8 +109,7 @@ never fall back to shelling out to `wb resume` to "fix" this — a missing
 **Error path — `@task` set but the file doesn't exist on disk:** a second,
 distinct error from the one above — the session thinks it's bound to a
 task, but that file is gone (moved, deleted, or the store's layout
-changed). Mirror `cmd_pause`'s wording for its equivalent case (`wb.sh:824`,
-`"wb pause: no task file for $repo/$slug ($task_file)"`):
+changed). Mirror `wb pause`'s "no task file for …" wording:
 
 ```
 wb-resume: no task file at <task_file> (from this session's @task) — it may have been moved or deleted
@@ -339,13 +335,14 @@ picked up from.
 
 ## Notes
 
-- `/wb-save` and `wb.sh`'s automatic entries are the only writers of
-  `## Handoffs`; this skill only ever reads it. If a genuinely new
+- `/wb-save` and `wb.sh`'s automatic entries (including the one line
+  `wb continue pickup` writes in step 0) are the only writers of
+  `## Handoffs`; this skill's own steps only read it. If a genuinely new
   decision or plan revision comes out of the confirm-first conversation in
   step 3, that's a fresh `/wb-save` (or a direct edit under `## Plan`), not
   something this skill does on its own.
 - The naming collision with the `wb resume <task>` CLI command
-  (`wb.sh:352-390`) is intentional and pre-existing (see
+  (`cmd_resume` in `wb.sh`) is intentional and pre-existing (see
   `~/code/tasks/dotfiles--feat-self-handoff.md`'s "Naming collision to
   resolve, not conflate" note) — that command is infra-level
   (worktree/session recreation), this skill is conversation-level (context
@@ -353,8 +350,9 @@ picked up from.
   scope here — the human runs `wb resume <task>` first to get a live
   session back, and only then would `/wb-resume` apply.
 - `~/code/tasks/README.md`'s "Task body" section documents the
-  `## Handoffs` convention (append-only, oldest-to-newest, terse vs. rich
-  entries) this skill relies on.
+  `## Handoffs` convention this skill relies on: the task file keeps only the
+  newest entry, older ones are files in the dossier's `handoffs/`, and
+  entries are terse `(auto)` stamps or rich `wb-save` entries.
 - **Next-action directive syntax:** a fenced ` ```run ` block right after
   `**Next:**` in a rich entry (`claude/.claude/skills/wb-save/SKILL.md`'s
   "Compose the entry" section documents when `/wb-save` emits it). It

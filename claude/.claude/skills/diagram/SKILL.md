@@ -5,12 +5,9 @@ description: "Use when Jet types /diagram or asks for a diagram, architecture pi
 
 # /diagram
 
-Formats were chosen in a trial that drew the same diagrams in D2,
-Structurizr, Excalidraw and hand-written SVG (JetNoLi/dotfiles PR #11, the
-Mac's original of this skill). Hand-written SVG reads best but costs about
-4× D2's tokens and needs a check against a render. D2 lays itself out and
-its source is short and diffable. Jet doesn't want Mermaid, even where
-another skill suggests it.
+Hand-written SVG reads best but costs about 4× D2's tokens and needs a
+check against a render. D2 lays itself out and its source is short and
+diffable. Jet doesn't want Mermaid, even where another skill suggests it.
 
 Arguments: `$ARGUMENTS` (what to draw, or nothing to ask)
 

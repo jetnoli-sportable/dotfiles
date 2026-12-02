@@ -5,9 +5,9 @@ description: "Use when Jet types /weekly-review or says \"run the weekly review\
 
 # Weekly review
 
-The single ceremony that replaces the three dated clocks that lapsed for seven weeks in
-`docs/ceremonies.md`. `/park` ([[park]]) is capture; this skill is the review half — it
-also absorbs `/parked-items`' reconciliation (R6) and `/hindsight`'s process-retro framing.
+The weekly ceremony. `/park` ([[park]]) is capture; this skill is the review half: it
+reconciles the task store against git, triages the week's captured entries, and runs a
+short process retro.
 
 ## Evidence, in this fixed order
 
@@ -20,8 +20,7 @@ runs is whatever `~/.config/scripts/tmux/wb.sh` links to. Check with `readlink -
 the main checkout, say so in the Retro and confirm that branch doesn't change
 `wb week` or `wb reconcile` before relying on it.
 
-**1. `wb reconcile --machine`** — task-store/git worktree drift, machine-readable (R6,
-first evidence step, replacing `/parked-items`' reconciliation). Parse per
+**1. `wb reconcile --machine`** — task-store/git worktree drift, machine-readable. Parse per
 `scripts/.config/scripts/tmux/wb.sh`'s own header comment on `--machine`: an `orphan`
 row's fifth field is a merge status, a `missing` row's fifth field is a task-file path —
 NOT the same meaning, don't conflate them.
@@ -38,8 +37,7 @@ verdict); an empty set needs no mention.
 every `- [ ]` entry per section and marks it reviewed in the same call:
 
 ```bash
-WB="$DOTFILES/scripts/.config/scripts/tmux/wb.sh"
-record="$("$WB" week record)"
+record="$(wb week record)"
 ```
 
 `$record` now holds the raw entries under each of the four capture-doc sections
@@ -52,11 +50,11 @@ removed from it — `$record` is their durable copy now).
 the "Previous record" line `wb week record` just printed (or `none` on the first-ever
 run). If one exists, read its "Actioned vs. carried over" section for the task refs it
 seeded, then check each: `status: done`? A merged PR (`gh pr list --state merged` /
-`wb reconcile`'s orphan rows already surface merged branches)? This is R5 — the review
+`wb reconcile`'s orphan rows already surface merged branches)? The review
 opens by checking whether last week's accepted increments actually shipped, not just
 trusting the plan.
 
-**4. Skill-usage counts** — reproducible per-skill counts with stated blind spots (R29):
+**4. Skill-usage counts** — reproducible per-skill counts with stated blind spots:
 
 ```bash
 scripts/.config/scripts/skill-usage.sh --skills-dir claude/.claude/skills --since <YYYY-MM-DD>
@@ -72,9 +70,8 @@ count in a suggestion.
 
 ## Classify each capture entry
 
-For every entry gathered in evidence step 2, classify it and state the classification —
-this is D2's judge-and-say-so-in-one-line contract, applied per item rather than to the
-whole run:
+For every entry gathered in evidence step 2, classify it and state the classification
+in one line:
 
 | Classification | Routes to |
 |---|---|
@@ -90,14 +87,13 @@ consider something settled we can ask that during the review").
 
 ## Present on the /decide page
 
-**Never an nvim buffer** — the parent plan's own live-use Follow-ups are explicit that a
-50+-row-capable format needs a page. Build a `verdicts` spec as
+**Never an nvim buffer**: the review can run past 50 rows, which needs a page. Build a `verdicts` spec as
 `claude/.claude/skills/decide/references/page-spec.md` describes and publish it through
 `/decide`'s page path (`claude/.claude/skills/decide/SKILL.md`, section 4 "The page":
 `wb decide-path --page <slug>`, `wb decide-spec-check`, publish, `wb decide-open page`).
 Build one row per Task-idea/Skill-idea candidate (Retro-routed
 grievances/workflow items don't need a row — they're narrative, not a decision — unless
-one implies a concrete action worth a verdict too). Cap candidate rows at **five** (R4) —
+one implies a concrete action worth a verdict too). Cap candidate rows at **five** —
 if classification produced more, pick the five most load-bearing and note the rest
 explicitly as carried over to next week's capture doc rather than silently dropped.
 After a long gap (W47 came nine weeks after W38), propose in chat first: entries
@@ -114,8 +110,9 @@ End the turn with the link, as `/decide` says. When Jet submits, read the answer
 way `/decide`'s "Reading the answers" does (`ArtifactData` `answers` plus
 `meta/submitted`). "Carried over" means not accepted: a row Jet left alone counts only
 when he ticked "accept the remaining suggestions" (unticked by default), and a row with
-a note and no choice is unanswered. Rows carried over join the carry-over list in the
-record, not the seeding step.
+a note and no choice is answered by its note (status `noted`): read the note as his
+answer and apply no suggestion to that row. Rows carried over join the carry-over list
+in the record, not the seeding step.
 
 This skill takes the answers back and records them in its own per-week output record
 (below) rather than as `/decide`'s one summary decision per round; seeding still goes
@@ -128,10 +125,10 @@ locked-verb calls — `wb new` has no `--tags` flag, so tagging is always a seco
 
 ```bash
 # "Seed as prospective task":
-task_file="$("$WB" new --prospective "$repo" "$slug")"
+task_file="$(wb new --prospective "$repo" "$slug")"
 # "Seed as planned task":
-task_file="$("$WB" new --planned "$repo" "$slug")"
-"$WB" set "$repo--$slug" tags weekly-review
+task_file="$(wb new --planned "$repo" "$slug")"
+wb set "$repo--$slug" tags weekly-review
 ```
 
 Never use the Edit or Write tool on a file under `$TASKS_DIR` directly for this — creation
@@ -143,16 +140,15 @@ composed/interpolated string).
 
 `wb week record` already minted `$record` with placeholder `## Retro`, `## Sprint
 planning`, and `## Actioned vs. carried over` sections (each reading `(filled in by
-/weekly-review)`). Edit that file (a plain doc under `weeks/`, not a task file — outside
-the locked-verb requirement, same as `/parked-items`' own review file) to replace those
+/weekly-review)`). Edit that file (a plain doc under `weeks/`, not a task file, so outside
+the locked-verb requirement) to replace those
 placeholders with:
 
 - **Retro** — every Grievance/Workflow-improvement item, one line each, plus what — if
   anything — a `What's working` entry settled this round (asked, not assumed).
 - **Sprint planning** — the page's resolved rows: what was seeded (task ref),
   what was dropped (one-line why), what was already covered (link the existing task).
-- **Actioned vs. carried over** — the two numbers U9's acceptance criterion wants
-  recorded in every record: (1) suggestions accepted vs. dropped, (2) suggestions already
+- **Actioned vs. carried over** — two numbers recorded in every record: (1) suggestions accepted vs. dropped, (2) suggestions already
   covered by an existing task (the review's duplicate rate) — plus the >5-candidate
   carry-over list from the page step, if any.
 
@@ -163,8 +159,7 @@ placeholders with:
 - `wb week append`/`wb week record`/`wb new`/`wb set` are the only writers this skill
   ever calls — never a raw Edit/Write against `$TASKS_DIR` task files. The week record
   itself is the one exception (see "Emit the output record" above).
-- The ceremony stays **manually invoked** — no calendar/hook trigger — until it proves
-  itself across a few real runs (parent plan's own Scope Boundaries).
+- The ceremony is started by hand, prompted by `wb done`'s due nudge; no calendar or
+  hook runs it.
 - If suggestion counts or duplicate rates trend toward "nothing new surfaced" over a few
-  weeks, that's the signal to reconsider the ceremony, not to automate it harder — see
-  the plan's own Risks section and its dated week-3 re-evaluation task.
+  weeks, that's the signal to reconsider the ceremony, not to automate it harder.

@@ -44,9 +44,8 @@ wb week append "<section>" "<note>"
 | `Notes` | Anything that doesn't fit the other three |
 
 Pass `<note>` (and `<section>`) as **separate argv values to `wb week append`** — never
-compose them into a single interpolated shell string. This is the PR #52 finding:
-free text containing a `"` or `#` breaks a composed string but round-trips fine as a
-plain argument.
+compose them into a single interpolated shell string: free text containing a `"` or
+`#` breaks a composed string but round-trips fine as a plain argument.
 
 Then confirm: `Parked (not work-shaped) to "<section>": "<note>"`.
 
@@ -67,8 +66,7 @@ store write, so — unlike the capture doc — this always asks before creating 
 ## Notes
 
 - `wb week append`/`wb new --prospective` are the ONLY writers — never hand-edit the
-  capture doc or a task file directly, and never route through the retired
-  `~/.claude/parked-items/ledger.jsonl` (gone — see [[weekly-review]]).
+  capture doc or a task file directly.
 - Do not dedupe or edit existing capture-doc entries here — that is `/weekly-review`'s
   job (it marks each entry reviewed as it rolls it into a week record).
 - `wb week path` prints the capture doc's path if you need to check what's already

@@ -90,10 +90,10 @@ already spun into a task mid-session doesn't get a duplicate.
 `/quick-wins`' three axes (`quick-wins/SKILL.md`, "effort · isolation ·
 ownership"): a small change whose shape is already settled, in this task's own
 repo with nothing it waits on, and not owned by someone else's ticket or open
-PR. When all three hold, offer to do it now, before the wind-down, in one line
-("<thread> is a one-liner here; do it now instead of filing it?"). On a yes, do
-it and commit it with the session's other work; it then needs no home below.
-On a no, or when any axis fails or is unclear, route it as below.
+PR. When all three hold, do it now, before the wind-down, and say so in one
+line ("<thread> is a one-liner here; doing it now instead of filing it"). Commit
+it with the session's other work; it then needs no home below. When any axis
+fails or is unclear, route it as below.
 
 For each thread that is left, pick one of two homes — **default to
 the lighter one** when genuinely unsure:
@@ -266,8 +266,8 @@ is right, not just a flag on the same one:
   `wb done` relay below.
 - **Exit non-zero (no open PR, or the probe couldn't tell):** fall through
   to the ordinary `wb done` wind-down:
-  - **Every open follow-up gets closed or moved first** (Jet, 28 Nov 2026):
-    a done task keeps no open items. Run `wb followups <task>` and give each
+  - **Every open follow-up gets closed or moved first:** a done task keeps
+    no open items. Run `wb followups <task>` and give each
     remaining item one disposition: **done** (`wb followup-done <task> <ref>
     "<how>"`), **moot** (`wb followup-done <task> <ref> "dropped: <why>"`), or
     **moved** to the task that should own it (`wb append <other> Follow-ups -`
@@ -336,9 +336,8 @@ Used when the user asks to wind down a finished worker, a batch of workers
 picker's list.
 
 - **Pass `--close` by default.** Without it `wb done` removes the worktree
-  but leaves the session idle; the 2026-10-18 batch left 14 idle sessions
-  that way for five days. Leave it off only when the user says to keep that
-  session.
+  but leaves the session idle, and idle sessions pile up unnoticed. Leave it
+  off only when the user says to keep that session.
 - **Never close the caller's own session as part of a batch.** Compare each
   target with `tmux display-message -p '#S'`; a match is the own-session
   case above, and `--close` then needs the user's explicit ask.

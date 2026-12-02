@@ -46,13 +46,13 @@ that sounds off or incomplete here.
 
 - **Four-doc division** (`README.md#what-goes-where-concepts-vs-task-vs-dossier`)
   — a task family splits truth across four docs, each answering a different
-  question: `CONCEPTS.md` (dossier) = "what's true right now" (rewritten in
+  question: `concepts.md` (dossier) = "what's true right now" (rewritten in
   place, corrections name what they supersede); the decision log
   (`logs/decisions/*.md`) = "why X over Y" (append-only, immutable);
   dossier/reasoning docs = "how did we figure this out" (freely expanded,
   disposable once a fact settles); the task file = "what's the status of
   this work, right now" (continuously updated, closes on completion). Rule
-  of thumb: behaves → fact → `CONCEPTS.md`; argument → reasoning → dossier;
+  of thumb: behaves → fact → `concepts.md`; argument → reasoning → dossier;
   progress → task file.
 - **Source of truth** (`README.md#the-store-is-the-source-of-truth-html-is-generated`)
   — the store as a whole is the source of truth: task files own status and
@@ -81,8 +81,8 @@ that sounds off or incomplete here.
   autonomous-loop programme).
 - **Required domain tags** (`README.md#required-domain-tags`) — `data-access`
   for anything touching auth/authz/org-team-scoping/visibility filtering;
-  `state-management` for anything touching `grid_iron.go`/`match_mode.go`/
-  session-info flows. Additive — apply alongside other tags, never instead.
+  `state-management` for anything touching the state-machine files and
+  session-info flows that section names. Additive — apply alongside other tags, never instead.
 - **Parent/child tasks** (`README.md#parentchild-tasks`) — a parent
   coordinates one or more children and is itself session-less (placeholder
   `repo:`, never `wb new`'d into its own worktree); each child points back
@@ -101,7 +101,7 @@ that sounds off or incomplete here.
   old `decisions.md`, `handoffs.md` or `index.md` in a dossier is stale, so
   don't read it. The task file holds only
   frontmatter, `## Now`, `## Plan` and the one newest `## Handoffs` entry.
-  `concepts.md` replaces `CONCEPTS.md`; `notes.md` is Jet's scratch (read it only
+  `concepts.md` holds the family's settled facts; `notes.md` is Jet's scratch (read it only
   when told to, never write it); `brief.md` is the task's opening prompt.
 
 ## Retriever
@@ -117,15 +117,15 @@ dossier's `decisions/`; `README.md#parentchild-tasks` for the parent/child walk)
    how a child resolves to its family root the way `wb`'s own resolver
    does, so a question about a child can surface the parent's `## Plan`/
    decisions too.
-4. `dossiers/<stem>/concepts.md`, and `decisions/` for the exact
-   decision entries, `open-items/*.md` with `status: open` for follow-ups,
-   `handoffs/` for older handoffs; `wb-store show <stem>` is fine
-   for an overview. `dossiers/<stem>/CONCEPTS.md`, if the family has one, for current
-   facts — and the other dated reasoning docs alongside it in
-   `dossiers/<stem>/`, for "how did we figure this out" questions
-   `CONCEPTS.md` alone won't answer (the four-doc division above treats
-   these as a distinct source from `CONCEPTS.md`).
-5. `logs/decisions/*.md`, for "why" questions.
+4. `dossiers/<stem>/concepts.md` for current facts, `decisions/` for the
+   exact decision entries, `open-items/*.md` with `status: open` for
+   follow-ups, `handoffs/` for older handoffs; `wb-store show <stem>` is
+   fine for an overview. The other dated reasoning docs in
+   `dossiers/<stem>/` answer "how did we figure this out" questions that
+   `concepts.md` alone won't (the four-doc division above treats them as a
+   distinct source).
+5. `logs/decisions/*.md`, for "why" questions, when that directory exists;
+   otherwise the dossier's `decisions/` from step 4.
 
 **Output contract** — a distilled answer (2–6 sentences), then a
 `Pointers:` list of `path#section` references. Never a raw file dump. If
@@ -284,7 +284,7 @@ non-interactive subagent shell):
 - **locked verb** — a `wb` subcommand (`append`, `now`, `decide-supersede`, `followup-done`, `status`, `set`,
   `jira-set`) that acquires the per-task lock before
   writing.
-- **four-doc rule** — `CONCEPTS.md` / decision log / dossier / task file,
+- **four-doc rule** — `concepts.md` / decision log / dossier / task file,
   split by behaves→fact, argument→reasoning, progress→task.
 - **append-only record** — decision files and `## Handoffs` entries are added,
   never rewritten or deleted; a correction is a new entry. (Decision files are

@@ -49,7 +49,7 @@ file per business, so later runs ask less.
 - **Employer content stays on employer surfaces.** A review of a work target
   lives in that task's dossier and is never published to claude.ai.
 
-## 1. Turn the target into steps (R1)
+## 1. Turn the target into steps
 
 Accepted targets:
 
@@ -68,8 +68,7 @@ When the plan names a `task:` (or the target is a family), read that task's
 `git -C <repo> diff --stat HEAD origin/<branch> -- <plan path>`. If the
 branch copy differs, review that one
 (`git -C <repo> show origin/<branch>:<plan path>`) and name its commit in the
-review. (First live run, 2026-10-22: the `development` copy was the
-requirements doc; the real plan with nine units was on the owner's branch.)
+review.
 
 **Review the plan as decided, not only as written.** A doc can also lag its
 owner's later decisions without any branch involved (a ladder in a dossier
@@ -99,7 +98,7 @@ Read each step's body for inputs it uses but doesn't list; the sequencing
 pass needs real dependencies, not only stated ones. For a family, read each
 child's `## Plan` too.
 
-## 2. Work out the business key (KTD2)
+## 2. Work out the business key
 
 The key names the folder the learnings live in:
 `~/code/tasks/context/<business>/pragmatic-review-learnings.md`.
@@ -123,7 +122,7 @@ The key names the folder the learnings live in:
    origin remote: ask Jet once which business this is, and propose the
    answer as an `Origin owners:` fact for step 9. Never guess a key.
 
-## 3. Read what's already known (R6)
+## 3. Read what's already known
 
 If the learnings file exists, read both sections:
 
@@ -136,7 +135,7 @@ If the learnings file exists, read both sections:
 No file yet means this is the first run for this business. Say so in one
 line and carry on.
 
-## 4. Ask only what the verdicts depend on (R6, KTD9)
+## 4. Ask only what the verdicts depend on
 
 Draft the sequencing and sizing calls in your head first, then list the
 facts they hinge on that the learnings file doesn't answer. Ask only those.
@@ -164,7 +163,7 @@ Q1. <question> — affects S3, S7 — default if blank: <assumption>
 Every default used because an answer was left blank is named again in the
 review's context section, so it stays visible.
 
-## 5. Sequencing pass (R2, R3)
+## 5. Sequencing pass
 
 Run every step against every pattern in `references/sequencing-checks.md`.
 Each flag names the pattern and the step it wrongly blocks or waits on.
@@ -173,14 +172,14 @@ shortest path to first real use first, buried prerequisites pulled to the
 front, everything else just before its first consumer, independent steps
 in named parallel groups, one line per moved step on why it moved.
 
-## 6. Right-sizing pass (R4, R5)
+## 6. Right-sizing pass
 
 Give every step exactly one verdict from `references/sizing-test.md`:
 needed now, needed later (with its trigger), not needed, or move (pointing
 at its place in the revised order). Apply the foundation rule and check
 both traps before cutting anything that looks like hardening.
 
-## 7. Write the review (R9)
+## 7. Write the review
 
 Markdown, named `pragmatic-review-<YYYY-MM-DD>.md`, in the first of these
 that applies:
@@ -283,7 +282,7 @@ directory, so snap Chromium can read it); a work review is never published
 to claude.ai. The shared Markdown-to-page core is review-guide's
 `scripts/mdpage.py`.
 
-## 8. Send it to Jet, then apply (R9, R10)
+## 8. Send it to Jet, then apply
 
 **First, is the plan another session's work in progress?** It is when the
 task that owns it (the plan's `task:`, or the family's parent) has a live
@@ -362,7 +361,7 @@ the whole record.
 This skill never changes a task's status, deletes a task, or edits a plan's
 text. A "not needed" child stays where it is until its owner acts.
 
-## 9. Keep what was learned (R7, R8, KTD3, KTD4)
+## 9. Keep what was learned
 
 At the end, propose the lines worth keeping:
 

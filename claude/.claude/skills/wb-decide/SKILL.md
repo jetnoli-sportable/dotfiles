@@ -22,7 +22,7 @@ has been made and isn't recorded yet.
   via `@task`. The one cross-session action is step 6: after a record it may
   read other family sessions' task files and message the ones the decision
   affects. It never writes another task's file. Step 7 may write the family's
-  `CONCEPTS.md`, and only lines Jet approved.
+  `concepts.md`, and only lines Jet approved.
 - **Never Edit/Write the task file.** `wb append` is the only write path; it
   takes the per-task lock and can only add a block, never touch existing
   bytes.
@@ -30,8 +30,7 @@ has been made and isn't recorded yet.
   written by `wb append … Decisions -`, and a reversal goes through `wb decide-supersede`
   (step 3). Style and duplicate checks read the files
   in `decisions/` (or `wb-store show <stem>` for an overview).
-  The family's file is `concepts.md`, not `CONCEPTS.md`. See `docs/wb-guide.md`,
-  "Dossier layout".
+  See `docs/wb-guide.md`, "Dossier layout".
 - **Append-only.** The decision files are a log. A correction is a *new* entry
   made with `wb decide-supersede`, never a rewrite of the old one.
 - **Don't restate** decisions already recorded in `decisions/`.
@@ -144,7 +143,7 @@ just recorded as (task file, entry titles) pairs, all from one family: usually o
 pair, but a checkpoint run can record entries into two family tasks at once. Never for a
 failed append or a `_No decisions:_` marker. Other sessions
 haven't read this task file, so a message is the only way a running session hears
-about a decision. (An edit to a `CONCEPTS.md` a session already imports does reach
+about a decision. (An edit to a `concepts.md` a session already imports does reach
 it, as a changed-file notice on its next prompt; a newly created one, or a new
 import line in `CLAUDE.local.md`, doesn't until `/clear` or a restart. Checked live
 2026-10-25 on Claude Code 2.1.310.)
@@ -218,13 +217,12 @@ import line in `CLAUDE.local.md`, doesn't until `/clear` or a restart. Checked l
 
 Then run step 7's offer only under its condition below.
 
-### 7. Promote to `CONCEPTS.md` (offer, never automatic)
+### 7. Promote to `concepts.md` (offer, never automatic)
 
-(The family file is `concepts.md` in the same dossier; read
-`CONCEPTS.md` below as that name. A reversal of a promoted line is a Jet-approved
-edit as described here, not a `decide-supersede`.)
+(A reversal of a promoted line is a Jet-approved edit as described here, not a
+`decide-supersede`.)
 
-A family's `CONCEPTS.md` (`~/code/tasks/dossiers/<stem>/CONCEPTS.md`) is imported
+A family's `concepts.md` (`~/code/tasks/dossiers/<stem>/concepts.md`) is imported
 into every new worktree of the family. A wrong line there spreads to every later
 session, and an edit to an existing file also reaches every running session that
 imports it on its next prompt, so nothing goes in without Jet's approval. This is the one promotion
@@ -232,14 +230,14 @@ procedure; `/close-out` runs it by reference.
 
 - **When.** `/close-out` runs it for all of the task's decision files. From
   step 6 here, offer it only when all three hold: the decision changes how the system
-  behaves, the family already has a `CONCEPTS.md`, and step 6's candidate list
-  (item 2) held another live family session. Creating a family's first `CONCEPTS.md` is offered only at
+  behaves, the family already has a `concepts.md`, and step 6's candidate list
+  (item 2) held another live family session. Creating a family's first `concepts.md` is offered only at
   `/close-out`.
 - **What counts as a fact.** Use the store README's rule of thumb ("What goes where"
   in `~/code/tasks/README.md`). If a decision breaks someone's mental model of how
   the system *behaves*, it is a fact. If it only explains *why* something was chosen,
   it is not.
-- **Target.** The nearest `CONCEPTS.md` up the parent chain: the first line of
+- **Target.** The nearest `concepts.md` up the parent chain: the first line of
   `wb family <task_file> --concepts`. That is the same walk that links worktrees to the
   file, so the line lands where the family's sessions read it; don't walk the chain by
   hand. If it prints nothing (only at `/close-out`), the target is a new file in the top
@@ -314,10 +312,10 @@ procedure; `/close-out` runs it by reference.
 - [ ] **ListAgents unavailable:** one "not propagated" line; the entry stays recorded.
 - [ ] **Outside the family:** the decision names an affected task outside the
   family. Ask Jet first, and message that session only on a yes.
-- [ ] **Promotion offer:** a behaviour-changing decision, a family `CONCEPTS.md`, and
+- [ ] **Promotion offer:** a behaviour-changing decision, a family `concepts.md`, and
   another live family session → offer showing lines, target, reach and supersedes. A
   decision that only explains *why* gets no offer.
-- [ ] **No `CONCEPTS.md` yet:** a behaviour-changing decision gets no promotion offer
+- [ ] **No `concepts.md` yet:** a behaviour-changing decision gets no promotion offer
   here; that waits for `/close-out`.
 
 ## Notes

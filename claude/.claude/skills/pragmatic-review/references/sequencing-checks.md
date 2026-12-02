@@ -8,7 +8,7 @@ whether the pattern is present.
 
 Read the list once per run and check every step against every pattern. A
 step can match more than one. A flag names the pattern and the step it
-wrongly blocks or waits on (R2), for example "S6 — hardening before first
+wrongly blocks or waits on, for example "S6 — hardening before first
 use: blocks S7, the first version users touch".
 
 ## The question behind all of them
@@ -87,7 +87,7 @@ would list it in.
 - **Recognise it:** two steps have no dependency in either direction (by the
   check in pattern 3) and touch different files or systems, but the plan
   lists them in series or gives one a `depends_on` on the other.
-- **Move it to:** a parallel group in the revised order (R3). Name the
+- **Move it to:** a parallel group in the revised order. Name the
   group. Note any shared resource (one test database, one reviewer) that
   limits how parallel it really is.
 - **Example:** "U4 backend endpoint, then U5 frontend form" when the API
@@ -120,7 +120,7 @@ would list it in.
 - **Example:** "U7: emit usage metrics" when no dashboard, alert or report
   in the plan or roadmap reads them.
 
-## Building the revised order (R3)
+## Building the revised order
 
 1. Put the shortest path to first real use first, in dependency order.
 2. Pull buried prerequisites (pattern 6) to the front.

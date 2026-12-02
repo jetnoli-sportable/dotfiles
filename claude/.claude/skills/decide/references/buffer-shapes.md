@@ -183,6 +183,7 @@ and ends the surface (`wb decide-clear "$f"`). When `changed: yes`, in order:
 4. **Ambiguity:** two ticks on one question, ask which in chat before touching
    it. A question left unticked is unanswered, except that a stated default is
    taken once Jet answered at least one other question (recorded "default
-   taken"). No stated default, or only a note, is unanswered.
+   taken"). No stated default is unanswered. A question with only a note is
+   answered by the note (SKILL.md section 5): no default applies to it.
 5. A ticked fix is applied as written. Defer is carried into a follow-up and
    not re-asked unless Jet asks. Skip is dropped.
