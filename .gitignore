@@ -31,6 +31,10 @@ claude/.claude/settings.local.json
 claude/.claude/parked-items/
 claude/.claude/projects/
 
+# pragmatic-review: each user's own owner-to-business list (work facts stay
+# out of this repo); business-keys.example.md is the tracked template
+claude/.claude/skills/pragmatic-review/business-keys.local.md
+
 # python bytecode (the page and buffer scripts)
 __pycache__/
 *.pyc

@@ -36,8 +36,8 @@ file per business, so later runs ask less.
   agent's guesses into the dependency graph.
 - **No business facts in the dotfiles repo.** Team size, users, incidents,
   ticket numbers and the like go only in the task store's learnings file.
-  The owner-to-key map in step 2 is the one exception. Why (Jet,
-  2026-10-22): dotfiles is tied to Jet's work account for now, but it will
+  The owner-to-key list in step 2 is a gitignored local file for the same
+  reason. Why (Jet, 2026-10-22): dotfiles is tied to Jet's work account for now, but it will
   move to a shared public repository with no work information in it. The
   task store stays on the work account and keeps work information,
   including every business's learnings.
@@ -112,18 +112,20 @@ The key names the folder the learnings live in:
    `~/code/<repo>`.
 2. Read the owner from `git -C <repo> remote get-url origin` (the path
    segment before the repo name).
-3. Map it:
-
-   | Origin owner | Business key |
-   |---|---|
-   | `sportabletech` | `sportable` |
-   | `jetnoli-sportable` | `personal` |
-
-4. Owner not in the map: search the existing learnings files for it first
+3. Map it with the local list `business-keys.local.md`, which sits beside
+   this file. It is per-user and gitignored: each person using the skill
+   keeps their own. To tune it, add, change or remove a row; to start one,
+   copy `business-keys.example.md` to that name and replace the placeholder
+   rows. Each row is `| <origin owner> | <business key> |`.
+4. No list file: say so in one line (name the path and the example file),
+   then carry on as for an owner the list doesn't have. Never create or
+   edit the list unasked.
+5. Owner not in the list: search the existing learnings files for it first
    (`grep -l '<owner>' ~/code/tasks/context/*/pragmatic-review-learnings.md`,
    looking for the `Origin owners:` fact). Still no match, or no repo, or no
    origin remote: ask Jet once which business this is, and propose the
-   answer as an `Origin owners:` fact for step 9. Never guess a key.
+   answer as an `Origin owners:` fact for step 9 and as a row for the list.
+   Never guess a key.
 
 ## 3. Read what's already known
 

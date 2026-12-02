@@ -57,7 +57,7 @@ For a task family, name the parent's stem instead of a path:
 | Part | What it does | Where |
 |---|---|---|
 | Targets | A plan file (`.md`/`.html`), a ladder doc in a task dossier, or a task family by parent stem | SKILL.md step 1 |
-| Business key | From the target repo's origin owner; an unknown owner is asked once, never guessed | SKILL.md step 2 |
+| Business key | From the target repo's origin owner, looked up in the per-user gitignored list `business-keys.local.md` (template: `business-keys.example.md`); an unknown owner or a missing list is asked once, never guessed | SKILL.md step 2 |
 | Questions | Only what the verdicts depend on; 3 or fewer in chat, 4+ in an interview buffer; each names the steps it affects and its default if left blank | SKILL.md step 4 |
 | Sequencing checks | Abstraction before its second consumer; hardening before first use; forward dependency; habit order over unblock-real-use order; false serialisation; buried prerequisite; step with no consumer | `references/sequencing-checks.md` |
 | Sizing test | Needed only if leaving it out causes harm nobody catches in time, or adding it later is expensive (stored data, shared interface, money, security); plus the foundation rule and two traps (survival needs that look like polish, trust work timed to its consumer) | `references/sizing-test.md` |
