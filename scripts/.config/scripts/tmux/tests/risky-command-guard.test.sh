@@ -550,7 +550,7 @@ expect ask   'git push origin +feat/x'
 expect ask   'git push origin feat/x -f'
 expect allow 'git push --force-with-lease=feat/x:abc origin feat/x'
 # a push that names no destination, or HEAD, goes to the current branch
-for b in main development master; do
+for b in main development master dev; do
   git init -q -b "$b" "$FIXTURE_HOME/$b"
   DECIDE_CWD="$FIXTURE_HOME/$b"
   expect ask   'git push'
@@ -564,7 +564,34 @@ expect allow 'git push'
 expect allow 'git push origin HEAD'
 DECIDE_CWD="$FIXTURE_HOME/no-such-dir"
 expect allow 'git push origin HEAD'
+# a lease push to the current branch passes when it reads as a feature branch
+expect ask   'git push --force-with-lease'
+DECIDE_CWD="$FIXTURE_HOME/feat"
+expect allow 'git push --force-with-lease'
+expect allow 'git push --force-with-lease origin HEAD'
+# every branch, or a glob, includes the default branches
+expect ask   'git push --mirror origin'
+expect ask   'git push --all origin'
+expect ask   'git push --branches origin'
+expect ask   "git push origin 'refs/heads/*:refs/heads/*'"
+# a destination only known when it runs, force or not
+expect ask   'git push origin "$B"'
+expect ask   'git push origin "$(git branch --show-current)"'
+# the repo the push runs in: -C's directory, else unknown after a cd
+expect ask   "git -C $FIXTURE_HOME/main push"
+expect ask   "git -C $FIXTURE_HOME/development push origin HEAD"
+expect allow "git -C $FIXTURE_HOME/feat push"
+expect ask   "cd $FIXTURE_HOME/main && git push"
+expect ask   'git -C "$D" push'
+expect ask   'git --git-dir=/x/.git push'
+# a pre-push hook that runs dvc push writes to cloud storage
+git init -q -b feat/y "$FIXTURE_HOME/dvc"
+printf '#!/bin/sh\nexec dvc git-hook pre-push "$@"\n' >"$FIXTURE_HOME/dvc/.git/hooks/pre-push"
+DECIDE_CWD="$FIXTURE_HOME/dvc"
+expect ask   'git push origin feat/y'
+expect ask   'git push'
 unset DECIDE_CWD
+expect ask   "git -C $FIXTURE_HOME/dvc push origin feat/y"
 expect allow 'git push --force-with-lease origin feat/x'
 expect allow 'git push origin feat/x'
 expect allow 'git push -u origin feat/x'

@@ -88,6 +88,30 @@ WB_TRACKS_DIR="$BAD" wb_track_cap lane >/dev/null 2>&1; rc=$?
 [ "$rc" -ne 0 ] && echo "ok   - malformed stage line: cap exit non-zero" || { echo "FAIL - malformed stage line: cap exit $rc"; fail=1; }
 assert_eq "malformed stage line: track not listed" "" "$(WB_TRACKS_DIR="$BAD" wb_track_list 2>/dev/null)"
 
+# Scenario: every other fail-closed exit of the parser. Each case damages one
+# thing in a copy of the shipped lane file; the reader must refuse the whole
+# definition, never read it as a shorter or looser track.
+while IFS='|' read -r desc expr; do
+  sed "$expr" "$REPO_TRACKS/lane.md" > "$BAD/lane.md"
+  if cmp -s "$BAD/lane.md" "$REPO_TRACKS/lane.md"; then
+    echo "FAIL - $desc: the sed expression changed nothing"; fail=1; continue
+  fi
+  out="$(WB_TRACKS_DIR="$BAD" wb_track_stages lane 2>/dev/null)"; rc=$?
+  [ "$rc" -ne 0 ] && [ -z "$out" ] && echo "ok   - $desc: stages refused" \
+    || { echo "FAIL - $desc: stages exit $rc, printed '$out'"; fail=1; }
+  out="$(WB_TRACKS_DIR="$BAD" wb_track_cap lane 2>/dev/null)"; rc=$?
+  [ "$rc" -ne 0 ] && [ -z "$out" ] && echo "ok   - $desc: cap refused" \
+    || { echo "FAIL - $desc: cap exit $rc, printed '$out'"; fail=1; }
+done <<'CASES'
+missing Permissions heading|/^## Permissions$/d
+bad cap value|s/^cap: none$/cap: unlimited/
+stop stage with a command|s/^- plan-approved | stop$/- plan-approved | stop | \/ce-work/
+auto stage with an empty command|s/^- build | auto | .*/- build | auto | /
+non-slash command|s/^- build | auto | .*/- build | auto | ce-work/
+duplicate stage id|s/^- build | auto | .*/- plan-approved | auto | \/ce-work/
+no stages at all|/^## Stages$/,/^## Permissions$/{/^- /d}
+CASES
+
 
 EMPTY="$FIXTURE/empty"
 mkdir -p "$EMPTY"
