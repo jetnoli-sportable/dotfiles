@@ -219,7 +219,6 @@ assert_eq "decline is recorded" 1 "$(wbc_get proj--l1 declined)"
 mk_task proj--l2 "$(entry_text '2026-11-15 11:00' | sed 's#^/ce-code-review$#/ce-plan#')"
 assert_eq "run block not on the list, no instruction -> ready" ready "$(lane proj--l2 '')"
 
-# automatic list: /ce-work with at most one .md plan path, a bare /haircut
 for ok in '/ce-work' '/ce-work docs/plans/2026-12-02-x-plan.md' '/compound-engineering:ce-work docs/p.md' '/haircut' '  /haircut  '; do
   assert_eq "stage on the automatic list arms: $ok" armed "$(lane proj--l1 "$ok")"
 done
@@ -236,7 +235,6 @@ for bad in '/haircut all' '/haircut --fix' $'/haircut\n/ce-work'; do
     "$(lane proj--l1 "$bad") $(wbc_get proj--l1 reason)"
 done
 
-# restart-born: a chain-depth cap, not a flat refusal
 BORN="$XDG_STATE_HOME/wb/continue/born/$SID_OLD"
 mkdir -p "${BORN%/*}"; : > "$BORN"
 assert_eq "restart-born (legacy empty marker = depth 1), session-initiated review -> armed" armed "$(lane proj--l1 '/ce-code-review')"
@@ -257,7 +255,6 @@ no_transcript
 rm -f "$BORN"
 assert_eq "not restart-born: depth 0, review -> armed" "armed 0" "$(lane proj--l1 '/ce-code-review') $(wbc_get proj--l1 chain_depth)"
 
-# the automatic lane needs git unchanged since the save (the staged request)
 mk_task proj--g1
 wbc_stage "$(tf proj--g1)" >/dev/null 2>&1
 git -C "$WT" commit -q --allow-empty -m moved

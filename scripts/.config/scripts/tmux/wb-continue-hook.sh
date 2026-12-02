@@ -608,9 +608,8 @@ wbch_helper() {
     wbch_end would-restart ready "shadow mode: would have restarted"
   fi
 
-  # 6. Prepare: the fresh session's id, marked restart-born with its chain
-  # depth, and what it keeps. A restart Jet typed or released starts a new
-  # chain; an automatic one is one deeper than the session that saved.
+  # 6. Prepare: the fresh session's id, its born marker and what it keeps. A
+  # restart Jet typed or released starts a new chain at depth 1.
   local new model effort pm fb=0 mw depth
   read -r new </proc/sys/kernel/random/uuid
   depth="$(wbc_get "$stem" chain_depth)"

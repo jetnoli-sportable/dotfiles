@@ -316,8 +316,6 @@ _wbc_chain_depth() {
   printf '%s\n' "$d"
 }
 
-# _wbc_chain_cap — how many automatic restarts may run in a row:
-# WB_CONTINUE_CHAIN_CAP, default 3.
 _wbc_chain_cap() {
   if [[ "${WB_CONTINUE_CHAIN_CAP:-}" =~ ^[1-9][0-9]*$ ]]; then printf '%s\n' "$WB_CONTINUE_CHAIN_CAP"; else echo 3; fi
 }
