@@ -9,11 +9,11 @@ description: "Use when Jet types /wb-continue <instruction>, or when a session r
 and do this. It replaces the manual `/wb-save` → `/clear` → `/wb-resume` round
 trip for the stops where Jet has nothing to decide.
 
-A Claude cannot clear its own context (Claude Code's auto-mode check refused an
-agent typing `/clear` into its own pane, twice, in July 2026). This skill never
-tries. It writes the save and a restart request; when the turn ends, the
-wb-continue Stop hook checks that nothing is still running and restarts the pane
-with a fresh Claude, which picks up exactly this save through
+A Claude cannot clear its own context: Claude Code's auto-mode check refuses an
+agent typing `/clear` into its own pane. This skill never tries. It writes the
+save and a restart request; when the turn ends, the wb-continue Stop hook
+checks that nothing is still running and restarts the pane with a fresh
+Claude, which picks up exactly this save through
 `/wb-resume --continue`. The design is in
 `docs/plans/2026-11-15-1125-feat-wb-continue-plan.md`.
 
@@ -44,17 +44,17 @@ The script decides the lane, never this skill. The skill can only decline (step
 ### 1. Save
 
 Run `/wb-save`'s procedure, steps 1 to 5 (`claude/.claude/skills/wb-save/SKILL.md`):
-locate the task through `@task`, the drift check, compose the
-entry, and the two locked writes. The instruction is the save's next action:
+locate the task through `@task`, record the session's decisions, the drift
+check, compose the entry, and step 5's writes. The instruction is the save's
+next action:
 
 - **Next:** describes it in plain words.
 - When the instruction is a command (it starts with `/`, or names a skill to
   run), it also goes in the ` ```run ` block, copied exactly.
 - When you call `/wb-continue` yourself and the next step is plain words, the
   plan is **Next:**. Pass nothing on stdin in step 4, or pass the whole of
-  **Next:**, never a one-line summary of it. The fresh Claude is told to carry
-  out the command it receives (29 Nov: a one-sentence summary stood in for a
-  multi-step **Next:** and the rest was dropped).
+  **Next:**, never a one-line summary of it. The fresh Claude carries out
+  only the command it receives, so a summary drops the rest of the plan.
 - `/wb-save`'s step 5 already stages a ready request (`wb continue stage`); the
   arm in step 4 below replaces it.
 

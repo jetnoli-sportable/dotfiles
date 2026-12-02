@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # Tests for `wb jira-set` (U1 of the Jira-ticket-interop plan,
 # docs/plans/2026-07-16-001-feat-jira-ticket-interop-plan.md) — the locked
-# `jira:` write-back verb the /wb-jira-create skill's emit flow calls once
-# per created ticket. Modeled on cmd_reviewed's single-field locked write
-# (wb.sh), so these mirror wb-pause.test.sh's plain-bash-against-a-fixture
+# `jira:` write-back verb, called once per created ticket. Modeled on
+# cmd_reviewed's single-field locked write (wb.sh), so these mirror wb-pause.test.sh's plain-bash-against-a-fixture
 # convention and wb-lock-integration.test.sh's real-background-holder
 # contention shape.
 #
@@ -215,120 +214,6 @@ else
 fi
 kill "$contend_holder" 2>/dev/null
 wait "$contend_holder" 2>/dev/null
-
-# =============================================================================
-# U4 — /wb-jira-create skill: write-boundary + create-only grep check
-# =============================================================================
-# The one mechanically enforceable invariant for the agent-driven skill
-# halves (U2/U3), same precedent wb-breakdown.test.sh's U6 established: a
-# grep-based smoke check (not exhaustive NLP) that this skill (a) never
-# instructs an Edit/Write-tool write against ~/code/tasks, (b) routes its
-# ONE store write through `wb jira-set`, (c) states the never-Edit/Write-tool
-# rule, (d) states its create-only posture, and (e) names no ticket-mutation
-# MCP tool (transition/edit/worklog/delete) — so Jira access stays
-# create-only (R12).
-
-REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../../.." && pwd)"
-SKILL_FILE="$REPO_ROOT/claude/.claude/skills/wb-jira-create/SKILL.md"
-
-if [ ! -f "$SKILL_FILE" ]; then
-  echo "FAIL - U4 skill grep check: $SKILL_FILE not found"
-  fail=1
-else
-  if grep -niE 'use read then edit|(edit|write) tool.*(task file|~/code/tasks)|write .?~/code/tasks/[^ ]*\.md' "$SKILL_FILE" >/dev/null; then
-    echo "FAIL - U4 skill grep check: wb-jira-create/SKILL.md contains an Edit/Write-tool task-file write instruction:"
-    grep -niE 'use read then edit|(edit|write) tool.*(task file|~/code/tasks)|write .?~/code/tasks/[^ ]*\.md' "$SKILL_FILE" | sed 's/^/       /'
-    fail=1
-  else
-    echo "ok   - U4 skill grep check: no Edit/Write-tool task-file write instruction"
-  fi
-
-  if grep -qE 'wb jira-set' "$SKILL_FILE"; then
-    echo "ok   - U4 skill grep check: routes its store write through wb jira-set"
-  else
-    echo "FAIL - U4 skill grep check: does not reference wb jira-set"
-    fail=1
-  fi
-
-  if grep -Pzoqi '(?s)never[^.]{0,200}?(edit|write)[\s/-]*tool' "$SKILL_FILE"; then
-    echo "ok   - U4 skill grep check: states the never-Edit/Write-tool rule"
-  else
-    echo "FAIL - U4 skill grep check: missing the never-Edit/Write-tool rule"
-    fail=1
-  fi
-
-  if grep -qiE 'create-only' "$SKILL_FILE"; then
-    echo "ok   - U4 skill grep check: states the create-only posture (R12)"
-  else
-    echo "FAIL - U4 skill grep check: missing the create-only posture statement"
-    fail=1
-  fi
-
-  # No ticket-mutation MCP tool named as an action — create-only means the
-  # skill's Jira writes are createJiraIssue/createIssueLink only.
-  if grep -niE 'transitionJiraIssue|editJiraIssue|addWorklogToJiraIssue|deleteJiraIssue' "$SKILL_FILE" >/dev/null; then
-    echo "FAIL - U4 skill grep check: names a ticket-mutation MCP tool (not create-only):"
-    grep -niE 'transitionJiraIssue|editJiraIssue|addWorklogToJiraIssue|deleteJiraIssue' "$SKILL_FILE" | sed 's/^/       /'
-    fail=1
-  else
-    echo "ok   - U4 skill grep check: names no ticket-mutation MCP tool (create-only)"
-  fi
-fi
-
-# =============================================================================
-# U5 — /wb-jira-create skill: Approve-gate contract (R14, decision-buffer v2)
-# =============================================================================
-# wb-jira-create has NO bash apply step (createJiraIssue runs agent-side over
-# the Atlassian MCP), so the approve gate here is pure agent-executed prose —
-# there's no wb.sh function to unit-test. Same grep-assertion convention as
-# U4 above: not exhaustive NLP, just confirms the SKILL.md's buffer template
-# and its "Parse on return" step actually state the contract, so a future
-# edit can't silently drop it.
-
-if [ ! -f "$SKILL_FILE" ]; then
-  echo "FAIL - U5 skill grep check: $SKILL_FILE not found"
-  fail=1
-else
-  # The buffer template itself must carry a top-level Approve line, distinct
-  # from the per-ticket "create ticket" boxes.
-  if grep -qE '\[ \] \*\*Approve' "$SKILL_FILE"; then
-    echo "ok   - U5 skill grep check: buffer template carries a top-level Approve line"
-  else
-    echo "FAIL - U5 skill grep check: buffer template is missing a top-level Approve line"
-    fail=1
-  fi
-
-  # "Parse on return" (step 5) must check the Approve line, and must say it
-  # gates regardless of the per-ticket ticks' state (R14's "regardless of the
-  # per-item ticks' state" clause) — not just an all-unchecked-tickets rule.
-  if grep -qiE 'Approve line' "$SKILL_FILE" && grep -qiE 'regardless of the per-ticket' "$SKILL_FILE"; then
-    echo "ok   - U5 skill grep check: Parse-on-return states the Approve gate, independent of per-ticket state"
-  else
-    echo "FAIL - U5 skill grep check: Parse-on-return is missing the Approve-gate / per-ticket-independence language"
-    fail=1
-  fi
-
-  # The gate must be checked FIRST (before Project:/type: resolution) — grep
-  # for the Approve-line bullet appearing before the Project: select bullet
-  # inside step 5's list, using a byte-order check on the two anchors.
-  approve_pos="$(grep -n 'Approve line — checked FIRST' "$SKILL_FILE" | head -1 | cut -d: -f1)"
-  project_select_pos="$(grep -n '\*\*.Project:. select\*\*' "$SKILL_FILE" | head -1 | cut -d: -f1)"
-  if [ -n "$approve_pos" ] && [ -n "$project_select_pos" ] && [ "$approve_pos" -lt "$project_select_pos" ]; then
-    echo "ok   - U5 skill grep check: Approve gate is checked before Project:/type: resolution"
-  else
-    echo "FAIL - U5 skill grep check: Approve gate is not clearly ordered before Project:/type: resolution (approve@${approve_pos:-none}, project-select@${project_select_pos:-none})"
-    fail=1
-  fi
-
-  # R14's non-permanent-block guarantee must be stated somewhere near the
-  # Approve gate (a decline is not a permanent refusal for a later run).
-  if grep -qiE 'regenerat' "$SKILL_FILE"; then
-    echo "ok   - U5 skill grep check: states a decline does not permanently block a later run"
-  else
-    echo "FAIL - U5 skill grep check: missing the not-permanently-blocked-on-decline guarantee"
-    fail=1
-  fi
-fi
 
 [ "$fail" -eq 0 ] && echo "ALL PASS" || echo "FAILURES"
 exit "$fail"

@@ -111,7 +111,7 @@ At the results stage, for each requirement marked `lasting`, offer Jet a draft l
 
 ### 7. The PR's "How to test"
 
-Take the PR's "How to test" section from the walkthrough: each step's title, command or instruction, and expected result, in order. This replaces the dotfiles hands-on test guide. Do not write a separate guide.
+Take the PR's "How to test" section from the walkthrough: each step's title, command or instruction, and expected result, in order. Do not write a separate test guide.
 
 ## Rules
 

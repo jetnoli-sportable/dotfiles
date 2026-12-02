@@ -36,7 +36,7 @@ consumers will depend on the interface.
 
 ## Verdicts
 
-Every step gets exactly one (R4):
+Every step gets exactly one:
 
 | Verdict | Means | The line must say |
 |---|---|---|
@@ -76,7 +76,7 @@ Two pulls run against each other. Cutting everything not needed today
 throws away foundations that make the next step cheap. Building every
 foundation adds structure for consumers that may never arrive.
 
-A foundation or abstraction counts as justified (R5) when either:
+A foundation or abstraction counts as justified when either:
 
 - **its next variant is already named on the roadmap**: a planned step,
   ticket or rung says what the second consumer is. "We might want X" is not

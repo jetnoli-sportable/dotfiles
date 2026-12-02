@@ -7,9 +7,8 @@ argument-hint: "[buffer | page] [topic]"
 # /decide
 
 Ask Jet several things at once, collect the answers, and record each one in the
-task file. This replaces `decision-buffer`, `decision-page` and `review-page`.
-Every store write goes through `wb` (`~/.config/scripts/tmux/wb.sh`), which
-takes the task lock.
+task file. Every store write goes through `wb` (`~/.config/scripts/tmux/wb.sh`),
+which takes the task lock.
 
 Arguments: `$ARGUMENTS`
 
@@ -52,7 +51,9 @@ surfaces now) before technical detail.
 The answer's shape picks the surface, not a trigger phrase ("audit page" for
 items that each have their own options is still an `items` page; say so). A
 page past about 25 rich items splits by group into separate pages. "A buffer"
-or "a page" in Jet's words overrides the table. A caller skill whose flow fixes
+or "a page" in Jet's words picks the surface only when the content fits it: for
+a buffer request past about six questions, or one needing diagrams, say so in
+chat and offer a page before opening anything. A caller skill whose flow fixes
 its surface (for example `/weekly-review`) keeps it, and may take the answers
 back and record them itself.
 
@@ -84,8 +85,9 @@ dotfiles repo.
    (`run_in_background: true`), never foreground. It opens nvim in a split of
    the task's tmux session, marks the task as needing Jet, and blocks until he
    closes the split.
-4. End the turn: say the buffer is open in the split and to save and quit
-   (`:wq`) when done. Nothing else in the turn.
+4. End the turn: say the buffer is open in the split, and close with
+   `**Needs you:** answer the buffer in the split, then :wq.` Nothing else in
+   the turn.
 5. Parse only when the background command exits (or Jet says it is closed); an
    unrelated message while the split is open is answered on its own and the
    buffer is still open. It prints `file:`, `sha:` (of the first open) and
@@ -147,7 +149,7 @@ only** (a subagent can't hold an artifact watch).
 6. `wb decide-open page <url> <rev>`, then end the turn with the link, one line
    on what is on it, and "Press Submit when you're done. If I don't pick it up,
    type done." Put the link and the one thing you wait for in the final
-   message, not in interim text.
+   message's `**Needs you:**` line, not in interim text.
 
 A change that affects answers (an item's question or options) needs new item
 ids or a new page, since saved answers hang on the item id. Context-only

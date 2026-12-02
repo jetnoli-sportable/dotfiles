@@ -614,45 +614,21 @@ same rules):
   without a warning. Only the picker's <kbd>Ctrl</kbd>+<kbd>x</kbd> guards
   against closing its own session.
 
-## /wb-jira-create — file a task or family as Jira tickets
-
-Take a task (or a whole
-family) you scoped locally and **emit** it as new Jira tickets the
-team can see — in a chosen project (**SFB** by default, or **SW**, or
-another) — each created ticket's URL written back into the task's `jira:`
-field.
+## wb jira-set — record a created Jira ticket on a task
 
 ```
-/wb-jira-create <stem-or-family>   # authors a proposal buffer, opens it for you
-wb jira-set <repo>--<slug> <url>   # (invoked for you) stamps a created ticket's URL back
+wb jira-set <repo>--<slug> <url>   # stamps a created ticket's URL into the task's jira: field
 ```
 
-`/wb-jira-create` (the skill, `claude/.claude/skills/wb-jira-create/SKILL.md`)
-does the thinking and the talking to Jira. It gathers each task's title
-(→ ticket summary) and `## Plan` body (→ ticket description, shown in the
-buffer **verbatim and in full** — exactly what publishes to the shared
-tracker), drops any task that already has a `jira:` value, then writes a
-checkbox buffer for you to edit and approve. The buffer carries a run-level
-**`Project:`** field (default `SFB`, editable to `SW` or another key you can
-reach — the issue types on offer come from that project's own metadata), an
-editable per-ticket issue **type** (for SFB: Feature / Defect / Bug /
-Improvement / New Feature, default `Feature`), and one run-level
-**`Parent ticket:`** field: leave it blank for flat tickets, name an existing
-key like `SFB-1234` to link every child to it, or point at a batch row
-(default: the family's coordinator) to create that parent first and link the
-children to it with a generic "Relates" issue-link. Nothing is created until
-you approve; the tickets are created **agent-side over the Atlassian MCP**
-(create-only — this never transitions, edits, or updates an existing ticket).
+To file tasks as Jira tickets, ask for them in chat ("create tickets for
+this"). Every Jira write needs Jet's sign-off per item, with a preview of
+exactly what will be sent. Once a ticket exists, `wb jira-set` records its
+URL on the task.
 
-The one and only task-store write is `wb jira-set`, the locked write-back
-verb: for each created ticket it stamps the canonical URL into that task's
-`jira:` field. It's **idempotent-or-refuse** — writing an empty field,
-a no-op on an identical value (so a re-run after a partial failure is safe),
-and a loud refusal that changes nothing if the field already holds a
-*different* URL. A re-run is retry-safe end to end: before creating, the
-skill checks Jira for an existing `wb`-labelled ticket with the same summary
-and reuses it rather than double-filing. The Atlassian MCP must be connected
-with `write:jira-work` at run time.
+`wb jira-set` is the locked write-back verb. It's **idempotent-or-refuse**:
+it writes an empty field, is a no-op on an identical value (so a re-run
+after a partial failure is safe), and refuses loudly, changing nothing, if
+the field already holds a *different* URL.
 
 ## Bringing a gitignored file into a new worktree
 

@@ -47,15 +47,16 @@ quick win for a pick than auto-act on something with a hidden seam.
 - enabled: true                  # set false to require an explicit pick for EVERYTHING
 - require_confidence: high       # SKILL.md floor; never auto-act below high
 - max_auto_lane_items_per_run: 3 # SKILL.md floor; a smaller value here tightens
-- always_ask_first: [rm -rf, recursive delete, kill, pkill, DROP, TRUNCATE,
-                     PR create, push to shared branch]
+- always_ask_first: [rm -rf, recursive delete, kill, pkill, DROP, TRUNCATE]
                                  # standing rules — no auto-lane exception, ever.
-                                 # (Jira is not here because it is NEVER written at
-                                 #  all — read-only always; see SKILL.md guardrails.)
+                                 # (Commit, push and draft PRs are always allowed;
+                                 #  merge is Jet's and never done here. Jira is not
+                                 #  here because it is NEVER written at all —
+                                 #  read-only always; see SKILL.md guardrails.)
 
 ## ranking / output
 
 - surface_needs_a_plan_tail: true   # still list NEEDS-A-PLAN items (one line each)
                                     #   so it's clear they were considered, not missed
-- max_shortlist_before_buffer: 8    # above this, also open an nvim pick-buffer for check-box
+- max_shortlist_before_buffer: 8    # above this, also open a /decide buffer for check-box
                                     #   picks (the readable HTML render is produced every run either way)

@@ -25,10 +25,7 @@ carries the context and instructions the routed worker will need before
 ## Scope — what this does and doesn't do
 
 - **Single-target only.** One repo/slug per invocation. Splitting a single
-  discussion into several linked tasks (fan-out) is explicitly out of
-  scope for v1 — it depends on the task parent/child relationship, which
-  is designed (`logs/decisions/2026-07-09-hub-v0-scoping.md` D9–D12) but
-  not yet built (parallel `feat/task-parent-child` branch). If a
+  discussion into several linked tasks (fan-out) is out of scope. If a
   discussion genuinely has multiple independent targets, route the single
   most relevant one and say so — don't try to approximate fan-out by
   looping this skill yourself.
@@ -57,10 +54,9 @@ carries the context and instructions the routed worker will need before
 Decide which repo and which slug (task-file topic string, branch-shaped —
 e.g. `feat/foo-bar`) the discussion maps to.
 
-Reuse the existing worktree-seeding lookup convention (`~/.claude/CLAUDE.md`
-"Worktree setup → seed from an existing task record") rather than
-reinventing it: check `~/code/tasks/<repo>--*.md` for a task that already
-represents this discussion before minting a new slug. Match by `repo:`
+Check `~/code/tasks/<repo>--*.md` for a task that already represents this
+discussion before minting a new slug (task files are `<repo>--<slug>.md`,
+with `/` and `.` in the slug turned into `-`). Match by `repo:`
 frontmatter first, then judgment on the task's title/`branch:` against
 what's actually being discussed — not just an exact filename hit. A
 discussion about "the flaky auth test" should be recognized against an
@@ -90,10 +86,8 @@ filename. Every real consumer of this path (`wb_seed_task`, `cmd_new`,
 raw one — a slug containing `/` (the common case: branch-shaped slugs like
 `feat/foo-bar`) resolves to two different files if the skill's write uses
 the raw slug while `handoff.sh`'s later read uses the sanitized one. That
-mismatch was a real gap two independent doc-review personas caught in an
-earlier draft of this plan, and it's exactly the kind of thing that fails
-silently (the skill writes rich context into one file; `wb new --agent`
-seeds and the agent reads a different, blank one).
+fails silently: the skill writes rich context into one file, and
+`wb new --agent` seeds and the agent reads a different, blank one.
 
 Don't re-derive the sanitize transform by hand — shell out to `wb.sh`'s
 own helpers so the path can never drift from what `wb_task_file`/
@@ -113,7 +107,8 @@ rather than trying to make the path work from whatever directory the
 current conversation happens to be in.) Sourcing `wb.sh` this way is
 safe — its CLI dispatch is guarded (`wb.sh`, end of file) and never fires
 when it's sourced rather than executed, the same property
-`tests/wb-resume.test.sh` and `handoff.sh` itself already rely on.
+`scripts/.config/scripts/tmux/tests/wb-resume.test.sh` and `handoff.sh`
+itself already rely on.
 
 ### 3. Ensure the task file exists at that path
 
@@ -127,32 +122,20 @@ search `cmd_new`'s `--planned` branch) that seeds the task file via
 
 ```bash
 DOTFILES="${DOTFILES_ROOT:-$HOME/code/dotfiles}"
-task_file="$("$DOTFILES/scripts/.config/scripts/tmux/wb.sh" new --planned "$repo" "$slug")"
+task_file="$("$DOTFILES/scripts/.config/scripts/tmux/wb.sh" new --planned --title "<title>" "$repo" "$slug")"
 ```
 
 `wb new --planned` creates the file from `~/code/tasks/TEMPLATE.md` and
 fills `status: planned` (deliberately **not** `doing`), `repo:`, `branch:`,
 and `created:` when the file is new — it never stamps `worktree:` to a
 path, since no worktree exists yet at this point — and it only ever fills
-blank fields on an existing file, never overwrites. It does not fill a
-`# <title>` heading (see the aside below) — compose that line yourself,
-derived from the slug (e.g. `feat/foo-bar` → something like `# Foo bar`;
-use judgment for a short, readable title, not a mechanical transform), and
-insert it right after the frontmatter's closing `---`.
+blank fields on an existing file, never overwrites. `--title` sets the
+`# <title>` heading of a new file: pass a short, readable title of your own
+(e.g. `feat/foo-bar` → `Foo bar`), not a mechanical transform of the slug.
 
-**This step is simpler than it used to be, deliberately.** An earlier
-version of this skill pre-stamped `status: doing` and `worktree:
-.worktrees/$slug` right here, by sourcing `wb.sh` and calling its internal
-`wb_seed_task` directly — an UNLOCKED write that bypassed every per-task
-lock this codebase now enforces. That pre-stamping was always redundant:
-the REAL `status: doing` + `worktree:` stamping already happens moments
-later, for real, in this same skill's own step 6, when `handoff.sh` calls
-`wb new --agent` (which goes through `wb_seed_task`'s existing-file branch,
-idempotently filling in exactly those fields once the worktree actually
-exists). `wb new --planned` recognizes that redundancy and drops it — it
-only ever seeds a worktree-less, `status: planned` placeholder here, and
-lets step 6 do the real transition, through the ordinary locked path every
-other `wb new` caller uses.
+Don't stamp `status: doing` or `worktree:` here. Step 6's `handoff.sh`
+calls `wb new --agent`, which fills both through the locked path once the
+worktree exists.
 
 Calling `wb new --planned` here does **not** reintroduce the hazard a bare
 `wb new`/`cmd_new` call would: the plan's Key Technical Decision
@@ -222,13 +205,9 @@ recommending the **Interview** shape (or **Questions**, when findings
 need a reaction; `decide/references/buffer-shapes.md`); a **settled
 plan** (routing discussion already has clear direction, just needs
 decisions checked off) defaults to recommending **Questions** with a
-recommended option each. This replaces an earlier version
-of this default that jumped straight to "artifact + decision buffer,
-then `<stage>`" unconditionally — that is the exact wrong-tool pattern
-the `/decide` align-first step exists to fix: it's how a scoping spike
-task acquired a "first action: … decision buffer" line that then
-produced two mis-shaped choice buffers before the ground was even
-understood (2026-09-04). Write the default as part of the same line, not
+recommended option each. Never write "open a decision buffer" as the
+opening ask on its own: a buffer opened before the ground is understood
+comes out mis-shaped. Write the default as part of the same line, not
 a separate instruction the routed worker might skim past, choosing the
 kind/shape that actually fits the routed task at write-time (this is a
 template for the prose, not a literal string to hard-code):
@@ -319,11 +298,6 @@ independent command would see all three as empty:
 /home/jetnoli/code/dotfiles/scripts/.config/scripts/tmux/handoff.sh dotfiles feat/foo-bar
 ```
 
-(Until the plan's deferred post-merge wiring lands — a `~/.zshrc` alias
-and a `stow` re-run so `~/.config/scripts/tmux/handoff.sh` exists — invoke
-it via its path in the dotfiles checkout as above, not a bare `handoff`
-command.)
-
 Relay the outcome back to the user in one line. `handoff.sh`'s own
 stdout/stderr messages say exactly which case happened — read the pane
 output rather than guessing. Messages below are quoted verbatim from the
@@ -384,8 +358,7 @@ whoever debugs handoff.sh itself, not user-facing content.
   ready, here's `<repo> <slug>`" — everything about switch-vs-spawn is the
   script's call.
 - `~/code/tasks/README.md` has the full frontmatter schema and the
-  parent/child convention (not used by this v1 skill — single-target
-  only, see Scope above).
-- If this skill is ever extended to fan-out, that's a different unit
-  entirely (post `feat/task-parent-child`) — don't grow this one to
+  parent/child convention (not used by this skill — single-target only,
+  see Scope above).
+- Fan-out is a different unit entirely — don't grow this one to
   half-support it.

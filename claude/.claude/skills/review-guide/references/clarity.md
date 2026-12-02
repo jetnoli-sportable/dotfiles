@@ -29,7 +29,7 @@ from the sentence they are in. Typical offenders:
 - Ticket keys, PR numbers, commit SHAs, task slugs, run ids: every one needs a
   short plain description beside it ("the fix that recognises sub-agent
   hand-backs (`a2927f2`)", "T4, the Job entrypoint that will call this
-  (SW-6706)"). Keep the identifier; put the description first or right after.
+  (ABC-123)"). Keep the identifier; put the description first or right after.
 - Project jargon used as if known: "the sweep", "a nudge", "shelved", "the
   coordinator", "re-entry", "generation".
 
@@ -136,7 +136,7 @@ Write `<out>`:
   "edits": [
     { "id": "K-01", "kind": "undefined-ref", "line": 42,
       "old": "pairs with T4's exit rules",
-      "new": "pairs with the exit rules of T4, the Job entrypoint not built yet (SW-6706),",
+      "new": "pairs with the exit rules of T4, the Job entrypoint not built yet (ABC-123),",
       "why": "T4 is never introduced on the page", "guess": false },
     { "id": "K-02", "kind": "toggle", "line": 30,
       "old": "The four capture test files pass in Docker at the head: plugin 34 ok, core 296, sweep 266, hooks 390.",

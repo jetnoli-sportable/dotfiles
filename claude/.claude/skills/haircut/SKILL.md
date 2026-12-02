@@ -229,12 +229,6 @@ uncommitted and unstaged.
   hook writes nothing: it checks and never stages, so the commit holds only
   what you staged. A hook in another repo may stage its own output; there,
   stop if `git status --porcelain` shows files the hook would add.
-- **docs/INDEX.md is rebuilt by hand, not by the hook.** If the sweep added or
-  renamed a bind, script, skill or doc, rebuild it with
-  `DOTFILES=<checkout> ~/.config/scripts/docgen.sh index` and, if
-  `git status --porcelain -- docs/` shows changes, commit them on their own
-  as `docs: regenerate INDEX` before the haircut commit. A comment-only sweep
-  needs nothing here.
 - Then plain `git commit`. Not `git commit -- <file>`: a pathspec commits the
   whole working file, uncommitted code included. Never `--no-verify`.
 - After the commit, check it: `git show --name-only --format= HEAD` lists
@@ -260,8 +254,7 @@ Flagged:    lib/c.py:15 (dense regex, needs its comment; rework candidate)
 References: lib/d.py:40 cites SW-1234 (check it still belongs)
 ```
 
-Omit the `References:` line when no kept comment cites anything. When a
-`docs: regenerate` commit was made first, say so in one line.
+Omit the `References:` line when no kept comment cites anything.
 
 ### 6. Follow-ups in a wb session
 
@@ -325,12 +318,8 @@ wb append <task> Follow-ups - "lib/c.py:15: dense date regex needs its comment; 
     sweep covers only this task's own commits, and the report names the
     blocker branch as the base.
 17. A trimmed comment in a docgen input (e.g. a `.sh` under
-    `scripts/.config/scripts/`) while `docs/` holds an uncommitted edit:
-    stop before committing and name `docs/`. With `docs/` clean but the
-    docs index out of date (e.g. a task file changed since the last
-    regeneration), the regeneration step commits `docs/` alone as
-    `docs: regenerate`, then the haircut commit holds only the swept file
-    and the post-commit check passes.
+    `scripts/.config/scripts/`): the haircut commit holds only the swept
+    file, and `git show --name-only` lists no `docs/` path.
 18. A Go test adds `// check that an empty list returns an error` inside
     `TestEmptyListErrors`: removed (it repeats the test name). The same
     rules apply to test code as to other code.
@@ -351,8 +340,8 @@ wb append <task> Follow-ups - "lib/c.py:15: dense date regex needs its comment; 
 
 ## Notes
 
-- The rules live here only. `CLAUDE.md` and any later hook point at this
-  skill and do not restate them, so they drift in one place.
+- The rules live here only. The review gate (`haircut-gate-hook.sh`) points
+  at this skill and does not restate them, so they drift in one place.
 - Prose files are out of scope on purpose: `.md` and skill text are writing,
   not code comments.
 - This skill does not rewrite code to make it self-describing. It flags the

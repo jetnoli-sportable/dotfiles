@@ -88,12 +88,9 @@ cons. Jet chooses; installing is a separate step Jet approves.
 ## 5. Looking up facts
 
 For a question that takes real reading (several pages, source code, a spec),
-spin up a **background agent** to do it, so the session keeps working while
-it reads. A cheaper model (Sonnet) is enough unless the sources are hard.
-If you can't launch one (you are yourself a subagent), do the same job
-inline.
-
-Its job:
+hand it to a background agent (Sonnet, unless the sources are hard) when the
+session has other work to do while it reads; otherwise do it inline. The
+job is the same either way:
 
 1. Investigate the question against **primary sources** (official docs,
    source code, specs, first-party APIs), not a secondary write-up of them.

@@ -7,12 +7,10 @@ description: "Use when Jet types /wb-save or says \"save my progress\", \"checkp
 
 `/wb-save` is the "save" half of a human-in-the-loop context-reset pair for
 a single task's own session — `/wb-resume` (a sibling skill, not this one)
-is the other half. It exists because an agent autonomously clearing its own
-context was tried and hard-blocked: Claude Code's auto-mode classifier
-denied an earlier dry-run's attempt to `tmux send-keys` `/clear` into its
-own pane, twice, both times as "an agent self-driving its own pane to alter
-its own session/oversight state." `/wb-save` writes the state that needs
-to survive the clear; the human runs `/clear` themselves.
+is the other half. An agent can't clear its own context: Claude Code's
+auto-mode classifier refuses an agent sending `/clear` into its own pane as
+self-driving its own session. `/wb-save` writes the state that needs to
+survive the clear; the human runs `/clear` themselves.
 
 > **Store-only field/status edits:** never Edit/Write a task file's frontmatter by
 > hand — `wb status <task-ref> <planned|paused|doing|review>` flips status and
@@ -39,11 +37,11 @@ to survive the clear; the human runs `/clear` themselves.
 - **Dossier layout:** step 5 first replaces `## Now` through `wb now`, and
   `wb append … Handoffs -` then moves the previous handoff to `handoffs/` instead
   of piling it up. See `docs/wb-guide.md`, "Dossier layout".
-- **Append-only.** Never overwrites any existing content in the task file —
-  including prior `## Handoffs` entries, `## Plan`, the decision files, or
-  anything else already there. The other writes are decision records: step 2
-  records the session's own decisions through `wb append <task> Decisions -`.
-  Nothing else.
+- **Locked verbs only.** Every write goes through a `wb` verb: step 2's
+  `wb append <task> Decisions -`, and step 5's `wb now` (replaces `## Now`)
+  and `wb append … Handoffs -` (moves the previous handoff to `handoffs/` and
+  writes this one). Nothing else in the task file changes: `## Plan`, the
+  decision files and older handoffs are left as they are.
 - **Trigger phrasing:** `/wb-save`, "save my progress", "checkpoint this",
   "save state before I clear", "write a handoff snapshot".
 
@@ -55,26 +53,21 @@ to survive the clear; the human runs `/clear` themselves.
 tmux show -t "=$(tmux display-message -p '#S'):" -v @task
 ```
 
-This mirrors the session-option lookup convention `cmd_pause`/`cmd_done`
-already use (`scripts/.config/scripts/tmux/wb.sh:816-820`), but reads
-`@task` directly — the exact task-file path `cmd_new` already stamps onto
-every wb-managed session (`wb.sh:334-336`) — instead of re-deriving
-`repo`/`slug` from `@wb_repo`/`@wb_slug` and reconstructing the path by
-hand.
+`@task` is the exact task-file path `cmd_new` stamps onto every wb-managed
+session, so read it directly instead of re-deriving `repo`/`slug` from
+`@wb_repo`/`@wb_slug`.
 
 - **Not set / empty output** — this is not a wb-managed session. Stop
-  immediately, before touching any file. Tell the user clearly, in the
-  same error class `cmd_pause`/`cmd_done` already produce for a missing
-  `@wb_repo`/`@wb_slug` (`wb.sh:820`: `"$session has no @wb_repo/@wb_slug —
-  not a wb task session"`) — e.g. `wb-save: this session has no @task —
-  not a wb task session.` No partial write, nothing appended anywhere.
+  immediately, before touching any file, in the same "not a wb task
+  session" wording `wb pause`/`wb done` use — e.g. `wb-save: this session
+  has no @task — not a wb task session.` No partial write, nothing appended
+  anywhere.
 - **Set, but the file it points to doesn't exist on disk** (deleted,
   moved, or a stale option left over from a torn-down task) — this is a
   second, distinct error. Don't let a raw "file not found" from the
-  Read/Edit tool be the only signal the user sees. Mirror `cmd_pause`'s own
-  shape for this case (`wb.sh:824`: `"no task file for $repo/$slug
-  ($task_file)"`) — e.g. `wb-save: no task file at <path> — recorded in
-  this session's @task, but missing on disk.`
+  Read/Edit tool be the only signal the user sees. Mirror `wb pause`'s "no
+  task file for …" shape — e.g. `wb-save: no task file at <path> — recorded
+  in this session's @task, but missing on disk.`
 - Otherwise, proceed to step 2 with the path in hand.
 
 ### 2. Draft this session's decisions
@@ -187,7 +180,7 @@ invoke, nothing else:
 
 ### 5. Append into `## Handoffs` — exact section shape
 
-Do two writes, in this order, both through the locked verbs:
+Do three writes, in this order, all through the locked verbs:
 
 1. `wb now "$task_file" -` with the new `## Now` block on stdin: goal, current
    rung, next action, and what waits on Jet, about 10 lines. It replaces the old
@@ -218,9 +211,9 @@ page generates this view, nothing else keeps it current (store README,
 
 This must match `wb.sh`'s own `wb_append_handoff` helper
 (`scripts/.config/scripts/tmux/wb.sh`, search `wb_append_handoff`) section
-conventions exactly — `/wb-resume` and `wb.sh`'s own automatic
-pause/done/resume entries share this one append-only log, so a drift here
-silently breaks that shared contract:
+conventions exactly — `/wb-resume` reads these entries and `wb.sh`'s own
+automatic pause/done/resume stamps side by side, so a drift here silently
+breaks that shared contract:
 
 - **Entry format** — a `### <timestamp> — wb-save` heading (no `(auto)`
   suffix; that suffix belongs only to `wb.sh`'s own terse mechanical
@@ -255,6 +248,7 @@ surfaces:**`, each surface on its own indented line:
 
 ```
 ### 2026-07-11 18:42 — wb-save
+**Drift:** none
 **Done:** ...
 **In flight:** ...
 **Next:** ...
@@ -302,7 +296,7 @@ EOF
   `wb append` takes the per-task `flock` lock itself (the same one every
   other task-file writer in this codebase — `wb.sh`'s own `cmd_pause`/
   `cmd_done`/`cmd_resume`, and `handoff.sh` — already goes through) and
-  moves the previous handoff out and writes the new one into
+  moves the previous handoff out to `handoffs/` and writes the new one into
   `## Handoffs`. **Do not shell out to
   `wb_append_handoff` itself** — that helper hardcodes the `(auto)` suffix
   meant for its own mechanical callers (`cmd_pause`/`cmd_done`/
@@ -310,11 +304,9 @@ EOF
   four-field structured entry; `wb append`'s multi-line stdin form exists
   specifically for this richer shape.
 - **Never write or edit task files under `~/code/tasks` with the Edit/Write
-  tool.** `wb append` is append-only by construction — it can only ever add
-  a new block under a named heading, never touch a byte of what's already
-  there — so shelling out to it *is* the "never overwrite every prior
-  character" guarantee this section always carried; there is no separate
-  manual-carefulness step left to describe.
+  tool.** `wb append` takes the task lock and never edits a prior entry in
+  place: the old handoff moves whole to `handoffs/`, so nothing written
+  earlier is lost.
 
 ### 6. Tell the user, relay, and stop
 

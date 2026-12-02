@@ -40,11 +40,12 @@ threads, then the wind-down, in that order, because the sweep has to happen
   unless `--review` is passed, so the call returns on its own. This skill
   never passes `--review`. It relays `wb done`'s output as printed and adds
   nothing to it.
-- **Does not decide `--close` on its own.** For the caller's own session
-  (the one this skill winds down), pass it only when the user's own words in
-  *this* invocation ask for it. For *another* session, such as a batch of
-  finished workers, `--close` is the default; see "Winding down other
-  sessions" below.
+- **Ends the caller's own session by default.** Once every check has
+  passed and nothing is left for Jet to read afterwards, the wind-down is
+  `wb done --close`, which also kills the tmux session this skill runs in.
+  "Keep the session" from Jet in *this* invocation turns `--close` off. For
+  *another* session, such as a batch of finished workers, `--close` is the
+  default too; see "Winding down other sessions" below.
 
 ## Flow
 
@@ -90,10 +91,10 @@ already spun into a task mid-session doesn't get a duplicate.
 `/quick-wins`' three axes (`quick-wins/SKILL.md`, "effort · isolation ·
 ownership"): a small change whose shape is already settled, in this task's own
 repo with nothing it waits on, and not owned by someone else's ticket or open
-PR. When all three hold, offer to do it now, before the wind-down, in one line
-("<thread> is a one-liner here; do it now instead of filing it?"). On a yes, do
-it and commit it with the session's other work; it then needs no home below.
-On a no, or when any axis fails or is unclear, route it as below.
+PR. When all three hold, do it now, before the wind-down, and say so in one
+line ("<thread> is a one-liner here; doing it now instead of filing it"). Commit
+it with the session's other work; it then needs no home below. When any axis
+fails or is unclear, route it as below.
 
 For each thread that is left, pick one of two homes — **default to
 the lighter one** when genuinely unsure:
@@ -187,8 +188,9 @@ down this task premature or would get silently lost with it:
   dirty-tree check only looks at `git status --porcelain` (on-disk state);
   it cannot see an unsaved-but-never-written buffer in another window, and a
   `--close` wind-down would take that window down with the session, no
-  confirmation (see "The `--close` self-kill hazard" in step 7). If one
-  exists, say so before proceeding — don't just let `wb done` roll over it.
+  confirmation (see "Closing the caller's own session" in step 7). If one
+  exists, say so before proceeding, and step 7 leaves `--close` off unless
+  Jet, told about it, says to close anyway.
 - **Open child tasks** (`parent:` pointing at this task's stem) — not a
   blocker, but worth one line noting they're still open if any exist, so
   closing the parent doesn't read as "the whole family is done."
@@ -266,8 +268,8 @@ is right, not just a flag on the same one:
   `wb done` relay below.
 - **Exit non-zero (no open PR, or the probe couldn't tell):** fall through
   to the ordinary `wb done` wind-down:
-  - **Every open follow-up gets closed or moved first** (Jet, 28 Nov 2026):
-    a done task keeps no open items. Run `wb followups <task>` and give each
+  - **Every open follow-up gets closed or moved first:** a done task keeps
+    no open items. Run `wb followups <task>` and give each
     remaining item one disposition: **done** (`wb followup-done <task> <ref>
     "<how>"`), **moot** (`wb followup-done <task> <ref> "dropped: <why>"`), or
     **moved** to the task that should own it (`wb append <other> Follow-ups -`
@@ -275,17 +277,22 @@ is right, not just a flag on the same one:
     <ref> "moved to <other>"`), or handed to `/park`. Show the dispositions in
     one list and act on the user's answer; when the user wants to keep the
     task open instead, stop here and do not run `wb done`.
-  - `--close` only if the user's words in *this* invocation asked for it
-    ("close the session too", "kill it when you're done", etc.) — never by
-    default, never carried over from an earlier turn.
-  - If `--close` applies to the current session, surface the self-kill
-    hazard below **before** running the command.
+  - **Pass `--close` by default** once the close-out has passed: step 6
+    found no false claim, step 5 found no other live window or unsaved
+    buffer (or Jet said to close anyway), every follow-up has its
+    disposition, and no question waits on Jet. Leave it off, and say why in
+    one line, when any of those fails or when Jet said in *this* invocation
+    to keep the session ("keep the session", "leave it open").
+  - With `--close`, print everything Jet needs **before** the command runs
+    (see "Closing the caller's own session" below): the session dies with
+    it, so there is no later turn.
   - Run `wb done [--close]` as one plain, synchronous Bash call. Never pass
     `--review`, and never pass `--keep` or `--throwaway`
     on your own.
-  - Relay `wb done`'s own stdout/stderr verbatim, whatever it printed: the
-    closing line, a stop, the optional pending-counts nudge. Quote it; don't
-    paraphrase.
+  - Without `--close`, relay `wb done`'s own stdout/stderr verbatim, whatever
+    it printed: the closing line, a stop, the optional pending-counts nudge.
+    Quote it; don't paraphrase. With `--close`, only a stop comes back (see
+    below); relay it the same way.
 
 What `wb done` does, so you can tell a stop from a success. With no flags it
 opens no editor. It sorts every gitignored entry of the worktree into keep,
@@ -307,27 +314,35 @@ not guess what the user wants for an unknown entry. The user decides: they
 add a `wb-done-sweep.list` rule or answer with the flags.
 A flag the user names in a later message is theirs to give; pass it then.
 
-#### The `--close` self-kill hazard
+#### Closing the caller's own session
 
 `wb done --close` with no other session named ends with `tmux kill-session`
 on the session this skill is running in, which is the one carrying the
-Claude Code process itself. The process dies with it, so there is no later
-turn in which to relay a confirmation. Only the picker's <kbd>Ctrl</kbd>+<kbd>x</kbd>
-has a self-target guard; typing `wb done --close` yourself is treated as an
-intentional self-close.
+Claude Code process itself. The kill is the last thing `wb done` does,
+after the worktree is removed, the task is marked `done` and its closing
+lines are printed. The process dies with it, so `wb done`'s success output
+is never relayed and there is no later turn. Only the picker's
+<kbd>Ctrl</kbd>+<kbd>x</kbd> has a self-target guard; typing `wb done --close`
+yourself is treated as an intentional self-close.
 
 `kill-session` also takes down every other window of that session. Each wb
 session has a separate nvim window next to the agent window. The dirty-tree
 check reads only on-disk state, so an unsaved buffer open in that other
-window is invisible to it and is destroyed with the session.
+window is invisible to it and is destroyed with the session. That is why
+step 5's check comes first.
 
-So when `--close` applies to the current session, say so **before** running
-the command, for example: "This will also kill the current tmux session,
-including any other window in it, like an nvim buffer with unsaved edits,
-once the wind-down finishes. You won't see a confirmation here after that;
-check the task file afterward." This is not an extra
-confirmation prompt (the user already asked for `--close`); it makes sure
-they know the full blast radius.
+So with `--close`, write the closing message in the same turn, **before**
+the Bash call: what was recorded (steps 3-4), the follow-up dispositions,
+the proof table or its evidence page path, any unproven claim, and one line
+on the blast radius, for example: "Running `wb done --close` now: this
+removes the worktree and ends this tmux session, including its nvim window.
+The closing handoff in the task file records the result." End it with the
+turn's last line, `**Nothing needed.**`, since no reply comes after it. This
+is not a confirmation prompt; run the command right after.
+
+A stop (an unknown gitignored entry, a dirty worktree) exits before
+anything is torn down, so the session survives and the stop is relayed as
+usual.
 
 #### Winding down other sessions
 
@@ -336,12 +351,12 @@ Used when the user asks to wind down a finished worker, a batch of workers
 picker's list.
 
 - **Pass `--close` by default.** Without it `wb done` removes the worktree
-  but leaves the session idle; the 2026-10-18 batch left 14 idle sessions
-  that way for five days. Leave it off only when the user says to keep that
-  session.
+  but leaves the session idle, and idle sessions pile up unnoticed. Leave it
+  off only when the user says to keep that session.
 - **Never close the caller's own session as part of a batch.** Compare each
-  target with `tmux display-message -p '#S'`; a match is the own-session
-  case above, and `--close` then needs the user's explicit ask.
+  target with `tmux display-message -p '#S'`; a match is left out of the
+  batch. When it is also to be wound down, do it last, through the
+  own-session flow above, after every batch result has been relayed.
 - **Take each target's name from `tmux list-sessions -F '#S'`**, never from
   a task-file stem. A name that matches no live session sends `wb done` down
   its store-only path, which marks the task done with no dirty-tree check
@@ -400,10 +415,16 @@ links pointing into `.worktrees/`.
   is "no failures beyond the default branch's", proved by comparing the two
   failing sets. A failure that shows up only on the branch makes it false.
 - **Other live window in the session** — step 5 surfaces it before the
-  wind-down launches, especially when `--close` was also requested.
+  wind-down launches, and `--close` is left off unless Jet says to close
+  anyway.
+- **Default close** — every check passes, no PR is open: the closing
+  message and its `**Nothing needed.**` line are written first, then
+  `wb done --close` runs and the session ends.
+- **Keep the session** — Jet says "keep the session": plain `wb done`, and
+  its output is relayed.
 - **Quick win at step 3** — a loose thread that is small, settled, in this
-  repo and owned by nobody is offered as "do it now"; on a yes it is done and
-  committed and gets no task or park line.
+  repo and owned by nobody is done now and committed, said in one line, and
+  gets no task or park line.
 - **New task from step 3** — created with `wb new --planned … --body -`, never
   by writing a file under `~/code/tasks`, and linked from the closing task with
   `wb append … Follow-ups -`.
