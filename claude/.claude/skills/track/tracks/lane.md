@@ -23,16 +23,113 @@ cap: none
 
 ## Permissions
 
-- (to be written)
+- Commit, push and open draft PRs on this task without asking. When `ce-work`'s shipping step or `ce-commit-push-pr` asks to confirm, answer yes yourself; don't ask Jet.
+- Open PRs as drafts only, and never merge one. Merge is Jet's.
+- Push a rewritten branch with `--force-with-lease` only, and only a branch of this task.
+- Restart into the next stage with `/wb-continue` without asking.
+- Park a follow-up or a finding to its own task without asking (`/park`, then the Follow-ups record from `/track`).
+- When the plan or the decisions answer a question, take that answer and record it with `wb decision --default`; don't ask.
 
 ## Stop conditions
 
-- (to be written)
+- The task reached a stopping stage.
+- A design choice comes up that the plan and the decisions don't cover.
+- The same check fails twice after a fix.
+- The next step touches another lane's branch, a shared branch or a teammate's PR.
+- The next step needs a live cloud command or a Terraform write: put it on a command card instead.
+- A `/decide` surface for this task is open.
+- The auto-mode classifier blocks a push or a PR: ask Jet once with the exact command.
+- The no-progress brake stopped the run.
+- At a stop condition, end the turn with `**Needs you:**` and the exact ask.
 
 ## Turn endings
 
-- (to be written)
+- Between stopping stages, end every turn with this last line, exactly: `**Nothing needed.** Continuing into <stage>.` `<stage>` is the stage id the next turn or restart works on.
+- Keep `**Nothing needed.**` bold, with its full stop, at the start of the last line. The ask classifier and the review hook match that literal string on the last line; any other wording, such as `**Nothing needed — continuing into <stage>.**`, reads as an ask.
+- End with `**Needs you:**` only at a stopping stage or a stop condition. Several asks go in a numbered list under it, and each item starts with the label its explanation above used (a section headed "PR 3" gives the item "PR 3: ...").
+- "What next?" is not an ask. Never end a turn between stopping stages with `**Needs you:**`.
 
 ## Stage notes
 
-(to be written)
+### plan-approved
+
+Stopping stage. The session that finished the plan sets `stage: plan-approved` and ends with `**Needs you:**` asking Jet to approve the plan by typing `/wb-continue /ce-work <plan path>`. Only that typed command opens the run.
+
+### build
+
+- Run `/ce-work` with the plan.
+- Send each unit to a subagent, naming its model and effort. Tests first.
+- One commit per unit, in dependency order.
+- After each unit's commit, write its `## Built` line.
+- Don't run `/haircut` or a review in this session.
+- After the last unit, run `wb set "$task_file" stage draft-prs` and carry on in this session.
+
+### draft-prs
+
+- No restart command: this stage runs in the build session.
+- Commit and push every branch. Open stacked draft PRs, one per branch, each based on the branch below it. Ask the PR skill for a stack explicitly; it stacks only when asked.
+- Write the first `## Merge order` block.
+- Arm `/wb-continue /haircut`.
+
+### haircut
+
+- Run `/haircut` on the stack's diff and commit its result on the branch that holds each change. Push.
+- Arm `/wb-continue /ce-code-review`.
+
+### review
+
+Runs in the restarted session. Run `/ce-code-review` on the stack. What follows the review, in order:
+
+1. Fix the findings the review says to fix, and record each one (`fix-findings`).
+2. Run the fix-now test through `ce-pov` on each remaining finding (`fix-now`).
+3. Fix the ones that pass. Park the rest, each with a task.
+4. Cut the stack (`cut-stack`).
+5. Build the execution summary page, which Jet reads first at his review (`summary`).
+
+In this session: copy the review's report into the dossier at `summary/review.md`, since its own folder is temporary. Then arm `/wb-continue /track fix-findings`.
+
+### fix-findings
+
+- Read `summary/review.md` in the dossier.
+- Fix each finding the review says to fix. Run the tests. Commit on the branch that holds the code.
+- Write one `## Findings` line per finding with outcome `fixed` and its commit.
+- Push. Arm `/wb-continue /track fix-now`.
+
+### fix-now
+
+- Take every finding in `summary/review.md` that has no `## Findings` line yet.
+- Judge each with `ce-pov` against five conditions: the direction is clear with no design choice; it is well scoped; it is small; it is low risk; it does not affect other work.
+- All five hold: fix it, commit, and record it `fixed-now` with its commit.
+- Any fails: park it to a new task and record it `parked` with that task's stem.
+- Push. Arm `/wb-continue /track cut-stack`.
+
+### cut-stack
+
+- Place the branches on the line of commits. Group adjacent units only.
+- For each branch a grouping absorbs, close its draft PR with a comment naming the PR that now holds its commits.
+- Retarget each surviving PR to its new base.
+- Push rewritten branches with `--force-with-lease`.
+- Write a new `## Merge order` block.
+- Arm `/wb-continue /track summary`.
+
+### summary
+
+- Write `summary/prs.json` in the dossier, in the current merge order (format in `/track`).
+- Run `python3 ~/.claude/skills/track/scripts/execution-summary.py "$task_file"`. It writes `execution-summary.html` into the dossier.
+- Publish that file with the Artifact tool. Name the dossier path beside the link.
+- Run `wb set "$task_file" stage jet-review`, which closes the run.
+
+### jet-review
+
+Stopping stage. End with `**Needs you:**`: read the execution summary page (its link and dossier path), then review the PRs in merge order. Jet replies with a typed `/wb-continue`, which opens the next run.
+
+### fix-rebase
+
+- For each review comment from Jet: when it directs a change, make it, commit, push, and reply on the comment with what changed. When it is a question, collect it.
+- Rebase the PRs above each changed one, and push them with `--force-with-lease`.
+- Questions left: end with `**Needs you:**`, one item per question.
+- None left: run `wb set "$task_file" stage merge`.
+
+### merge
+
+Stopping stage. Report each PR's state in merge order and wait. End with `**Needs you:**`: merge the PRs in order, or say which to hold.
