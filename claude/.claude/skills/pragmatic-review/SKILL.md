@@ -46,8 +46,11 @@ file per business, so later runs ask less.
   interview" carries no weight.
 - **Task files are written only through `wb` verbs** (`wb set`,
   `wb append`), never Edit/Write.
-- **Employer content stays on employer surfaces.** A review of a work target
-  lives in that task's dossier and is never published to claude.ai.
+- **Work reviews publish only from the durable path, and only to the work
+  org.** A review of a work target lives in that task's dossier. It may be
+  published as a private claude.ai page on the work org, as `/decide`'s page
+  rule allows, since only people in the org can open it; never to a personal
+  account.
 
 ## 1. Turn the target into steps
 
@@ -278,8 +281,9 @@ command also works from a worktree before merge. It writes
 pages' shell (collapsible section rail) with headline cards, the order
 diagram, a verdict-count bar, verdict filters and colour-striped verdict
 cards. Never edit the HTML. Open it locally (the dossier isn't a hidden
-directory, so snap Chromium can read it); a work review is never published
-to claude.ai. The shared Markdown-to-page core is review-guide's
+directory, so snap Chromium can read it). Publishing it to claude.ai is
+optional; a work review goes only to the work org, from the dossier file.
+The shared Markdown-to-page core is review-guide's
 `scripts/mdpage.py`.
 
 ## 8. Send it to Jet, then apply
