@@ -17,17 +17,20 @@ jump straight to it.
 The picker's **ready to continue** rows: saved sessions waiting for Jet to carry
 them on in a fresh context with one key (<kbd>c</kbd> on a row, <kbd>C</kbd> for
 all, <kbd>prefix</kbd> <kbd>y</kbd> in the pane). A save lands here when it
-shouldn't restart by itself: a session's own continue for anything but a code
-review, a declined one, one Jet was looking at, or a plain `/wb-save` with a next
-command. See [wb-continue](guides/wb-continue.html).
+shouldn't restart by itself: a session's own continue for anything but a stage
+on the automatic list (a read-only code review, `/ce-work` with a plan path, a
+bare `/haircut`), one whose git state changed after the save, one at the end of a
+3-restart chain, a declined one, one Jet was looking at, or a plain `/wb-save`
+with a next command. See [wb-continue](guides/wb-continue.html).
 
 ## Restart-born session
 
 A Claude session that a `/wb-continue` restart (or a release) started. Its first
 prompt is `/wb-resume --continue <request-id>`, and it is recorded in
-`~/.local/state/wb/continue/born/<session-id>`. A restart-born session can't
-restart itself again by its own choice; a `/wb-continue` Jet types there still
-counts as typed.
+`~/.local/state/wb/continue/born/<session-id>`, which holds its restart chain
+depth. A restart-born session may restart itself again by its own choice until
+the chain reaches 3 automatic restarts in a row; a `/wb-continue` Jet types there
+still counts as typed and starts a new chain.
 
 ## Unseen output
 

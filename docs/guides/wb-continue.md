@@ -59,10 +59,10 @@ Any plain `/wb-save` can be continued later too:
 | Who asked | The command | Restarts by itself? |
 |---|---|---|
 | You typed `/wb-continue …` (the turn opened with it) | anything | yes, with your words passed on verbatim |
-| The session called it by itself (a build reaching its review) | a read-only code review: `/ce-code-review`, `/compound-engineering:ce-code-review` or `/code-review`, with no arguments or only the read-only ones listed below | yes, unless you're looking at the pane, then it waits in the ready list |
-| The session called it by itself | a review with any other argument, or anything else | no, it waits in the ready list |
+| The session called it by itself (a build reaching its review, a plan approved for work) | a stage on the automatic list: a read-only code review (`/ce-code-review`, `/compound-engineering:ce-code-review` or `/code-review`, with no arguments or only the read-only ones listed below), `/ce-work` with no argument or one `.md` plan path, or a bare `/haircut` | yes, when the branch tip and working tree are unchanged since the save and you're not looking at the pane; otherwise it waits in the ready list |
+| The session called it by itself | a listed stage with any other argument, or anything else | no, it waits in the ready list |
 | The session declined (you have to act first, e.g. switch the model) | anything | no, it waits in the ready list |
-| A session started by a restart, by itself | anything | no, it waits in the ready list |
+| A session started by a restart, by itself | a stage on the automatic list | yes, the same way, until 3 automatic restarts have run in a row; the next waits in the ready list |
 | A plain `/wb-save` | any or none | no, it's staged for a release |
 
 The read-only arguments are, for `/ce-code-review` and
@@ -73,9 +73,24 @@ number. For `/code-review`: `low`, `medium`, `high`, `xhigh`, `--max-findings <n
 review sends it to the ready list with the reason "the review command has
 arguments that are not read-only review options": `apply:local`, `--fix`,
 `--comment`, `max`, free words (`/ce-code-review then push and open the PR`), a
-second line, or `&&` and `;`. A command that is not a review at all gets "the
-command is not a code review". What you typed is never checked this way: any
+second line, or `&&` and `;`. `/ce-work` with free words, or `/haircut` with any
+argument, waits too. A command that is on none of these gets "the command is not
+one that restarts by itself". What you typed is never checked this way: any
 `/wb-continue` instruction you typed restarts by itself.
+
+Before a session-written stage restarts by itself, `wb continue arm` compares git
+with what the save recorded (the request `/wb-save` staged): when the branch tip
+or the working tree changed after the save, the request waits in the ready list
+with that reason. When there is no staged request for the same save, the working
+tree must be clean. The helper and a release check again against the arm's own
+snapshot, as before.
+
+**The restart chain.** Each automatic restart records how deep its chain is in the
+fresh session's `born/<session-id>` marker: 1 after a restart you typed or
+released, one more after an automatic one. A session at depth 3
+(`WB_CONTINUE_CHAIN_CAP`) can't arm another automatic restart; its continue
+waits with the reason "the restart chain reached its cap", and releasing it
+starts a new chain. The helper's `helper-restarting` log line names the depth.
 
 The fresh Claude is told who wrote the command: its pick-up prints a `Command
 source:` line, "typed by Jet" for your words or "written by the saving session,
