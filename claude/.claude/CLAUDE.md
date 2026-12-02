@@ -1,7 +1,5 @@
 # Global instructions (apply across all projects)
 
-Lean on purpose (reset 2 Dec 2026). The old rules and memories are archived in the task store at `~/code/tasks/dossiers/dotfiles--rules-and-memories-reset/archive/`. When something seems missing, look there and bring back that one fact to where it belongs (a repo doc, a skill, or a memory). Never restore the set wholesale.
-
 ## Safety
 
 - **Live cloud commands are Jet's.** Never run `gcloud`, `gsutil`, `bq`, `dvc` or anything else that uses their credentials or writes to cloud storage without Jet's approval for that exact command, read-only ones included. Hand over a command card: the command, what it does, read-only or mutating, which project or account, and what to paste back. Check `.git/hooks/pre-push` before pushing in a repo that uses DVC, because a `dvc push` hook writes to cloud storage.
