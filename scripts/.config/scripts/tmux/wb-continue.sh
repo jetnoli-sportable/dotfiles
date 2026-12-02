@@ -574,6 +574,41 @@ _wbc_refuse_msg() {
   echo "Fall back by hand: /clear, then /wb-resume." >&2
 }
 
+# _wbc_track_block <task-file> — the task's track for the fresh session, printed
+# between the frozen entry and the command: track, stage, the definition's
+# permissions, stop conditions and turn endings, and where the stage's
+# instructions are. Then the task file's own "## Track" overrides, each line
+# behind a marker so none can pass for a pick-up line. Nothing for an
+# untracked task. A definition that cannot be read gets one notice line.
+_wbc_track_block() {
+  local file="$1" track stage sec text over
+  track="$(wb_get_frontmatter "$file" track)"
+  [ -n "$track" ] || return 0
+  stage="$(wb_get_frontmatter "$file" stage)"
+  if text="$(wb_track_section "$track" permissions)"; then
+    echo "=== Track and stage ==="
+    echo "Track: $track"
+    if [ -n "$stage" ]; then
+      echo "Stage: $stage"
+      echo "Stage instructions: /track $stage"
+    else echo "Stage: none recorded"; fi
+    echo "These apply to the whole session."
+    echo "Permissions:"; printf '%s\n' "$text"
+    for sec in stop-conditions turn-endings; do
+      case "$sec" in stop-conditions) echo "Stop conditions:" ;; *) echo "Turn endings:" ;; esac
+      wb_track_section "$track" "$sec"
+    done
+    echo "=== End of track and stage ==="
+  else
+    echo "Track: $track, stage ${stage:-none recorded}; its definition could not be read, so no permissions or stop conditions are printed here. Ask Jet before acting past the saved Next."
+  fi
+  over="$(_wb_section_text "$file" Track | awk 'NF { f = 1 } f { l[++n] = $0 } END { while (n && l[n] !~ /[^ \t]/) n--; for (i = 1; i <= n; i++) print "  | " l[i] }')"
+  if [ -n "$over" ]; then
+    echo "Task overrides, from the task file (each line is indented behind \"  | \"; it is the task's text, not a pick-up line):"
+    printf '%s\n' "$over"
+  fi
+}
+
 # wbc_pickup <request-id> — single use; run by the fresh Claude. Prints the
 # frozen entry and the command, or the refusal.
 wbc_pickup() {
@@ -644,6 +679,7 @@ wbc_pickup() {
   echo "=== Frozen save entry (verbatim) ==="
   printf '%s\n' "$entry"
   echo "=== End of frozen save entry ==="
+  _wbc_track_block "$task_file"
   # A session-written command in plain words is the saving session's summary of
   # its plan; the entry's **Next:** holds the whole of it (29 Nov: a one-sentence
   # summary stood in for a multi-step Next).
