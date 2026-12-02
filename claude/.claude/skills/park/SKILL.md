@@ -62,6 +62,9 @@ store write, so — unlike the capture doc — this always asks before creating 
   unless the user says otherwise).
 - If you cannot confidently infer `<repo>` from the current working directory /
   conversation context, ask for it as part of the same question rather than guessing.
+- **On a tracked task** (the session's task file has `track:`), skip the question:
+  create the prospective task, then link it from the tracked task with the
+  Follow-ups record `/track` defines. A tracked lane parks without asking.
 
 ## Notes
 

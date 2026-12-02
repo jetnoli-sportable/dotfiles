@@ -128,17 +128,15 @@ assert_eq "self-referential --parent: exit code 1" 1 "$code"
 parent_val="$(wb_get_frontmatter "$FIXTURE_TASKS/proj--self-ref.md" parent)"
 assert_eq "self-referential --parent: parent: was never set" "" "$parent_val"
 
-# --- U3: --depends-on, blank-filled path: (wb-board-display, R5/R19) --------
+# --- --depends-on, blank-filled depends_on: (wb-board-display) --
 
-# no flags at all -> path: is blank (not a literal default string), and the
-# key line itself is actually present (blank-fill convention, not just
-# "absent reads as empty").
+# no flags at all -> no path: line is seeded, and the
+# depends_on: key line itself is actually present (blank-fill convention, not
+# just "absent reads as empty").
 cmd_new proj path-none >/dev/null 2>&1
 tmux kill-session -t "=proj--path-none" 2>/dev/null
-path_val="$(wb_get_frontmatter "$FIXTURE_TASKS/proj--path-none.md" path)"
-assert_eq "no flags: path: is blank" "" "$path_val"
 grep -qE '^path:' "$FIXTURE_TASKS/proj--path-none.md"
-assert_eq "no flags: path: key line was actually inserted" 0 $?
+assert_eq "no flags: no path: line seeded" 1 $?
 depends_val="$(wb_get_frontmatter "$FIXTURE_TASKS/proj--path-none.md" depends_on)"
 assert_eq "no flags: depends_on: is blank" "" "$depends_val"
 grep -qE '^depends_on:' "$FIXTURE_TASKS/proj--path-none.md"
@@ -216,7 +214,7 @@ assert_eq "--depends-on <done stem>: accepted, recorded" "proj--done-task" "$dep
 # --- size-depends-capture U5: blank-filled size: ---------------------------
 
 # size: key present but blank (blank-fill convention, same as
-# path:/depends_on:) — the fixture TEMPLATE.md has no size: line at all, so
+# depends_on:) — the fixture TEMPLATE.md has no size: line at all, so
 # this also proves the key gets INSERTED, not just left absent.
 size_val="$(wb_get_frontmatter "$FIXTURE_TASKS/proj--path-none.md" size)"
 assert_eq "no flags: size: is blank" "" "$size_val"
@@ -261,22 +259,20 @@ tmux kill-session -t "=proj--meta-existing" 2>/dev/null
 assert_eq "existing size: re-run does not overwrite" "L" "$(wb_get_frontmatter "$FIXTURE_TASKS/proj--meta-existing.md" size)"
 assert_eq "existing path: re-run does not overwrite" "work,review" "$(wb_get_frontmatter "$FIXTURE_TASKS/proj--meta-existing.md" path)"
 
-# a task file predating path:/depends_on: entirely (no lines for them at all
-# in its frontmatter, not even blank ones) -> a flag-less `wb new` backfills
-# both keys blank. Built directly (not from TEMPLATE.md) so this regresses
-# even once the external template has caught up to carrying the keys.
+# a task file predating depends_on: entirely (no line for it at all in its
+# frontmatter, not even a blank one) -> a flag-less `wb new` backfills the key
+# blank, and adds no path: line. Built directly (not from TEMPLATE.md) so this
+# regresses even once the external template has caught up to carrying the key.
 printf -- '---\nstatus: doing\nrepo: proj\nbranch: legacy\nworktree: .worktrees/legacy\nparent:\ntags: []\ncreated: 2026-07-01\nclosed:\n---\n# Legacy\n' \
   > "$FIXTURE_TASKS/proj--legacy.md"
 cmd_new proj legacy >/dev/null 2>&1
 tmux kill-session -t "=proj--legacy" 2>/dev/null
-path_val="$(wb_get_frontmatter "$FIXTURE_TASKS/proj--legacy.md" path)"
-assert_eq "pre-existing file with no path:/depends_on: lines: path: backfilled blank" "" "$path_val"
 grep -qE '^path:' "$FIXTURE_TASKS/proj--legacy.md"
-assert_eq "pre-existing file with no path:/depends_on: lines: path: key line inserted" 0 $?
+assert_eq "pre-existing file with no path: line: none backfilled" 1 $?
 depends_val="$(wb_get_frontmatter "$FIXTURE_TASKS/proj--legacy.md" depends_on)"
-assert_eq "pre-existing file with no path:/depends_on: lines: depends_on: backfilled blank" "" "$depends_val"
+assert_eq "pre-existing file with no depends_on: line: depends_on: backfilled blank" "" "$depends_val"
 grep -qE '^depends_on:' "$FIXTURE_TASKS/proj--legacy.md"
-assert_eq "pre-existing file with no path:/depends_on: lines: depends_on: key line inserted" 0 $?
+assert_eq "pre-existing file with no depends_on: line: depends_on: key line inserted" 0 $?
 
 # --- regression: --parent and --agent still work alongside --depends-on ---
 cmd_new --agent --parent proj--existing --depends-on proj--existing proj combo-a >/dev/null 2>&1

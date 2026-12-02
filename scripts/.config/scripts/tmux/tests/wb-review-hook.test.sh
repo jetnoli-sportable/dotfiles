@@ -510,6 +510,7 @@ assert_eq "rule: a lowercase 'needs you' marker claims" claimed "$(holds $'Built
 assert_eq "rule: an indented marker claims" claimed "$(holds $'Built.\n  **Needs you:** x')"
 assert_eq "rule: a Nothing-needed last line claims" claimed "$(holds $'**Needs you:** x\n**Nothing needed.**')"
 assert_eq "rule: a missing last_assistant_message claims" claimed "$(holds '')"
+assert_eq "rule: a track's Continuing-into last line claims" claimed "$(holds $'**Needs you:** x\n**Nothing needed.** Continuing into review.')"
 reset
 newpane s1 tk-a prompt
 item tk-a r-1 "$REC_A"

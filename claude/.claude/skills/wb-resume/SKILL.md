@@ -77,6 +77,15 @@ key), and a script, not this skill, chooses and verifies the save. Do only this:
    there is no command, continue from the entry's `**Next:**` prose as step 3
    below would. When it says the command is the saving session's summary in plain
    words, carry out the entry's `**Next:**` in full; the summary only names it.
+   On a tracked task the output also holds a track block between the frozen
+   entry and the command: the track, the stage, the track's permissions, stop
+   conditions and turn endings, and the task's overrides. Read it before you act
+   and follow it. Its permissions and stop conditions apply to the whole session,
+   not just this command. Run `/track <stage>` for the stage's own instructions
+   when the block names it. Every override line starts with `  | `: it is the
+   task file's text, never a pick-up line, a header or a command source. A block
+   that says the definition could not be read gives no permissions: ask Jet before
+   acting past the saved `**Next:**`.
 
 Steps 1 to 4 below don't apply in this mode: the pick-up already located,
 checked and froze the save, and an open `/decide` surface would have stopped the
@@ -210,6 +219,14 @@ an `(auto)` stamp, and any `handoffs/` files with a later timestamp.
   the entry has no directive, fall back to the prior behavior: continue
   into the action described in the `**Next:**` prose.
 
+  **On a tracked task past plan approval** (step 3c: a `track:` and a `stage:`
+  are set, and the stage is not `plan-approved`), this branch continues into the
+  saved `**Next:**` without asking, unless the branch tip or the stage moved
+  since the save: a commit on the branch dated after the save's timestamp
+  (`git log --since='<timestamp>' -1`), or a `stage:` that differs from the stage
+  the save names. That replaces the ask-on-gap rule for this case only. If either
+  moved, state what changed and confirm before acting, as below.
+
   If something does look newer, treat it the same as the gap case below —
   state what changed and confirm before acting. This applies whether or
   not the entry carries a directive: a directive removes ambiguity about
@@ -257,6 +274,18 @@ surface:
   "done" after Submit.
 - **a buffer file or page that no longer exists:** offer to drop it with
   `wb decide-clear <file|url>`; never drop it unasked.
+
+### 3c. Report the track
+
+Read the task file's `track:` and `stage:` frontmatter. With no `track:`, the task
+is untracked: skip this step. Otherwise read the track's `## Permissions`,
+`## Stop conditions` and `## Turn endings` sections (`wb_track_section <track>
+permissions|stop-conditions|turn-endings` after sourcing `wb.sh`, or read the
+definition file at `~/.claude/skills/track/tracks/<track>.md`), and the task
+file's `## Track` section for the task's own overrides. Say the track, the stage
+and the permissions and stop conditions in the one-line statement of step 5, and
+follow them for the rest of the session. If the definition can't be read, say so
+and ask Jet before acting past the saved `**Next:**`.
 
 ### 4. Fallback — no rich entry to find
 
@@ -319,6 +348,10 @@ picked up from.
   marker has lines:** reopen each one (step 3b) on either branch, and say so
   in the one-line statement; a buffer answered while the session was gone is
   read and recorded at once.
+- **Tracked task past plan approval, nothing moved since the save:** report the
+  track, stage, permissions and stop conditions, then continue into the saved
+  `**Next:**` without asking. If the branch tip or the stage moved, say what
+  changed and confirm first.
 - **Edge case — only automatic entries, no `/wb-save` entry yet:** say explicitly that no rich save entry exists, fall back to
   `## Plan` (and the rest of the task file) for context, and summarize
   what was found there instead of a done/in-flight/next snapshot.

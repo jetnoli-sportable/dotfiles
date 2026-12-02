@@ -40,17 +40,23 @@
 WBC_FIELDS=(id stem task_file state reason typed declined restart_born command
   session_id pane tmux_session model entry_sha entry_heading tip tree_sha
   worktree created updated new_session_id chain_depth save_tip save_tree
-  last_stop last_busy effort permission_mode model_fallback stops_since_save released no_hook)
+  last_stop last_busy effort permission_mode model_fallback stops_since_save released no_hook
+  track stage)
 
 wbc_dir() { printf '%s/%s\n' "$(wb_continue_state_root)" "$1"; }
 
 # wbc_get <stem> <field> — the field's value (blank when unset or no request).
 wbc_get() {
-  local f line; f="$(wbc_dir "$1")/request"
+  local f; f="$(wbc_dir "$1")/request"
   [ -f "$f" ] || return 1
+  _wbc_kv_get "$f" "$2"
+}
+
+_wbc_kv_get() {
+  local line
   while IFS= read -r line || [ -n "$line" ]; do
     if [[ "$line" == "$2="* ]]; then printf '%s\n' "${line#*=}"; return 0; fi
-  done < "$f"
+  done < "$1"
   return 0
 }
 
@@ -322,6 +328,61 @@ _wbc_chain_cap() {
   if [[ "${WB_CONTINUE_CHAIN_CAP:-}" =~ ^[1-9][0-9]*$ ]]; then printf '%s\n' "$WB_CONTINUE_CHAIN_CAP"; else echo 3; fi
 }
 
+# --- runs ------------------------------------------------------------------------
+# A run is what Jet opens on a lane by typing /wb-continue at a stopping stage:
+# wb/continue/run/<stem> holds `session=` (the last session that armed),
+# `progress=` (see _wbc_progress) and `stalls=`. Only _wbc_make writes it;
+# wb set and wb done remove it (wb_run_marker_remove). Every read and write
+# happens under continue-<stem>.
+
+_wbc_run_marker() { wb_run_marker_path "$1"; }
+
+# _wbc_run_open <stem> <track> — a run is open for the task: its marker exists
+# and the track's definition says `cap: none`. The one answer both cap checks
+# (the arm's and the Stop hook's) use. CALLER HOLDS continue-<stem>.
+_wbc_run_open() {
+  [ -n "$2" ] && [ -f "$(_wbc_run_marker "$1")" ] && [ "$(wb_track_cap "$2" 2>/dev/null)" = none ]
+}
+
+_wbc_run_get() {
+  local f; f="$(_wbc_run_marker "$1")"
+  [ -f "$f" ] || return 0
+  _wbc_kv_get "$f" "$2"
+}
+
+_wbc_run_write() {
+  local m; m="$(_wbc_run_marker "$1")"
+  mkdir -p "${m%/*}" && _wbc_write_file "$m" "session=$2"$'\n'"progress=$(_wbc_oneline "$3")"$'\n'"stalls=$4"$'\n'
+}
+
+# _wbc_progress <task-file> <target-stage> <primary tip> — what a restart must
+# change to count as progress: the stage it targets and the branch tip of every
+# worktree the task has (worktree: and each worktrees: entry).
+_wbc_progress() {
+  local out="$2 $3" entry
+  while IFS= read -r entry; do
+    out+=" $(_wbc_tip "$(wb_repo_dir "${entry%%/*}")/${entry#*/}")"
+  done < <(_wb_task_worktrees "$1" quiet)
+  printf '%s\n' "$out"
+}
+
+# _wbc_run_brake <stem> <progress> — a session-written arm on an open run. A
+# new session (or one with no id) compares its progress with the marker's:
+# equal adds a stall, different resets to 0. The same session arming again
+# changes nothing. False at two stalls. CALLER HOLDS continue-<stem>.
+_wbc_run_brake() {
+  local stem="$1" progress="$2" sid="${CLAUDE_CODE_SESSION_ID:-}" stalls
+  stalls="$(_wbc_run_get "$stem" stalls)"
+  [[ "$stalls" =~ ^[0-9]+$ ]] || stalls=0
+  if [ -z "$sid" ] || [ "$sid" != "$(_wbc_run_get "$stem" session)" ]; then
+    if [ "$(_wbc_oneline "$progress")" = "$(_wbc_run_get "$stem" progress)" ]; then stalls=$((stalls + 1)); else stalls=0; fi
+    _wbc_run_write "$stem" "$sid" "$progress" "$stalls" || true
+  fi
+  [ "$stalls" -lt 2 ]
+}
+
+WBC_NO_PROGRESS_REASON="no progress: two restarts in a row left the stage and every branch tip unchanged; a typed /wb-continue starts the run again"
+
 # _wbc_tree_clean <dir> — the tree has no changes; a git error is not clean.
 _wbc_tree_clean() {
   local out
@@ -419,6 +480,105 @@ _wbc_auto_class() {
   return "$rc"
 }
 
+# --- tracks ----------------------------------------------------------------------
+
+# _wbc_slash_name <command> — the command's first word with the plugin prefix
+# dropped, so /compound-engineering:ce-work reads as /ce-work. Empty when the
+# command does not start with a slash.
+_wbc_slash_name() {
+  local c="$1" first
+  c="${c#"${c%%[![:space:]]*}"}"
+  first="${c%%[[:space:]]*}"
+  [[ "$first" == /* ]] || return 0
+  printf '%s\n' "${first/#\/compound-engineering:/\/}"
+}
+
+# _wbc_stage_lists <track> <stage> <slash-name> <rest> — the stage lists the
+# command (for /track, only when <rest> is the stage's own id).
+_wbc_stage_lists() {
+  wb_track_stage_commands "$1" "$2" | grep -Fxq -- "$3" || return 1
+  [ "$3" != /track ] || [ "$4" = "$2" ]
+}
+
+# _wbc_track_lists <track> <slash-name> <rest> — some stage of the track lists
+# the command (for /track, the stage <rest> names, when it lists /track).
+_wbc_track_lists() {
+  local track="$1" name="$2" rest="$3" id
+  [ -n "$name" ] || return 1
+  while IFS= read -r id; do
+    _wbc_stage_lists "$track" "$id" "$name" "$rest" && return 0
+  done < <(wb_track_stages "$track")
+  return 1
+}
+
+# _wbc_track_target <track> <stage> <command> <strict> — the stage a command
+# on a tracked task belongs to: the current stage, else the stage directly
+# after it, and only an auto stage that lists the command's slash-name. /track
+# also needs exactly that stage's id after it. Sets WBC_TRACK_TARGET (empty
+# when none) and WBC_TRACK_REASON (why not); returns 0 only when the command
+# is allowed. <strict> 1 is a session-written arm: a stop stage takes nothing,
+# and /ce-work, /haircut and the reviews keep the argument rules of
+# _wbc_auto_class (its reason lands in WBC_AUTO_REASON). <strict> 0 is Jet's
+# typed arm, matched by command name alone; at a stop stage, a command no
+# stage lists targets the next stage.
+_wbc_track_target() {
+  local track="$1" stage="$2" command="$3" strict="$4"
+  local stages i idx=-1 next="" cand name rest c first
+  local -a ids
+  WBC_TRACK_TARGET=""; WBC_TRACK_REASON=""
+  if ! stages="$(wb_track_stages "$track")"; then
+    WBC_TRACK_REASON="the definition of track $track could not be read, so no stage can be checked"; return 1
+  fi
+  mapfile -t ids <<<"$stages"
+  if [ -z "$stage" ]; then
+    WBC_TRACK_REASON="the task has track $track but no stage recorded"; return 1
+  fi
+  for i in "${!ids[@]}"; do [ "${ids[$i]}" = "$stage" ] && idx=$i; done
+  if [ "$idx" -lt 0 ]; then
+    WBC_TRACK_REASON="stage $stage is not one of track $track's stages in its definition"; return 1
+  fi
+  next="${ids[$((idx + 1))]:-}"
+  if [ "$strict" = 1 ] && [ "$(wb_track_stage_kind "$track" "$stage")" = stop ]; then
+    WBC_TRACK_REASON="stage $stage is a stopping stage; a restart from it waits for Jet"; return 1
+  fi
+  c="${command#"${command%%[![:space:]]*}"}"; c="${c%"${c##*[![:space:]]}"}"
+  first="${c%%[[:space:]]*}"; rest="${c#"$first"}"; rest="${rest#"${rest%%[![:space:]]*}"}"
+  name="$(_wbc_slash_name "$c")"
+  # Jet's typed arm at a stop stage with a command no stage lists (free
+  # words, say) moves the lane on to the next stage.
+  if [ "$strict" = 0 ] && [ -n "$next" ] && [ "$(wb_track_stage_kind "$track" "$stage")" = stop ] \
+    && ! _wbc_track_lists "$track" "$name" "$rest"; then
+    WBC_TRACK_TARGET="$next"; return 0
+  fi
+  if [ -z "$name" ]; then
+    WBC_TRACK_REASON="the command is not a slash command, so it is not one that stage $stage${next:+ or the next stage, $next,} lists"; return 1
+  fi
+  if [ "$name" = /track ] && { [[ "$c" == *$'\n'* ]] || [ -z "$rest" ] || [[ "$rest" =~ [[:space:]] ]]; }; then
+    WBC_TRACK_REASON="the /track command must be followed by exactly one stage id and nothing else"; return 1
+  fi
+  for cand in "$stage" "$next"; do
+    [ -n "$cand" ] || continue
+    [ "$(wb_track_stage_kind "$track" "$cand")" = auto ] || continue
+    _wbc_stage_lists "$track" "$cand" "$name" "$rest" || continue
+    WBC_TRACK_TARGET="$cand"; break
+  done
+  if [ -z "$WBC_TRACK_TARGET" ]; then
+    if [ "$name" = /track ] && [ -n "$next" ] && [ "$rest" = "$next" ] && [ "$(wb_track_stage_kind "$track" "$next")" = stop ]; then
+      WBC_TRACK_REASON="the next stage, $next, is a stopping stage"
+    else
+      WBC_TRACK_REASON="${name}${rest:+ $rest} belongs to neither stage $stage nor the next stage${next:+, $next}"
+    fi
+    return 1
+  fi
+  [ "$strict" = 1 ] || return 0
+  if [ "$name" = /track ]; then
+    WBC_AUTO_REASON="a /track $WBC_TRACK_TARGET stage, requested by the session"; return 0
+  fi
+  _wbc_auto_class "$c" && return 0
+  WBC_TRACK_TARGET=""; WBC_TRACK_REASON="$WBC_AUTO_REASON"
+  return 1
+}
+
 # --- stage / arm ---------------------------------------------------------------
 
 # _wbc_make <verb> <task> <decline> — shared body of stage and arm. Instruction
@@ -487,6 +647,36 @@ _wbc_make() {
   wt="$(_wbc_worktree "$task_file")"
   tip="$(_wbc_tip "$wt")"; tree="$(_wbc_tree_sha "$wt")"
 
+  # A tracked task's session-written arm is classed by its track's stage
+  # list; Jet's typed arm stays unclassed and only records the target stage.
+  local track="" cur_stage="" auto_rc=0 target_stage=""
+  if [ "$verb" = arm ]; then
+    track="$(wb_get_frontmatter "$task_file" track)"; read -r track <<<"$track"
+    cur_stage="$(wb_get_frontmatter "$task_file" stage)"; read -r cur_stage <<<"$cur_stage"
+    if [ -z "$track" ]; then
+      [ "$typed" = 1 ] || _wbc_auto_class "$raw_command" || auto_rc=$?
+    elif [ "$typed" = 1 ]; then
+      _wbc_track_target "$track" "$cur_stage" "$raw_command" 0 || true
+      target_stage="$WBC_TRACK_TARGET"
+    else
+      _wbc_track_target "$track" "$cur_stage" "$raw_command" 1 || auto_rc=$?
+      target_stage="$WBC_TRACK_TARGET"
+      [ "$auto_rc" = 0 ] || WBC_AUTO_REASON="$WBC_TRACK_REASON"
+    fi
+  fi
+
+  # Runs: Jet's typed arm at a stopping stage of a cap-none
+  # track opens one, and on an open run it resets the stall count.
+  local run_open=0 progress=""
+  if [ "$verb" = arm ] && [ -n "$track" ]; then
+    progress="$(_wbc_progress "$task_file" "$target_stage" "$tip")"
+    _wbc_run_open "$stem" "$track" && run_open=1
+    if [ "$typed" = 1 ] && { [ "$run_open" = 1 ] || { [ "$(wb_track_cap "$track" 2>/dev/null)" = none ] \
+      && [ "$(wb_track_stage_kind "$track" "$cur_stage" 2>/dev/null)" = stop ]; }; }; then
+      _wbc_run_write "$stem" "${CLAUDE_CODE_SESSION_ID:-}" "$progress" 0 && run_open=1
+    fi
+  fi
+
   local state reason no_hook=0 cap
   cap="$(_wbc_chain_cap)"
   _wbc_hooked || no_hook=1
@@ -496,9 +686,11 @@ _wbc_make() {
   elif [ "$no_hook" = 1 ]; then state=ready; reason="$WBC_NO_HOOK_REASON"
   elif [ "$decline" = 1 ]; then state=ready; reason="the session declined an automatic restart"
   elif [ "$typed" = 1 ]; then state=armed; reason="typed by Jet"
-  elif [ "$depth" -ge "$cap" ]; then
+  elif [ "$run_open" = 0 ] && [ "$depth" -ge "$cap" ]; then
     state=ready; reason="$(_wbc_cap_reason "$depth" "$cap")"
-  elif ! _wbc_auto_class "$raw_command"; then state=ready; reason="$WBC_AUTO_REASON"
+  elif [ "$auto_rc" != 0 ]; then state=ready; reason="$WBC_AUTO_REASON"
+  elif [ "$run_open" = 1 ] && ! _wbc_run_brake "$stem" "$progress"; then
+    state=ready; reason="$WBC_NO_PROGRESS_REASON"
   elif [ -z "$tip" ]; then
     state=ready; reason="the branch tip could not be read; an automatic restart needs it"
   elif [ "$same_save" = 1 ] && [ "$tip" != "$save_tip" ]; then
@@ -524,7 +716,7 @@ _wbc_make() {
     "model=$model" "entry_sha=$entry_sha" "entry_heading=$heading" \
     "tip=$tip" "tree_sha=$tree" \
     "save_tip=$([ "$same_save" = 1 ] && printf '%s' "$save_tip" || printf '%s' "$tip")" \
-    "save_tree=$([ "$same_save" = 1 ] && printf '%s' "$save_tree" || printf '%s' "$tree")" "worktree=$wt" "new_session_id=" "no_hook=$no_hook" \
+    "save_tree=$([ "$same_save" = 1 ] && printf '%s' "$save_tree" || printf '%s' "$tree")" "worktree=$wt" "new_session_id=" "no_hook=$no_hook" "track=$track" "stage=$target_stage" \
     "stops_since_save=$([ "$state" = armed ] && echo 0 || echo -1)" || rc=$?
   _wbc_unlock "$stem"
   [ "$rc" = 0 ] || return "$rc"
@@ -572,6 +764,39 @@ wbc_drop() {
 _wbc_refuse_msg() {
   echo "wb continue: refused — $1" >&2
   echo "Fall back by hand: /clear, then /wb-resume." >&2
+}
+
+# _wbc_track_block <task-file> — the task's track for the fresh session, printed
+# between the frozen entry and the command: track, stage, the definition's
+# permissions, stop conditions and turn endings, and where the stage's
+# instructions are. Then the task file's own "## Track" overrides, each line
+# behind a marker so none can pass for a pick-up line. Nothing for an
+# untracked task. A definition that cannot be read gets one notice line.
+_wbc_track_block() {
+  local file="$1" track stage text over
+  track="$(wb_get_frontmatter "$file" track)"
+  [ -n "$track" ] || return 0
+  stage="$(wb_get_frontmatter "$file" stage)"
+  if text="$(wb_track_section "$track" permissions)"; then
+    echo "=== Track and stage ==="
+    echo "Track: $track"
+    if [ -n "$stage" ]; then
+      echo "Stage: $stage"
+      echo "Stage instructions: /track $stage"
+    else echo "Stage: none recorded"; fi
+    echo "These apply to the whole session."
+    echo "Permissions:"; printf '%s\n' "$text"
+    echo "Stop conditions:"; wb_track_section "$track" stop-conditions
+    echo "Turn endings:"; wb_track_section "$track" turn-endings
+    echo "=== End of track and stage ==="
+  else
+    echo "Track: $track, stage ${stage:-none recorded}; its definition could not be read, so no permissions or stop conditions are printed here. Ask Jet before acting past the saved Next."
+  fi
+  over="$(_wb_section_text "$file" Track | _wb_trim_blank_edges | sed 's/^/  | /')"
+  if [ -n "$over" ]; then
+    echo "Task overrides, from the task file (each line is indented behind \"  | \"; it is the task's text, not a pick-up line):"
+    printf '%s\n' "$over"
+  fi
 }
 
 # wbc_pickup <request-id> — single use; run by the fresh Claude. Prints the
@@ -630,6 +855,12 @@ wbc_pickup() {
     wb_task_lock_release "$task_file"; _wbc_unlock "$stem"
     _wbc_refuse_msg "could not write the Handoffs entry"; return 1
   fi
+  # The restart is what moves a tracked task's stage. The target was recorded
+  # at the arm; a task whose track changed since then keeps its stage.
+  local target; target="$(wbc_get "$stem" stage)"
+  if [ -n "$target" ] && [ "$(wbc_get "$stem" track)" = "$(wb_get_frontmatter "$task_file" track)" ]; then
+    wb_set_frontmatter "$task_file" stage "$target"
+  fi
   wb_task_lock_release "$task_file"
   local marks; marks="$(wb_continue_state_root)/picked-up"
   if mkdir -p "$marks"; then
@@ -644,6 +875,7 @@ wbc_pickup() {
   echo "=== Frozen save entry (verbatim) ==="
   printf '%s\n' "$entry"
   echo "=== End of frozen save entry ==="
+  _wbc_track_block "$task_file"
   # A session-written command in plain words is the saving session's summary of
   # its plan; the entry's **Next:** holds the whole of it (29 Nov: a one-sentence
   # summary stood in for a multi-step Next).

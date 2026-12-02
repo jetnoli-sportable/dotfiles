@@ -65,7 +65,10 @@ while read -r re suite; do
   fi
   echo "pre-commit: running $suite"
   export_index
-  if ! out="$(bash "$snap/$suite" 2>&1)"; then
+  # A suite that runs `git init` must not see this commit's GIT_DIR or
+  # GIT_INDEX_FILE, or it re-inits the real repo.
+  # shellcheck disable=SC2046
+  if ! out="$(env $(git rev-parse --local-env-vars | sed 's/^/-u /') bash "$snap/$suite" 2>&1)"; then
     # A crash repeats the same stderr line once per case; dedupe and cap it.
     grep -v '^ok ' <<<"$out" | awk '!seen[$0]++' | head -n 30 >&2 || true
     echo "pre-commit: $suite failed ($(grep -c '^FAIL -' <<<"$out" || true) cases, above) — fix it before committing; full output: bash $suite" >&2

@@ -184,11 +184,18 @@ new branch gets no upstream, and an already-existing branch is attached as-is.
 creation time. `wb-store family` and the family pages show it once it's
 declared.
 
-`path:` (which of the five lifecycle stages the task intends to pass
-through) and `size:` (a rough XS–XL effort bucket) are display metadata,
-set after creation with `wb set <task> path <stages>` and
-`wb set <task> size <bucket>`. A blank `path:` reads as `plan,work,review`
-and a blank `size:` as `M`.
+`size:` (a rough XS–XL effort bucket) is display metadata, set after
+creation with `wb set <task> size <bucket>`. A blank `size:` reads as `M`.
+
+`track:` and `stage:` put a task on a track, an ordered list of stages that
+`wb continue` reads to decide which restart may run by itself (see the
+[tracks guide](guides/tracks.html)). `wb set <task> track <name>` takes a name
+that has a definition (`lane` or `fix`) and clears `stage:`. `wb set <task>
+stage <id>` takes only a stage the task's track lists, and refuses on a task
+with no track. Setting a stopping stage, or changing the track, closes the
+task's open run. Both fields may stay blank; a task with no track restarts as it
+always did. Old `path:` lines stay in the files that have one and are ignored;
+`wb set` no longer accepts `path`.
 
 | Window | Name | What's in it |
 |---|---|---|
@@ -687,8 +694,8 @@ seeded from `TEMPLATE.md`:
 status: planned      # planned | doing | paused | review | done (anything
                       # else — e.g. a stale `open` — falls into an
                       # unclassified catch-all in displays, not a crash)
-path:                 # optional: ideate,brainstorm,plan,work,review subset;
-                      # blank -> defaults to plan,work,review
+track:                # optional: lane | fix; see guides/tracks.md
+stage:                # optional: one of the track's stages
 repo: dotfiles
 branch: feat/onboarding
 worktree: .worktrees/feat/onboarding
@@ -726,7 +733,7 @@ are files in the task's dossier. See "Dossier layout" below.
 It's a real git repo you can `cd` into, `git log`, or open in `wb` itself
 (it shows up as a repo row like anything else under `~/code`). Pre-existing
 task files are never retroactively migrated to the newer fields
-(`path:`/`depends_on:`/`reviewed:`) — they fall back to the defaults above
+(`depends_on:`/`reviewed:`) — they fall back to the defaults above
 until a human or agent happens to touch that file again.
 `/weekly-review` now promotes follow-ups here instead of a per-repo
 `scratch/tasks/`, and worktree setup checks it for existing context before

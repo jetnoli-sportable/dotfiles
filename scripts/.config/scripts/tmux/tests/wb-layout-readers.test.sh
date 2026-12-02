@@ -50,7 +50,7 @@ mkdir -p "$XDG_STATE_HOME" "$HOME" "$CODE_DIR/proj" "$TASKS_DIR"
 git init -q "$CODE_DIR/proj"
 git -C "$CODE_DIR/proj" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init
 
-printf -- '---\nstatus: planned\npath:\nrepo:\nbranch:\nworktree:\nparent:\ndepends_on:\nsize:\ntags: []\ncreated:\nclosed:\nreviewed:\n---\n# Title\n\n## Plan\n\n\n\n## Handoffs\n\n\n\n## Decisions\n\n\n\n## Done\n\n\n\n## Follow-ups\n' \
+printf -- '---\nstatus: planned\nrepo:\nbranch:\nworktree:\nparent:\ndepends_on:\nsize:\ntags: []\ncreated:\nclosed:\nreviewed:\n---\n# Title\n\n## Plan\n\n\n\n## Handoffs\n\n\n\n## Decisions\n\n\n\n## Done\n\n\n\n## Follow-ups\n' \
   > "$TASKS_DIR/TEMPLATE.md"
 
 # shellcheck disable=SC1090
@@ -93,6 +93,7 @@ out="$(printf 'Because the board lies.\n\nSecond paragraph stays out.\n' | cmd_n
 CL="$TASKS_DIR/proj--child-lay.md"
 assert_eq "new --planned (parent): exit 0" 0 "$rc"
 assert_eq "new --planned (parent): layout: dossier" "dossier" "$(wb_get_frontmatter "$CL" layout)"
+assert_not "new --planned (parent): no path: line seeded" '^path:' "$(cat "$CL")"
 assert "new --planned (parent): ## Now placeholder" '^## Now$' "$(cat "$CL")"
 assert_not "new --planned (parent): no First-action line" 'First action' "$(cat "$CL")"
 assert_not "new --planned (parent): no ## Decisions" '^## Decisions' "$(cat "$CL")"

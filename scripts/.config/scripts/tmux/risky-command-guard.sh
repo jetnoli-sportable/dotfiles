@@ -82,8 +82,13 @@
 #     a command word that is or contains a $( ) or backtick span
 #       (unknowable), except `$(which X)` / `$(command -v X)`, judged as X
 #     a terraform subcommand from a variable or $( ) (`terraform $v`)
-#     git push --force/-f/+ref to development/dev/main/master, with no
-#       branch named, or to HEAD, a variable or $( ) (known only when it runs)
+#     git push to development/dev/main/master, any --force/-f/+ref push, and
+#       a push with no destination or HEAD when the current branch is one
+#       (read from -C's directory, else the session's); --all, --mirror,
+#       --branches or a refspec glob; a destination from a variable or $( );
+#       a push after a cd or with --git-dir/--work-tree (repo unknown); a
+#       lease push to a current branch that can't be read; and any push in a
+#       repo whose pre-push hook runs dvc (a cloud write)
 #     systemctl stop|kill|restart
 #     backstop: any simple command still mentioning kill-server with no
 #       literal -L/-S socket (catches forms the rules above don't parse,
@@ -667,7 +672,8 @@ check_segment() {
       esac
       ;;
     git)
-      local a r lease gitsub="" push=0 force=0 hitdef=0 unknown=0 runs=0 after=()
+      local a r lease gitsub="" push=0 force=0 hard=0 hitdef=0 mass=0 varref=0 runs=0 tocur=0 cur="" after=()
+      local prev="" gdir="" dirunk=0 pdir pre
       # diff, log and show are allowed without a prompt, but --output=<file> makes them write any file
       for a in "$@"; do
         if [ -z "$gitsub" ]; then
@@ -679,7 +685,14 @@ check_segment() {
         esac
       done
       for a in "$@"; do
-        if [ $push = 0 ]; then [ "$a" = push ] && push=1; continue; fi
+        if [ $push = 0 ]; then
+          # git's own options before the subcommand: -C and --git-dir/--work-tree
+          # move the repo the push reads its branch and hooks from
+          if [ "$prev" = -C ]; then gdir="${a//$SEP/ }"
+          else case "$a" in --git-dir|--git-dir=*|--work-tree|--work-tree=*) dirunk=1 ;; push) push=1 ;; esac
+          fi
+          prev="$a"; continue
+        fi
         case "$a" in
           --force-with-lease=*)
             force=1
@@ -688,30 +701,64 @@ check_segment() {
             lease="${lease#refs/heads/}"; lease="${lease#heads/}"
             case "$lease" in development|dev|main|master) hitdef=1 ;; esac
             ;;
-          --force|--force=*|--force-with-lease) force=1 ;;
+          --force|--force=*) force=1; hard=1 ;;
+          --force-with-lease) force=1 ;;
+          # every local branch (or every ref), default branches included
+          --all|--mirror|--branches) mass=1 ;;
           # the remote end's program: git runs it through a shell for a local-path remote
           --receive-pack|--receive-pack=*|--exec|--exec=*) runs=1 ;;
           --*) ;;
-          -*) [[ "$a" =~ ^-[A-Za-z]*f ]] && force=1 ;;
+          -*) [[ "$a" =~ ^-[A-Za-z]*f ]] && { force=1; hard=1; } ;;
           *) after+=("$a") ;;
         esac
       done
       if [ $push = 1 ]; then
         for r in "${after[@]:1}"; do
-          [[ "$r" == +* ]] && force=1
+          [[ "$r" == +* ]] && { force=1; hard=1; }
           r="${r#+}"; r="${r##*:}"; r="${r#refs/heads/}"; r="${r#heads/}"
           case "$r" in development|dev|main|master) hitdef=1 ;; esac
-          # HEAD, @, $BRANCH, $( ) and a refspec glob all name branches only known when it runs
-          case "$r" in HEAD|@|*'$'*|*"$SUBST"*|*'*'*) unknown=1 ;; esac
+          case "$r" in HEAD|@) tocur=1 ;; esac
+          # a variable, $( ) or a refspec glob names branches only known when it runs
+          case "$r" in *'$'*|*"$SUBST"*) varref=1 ;; *'*'*) mass=1 ;; esac
         done
+        # no destination named, or HEAD: the push goes to the current branch
+        [ ${#after[@]} -lt 2 ] && tocur=1
+        # The repo the push runs in: -C's directory, else the session's. A cd
+        # in the same command, --git-dir/--work-tree, or a -C path built at run
+        # time leave it unknown.
+        payload_cwd="$(printf '%s' "$payload" | jq -r '.cwd // empty' 2>/dev/null)"
+        pdir="${payload_cwd:-.}"
+        [ "$saw_cd" = 1 ] && dirunk=1
+        if [ -n "$gdir" ]; then
+          case "$gdir" in *'$'*|*"$SUBST"*) dirunk=1 ;; '~') gdir="$HOME" ;; '~/'*) gdir="$HOME/${gdir#\~/}" ;; esac
+          case "$gdir" in /*) pdir="$gdir" ;; *) pdir="$pdir/$gdir" ;; esac
+        fi
+        if [ $dirunk = 0 ] && [ $tocur = 1 ] && [ $hitdef = 0 ]; then
+          cur="$(git -C "$pdir" branch --show-current 2>/dev/null)"
+          case "$cur" in development|dev|main|master) hitdef=1 ;; esac
+        fi
+        # a pre-push hook that runs dvc push uploads to cloud storage
+        pre=""
+        if [ $dirunk = 0 ]; then
+          pre="$(git -C "$pdir" rev-parse --git-path hooks/pre-push 2>/dev/null)"
+          case "$pre" in ''|/*) ;; *) pre="$pdir/$pre" ;; esac
+        fi
         if [ $runs = 1 ]; then
           flag ask "git push --receive-pack/--exec runs an arbitrary command"
-        elif [ $force = 1 ] && [ $hitdef = 1 ]; then
-          flag ask "force-push to a default branch rewrites shared history"
-        elif [ $force = 1 ] && [ $unknown = 1 ]; then
-          flag ask "force-push to a branch only known when it runs (HEAD, a variable or \$( )), which may be a default branch"
-        elif [ $force = 1 ] && [ ${#after[@]} -lt 2 ]; then
-          flag ask "force-push with no branch named pushes the current branch, which may be a default branch"
+        elif [ $hitdef = 1 ]; then
+          flag ask "git push to a default branch lands on shared history, which is Jet's to merge"
+        elif [ $mass = 1 ]; then
+          flag ask "git push --all, --mirror, --branches or a refspec glob pushes every matching branch, default branches included"
+        elif [ $hard = 1 ]; then
+          flag ask "git push --force, -f or +refspec overwrites the remote branch with no lease check"
+        elif [ $varref = 1 ]; then
+          flag ask "git push to a branch only known when it runs (a variable or \$( )), which may be a default branch"
+        elif [ $dirunk = 1 ]; then
+          flag ask "git push after a cd, or with --git-dir/--work-tree or a -C path built at run time: the guard can't tell which repo's branch and hooks it uses"
+        elif [ $force = 1 ] && [ $tocur = 1 ] && [ -z "$cur" ]; then
+          flag ask "force-push to the current branch, which could not be read (a detached HEAD or not a repo), so it may be a default branch"
+        elif [ -n "$pre" ] && [ -f "$pre" ] && grep -qi dvc "$pre" 2>/dev/null; then
+          flag ask "this repo's pre-push hook runs dvc, which writes to cloud storage; each dvc push needs Jet's approval"
         fi
       fi
       ;;
@@ -934,6 +981,10 @@ src_re='(^|[;&|({!'$'\n'']|(^|[^[:alnum:]_])(if|then|else|elif|do|while|until|co
 [[ "$filtered" =~ $src_re || "$filtered" =~ (^|[^[:alnum:]_])HOME\+?= ]] && home_trusted=0
 mv_scratch=0
 moves_into_scratch && mv_scratch=1
+# a cd or pushd anywhere in the command moves the repo a later git push runs in
+saw_cd=0
+cd_re='(^|[;&|({!'$'\n''])[[:space:]]*(cd|pushd)([[:space:]]|$)'
+[[ "$filtered" =~ $cd_re ]] && saw_cd=1
 
 backstop=0
 for seg in "${segments[@]}"; do

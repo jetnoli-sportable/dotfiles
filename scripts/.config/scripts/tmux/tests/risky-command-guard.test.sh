@@ -9,10 +9,15 @@
 # Run: bash scripts/.config/scripts/tmux/tests/risky-command-guard.test.sh
 # GUARD=/path/to/copy.sh runs the same cases against another copy of the hook.
 set -uo pipefail
+# Run from a git hook, GIT_DIR and GIT_INDEX_FILE point at the outer repo,
+# and `git init` below would re-init it (setting core.bare=true there).
+# shellcheck disable=SC2046
+unset $(git rev-parse --local-env-vars)
 
 GUARD="${GUARD:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/risky-command-guard.sh}"
 FIXTURE_HOME="$(mktemp -d -t risky-guard-home.XXXXXX)"
 trap 'rm -rf "$FIXTURE_HOME"' EXIT
+git init -q -b feat/x "$FIXTURE_HOME/feat"
 
 fail=0
 # Claude Code runs the guard directly, so it's run the same way here: a lost
@@ -21,7 +26,8 @@ fail=0
 decide() { # <command> -> deny|ask|allow, or hang when the guard doesn't finish
   local out
   # a hook that times out doesn't block, so a hang is a silent allow: bound it
-  out="$(jq -n --arg c "$1" '{tool_name:"Bash", tool_input:{command:$c}}' \
+  out="$(jq -n --arg c "$1" --arg d "${DECIDE_CWD:-}" \
+    '{tool_name:"Bash", tool_input:{command:$c}} + (if $d == "" then {} else {cwd:$d} end)' \
     | HOME="$FIXTURE_HOME" XDG_STATE_HOME="$FIXTURE_HOME/.local/state" timeout 10 "$GUARD")"
   [ $? -eq 124 ] && { echo hang; return; }
   if [ -z "$out" ]; then echo allow; else jq -r '.hookSpecificOutput.permissionDecision' <<<"$out"; fi
@@ -471,7 +477,9 @@ expect ask   'git push --force-with-lease origin "$(git branch --show-current)"'
 expect ask   'git push -f origin $BRANCH'
 expect ask   'git push -f origin HEAD'
 expect allow 'git push --force-with-lease origin HEAD:feat/x'
+DECIDE_CWD="$FIXTURE_HOME/feat"
 expect allow 'git push origin HEAD'
+unset DECIDE_CWD
 # --- a docker option value is not the image
 expect deny  'docker run --rm --name terraform -v "$PWD":/w -w /w hashicorp/terraform:1.9 state rm aws_s3_bucket.x'
 expect deny  'docker run --rm -v "$PWD":/terraform -w /terraform hashicorp/terraform:1.9 state rm aws_s3_bucket.x'
@@ -540,7 +548,65 @@ expect ask   'git push --force origin HEAD:development'
 expect ask   'git push -f'
 expect ask   'git push --force origin'
 expect allow 'git push --force-with-lease origin feat/x'
-expect allow 'git push origin main'
+expect ask   'git push origin main'
+expect ask   'git push origin development'
+expect ask   'git push origin master'
+expect ask   'git push -u origin main'
+expect ask   'git push origin HEAD:main'
+expect ask   'git push origin feat/x:development'
+expect ask   'git push --force-with-lease origin main'
+expect ask   'git push --force origin feat/x'
+expect ask   'git push -f origin feat/x'
+expect ask   'git push -fu origin feat/x'
+expect ask   'git push origin feat/x --force'
+expect ask   'git push origin +feat/x'
+expect ask   'git push origin feat/x -f'
+expect allow 'git push --force-with-lease=feat/x:abc origin feat/x'
+# a push that names no destination, or HEAD, goes to the current branch
+for b in main development master dev; do
+  git init -q -b "$b" "$FIXTURE_HOME/$b"
+  DECIDE_CWD="$FIXTURE_HOME/$b"
+  expect ask   'git push'
+  expect ask   'git push origin'
+  expect ask   'git push origin HEAD'
+  expect ask   'git push -u origin HEAD'
+  expect allow 'git push origin feat/x'
+done
+DECIDE_CWD="$FIXTURE_HOME/feat"
+expect allow 'git push'
+expect allow 'git push origin HEAD'
+DECIDE_CWD="$FIXTURE_HOME/no-such-dir"
+expect allow 'git push origin HEAD'
+# a lease push to the current branch passes when it reads as a feature branch
+expect ask   'git push --force-with-lease'
+DECIDE_CWD="$FIXTURE_HOME/feat"
+expect allow 'git push --force-with-lease'
+expect allow 'git push --force-with-lease origin HEAD'
+# every branch, or a glob, includes the default branches
+expect ask   'git push --mirror origin'
+expect ask   'git push --all origin'
+expect ask   'git push --branches origin'
+expect ask   "git push origin 'refs/heads/*:refs/heads/*'"
+# a destination only known when it runs, force or not
+expect ask   'git push origin "$B"'
+expect ask   'git push origin "$(git branch --show-current)"'
+# the repo the push runs in: -C's directory, else unknown after a cd
+expect ask   "git -C $FIXTURE_HOME/main push"
+expect ask   "git -C $FIXTURE_HOME/development push origin HEAD"
+expect allow "git -C $FIXTURE_HOME/feat push"
+expect ask   "cd $FIXTURE_HOME/main && git push"
+expect ask   'git -C "$D" push'
+expect ask   'git --git-dir=/x/.git push'
+# a pre-push hook that runs dvc push writes to cloud storage
+git init -q -b feat/y "$FIXTURE_HOME/dvc"
+printf '#!/bin/sh\nexec dvc git-hook pre-push "$@"\n' >"$FIXTURE_HOME/dvc/.git/hooks/pre-push"
+DECIDE_CWD="$FIXTURE_HOME/dvc"
+expect ask   'git push origin feat/y'
+expect ask   'git push'
+unset DECIDE_CWD
+expect ask   "git -C $FIXTURE_HOME/dvc push origin feat/y"
+expect allow 'git push --force-with-lease origin feat/x'
+expect allow 'git push origin feat/x'
 expect allow 'git push -u origin feat/x'
 expect allow 'git status'
 

@@ -525,6 +525,68 @@ wait_state "$STEM" '^ready$'
 assert "typed by Jet: copy mode does not stop the claim" "event=hook-claim stem=$STEM" "$(log_text)"
 end_case
 
+echo "# an open run lifts the cap and the looking check, not the input-line check"
+RUN="$XDG_STATE_HOME/wb/continue/run"
+has_run() { [ -e "$RUN/$STEM" ] && echo yes || echo no; }
+track_case() { wb_set_frontmatter "$(tf "$STEM")" track lane; wb_set_frontmatter "$(tf "$STEM")" stage "$1"; }
+open_run() {
+  track_case plan-approved
+  { tr_assistant claude-opus-5-5; tr_user human "$(typed_prompt '/ce-work docs/p.md')"; } >"$T"
+  arm_req "" "$T"
+  wb_set_frontmatter "$(tf "$STEM")" stage review
+}
+
+new_case
+open_run
+assert_eq "the typed arm at plan-approved opened the run" yes "$(has_run)"
+mkdir -p "$XDG_STATE_HOME/wb/continue/born"; echo 3 >"$XDG_STATE_HOME/wb/continue/born/$SID"
+arm_req "/ce-code-review"
+assert_eq "open run: a session-written review at depth 3 arms" "armed 3" "$(state_of "$STEM") $(wbc_get "$STEM" chain_depth)"
+stop_clean
+wait_log "event=hook-claim"
+assert "open run at depth 3: the Stop hook claims it" "event=hook-claim stem=$STEM" "$(log_text)"
+end_case
+
+new_case
+track_case review
+mkdir -p "$XDG_STATE_HOME/wb/continue/born"; echo 3 >"$XDG_STATE_HOME/wb/continue/born/$SID"
+WB_CONTINUE_CHAIN_CAP=9 arm_req "/ce-code-review"
+assert_eq "no run marker: the same request arms with a raised cap" "armed 3" "$(state_of "$STEM") $(wbc_get "$STEM" chain_depth)"
+stop_clean
+assert_eq "no run marker: the hook sends it to ready with the cap reason" \
+  "ready the restart chain reached its cap (depth 3, cap 3); a release starts a new chain" "$(state_of "$STEM") $(reason_of "$STEM")"
+end_case
+
+new_case
+open_run
+arm_req "/ce-code-review"
+echo now >"$FIX/fake-clients"
+stop_clean
+wait_log "event=hook-claim"
+assert "open run, client attached and the pane active: claimed" "event=hook-claim stem=$STEM" "$(log_text)"
+refute "  not sent to ready for Jet looking" 'Jet was looking' "$(log_text)"
+end_case
+
+new_live_case "$SCREEN_TEXT"
+open_run
+arm_req "/ce-code-review"
+echo now >"$FIX/fake-clients"
+stop_clean
+wait_state "$STEM" '^armed$'
+assert_eq "open run, text on the input line: still waits" "armed text or a dialog on the input line" "$(state_of "$STEM") $(reason_of "$STEM")"
+refute "  no respawn" 'respawn-pane' "$(tlog)"
+end_case
+
+new_case
+track_case plan-approved
+stage_req
+echo pickup >"$FIX/claude-mode"
+wbc_release "$(tf "$STEM")" >/dev/null 2>&1
+wait_gone "$STEM" 15
+assert_eq "a release of a ready request at plan-approved restarts it" 0 "$?"
+assert_eq "  and opens no run" no "$(has_run)"
+end_case
+
 # a staged (ready) request: only the snapshot is recorded
 new_case
 stage_req

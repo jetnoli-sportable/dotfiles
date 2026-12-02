@@ -36,6 +36,13 @@ Claude, which picks up exactly this save through
   released is depth 1, each automatic one adds 1). At the cap its continue goes
   to the ready list; a release, or a `/wb-continue` Jet types, starts a new chain.
 
+- **A tracked task** (its task file has `track:`): the track definition, not the
+  list above, decides what restarts by itself. A command restarts when the
+  definition lists it for the current stage or the stage directly after, and
+  the pick-up moves `stage:` to that stage. A lane whose run Jet opened has no
+  depth cap; the no-progress brake stops it instead. Decline (step 3) only at a
+  stopping stage or a stop condition the definition lists. See `/track`.
+
 The script decides the lane, never this skill. The skill can only decline (step
 3); it cannot make a request qualify.
 

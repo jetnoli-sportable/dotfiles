@@ -405,7 +405,7 @@ _wb_frontmatter_value_ok() {
 }
 
 
-# wb_read_task <file> — print "status\trepo\tworktree\tbranch\tpath\t
+# wb_read_task <file> — print "status\trepo\tworktree\tbranch\ttrack\t
 # depends_on\treviewed\tclaude_sessions\tworktrees\tparent" in one pass (the
 # picker reads it per live session). New fields are appended, never
 # inserted mid-row: callers destructure by position.
@@ -427,7 +427,7 @@ wb_read_tasks_batch() {
       for (i = 1; i <= n; i++) row = row "\t" v[keys[i]]
       print row
     }
-    BEGIN { n = split("status repo worktree branch path depends_on reviewed claude_sessions worktrees parent", keys, " ") }
+    BEGIN { n = split("status repo worktree branch track depends_on reviewed claude_sessions worktrees parent", keys, " ") }
     FNR == 1 {
       if (NR > 1) emit()
       file = FILENAME; infm = 0; done = ($0 != "---"); split("", v)
@@ -496,6 +496,21 @@ wb_continue_drop() {
   if wb_task_lock_acquire_guarded "continue-$1" >/dev/null 2>&1; then took=1; fi
   wb_continue_drop_files "$@"
   [ "$took" = 0 ] || wb_task_lock_release "continue-$1"
+}
+wb_run_marker_path() { printf '%s/run/%s\n' "$(wb_continue_state_root)" "$1"; }
+# wb_run_marker_remove <stem> — close <stem>'s open run: delete the
+# marker at wb/continue/run/<stem>. Takes continue-<stem> by itself, so the
+# caller must not hold the task lock (lock order is continue, then task). Like
+# wb_continue_drop it goes on without the lock: removing the marker only
+# closes the run, so failing open is the safe side.
+wb_run_marker_remove() {
+  local marker; marker="$(wb_run_marker_path "$1")"
+  [ -e "$marker" ] || return 0
+  local took=0
+  if wb_task_lock_acquire_guarded "continue-$1" >/dev/null 2>&1; then took=1; fi
+  rm -f "$marker"
+  [ "$took" = 0 ] || wb_task_lock_release "continue-$1"
+  return 0
 }
 # wb_continue_unseen_sum <unseen-file> — sets WB_UNSEEN_SUM to the sum of the
 # file's count column ("<session id> <count> <prompt id>" per line; 0 when the
@@ -1260,10 +1275,9 @@ wb_seed_task() {
   fi
   [ -z "$parent" ] || fm+=(parent "$parent")
 
-  # path:/depends_on:/size: — every seeded task file carries all three keys,
+  # depends_on:/size: — every seeded task file carries both keys,
   # blank-filled; depends_on: also takes an explicit value the same way
   # parent: does. A blank size: reads as M at load.
-  fm+=("?path" "")
   if [ -n "$depends_on" ]; then fm+=(depends_on "$depends_on"); else fm+=("?depends_on" ""); fi
   fm+=("?size" "")
   wb_fm_write "$file" "${fm[@]}"
@@ -3179,6 +3193,145 @@ wb_open_buffer() {
   fi
 }
 
+# --- track definitions (reader) -------------------------------------------------
+#
+# A track is one markdown file in the /track skill (tracks/<name>.md) with six
+# fixed sections: Settings (`cap: none|default`), Stages (one line each,
+# `- <id> | stop` or `- <id> | auto [| /cmd, /cmd]`), Permissions, Stop
+# conditions, Turn endings (all three printed verbatim) and Stage notes (read
+# by the skill, not by bash). The reader below is the one bash interface to
+# those files; every function returns non-zero for an undefined or unreadable
+# track and prints nothing then, so a caller never acts on a shorter track.
+
+# wb_track_dir — where track definitions live: WB_TRACKS_DIR when set (and
+# then only there: an empty directory means every track is undefined), else
+# the stowed ~/.claude/skills/track/tracks, else the same directory in the
+# checkout this wb.sh resolves to (the main checkout may have pulled a new
+# definition without re-stowing). Same fallback as wb_open_buffer.
+wb_track_dir() {
+  local dir
+  if [ -n "${WB_TRACKS_DIR:-}" ]; then
+    printf '%s\n' "$WB_TRACKS_DIR"
+    return 0
+  fi
+  dir="$HOME/.claude/skills/track/tracks"
+  if [ ! -d "$dir" ]; then
+    # scripts/.config/scripts/tmux/ -> four levels up is the repo root
+    dir="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../../../../claude/.claude/skills/track/tracks"
+  fi
+  [ -d "$dir" ] || return 1
+  printf '%s\n' "$dir"
+}
+
+# wb_track_file <track> — the track's definition file. The name check keeps a
+# task's `track:` value from being read as a path.
+wb_track_file() {
+  local track="$1" dir
+  [[ "$track" =~ ^[a-z][a-z0-9-]*$ ]] || return 1
+  dir="$(wb_track_dir)" || return 1
+  [ -f "$dir/$track.md" ] || return 1
+  printf '%s\n' "$dir/$track.md"
+}
+
+# _wb_track_parse <track> — validate the whole definition and print its
+# records: `cap<TAB><value>` then one `stage<TAB><id><TAB><kind><TAB><cmd,cmd>`
+# per stage. Non-zero when any section is missing, the cap is not none|default,
+# a stage line is malformed (a stop stage with a command, an auto stage with an
+# empty or non-slash command, a repeated id) or there are no stages. The
+# caller captures the output, so a failure never leaves a partial list.
+_wb_track_parse() {
+  local file h settings stages line id kind rest cmd cmds c seen=" " n=0
+  local -a parts
+  file="$(wb_track_file "$1")" || return 1
+  for h in Settings Stages Permissions "Stop conditions" "Turn endings" "Stage notes"; do
+    _wb_has_heading "$file" "$h" || return 1
+  done
+
+  settings="$(_wb_section_text "$file" Settings | grep -v '^[[:space:]]*$')"
+  [[ "$settings" =~ ^cap:[[:space:]]*(none|default)[[:space:]]*$ ]] || return 1
+  printf 'cap\t%s\n' "${BASH_REMATCH[1]}"
+
+  stages="$(_wb_section_text "$file" Stages)"
+  while IFS= read -r line; do
+    [ -n "${line//[[:space:]]/}" ] || continue
+    [[ "$line" =~ ^-[[:space:]]+([a-z0-9][a-z0-9-]*)[[:space:]]*\|[[:space:]]*(stop|auto)[[:space:]]*(\|(.*))?$ ]] || return 1
+    id="${BASH_REMATCH[1]}" kind="${BASH_REMATCH[2]}" rest="${BASH_REMATCH[4]}"
+    cmds=""
+    if [ -n "${BASH_REMATCH[3]}" ]; then
+      [ "$kind" = auto ] || return 1
+      IFS=',' read -ra parts <<<"$rest"
+      [ "${#parts[@]}" -gt 0 ] || return 1
+      for cmd in "${parts[@]}"; do
+        c="${cmd#"${cmd%%[![:space:]]*}"}"
+        c="${c%"${c##*[![:space:]]}"}"
+        [[ "$c" =~ ^/[A-Za-z][A-Za-z0-9:_-]*$ ]] || return 1
+        cmds="${cmds:+$cmds,}$c"
+      done
+    fi
+    case "$seen" in *" $id "*) return 1 ;; esac
+    seen="$seen$id "
+    printf 'stage\t%s\t%s\t%s\n' "$id" "$kind" "$cmds"
+    n=$((n + 1))
+  done <<<"$stages"
+  [ "$n" -gt 0 ]
+}
+
+wb_track_stages() {
+  local recs
+  recs="$(_wb_track_parse "$1")" || return 1
+  printf '%s\n' "$recs" | awk -F'\t' '$1 == "stage" { print $2 }'
+}
+
+# wb_track_stage_kind <track> <stage> — `stop` or `auto`; non-zero when the
+# track does not list the stage.
+wb_track_stage_kind() {
+  local recs
+  recs="$(_wb_track_parse "$1")" || return 1
+  printf '%s\n' "$recs" | awk -F'\t' -v s="$2" '$1 == "stage" && $2 == s { print $3; f = 1 } END { exit(f ? 0 : 1) }'
+}
+
+# wb_track_stage_commands <track> <stage> — the stage's commands, one per
+# line; nothing (exit 0) for a stage with no command; non-zero when the track
+# does not list the stage.
+wb_track_stage_commands() {
+  local recs
+  recs="$(_wb_track_parse "$1")" || return 1
+  printf '%s\n' "$recs" | awk -F'\t' -v s="$2" '
+    $1 == "stage" && $2 == s { f = 1; n = split($4, c, ","); for (i = 1; i <= n; i++) if (c[i] != "") print c[i] }
+    END { exit(f ? 0 : 1) }'
+}
+
+wb_track_cap() {
+  local recs
+  recs="$(_wb_track_parse "$1")" || return 1
+  printf '%s\n' "$recs" | awk -F'\t' '$1 == "cap" { print $2 }'
+}
+
+wb_track_section() {
+  local heading
+  case "$2" in
+    permissions) heading="Permissions" ;;
+    stop-conditions) heading="Stop conditions" ;;
+    turn-endings) heading="Turn endings" ;;
+    *) return 1 ;;
+  esac
+  _wb_track_parse "$1" >/dev/null || return 1
+  _wb_section_text "$(wb_track_file "$1")" "$heading" | _wb_trim_blank_edges
+}
+
+# wb_track_list — the readable tracks, one name per line. A definition that
+# does not parse is left out rather than listed half-read.
+wb_track_list() {
+  local dir f name
+  dir="$(wb_track_dir)" || return 0
+  for f in "$dir"/*.md; do
+    [ -f "$f" ] || continue
+    name="$(basename -- "$f" .md)"
+    _wb_track_parse "$name" >/dev/null 2>&1 && printf '%s\n' "$name"
+  done
+  return 0
+}
+
 # _wb_append_under_heading <file> <heading> <body> — the one heading-scoped
 # insertion in this file: cmd_append's headings other than Decisions,
 # Follow-ups and Handoffs (which are dossier records), wb_handoff_write's
@@ -3594,6 +3747,17 @@ _wb_section_text() {
   ' "$1"
 }
 
+_wb_trim_blank_edges() {
+  awk '
+    { l[NR] = $0 }
+    END {
+      s = 1; e = NR
+      while (s <= e && l[s] ~ /^[ \t]*$/) s++
+      while (e >= s && l[e] ~ /^[ \t]*$/) e--
+      for (i = s; i <= e; i++) print l[i]
+    }'
+}
+
 # _wb_replace_block <file> <heading> <body> <insert-if-missing> — replace the
 # body of "## <heading>" with <body> (heading line kept; the blank run before
 # the next "## " heading is preserved, so the rest of the file is byte-
@@ -3986,8 +4150,17 @@ _wb_tags_merge() {
 # rung: names the rung of the parent's ladder.md this child works on (the
 # rung's `### ` heading, e.g. `wb done rework`); wb-store matches it case-
 # and punctuation-insensitively and the page server's Plan view groups
-# children by it.
-WB_SET_FIELDS="priority value size parent depends_on jira pr tags path branch rung"
+# children by it. track: names a track definition (wb_track_list) and stage:
+# one of that track's stages; setting track clears stage, and either change
+# can close the task's open run (wb_run_marker_remove).
+WB_SET_FIELDS="priority value size parent depends_on jira pr tags track stage branch rung"
+
+# _wb_set_track_clears_stage <file> <field> — a new track starts at no stage:
+# when <field> is track, blank a stage: that is set. CALLER HOLDS the task lock.
+_wb_set_track_clears_stage() {
+  [ "$2" = track ] || return 0
+  [ -z "$(wb_get_frontmatter "$1" stage)" ] || wb_set_frontmatter "$1" stage ""
+}
 
 # cmd_set <task-ref> <field> <value> — resolves <task-ref> the same way
 # cmd_status does (_wb_append_resolve_task), refuses a field this verb
@@ -4018,7 +4191,7 @@ cmd_set() {
     created|closed|reviewed|claude_sessions|repo|worktree|worktrees)
       _wb_die "wb set: '$field' is not settable via \`wb set\` (tooling-owned field)"
       ;;
-    priority|value|size|parent|depends_on|jira|pr|tags|path|branch|rung)
+    priority|value|size|parent|depends_on|jira|pr|tags|track|stage|branch|rung)
       ;;
     *)
       _wb_die "wb set: unknown field '$field' (allowed: $WB_SET_FIELDS)"
@@ -4108,7 +4281,14 @@ cmd_set() {
         _wb_set_ref="$(git -C / check-ref-format --branch "$value" 2>/dev/null)" && [ "$_wb_set_ref" = "$value" ] \
           || _wb_die "wb set: branch '$value' is not a valid git branch name"
         ;;
-      tags|path|rung) ;;   # free text — no enum, no existence check
+      track)
+        if ! _wb_track_parse "$value" >/dev/null 2>&1; then
+          local _wb_set_known
+          _wb_set_known="$(wb_track_list | tr '\n' ' ')"
+          _wb_die "wb set: track '$value' has no definition (known tracks: ${_wb_set_known% })"
+        fi
+        ;;
+      tags|stage|rung) ;;   # free text here — stage is checked against the task's track under the lock
     esac
   fi
   _wb_frontmatter_value_ok "wb set" "$field" "$value" || exit 1
@@ -4162,6 +4342,36 @@ cmd_set() {
     fi
   fi
 
+  # stage: must be one of the task's track's stages, and a stop stage closes
+  # the run. Read under the lock so the track can't change between the check
+  # and the write.
+  local _wb_set_close_run=0
+  if [ "$field" = "stage" ] && [ "$unset_req" -eq 0 ]; then
+    local _wb_set_track _wb_set_stages
+    _wb_set_track="$(wb_get_frontmatter "$file" track)"; read -r _wb_set_track <<< "$_wb_set_track"
+    if [ -z "$_wb_set_track" ]; then
+      echo "wb set: $(basename -- "$file") has no track — set one first (wb set <task> track <name>) before a stage" >&2
+      wb_task_lock_release "$file"
+      exit 1
+    fi
+    if ! _wb_set_stages="$(wb_track_stages "$_wb_set_track")"; then
+      echo "wb set: track '$_wb_set_track' has no definition, so its stages are unknown" >&2
+      wb_task_lock_release "$file"
+      exit 1
+    fi
+    case $'\n'"$_wb_set_stages"$'\n' in
+      *$'\n'"$value"$'\n'*) ;;
+      *)
+        echo "wb set: stage '$value' is not one of track '$_wb_set_track' stages: $(printf '%s' "$_wb_set_stages" | tr '\n' ' ')" >&2
+        wb_task_lock_release "$file"
+        exit 1
+        ;;
+    esac
+    [ "$(wb_track_stage_kind "$_wb_set_track" "$value")" = stop ] && _wb_set_close_run=1
+  fi
+  [ "$field" != "track" ] || _wb_set_close_run=1
+  local _wb_set_stem; _wb_set_stem="$(basename -- "$file" .md)"
+
   # R26: `tags:` is additive, never a replace — merge the argv value into
   # whatever the file already has (bare-scalar, list, or blank), canonical
   # `[a, b]` form, deduplicated. Skipped on --unset (clearing IS a replace,
@@ -4191,13 +4401,17 @@ cmd_set() {
   # even for the structural fields.
   if [ "$unset_req" -eq 1 ] && [ "$dup_count" -eq 0 ]; then
     wb_set_frontmatter "$file" "$field" "" "$after_key"
+    _wb_set_track_clears_stage "$file" "$field"
     wb_task_lock_release "$file"
+    [ "$_wb_set_close_run" -eq 0 ] || wb_run_marker_remove "$_wb_set_stem"
     echo "wb set: $(basename -- "$file") $field: key added (empty)"
     exit 0
   fi
 
   if [ "$old" = "$value" ] && [ "$dup_count" -le 1 ]; then
+    _wb_set_track_clears_stage "$file" "$field"
     wb_task_lock_release "$file"
+    [ "$_wb_set_close_run" -eq 0 ] || wb_run_marker_remove "$_wb_set_stem"
     if [ "$unset_req" -eq 1 ]; then
       echo "wb set: $(basename -- "$file") $field already empty"
     else
@@ -4207,7 +4421,9 @@ cmd_set() {
   fi
 
   wb_set_frontmatter "$file" "$field" "$value" "$after_key"
+  _wb_set_track_clears_stage "$file" "$field"
   wb_task_lock_release "$file"
+  [ "$_wb_set_close_run" -eq 0 ] || wb_run_marker_remove "$_wb_set_stem"
   if [ "$unset_req" -eq 1 ]; then
     echo "wb set: $(basename -- "$file") $field '$old' -> (cleared)"
   else
@@ -5351,6 +5567,7 @@ cmd_done() {
     || { wb_task_lock_release "$task_file"; echo "$lock_fail (handoff not written)" >&2; exit 1; }
   wb_task_lock_release "$task_file"
   wb_continue_drop "$task_stem" "done" "wb done"
+  wb_run_marker_remove "$task_stem"
   # R19: the task is done, so what it was waiting on no longer is. Say what
   # the marker held, then remove it and its lock. (wb down leaves it: a page
   # outlives its session.)
