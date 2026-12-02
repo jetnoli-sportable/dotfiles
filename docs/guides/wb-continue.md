@@ -4,7 +4,7 @@ status: current
 tile: Save and carry on in a fresh context, without visiting the pane to type /clear and /wb-resume.
 group: skills
 kind: guide
-updated: 2026-11-29
+updated: 2026-12-02
 ---
 
 ## Overview
@@ -64,6 +64,9 @@ Any plain `/wb-save` can be continued later too:
 | The session declined (you have to act first, e.g. switch the model) | anything | no, it waits in the ready list |
 | A session started by a restart, by itself | a stage on the automatic list | yes, the same way, until its restart chain depth reaches 3; the next waits in the ready list |
 | A plain `/wb-save` | any or none | no, it's staged for a release |
+| A session, on a task with a `track:` | a command the track's definition lists for the task's current stage or the stage directly after it (`/ce-work`, `/haircut`, a review, or `/track <stage>`), with the usual argument rules | yes, on the same checks as above; the pick-up moves `stage:` to the stage the command belongs to |
+| A session, on a task with a `track:` | a command the definition does not list for those two stages, or any command while the task sits at a stopping stage | no, it waits in the ready list with the reason |
+| You typed `/wb-continue …` on a task with a `track:`, at a stopping stage of the lane | anything | yes, and it opens a run (below) |
 
 The read-only arguments are, for `/ce-code-review` and
 `/compound-engineering:ce-code-review`: `plan:<path>`, `base:<ref>`,
@@ -85,6 +88,42 @@ with that reason. A second arm of the same save still compares with the save's o
 snapshot, not the first arm's. When there is no staged request for the same save, the working
 tree must be clean, and a tree git can't read (a missing worktree) counts as not clean. The helper and a release check again against the arm's own
 snapshot, as before.
+
+**Tracked tasks.** A task with a `track:` field (see the
+[tracks guide](tracks.html)) is classed by its track's definition, not by the
+list above. The definition names, per stage, the commands a session may arm
+for it. A session-written restart runs by itself only when its command belongs
+to the task's current stage or the stage directly after it; the other checks in
+this guide still apply. A task with no track keeps the rules above unchanged.
+
+**Runs and the brake.** A *run* is a lane that you have started: you type
+`/wb-continue …` while the lane sits at a stopping stage, such as
+`plan-approved`. A session cannot open a run, and releasing a request from the
+picker does not open one. While the run is open, the restart chain cap of 3 does
+not apply to the task, and the Stop hook does not wait because you are looking
+at the pane. Text on the input line still holds a restart. Every other wait and
+refusal in this guide still applies.
+
+The run records, per task, the last session that armed a restart, a progress
+value and a stall count. The progress value is the stage the restart targets
+plus the branch tip of the task's `worktree:` and of each entry in its
+`worktrees:`. When a restart from a new session leaves the progress value
+unchanged, the stall count goes up by one; a different value resets it. At two
+stalls the next request waits in the ready list with the reason "no progress".
+A second arm from the same session changes nothing, and your own typed
+`/wb-continue` resets the count.
+
+The run closes when the lane reaches its next stopping stage, when the task's
+`track:` changes, and when the task is done (`wb done`). A task on the Fix track,
+a task with no track, and a lane you have not started keep the cap of 3.
+
+A crash can leave a run marker behind, which keeps the cap lifted for that task.
+Remove it by hand. `<stem>` is the task file's name without `.md`, such as
+`dotfiles--lane-flow`:
+
+```
+rm -f "${XDG_STATE_HOME:-$HOME/.local/state}/wb/continue/run/<stem>"
+```
 
 **The restart chain.** Each automatic restart records how deep its chain is in the
 fresh session's `born/<session-id>` marker: 1 after a restart you typed or
@@ -207,6 +246,7 @@ start.
 | `wb continue pickup <request-id>` | Run by the fresh Claude through `/wb-resume --continue`; single use |
 | `~/.local/state/wb/continue/<task>/` | The request: a frozen copy of the save entry, the instruction, the branch tip and working-tree hash at save time |
 | `~/.local/state/wb/continue.log` | One line per change: `<time> wbc event=… stem=… id=… state=… reason="…"` |
+| `~/.local/state/wb/continue/run/<task>` | The run marker: exists only while a run is open |
 | `wb-continue-hook` plugin | The Stop and SessionStart hooks (`wb-continue-hook.sh`); never also wire them in `settings.json` |
 | Handoffs | Each restart adds one `wb continue (auto)` entry naming the old session; `claude --resume <old-id>` reopens it |
 
