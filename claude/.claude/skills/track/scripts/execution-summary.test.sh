@@ -55,8 +55,6 @@ before() {
   if [ -n "$a" ] && [ -n "$b" ] && [ "$a" -lt "$b" ]; then pass "$1"; else fail "$1 ($a, $b)"; fi
 }
 
-# 1. The fixture: three units with commits, both defaults with titles, a finding of each
-#    kind, two PRs in the recorded (last-block) order with state and description.
 fresh main
 run
 [ "$RC" = 0 ] && pass "fixture exits 0" || fail "fixture exits 0 (rc=$RC)"
@@ -73,16 +71,13 @@ before "section order: findings, follow-ups" 'id="findings"' 'id="followups"'
 lacks "clean fixture has no Could not read section" "Could not read"
 lacks "non-default decision is left out" "Not a default"
 
-# 2. Byte-identical on a second run.
 cp "$PAGE" "$WORK/first.html"
 run
 cmp -s "$WORK/first.html" "$PAGE" && pass "two runs are byte-identical" || fail "two runs are byte-identical"
 
-# 3. Parked finding shows its task; unlinked follow-up shows as unlinked.
 has "parked shows its task" "dotfiles--wb-brake-window"
 has "unlinked follow-up" "Docs mention the old flag" "unlinked"
 
-# 4. No ## Built: says nothing recorded, exit 0.
 fresh nobuilt
 python3 - "$TASK" <<'PY'
 import re, sys
@@ -95,7 +90,6 @@ run
 has "no Built says nothing recorded" "Nothing recorded"
 lacks "no Built page has no unit" "1a2b3c4"
 
-# 5. Malformed Findings line: under Could not read; the others still render.
 fresh malformed
 sed -i 's/^- fixed-now | 6e7f809 | .*/- this line is not a finding/' "$TASK"
 run
@@ -104,7 +98,6 @@ has "malformed line is listed" "Could not read" "this line is not a finding"
 has "other findings still render" "Arm path ignores a missing definition" "Brake counts a typed arm twice"
 before "malformed line sits under Could not read" "Could not read</h2>" "this line is not a finding"
 
-# 6. Missing prs.json: merge order from the task file, state unknown.
 fresh noprs
 rm "$WORK/noprs/dossiers/summary-task/summary/prs.json"
 run

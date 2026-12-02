@@ -498,7 +498,6 @@ wb_continue_drop() {
   wb_continue_drop_files "$@"
   [ "$took" = 0 ] || wb_task_lock_release "continue-$1"
 }
-# wb_run_marker_path <stem> — where <stem>'s open-run marker lives.
 wb_run_marker_path() { printf '%s/run/%s\n' "$(wb_continue_state_root)" "$1"; }
 # wb_run_marker_remove <stem> — close <stem>'s open run: delete the
 # marker at wb/continue/run/<stem>. Takes continue-<stem> by itself, so the
@@ -3205,16 +3204,6 @@ wb_open_buffer() {
 # by the skill, not by bash). The reader below is the one bash interface to
 # those files; every function returns non-zero for an undefined or unreadable
 # track and prints nothing then, so a caller never acts on a shorter track.
-#
-#   wb_track_dir                          the directory the definitions are read from
-#   wb_track_file <track>                 path of the track's file (exists, name is valid)
-#   wb_track_list                         the readable tracks, one name per line
-#   wb_track_stages <track>               stage ids in order, one per line
-#   wb_track_stage_kind <track> <stage>   `stop` or `auto`
-#   wb_track_stage_commands <track> <stage>   the stage's commands, one per line (none: empty)
-#   wb_track_cap <track>                  `none` or `default`
-#   wb_track_section <track> <permissions|stop-conditions|turn-endings>
-#                                         the section's text as written
 
 # wb_track_dir — where track definitions live: WB_TRACKS_DIR when set (and
 # then only there: an empty directory means every track is undefined), else
@@ -3289,7 +3278,6 @@ _wb_track_parse() {
   [ "$n" -gt 0 ]
 }
 
-# wb_track_stages <track> — the stage ids in order.
 wb_track_stages() {
   local recs
   recs="$(_wb_track_parse "$1")" || return 1
@@ -3315,15 +3303,12 @@ wb_track_stage_commands() {
     END { exit(f ? 0 : 1) }'
 }
 
-# wb_track_cap <track> — `none` or `default`.
 wb_track_cap() {
   local recs
   recs="$(_wb_track_parse "$1")" || return 1
   printf '%s\n' "$recs" | awk -F'\t' '$1 == "cap" { print $2 }'
 }
 
-# wb_track_section <track> <permissions|stop-conditions|turn-endings> — the
-# section's text as written, minus the blank lines around it.
 wb_track_section() {
   local heading
   case "$2" in
@@ -3764,8 +3749,6 @@ _wb_section_text() {
   ' "$1"
 }
 
-# _wb_trim_blank_edges — stdin without its leading and trailing blank
-# (whitespace-only) lines.
 _wb_trim_blank_edges() {
   awk '
     { l[NR] = $0 }

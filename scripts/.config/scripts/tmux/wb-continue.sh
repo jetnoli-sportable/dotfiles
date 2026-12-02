@@ -52,7 +52,6 @@ wbc_get() {
   _wbc_kv_get "$f" "$2"
 }
 
-# _wbc_kv_get <file> <key> — the value of the first `key=value` line.
 _wbc_kv_get() {
   local line
   while IFS= read -r line || [ -n "$line" ]; do
@@ -345,13 +344,13 @@ _wbc_run_open() {
   [ -n "$2" ] && [ -f "$(_wbc_run_marker "$1")" ] && [ "$(wb_track_cap "$2" 2>/dev/null)" = none ]
 }
 
-_wbc_run_get() { # <stem> <key>
+_wbc_run_get() {
   local f; f="$(_wbc_run_marker "$1")"
   [ -f "$f" ] || return 0
   _wbc_kv_get "$f" "$2"
 }
 
-_wbc_run_write() { # <stem> <session> <progress> <stalls>
+_wbc_run_write() {
   local m; m="$(_wbc_run_marker "$1")"
   mkdir -p "${m%/*}" && _wbc_write_file "$m" "session=$2"$'\n'"progress=$(_wbc_oneline "$3")"$'\n'"stalls=$4"$'\n'
 }

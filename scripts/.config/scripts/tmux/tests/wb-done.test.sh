@@ -139,7 +139,6 @@ alpha_session="$(session_for alpha)"
 # blank it, since a done task's worktree is gone and the record would
 # otherwise claim a resumable conversation that no longer exists.
 wb_set_frontmatter "$FIXTURE_TASKS/proj--alpha.md" claude_sessions 'abc@2026-09-01T00:00:00Z@primary'
-# An open run (the lane's run marker) closes with the task.
 mkdir -p "$FIXTURE_STATE/wb/continue/run"; : > "$FIXTURE_STATE/wb/continue/run/proj--alpha"
 out="$(cmd_done "$alpha_session" 2>&1)"; rc=$?
 [ -e "$FIXTURE_STATE/wb/continue/run/proj--alpha" ] \

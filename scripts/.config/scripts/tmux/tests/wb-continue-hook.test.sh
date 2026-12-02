@@ -525,13 +525,10 @@ wait_state "$STEM" '^ready$'
 assert "typed by Jet: copy mode does not stop the claim" "event=hook-claim stem=$STEM" "$(log_text)"
 end_case
 
-# =============================================================================
 echo "# an open run lifts the cap and the looking check, not the input-line check"
-# =============================================================================
 RUN="$XDG_STATE_HOME/wb/continue/run"
 has_run() { [ -e "$RUN/$STEM" ] && echo yes || echo no; }
 track_case() { wb_set_frontmatter "$(tf "$STEM")" track lane; wb_set_frontmatter "$(tf "$STEM")" stage "$1"; }
-# open_run — Jet types /wb-continue at plan-approved (the run opens); the lane then sits at review
 open_run() {
   track_case plan-approved
   { tr_assistant claude-opus-5-5; tr_user human "$(typed_prompt '/ce-work docs/p.md')"; } >"$T"

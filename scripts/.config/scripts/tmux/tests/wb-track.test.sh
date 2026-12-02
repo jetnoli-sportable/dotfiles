@@ -44,11 +44,9 @@ unset WB_TRACKS_DIR
 source "$WB"
 set +e   # wb.sh sets -e; this suite intentionally captures non-zero exits
 
-# =============================================================================
 # Scenario: the lane definition lists its twelve stages in order; the three
 # stopping stages read as stop. HOME is the fixture, so the reader falls back
 # to the repo-relative definitions.
-# =============================================================================
 
 out="$(wb_track_stages lane)"; rc=$?
 assert_eq "lane stages: exit 0" 0 "$rc"
@@ -70,9 +68,6 @@ assert_eq "fix stages in order" "build haircut review draft-pr merge" "$(wb_trac
 assert_eq "fix merge reads as stop" stop "$(wb_track_stage_kind fix merge)"
 assert_eq "fix draft-pr reads as auto" auto "$(wb_track_stage_kind fix draft-pr)"
 
-# =============================================================================
-# Scenario: build accepts /ce-work and /track; draft-prs has no command.
-# =============================================================================
 
 assert_eq "lane build commands" "/ce-work /track" "$(wb_track_stage_commands lane build | tr '\n' ' ' | sed 's/ $//')"
 out="$(wb_track_stage_commands lane draft-prs)"; rc=$?
@@ -80,10 +75,8 @@ assert_eq "lane draft-prs: exit 0" 0 "$rc"
 assert_eq "lane draft-prs has no command" "" "$out"
 assert_eq "lane haircut commands" "/haircut" "$(wb_track_stage_commands lane haircut)"
 
-# =============================================================================
 # Scenario: a definition with a malformed stage line reads as unreadable, not
 # as a shorter track. Built from the shipped lane file with one line damaged.
-# =============================================================================
 
 BAD="$FIXTURE/bad"
 mkdir -p "$BAD"
@@ -95,9 +88,6 @@ WB_TRACKS_DIR="$BAD" wb_track_cap lane >/dev/null 2>&1; rc=$?
 [ "$rc" -ne 0 ] && echo "ok   - malformed stage line: cap exit non-zero" || { echo "FAIL - malformed stage line: cap exit $rc"; fail=1; }
 assert_eq "malformed stage line: track not listed" "" "$(WB_TRACKS_DIR="$BAD" wb_track_list 2>/dev/null)"
 
-# =============================================================================
-# Scenario: WB_TRACKS_DIR at an empty directory => every track undefined.
-# =============================================================================
 
 EMPTY="$FIXTURE/empty"
 mkdir -p "$EMPTY"
@@ -108,9 +98,6 @@ done
 assert_eq "empty WB_TRACKS_DIR: no tracks listed" "" "$(WB_TRACKS_DIR="$EMPTY" wb_track_list)"
 assert_eq "default dir lists both shipped tracks" "fix lane" "$(wb_track_list | tr '\n' ' ' | sed 's/ $//')"
 
-# =============================================================================
-# Scenario: the verbatim sections print as written.
-# =============================================================================
 
 SEC="$FIXTURE/sec"
 mkdir -p "$SEC"
@@ -155,11 +142,9 @@ assert_eq "permissions printed verbatim" $'- may run `git commit`\n- may push th
 assert_eq "stop conditions printed verbatim" "- a failing check" "$(WB_TRACKS_DIR="$SEC" wb_track_section demo stop-conditions)"
 assert_eq "turn endings printed verbatim" "End each reply with a line." "$(WB_TRACKS_DIR="$SEC" wb_track_section demo turn-endings)"
 
-# =============================================================================
 # Scenario: each stage id in both shipped definitions has a "### <id>" block
 # under "## Stage notes". It keeps the two
 # halves of a definition file together.
-# =============================================================================
 
 for t in lane fix; do
   notes="$(_wb_section_text "$REPO_TRACKS/$t.md" "Stage notes")"

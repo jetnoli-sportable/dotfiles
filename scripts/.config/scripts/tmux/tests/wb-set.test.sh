@@ -675,9 +675,6 @@ else
   echo "skip - live session refusal: no usable tmux server in this harness"
 fi
 
-# =============================================================================
-# Scenario: the `track` and `stage` fields.
-# =============================================================================
 
 TRACKS_FIX="$FIXTURE/tracks"
 mkdir -p "$TRACKS_FIX"
@@ -717,7 +714,6 @@ assert_eq "stage on a task with no track: exit 1" 1 "$rc"
 assert "stage on a task with no track: message" "no track" "$out"
 assert_not "stage on a task with no track: nothing written" '^stage:' "$(cat "$TASKS_DIR/proj--set-notrack.md")"
 
-# Setting track clears stage and closes the run.
 mk_marker proj--set-tr
 out="$(cmd_set "set-tr" track fix 2>&1)"; rc=$?
 assert_eq "track change: exit 0" 0 "$rc"
@@ -726,7 +722,6 @@ assert "track change: stage cleared" '^stage: ?$' "$(cat "$TASKS_DIR/proj--set-t
 [ ! -e "$RUN_DIR/proj--set-tr" ] && echo "ok   - track change: run marker removed" \
   || { echo "FAIL - track change: run marker still present"; fail=1; }
 
-# Setting the same track again also clears stage and marker ("to anything").
 (cmd_set "set-tr" stage build) >/dev/null 2>&1
 mk_marker proj--set-tr
 (cmd_set "set-tr" track fix) >/dev/null 2>&1
@@ -734,7 +729,6 @@ assert "same track again: stage cleared" '^stage: ?$' "$(cat "$TASKS_DIR/proj--s
 [ ! -e "$RUN_DIR/proj--set-tr" ] && echo "ok   - same track again: run marker removed" \
   || { echo "FAIL - same track again: run marker still present"; fail=1; }
 
-# Unsetting track does the same.
 (cmd_set "set-tr" stage build) >/dev/null 2>&1
 mk_marker proj--set-tr
 out="$(cmd_set "set-tr" track --unset 2>&1)"; rc=$?
@@ -743,7 +737,6 @@ assert "track --unset: stage cleared" '^stage: ?$' "$(cat "$TASKS_DIR/proj--set-
 [ ! -e "$RUN_DIR/proj--set-tr" ] && echo "ok   - track --unset: run marker removed" \
   || { echo "FAIL - track --unset: run marker still present"; fail=1; }
 
-# Setting stage to a stop stage closes the run; to an auto stage it does not.
 (cmd_set "set-tr" track lane) >/dev/null 2>&1
 mk_marker proj--set-tr
 (cmd_set "set-tr" stage build) >/dev/null 2>&1
@@ -755,7 +748,6 @@ assert "stage jet-review: written" '^stage: jet-review$' "$(cat "$TASKS_DIR/proj
 [ ! -e "$RUN_DIR/proj--set-tr" ] && echo "ok   - stage to a stop stage: run marker removed" \
   || { echo "FAIL - stage to a stop stage: run marker still present"; fail=1; }
 
-# Re-asserting the stop stage already held still closes a run.
 (cmd_set "set-tr" stage build) >/dev/null 2>&1
 (cmd_set "set-tr" stage merge) >/dev/null 2>&1
 mk_marker proj--set-tr
@@ -763,13 +755,11 @@ mk_marker proj--set-tr
 [ ! -e "$RUN_DIR/proj--set-tr" ] && echo "ok   - stage merge again: run marker removed" \
   || { echo "FAIL - stage merge again: run marker still present"; fail=1; }
 
-# Another task's marker is left alone.
 mk_marker proj--other-task
 (cmd_set "set-tr" track lane) >/dev/null 2>&1
 [ -e "$RUN_DIR/proj--other-task" ] && echo "ok   - another task's run marker untouched" \
   || { echo "FAIL - another task's run marker was removed"; fail=1; }
 
-# `path` is no longer settable; a file that still carries it loads and lists.
 mk_task "proj--set-path.md" set-path "path: plan"
 out="$(cmd_set "set-path" path plan 2>&1)"; rc=$?
 assert_eq "path: refused (exit 1)" 1 "$rc"
