@@ -84,7 +84,7 @@ export CLAUDE_CODE_SESSION_ID="$SID_OLD"
 restarting() { _wbc_lock "$1"; wbc_set test "$1" restarting "test" "new_session_id=$2"; _wbc_unlock "$1"; }
 pickup_as() { ( CLAUDE_CODE_SESSION_ID="$1"; wbc_pickup "$2" 2>&1 ); }
 # the command lines of a pick-up's output (stdin), without the lines after them
-CMD_END='/^This is the saving session.s summary|^=== Print this line/'
+CMD_END='/^This is the saving session.s summary|^=== Your reply.s first text/'
 cmd_lines() { awk "$CMD_END { exit } f; /^Command to carry out:/ { f = 1 }"; }
 source_lines() { awk "$CMD_END { exit } /^Command source:/ { f = 1 } f"; }
 # every session the tests arm from loaded the hook, unless a test removes it
@@ -182,11 +182,11 @@ lane() { # <task-stem> <stdin text> [arm args...]
   state_of "$s"
 }
 mk_task proj--l1
-assert_eq "session-initiated /ce-work -> ready" ready "$(lane proj--l1 '/ce-work')"
+assert_eq "session-initiated /ce-plan -> ready" ready "$(lane proj--l1 '/ce-plan')"
 assert_eq "session-initiated /ce-code-review -> armed" armed "$(lane proj--l1 '/ce-code-review')"
 assert_eq "session-initiated /code-review -> armed" armed "$(lane proj--l1 '/code-review')"
 assert_eq "session-initiated /code-reviewer (not the allow-list) -> ready" ready "$(lane proj--l1 '/code-reviewer')"
-assert_eq "not a review: the reason says so" "the command is not a code review" "$(wbc_get proj--l1 reason)"
+assert_eq "not on the list: the reason says so" "the command is not one that restarts by itself (/ce-work, /haircut, a read-only code review)" "$(wbc_get proj--l1 reason)"
 for ok in '/ce-code-review plan:docs/plans/x.md' '/ce-code-review base:origin/main' '/ce-code-review depth:deep grouping:file' \
   '/ce-code-review mode:agent' '/ce-code-review mode:headless' '/ce-code-review 160' \
   '/compound-engineering:ce-code-review plan:docs/p.md base:main mode:headless 160' \
@@ -216,17 +216,76 @@ mk_task proj--l5 "$(entry_text '2026-11-15 11:50' | sed 's#^/ce-code-review$#/ce
 assert_eq "a run block with read-only options arms" armed "$(lane proj--l5 '')"
 assert_eq "decline -> ready even for a review" ready "$(lane proj--l1 '/ce-code-review' --decline)"
 assert_eq "decline is recorded" 1 "$(wbc_get proj--l1 declined)"
-mk_task proj--l2 "$(entry_text '2026-11-15 11:00' | sed 's#^/ce-code-review$#/ce-work#')"
-assert_eq "run block that is not a review, no instruction -> ready" ready "$(lane proj--l2 '')"
+mk_task proj--l2 "$(entry_text '2026-11-15 11:00' | sed 's#^/ce-code-review$#/ce-plan#')"
+assert_eq "run block not on the list, no instruction -> ready" ready "$(lane proj--l2 '')"
 
-# restart-born
-mkdir -p "$XDG_STATE_HOME/wb/continue/born"; : > "$XDG_STATE_HOME/wb/continue/born/$SID_OLD"
-assert_eq "restart-born, session-initiated review -> ready" ready "$(lane proj--l1 '/ce-code-review')"
+for ok in '/ce-work' '/ce-work docs/plans/2026-12-02-x-plan.md' '/compound-engineering:ce-work docs/p.md' '/haircut' '  /haircut  '; do
+  assert_eq "stage on the automatic list arms: $ok" armed "$(lane proj--l1 "$ok")"
+done
+assert_eq "/ce-work arm reason" "a /ce-work stage, requested by the session" "$(lane proj--l1 '/ce-work docs/p.md' >/dev/null; wbc_get proj--l1 reason)"
+assert_eq "/haircut arm reason" "a /haircut stage, requested by the session" "$(lane proj--l1 '/haircut' >/dev/null; wbc_get proj--l1 reason)"
+# shellcheck disable=SC2016 # literal shell syntax is the fixture
+for bad in '/ce-work build the rest' '/ce-work docs/p.txt' '/ce-work docs/p.md && git push' '/ce-work $(id).md' \
+  $'/ce-work docs/p.md\ngit push' '/ce-work a.md b.md'; do
+  assert_eq "/ce-work with other arguments goes to ready: ${bad//$'\n'/ | }" "ready the /ce-work command has arguments other than one plan path" \
+    "$(lane proj--l1 "$bad") $(wbc_get proj--l1 reason)"
+done
+for bad in '/haircut all' '/haircut --fix' $'/haircut\n/ce-work'; do
+  assert_eq "/haircut with arguments goes to ready: ${bad//$'\n'/ | }" "ready the /haircut command has arguments" \
+    "$(lane proj--l1 "$bad") $(wbc_get proj--l1 reason)"
+done
+
+BORN="$XDG_STATE_HOME/wb/continue/born/$SID_OLD"
+mkdir -p "${BORN%/*}"; : > "$BORN"
+assert_eq "restart-born (legacy empty marker = depth 1), session-initiated review -> armed" armed "$(lane proj--l1 '/ce-code-review')"
 assert_eq "restart-born is recorded" 1 "$(wbc_get proj--l1 restart_born)"
+assert_eq "an empty marker counts as depth 1" 1 "$(wbc_get proj--l1 chain_depth)"
+echo 2 > "$BORN"
+assert_eq "depth 2, /haircut -> armed" "armed 2" "$(lane proj--l1 '/haircut') $(wbc_get proj--l1 chain_depth)"
+echo 3 > "$BORN"
+assert_eq "depth 3 (the cap), session-initiated review -> ready" ready "$(lane proj--l1 '/ce-code-review')"
+assert_eq "at the cap: the reason names it" "the restart chain reached its cap (depth 3, cap 3); a release starts a new chain" "$(wbc_get proj--l1 reason)"
+assert_eq "WB_CONTINUE_CHAIN_CAP raises the cap" armed "$(WB_CONTINUE_CHAIN_CAP=4 lane proj--l1 '/ce-code-review')"
+echo junk > "$BORN"
+assert_eq "an unreadable depth counts as 1" "armed 1" "$(lane proj--l1 '/ce-code-review') $(wbc_get proj--l1 chain_depth)"
+echo 5 > "$BORN"
 { tr_assistant claude-opus-5-5; tr_user human "$(typed_prompt '/ce-code-review')"; } > "$T"; use_transcript
-assert_eq "restart-born, typed /wb-continue -> armed" armed "$(lane proj--l1 'ignored')"
-rm -f "$XDG_STATE_HOME/wb/continue/born/$SID_OLD"
-assert_eq "not restart-born, session-initiated review -> armed" armed "$(no_transcript; lane proj--l1 '/ce-code-review')"
+assert_eq "past the cap, typed /wb-continue -> armed" armed "$(lane proj--l1 'ignored')"
+no_transcript
+rm -f "$BORN"
+assert_eq "not restart-born: depth 0, review -> armed" "armed 0" "$(lane proj--l1 '/ce-code-review') $(wbc_get proj--l1 chain_depth)"
+
+mk_task proj--g1
+wbc_stage "$(tf proj--g1)" >/dev/null 2>&1
+git -C "$WT" commit -q --allow-empty -m moved
+assert_eq "tip moved since the staged save -> ready" "ready the branch moved since the save; an automatic restart needs it unchanged" \
+  "$(lane proj--g1 '/ce-code-review') $(wbc_get proj--g1 reason)"
+assert_eq "a re-arm after a refusal still compares with the save" "ready the branch moved since the save; an automatic restart needs it unchanged" \
+  "$(lane proj--g1 '/ce-code-review') $(wbc_get proj--g1 reason)"
+mk_task proj--g2
+wbc_stage "$(tf proj--g2)" >/dev/null 2>&1
+printf 'scratch\n' > "$WT/untracked.txt"
+assert_eq "tree changed since the staged save -> ready" "ready the working tree changed since the save; an automatic restart needs it unchanged" \
+  "$(lane proj--g2 '/ce-work') $(wbc_get proj--g2 reason)"
+mk_task proj--g3
+wbc_stage "$(tf proj--g3)" >/dev/null 2>&1
+assert_eq "dirty but unchanged since the staged save -> armed" armed "$(lane proj--g3 '/haircut')"
+mk_task proj--g4
+assert_eq "no staged save and a dirty tree -> ready" "ready the working tree has uncommitted changes; an automatic restart needs it clean" \
+  "$(lane proj--g4 '/ce-code-review') $(wbc_get proj--g4 reason)"
+{ tr_assistant claude-opus-5-5; tr_user human "$(typed_prompt 'go on')"; } > "$T"; use_transcript
+assert_eq "typed: the git guard does not apply" armed "$(lane proj--g4 'x')"
+no_transcript
+mk_task proj--g5 "$(entry_text '2026-11-15 12:00')"
+wbc_stage "$(tf proj--g5)" >/dev/null 2>&1
+mk_task proj--g5 "$(entry_text '2026-11-15 12:05')"
+assert_eq "a staged request for an older save is no snapshot: dirty tree -> ready" "ready the working tree has uncommitted changes; an automatic restart needs it clean" \
+  "$(lane proj--g5 '/ce-code-review') $(wbc_get proj--g5 reason)"
+rm -f "$WT/untracked.txt"
+assert_eq "a missing worktree is not a clean tree" no "$(_wbc_tree_clean "$WT/no-such-dir" && echo yes || echo no)"
+assert_eq "a directory outside git is not a clean tree" no "$(_wbc_tree_clean "$XDG_STATE_HOME" && echo yes || echo no)"
+mk_task proj--g6
+assert_eq "no staged save and a clean tree -> armed" armed "$(lane proj--g6 '/ce-code-review')"
 
 # typed detection
 echo "# typed detection"
@@ -255,35 +314,35 @@ assert_eq "typed but declined -> ready, still typed=1" "ready 1" "$(state_of pro
 
 # a Skill-tool turn: the turn opener is Jet's "build X"
 { tr_user human "build X"; tr_assistant claude-opus-5-5; } > "$T"
-assert_eq "Skill-tool turn opened by 'build X' with /ce-work -> ready" ready "$(lane proj--t1 '/ce-work')"
+assert_eq "Skill-tool turn opened by 'build X' with /ce-plan -> ready" ready "$(lane proj--t1 '/ce-plan')"
 assert_eq "...and typed=0" 0 "$(wbc_get proj--t1 typed)"
 # other prompt sources are not typed
 for kind in task-notification peer auto-continuation; do
   { tr_user human "build X"; tr_user "$kind" "$(typed_prompt '/ce-code-review')"; } > "$T"
-  assert_eq "opener from '$kind' is not typed" "ready 0" "$(lane proj--t1 '/ce-work') $(wbc_get proj--t1 typed)"
+  assert_eq "opener from '$kind' is not typed" "ready 0" "$(lane proj--t1 '/ce-plan') $(wbc_get proj--t1 typed)"
 done
 { jq -nc --arg c "$(typed_prompt "/ce-code-review")" '{type:"user",message:{content:$c}}'; } > "$T"
-assert_eq "headless prompt (no turnOrigin) is not typed" "ready 0" "$(lane proj--t1 '/ce-work') $(wbc_get proj--t1 typed)"
+assert_eq "headless prompt (no turnOrigin) is not typed" "ready 0" "$(lane proj--t1 '/ce-plan') $(wbc_get proj--t1 typed)"
 { jq -nc --arg c "$(typed_prompt 'x')" '{type:"user",turnOrigin:"human",origin:{kind:"human"},message:{content:[{type:"text",text:$c}]}}'; } > "$T"
-assert_eq "human prompt with non-string content is not typed" "ready 0" "$(lane proj--t1 '/ce-work') $(wbc_get proj--t1 typed)"
+assert_eq "human prompt with non-string content is not typed" "ready 0" "$(lane proj--t1 '/ce-plan') $(wbc_get proj--t1 typed)"
 # a cron-fired prompt after an earlier typed one: scheduled, no origin, same content
 { tr_user human "$(typed_prompt 'earlier typed')"; jq -nc --arg c "$(typed_prompt '/ce-code-review')" '{type:"user",turnOrigin:"scheduled",wakeupSource:"schedule_wakeup",message:{content:$c}}'; } > "$T"
-assert_eq "a cron-fired /wb-continue after an earlier typed one is not typed" "ready 0" "$(lane proj--t1 '/ce-work') $(wbc_get proj--t1 typed)"
+assert_eq "a cron-fired /wb-continue after an earlier typed one is not typed" "ready 0" "$(lane proj--t1 '/ce-plan') $(wbc_get proj--t1 typed)"
 # the committed real-capture fixture (scrubbed transcript lines)
 FXT="$SELF_DIR/tests/fixtures/hook-payloads/transcript-continue-sources.jsonl"
 sed -n 1,2p "$FXT" > "$T"
 assert_eq "fixture: the typed /wb-continue line is typed, args kept raw" "armed 1 typed \"quoted\" <angle> & amp" \
-  "$(lane proj--t1 '/ce-work') $(wbc_get proj--t1 typed) $(cat "$XDG_STATE_HOME/wb/continue/proj--t1/instruction")"
+  "$(lane proj--t1 '/ce-plan') $(wbc_get proj--t1 typed) $(cat "$XDG_STATE_HOME/wb/continue/proj--t1/instruction")"
 sed -n 1,10p "$FXT" > "$T"
-assert_eq "fixture: cron-fired /wb-continue (latest turn opener) after typed ones is not typed" "ready 0" "$(lane proj--t1 '/ce-work') $(wbc_get proj--t1 typed)"
+assert_eq "fixture: cron-fired /wb-continue (latest turn opener) after typed ones is not typed" "ready 0" "$(lane proj--t1 '/ce-plan') $(wbc_get proj--t1 typed)"
 sed -n 1,12p "$FXT" > "$T"
-assert_eq "fixture: task-notification openers are not typed" "ready 0" "$(lane proj--t1 '/ce-work') $(wbc_get proj--t1 typed)"
+assert_eq "fixture: task-notification openers are not typed" "ready 0" "$(lane proj--t1 '/ce-plan') $(wbc_get proj--t1 typed)"
 sed -n 1,9p "$FXT" > "$T"
-assert_eq "fixture: a Skill-tool turn (opener is the human prompt, tool results follow) is not typed" "ready 0" "$(lane proj--t1 '/ce-work') $(wbc_get proj--t1 typed)"
+assert_eq "fixture: a Skill-tool turn (opener is the human prompt, tool results follow) is not typed" "ready 0" "$(lane proj--t1 '/ce-plan') $(wbc_get proj--t1 typed)"
 { tr_user human "$(typed_prompt 'x')"; printf 'not json {{{\n'; } > "$T"
 assert_eq "a malformed line is skipped, the earlier typed prompt still counts" "armed 1" "$(lane proj--t1 'x') $(wbc_get proj--t1 typed)"
 WBC_TRANSCRIPT="$FIX/missing.jsonl" WB_CONTINUE_TEST=1
-assert_eq "missing transcript is not typed" "ready 0" "$(lane proj--t1 '/ce-work') $(wbc_get proj--t1 typed)"
+assert_eq "missing transcript is not typed" "ready 0" "$(lane proj--t1 '/ce-plan') $(wbc_get proj--t1 typed)"
 assert_eq "missing transcript: model blank" "" "$(wbc_get proj--t1 model)"
 no_transcript
 mkdir -p "$CLAUDE_PROJECTS_DIR/-some-dir"
@@ -296,7 +355,7 @@ rm -f "$CLAUDE_PROJECTS_DIR/-some-dir/$SID_OLD.jsonl"
 assert_eq "WBC_TRANSCRIPT without WB_CONTINUE_TEST is ignored: the real lookup decides" "armed 1" \
   "$(WBC_TRANSCRIPT="$FIX/other.jsonl" lane proj--t1 'x') $(wbc_get proj--t1 typed)"
 assert_eq "WBC_TRANSCRIPT with WB_CONTINUE_TEST=1 is honoured" "ready 0" \
-  "$(WBC_TRANSCRIPT="$FIX/other.jsonl" WB_CONTINUE_TEST=1 lane proj--t1 '/ce-work') $(wbc_get proj--t1 typed)"
+  "$(WBC_TRANSCRIPT="$FIX/other.jsonl" WB_CONTINUE_TEST=1 lane proj--t1 '/ce-plan') $(wbc_get proj--t1 typed)"
 assert_eq "WB_CONTINUE_TEST=1 without WBC_TRANSCRIPT still uses the real lookup" "armed 1" \
   "$(WB_CONTINUE_TEST=1 lane proj--t1 'x') $(wbc_get proj--t1 typed)"
 rm -f "$CLAUDE_PROJECTS_DIR/-some-dir/$SID_OLD.jsonl"
@@ -609,11 +668,11 @@ arm_sub() { # <stem> <instruction> — wb.sh as a subprocess, errexit on; prints
   printf '%s\nrc=%s\n' "$out" "$rc"
 }
 mk_task proj--e1
-out="$(arm_sub proj--e1 '/ce-work')"
-assert "a non-review command: exit 0 through wb.sh" '^rc=0$' "$out"
+out="$(arm_sub proj--e1 '/ce-plan')"
+assert "a command not on the list: exit 0 through wb.sh" '^rc=0$' "$out"
 assert_eq "... recorded as ready" ready "$(state_of proj--e1)"
-assert_eq "... for the right reason" "the command is not a code review" "$(wbc_get proj--e1 reason)"
-assert "... and it says so" 'wb continue: ready — the command is not a code review' "$out"
+assert_eq "... for the right reason" "the command is not one that restarts by itself (/ce-work, /haircut, a read-only code review)" "$(wbc_get proj--e1 reason)"
+assert "... and it says so" 'wb continue: ready — the command is not one that restarts by itself' "$out"
 mk_task proj--e2
 out="$(arm_sub proj--e2 '/ce-code-review apply:local')"
 assert "a review with apply:local: exit 0 through wb.sh" '^rc=0$' "$out"
@@ -720,7 +779,7 @@ mk_task proj--e1
 wbc_stage "$(tf proj--e1)" >/dev/null 2>&1; restarting proj--e1 "$SID_NEW"; ide1="$(id_of proj--e1)"
 out="$(pickup_as "$SID_NEW" "$ide1")"
 assert_eq "a run-block command: the last line names the save and the command" \
-  "=== Print this line first, word for word, then carry out the command ===|Picked up the save of 2026-11-15 10:00 ($ide1); carrying out: /ce-code-review" "$(last2 "$out")"
+  "=== Your reply's first text, before any tool call: the next line, word for word; then carry out the command ===|Picked up the save of 2026-11-15 10:00 ($ide1); carrying out: /ce-code-review" "$(last2 "$out")"
 refute "... and gets no summary note" 'summary in plain words' "$out"
 mk_task proj--e2
 printf 'check the thing\nthen the other' | wbc_arm "$(tf proj--e2)" >/dev/null 2>&1; restarting proj--e2 "$SID_NEW"

@@ -235,6 +235,12 @@ wbch_stop() {
       reason="waiting: a scheduled job is pending"
     elif [ -s "$(wb_needs_you_file "$stem")" ]; then
       reason="waiting: a /decide surface is open"
+    elif [ "$(wbc_get "$stem" typed)" != 1 ] && [[ "$(wbc_get "$stem" chain_depth)" =~ ^[0-9]+$ ]] \
+      && [ "$(wbc_get "$stem" chain_depth)" -ge "$(_wbc_chain_cap)" ]; then
+      # Again here, in the hook's own environment: the arm's cap came from the session's.
+      new_state=ready
+      event=hook-ready
+      reason="$(_wbc_cap_reason "$(wbc_get "$stem" chain_depth)" "$(_wbc_chain_cap)")"
     elif [ "$(wbc_get "$stem" typed)" != 1 ] && wbch_looking "$TMUX_PANE"; then
       new_state=ready
       event=hook-ready
@@ -608,10 +614,14 @@ wbch_helper() {
     wbch_end would-restart ready "shadow mode: would have restarted"
   fi
 
-  # 6. Prepare: the fresh session's id, marked restart-born, and what it keeps.
-  local new model effort pm fb=0 mw
+  # 6. Prepare: the fresh session's id, its born marker and what it keeps. A
+  # restart Jet typed or released starts a new chain at depth 1.
+  local new model effort pm fb=0 mw depth
   read -r new </proc/sys/kernel/random/uuid
-  if ! { mkdir -p "$(wb_continue_state_root)/born" && : >"$(wb_continue_state_root)/born/$new"; }; then
+  depth="$(wbc_get "$stem" chain_depth)"
+  [[ "$depth" =~ ^[0-9]+$ ]] || depth=0
+  if [ "$WBCH_RELEASE" = release ] || [ "$(wbc_get "$stem" typed)" = 1 ]; then depth=1; else depth=$((depth + 1)); fi
+  if ! { mkdir -p "$(wb_continue_state_root)/born" && printf '%s\n' "$depth" >"$(wb_continue_state_root)/born/$new"; }; then
     wbch_end helper-failed failed "could not mark the fresh session as restart-born"
   fi
   model="$(wbc_get "$stem" model)"
@@ -621,7 +631,7 @@ wbch_helper() {
   pm="$(wbch_safe_word "$(wbc_get "$stem" permission_mode)")"
   # Transcripts and payloads say "default", which is not a --permission-mode choice.
   [ "$pm" != default ] || pm=""
-  wbch_set helper-restarting restarting "restarting the pane" "new_session_id=$new" "model_fallback=$fb"
+  wbch_set helper-restarting restarting "restarting the pane (restart chain depth $depth)" "new_session_id=$new" "model_fallback=$fb"
   # Count what Jet has not seen while the old Claude's transcript and the pane's
   # focus stamp are still there; nothing slow may sit between the final look and
   # the respawn.

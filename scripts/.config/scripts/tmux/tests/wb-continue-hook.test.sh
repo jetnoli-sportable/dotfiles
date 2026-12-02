@@ -329,6 +329,8 @@ assert "the typed line carries the request id" "claude --session-id $NEW --model
 refute "the saving session's words never reach a command line" 'pwned|ce-code-review' "$(tlog | /usr/bin/grep -E 'run-shell|send-keys')"
 assert_eq "injected instruction text ran nothing" "none" "$([ -e "$FIX/pwned" ] || [ -e "$FIX/pwned2" ] && echo ran || echo none)"
 assert_eq "restart-born marker for the new id" yes "$([ -e "$XDG_STATE_HOME/wb/continue/born/$NEW" ] && echo yes || echo no)"
+assert_eq "a typed restart starts a new chain: depth 1 in the marker" 1 "$(cat "$XDG_STATE_HOME/wb/continue/born/$NEW" 2>/dev/null)"
+assert "log: helper-restarting names the chain depth" "event=helper-restarting stem=$STEM .*reason=\"restarting the pane \\(restart chain depth 1\\)\"" "$(log_text)"
 assert_eq "the pane's @claude_session_id is the new id" "$NEW" "$(tm show -pv -t "$PANE" @claude_session_id)"
 assert_eq "the old Claude process is gone" gone "$([ -d "/proc/$OLDPID" ] && echo alive || echo gone)"
 for _ in $(seq 100); do [ -s "$FIX/claude-pickup-1.out" ] && break; sleep 0.1; done
@@ -338,6 +340,35 @@ wait_log "event=restarted"
 assert "log: restart" "event=restarted stem=$STEM id=$ID" "$(log_text)"
 assert_eq "the helper removed the pick-up marker" no "$([ -e "$XDG_STATE_HOME/wb/continue/picked-up/$ID" ] && echo yes || echo no)"
 assert_eq "no reason left on the pane" "" "$(tm show -pv -t "$PANE" @wb_continue_reason 2>/dev/null)"
+end_case
+
+# =============================================================================
+echo "# restart chain: an automatic restart is one deeper than the session that saved"
+# =============================================================================
+new_case
+live_on
+mkdir -p "$XDG_STATE_HOME/wb/continue/born"; echo 2 >"$XDG_STATE_HOME/wb/continue/born/$SID"
+arm_req "/ce-code-review"
+assert_eq "a depth-2 session's own review arms" "armed 2" "$(state_of "$STEM") $(wbc_get "$STEM" chain_depth)"
+echo pickup >"$FIX/claude-mode"
+stop_clean
+wait_gone "$STEM" 15
+assert_eq "the chain restart was picked up" 0 "$?"
+NEW="$(sed -n 2p "$FIX/claude-argv-1")"
+assert_eq "the fresh session's marker holds depth 3" 3 "$(cat "$XDG_STATE_HOME/wb/continue/born/$NEW" 2>/dev/null)"
+end_case
+
+# =============================================================================
+echo "# restart chain: the Stop hook checks the cap with its own environment"
+# =============================================================================
+new_case
+live_on
+mkdir -p "$XDG_STATE_HOME/wb/continue/born"; echo 3 >"$XDG_STATE_HOME/wb/continue/born/$SID"
+WB_CONTINUE_CHAIN_CAP=9 arm_req "/ce-code-review"
+assert_eq "a raised cap in the session's env arms at depth 3" "armed 3" "$(state_of "$STEM") $(wbc_get "$STEM" chain_depth)"
+stop_clean
+assert_eq "the hook sends it to ready" ready "$(state_of "$STEM")"
+assert_eq "with the cap reason" "the restart chain reached its cap (depth 3, cap 3); a release starts a new chain" "$(reason_of "$STEM")"
 end_case
 
 # =============================================================================
@@ -704,6 +735,7 @@ echo "# U5: release (wb continue release): AE5, the checks, --all, --pane, doubl
 # file) does not apply to a release; the helper restarts the pane and the
 # fresh Claude's pick-up succeeds. The call returns before the restart is done.
 new_case
+mkdir -p "$XDG_STATE_HOME/wb/continue/born"; echo 3 >"$XDG_STATE_HOME/wb/continue/born/$SID"
 stage_req
 ID="$(wbc_get "$STEM" id)"
 assert_eq "staged save is ready" ready "$(state_of "$STEM")"
@@ -720,6 +752,8 @@ assert "AE5: the pick-up succeeded" 'pickup ok' "$(cat "$FIX/claude-pickup-1.out
 assert "AE5: ... and carries the save's command" 'ce-code-review' "$(cat "$FIX/claude-pickup-1.out" 2>/dev/null)"
 wait_log "event=restarted"
 assert "log: release then restarted" "event=release stem=$STEM id=$ID state=claimed" "$(log_text)"
+NEW="$(sed -n 2p "$FIX/claude-argv-1")"
+assert_eq "a release from a depth-3 session starts a new chain: depth 1" 1 "$(cat "$XDG_STATE_HOME/wb/continue/born/$NEW" 2>/dev/null)"
 end_case
 
 # a turn in progress: refused for that reason, the request stays ready

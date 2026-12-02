@@ -15,7 +15,9 @@
 # what pickup prints is exactly what was armed. Every state change happens under
 # the lock `continue-<stem>` (taken before the task lock whenever both are
 # needed), appends one line to .../wb/continue.log, and rewrites `row`.
-# wb/continue/born/<session-id> marks a session a restart started; "born" can
+# wb/continue/born/<session-id> marks a session a restart started and holds its
+# chain depth: how many automatic restarts in a row led to it (1 when Jet typed
+# or released the restart; an empty legacy marker counts as 1). "born" can
 # never be a task stem, which always contains "--". wb/continue/hooked/<session-id>
 # is written by the hook (SessionStart and Stop): a session without one started before
 # the hook was installed (a /clear does not load plugins), so its Stop hook will
@@ -37,7 +39,7 @@
 
 WBC_FIELDS=(id stem task_file state reason typed declined restart_born command
   session_id pane tmux_session model entry_sha entry_heading tip tree_sha
-  worktree created updated new_session_id
+  worktree created updated new_session_id chain_depth save_tip save_tree
   last_stop last_busy effort permission_mode model_fallback stops_since_save released no_hook)
 
 wbc_dir() { printf '%s/%s\n' "$(wb_continue_state_root)" "$1"; }
@@ -304,6 +306,30 @@ _wbc_model() {
 
 _wbc_born() { [ -n "${CLAUDE_CODE_SESSION_ID:-}" ] && [ -e "$(wb_continue_state_root)/born/$CLAUDE_CODE_SESSION_ID" ]; }
 
+# _wbc_chain_depth — this session's restart chain depth: 0 when no restart
+# started it, else its born marker's number (1 when the marker is empty).
+_wbc_chain_depth() {
+  local d=""
+  _wbc_born || { echo 0; return 0; }
+  read -r d <"$(wb_continue_state_root)/born/$CLAUDE_CODE_SESSION_ID" 2>/dev/null || true
+  [[ "$d" =~ ^[0-9]+$ ]] && [ "$d" -ge 1 ] || d=1
+  printf '%s\n' "$d"
+}
+
+_wbc_cap_reason() { printf 'the restart chain reached its cap (depth %s, cap %s); a release starts a new chain\n' "$1" "$2"; }
+
+_wbc_chain_cap() {
+  if [[ "${WB_CONTINUE_CHAIN_CAP:-}" =~ ^[1-9][0-9]*$ ]]; then printf '%s\n' "$WB_CONTINUE_CHAIN_CAP"; else echo 3; fi
+}
+
+# _wbc_tree_clean <dir> — the tree has no changes; a git error is not clean.
+_wbc_tree_clean() {
+  local out
+  [ -d "$1" ] || return 1
+  out="$(GIT_OPTIONAL_LOCKS=0 git -C "$1" status --porcelain=v1 -uall 2>/dev/null)" || return 1
+  [ -z "$out" ]
+}
+
 _wbc_hooked() {
   local d; d="$(wb_continue_state_root)/hooked"
   find "$d" -type f -mtime +30 -delete 2>/dev/null || true
@@ -363,6 +389,36 @@ _wbc_review_class() {
   return 0
 }
 
+# _wbc_auto_class <command> — may a session-written command restart by itself?
+# 0: yes (a read-only review, /ce-work with at most one .md plan path, a bare
+# /haircut); 1: not on that list; 2: on it with other arguments. Sets
+# WBC_AUTO_REASON to the lane reason either way.
+_wbc_auto_class() {
+  local c="$1" first rest rc=0
+  c="${c#"${c%%[![:space:]]*}"}"
+  c="${c%"${c##*[![:space:]]}"}"
+  first="${c%%[[:space:]]*}"
+  rest="${c#"$first"}"
+  rest="${rest#"${rest%%[![:space:]]*}"}"
+  case "$first" in
+    /ce-work|/compound-engineering:ce-work)
+      if [[ "$c" != *$'\n'* ]] && { [ -z "$rest" ] || [[ "$rest" =~ ^[A-Za-z0-9._/@~+:-]+\.md$ ]]; }; then
+        WBC_AUTO_REASON="a /ce-work stage, requested by the session"; return 0
+      fi
+      WBC_AUTO_REASON="the /ce-work command has arguments other than one plan path"; return 2 ;;
+    /haircut)
+      if [ -z "$rest" ]; then WBC_AUTO_REASON="a /haircut stage, requested by the session"; return 0; fi
+      WBC_AUTO_REASON="the /haircut command has arguments"; return 2 ;;
+  esac
+  _wbc_review_class "$c" || rc=$?
+  case $rc in
+    0) WBC_AUTO_REASON="a code review, requested by the session" ;;
+    2) WBC_AUTO_REASON="the review command has arguments that are not read-only review options" ;;
+    *) WBC_AUTO_REASON="the command is not one that restarts by itself (/ce-work, /haircut, a read-only code review)" ;;
+  esac
+  return "$rc"
+}
+
 # --- stage / arm ---------------------------------------------------------------
 
 # _wbc_make <verb> <task> <decline> — shared body of stage and arm. Instruction
@@ -373,7 +429,7 @@ _wbc_make() {
   task_file="$(_wbc_resolve_task "$task")" || return 1
   stem="$(basename -- "$task_file" .md)"
 
-  local typed=0 instruction="" born=0
+  local typed=0 instruction="" born=0 depth=0
   if [ "$verb" = arm ]; then
     _wbc_typed_info
     if [ "$WBC_TYPED" = 1 ]; then typed=1; instruction="$WBC_TYPED_ARGS"
@@ -381,6 +437,7 @@ _wbc_make() {
     [[ "$instruction" == *[![:space:]]* ]] || instruction=""
   fi
   _wbc_born && born=1
+  depth="$(_wbc_chain_depth)"
 
   _wbc_lock "$stem" || return $?
   wbc_stale_demote "$stem" || true
@@ -406,6 +463,17 @@ _wbc_make() {
   fi
 
   local dir; dir="$(wbc_dir "$stem")"
+  # What the save saw of git, when the request on file is this same save
+  # (/wb-save's stage, or an earlier arm of it): the automatic lane needs
+  # the branch and tree unchanged since then. save_tip/save_tree carry the
+  # first snapshot forward, so a re-arm can't adopt a later one.
+  local entry_sha save_tip="" save_tree="" same_save=0
+  entry_sha="$(printf '%s\n' "$entry" | _wbc_sha)"
+  if [ -f "$dir/request" ] && [ "$(wbc_get "$stem" entry_heading)" = "$heading" ] \
+    && [ "$(wbc_get "$stem" entry_sha)" = "$entry_sha" ]; then
+    same_save=1; save_tip="$(wbc_get "$stem" save_tip)"; save_tree="$(wbc_get "$stem" save_tree)"
+    if [ -z "$save_tip" ]; then save_tip="$(wbc_get "$stem" tip)"; save_tree="$(wbc_get "$stem" tree_sha)"; fi
+  fi
   mkdir -p "$dir" || { _wbc_unlock "$stem"; return 1; }
   _wbc_write_file "$dir/entry.md" "$entry"$'\n'
   if [ -n "$instruction" ]; then _wbc_write_file "$dir/instruction" "$instruction"; else rm -f "$dir/instruction"; fi
@@ -415,7 +483,12 @@ _wbc_make() {
   command="$(_wbc_oneline "$raw_command")"
   command="${command#"${command%%[![:space:]]*}"}"; command="${command%"${command##*[![:space:]]}"}"
 
-  local state reason no_hook=0
+  local wt tip tree
+  wt="$(_wbc_worktree "$task_file")"
+  tip="$(_wbc_tip "$wt")"; tree="$(_wbc_tree_sha "$wt")"
+
+  local state reason no_hook=0 cap
+  cap="$(_wbc_chain_cap)"
   _wbc_hooked || no_hook=1
   if [ "$verb" = stage ]; then state=ready; reason="saved; waits for a release"
   elif [ -e "${XDG_STATE_HOME:-$HOME/.local/state}/wb/disable-continue" ]; then
@@ -423,19 +496,21 @@ _wbc_make() {
   elif [ "$no_hook" = 1 ]; then state=ready; reason="$WBC_NO_HOOK_REASON"
   elif [ "$decline" = 1 ]; then state=ready; reason="the session declined an automatic restart"
   elif [ "$typed" = 1 ]; then state=armed; reason="typed by Jet"
-  elif [ "$born" = 1 ]; then state=ready; reason="a restart-born session cannot restart itself"
-  else
-    local class=0
-    _wbc_review_class "$raw_command" || class=$?
-    case $class in
-      0) state=armed; reason="a code review, requested by the session" ;;
-      2) state=ready; reason="the review command has arguments that are not read-only review options" ;;
-      *) state=ready; reason="the command is not a code review" ;;
-    esac
+  elif [ "$depth" -ge "$cap" ]; then
+    state=ready; reason="$(_wbc_cap_reason "$depth" "$cap")"
+  elif ! _wbc_auto_class "$raw_command"; then state=ready; reason="$WBC_AUTO_REASON"
+  elif [ -z "$tip" ]; then
+    state=ready; reason="the branch tip could not be read; an automatic restart needs it"
+  elif [ "$same_save" = 1 ] && [ "$tip" != "$save_tip" ]; then
+    state=ready; reason="the branch moved since the save; an automatic restart needs it unchanged"
+  elif [ "$same_save" = 1 ] && [ "$tree" != "$save_tree" ]; then
+    state=ready; reason="the working tree changed since the save; an automatic restart needs it unchanged"
+  elif [ "$same_save" = 0 ] && ! _wbc_tree_clean "$wt"; then
+    state=ready; reason="the working tree has uncommitted changes; an automatic restart needs it clean"
+  else state=armed; reason="$WBC_AUTO_REASON"
   fi
 
-  local wt model pane tsess
-  wt="$(_wbc_worktree "$task_file")"
+  local model pane tsess
   model="$(_wbc_model)"; pane="${TMUX_PANE:-}"; tsess=""
   if [ -n "$pane" ]; then tsess="$(tmux display-message -p -t "$pane" '#S' 2>/dev/null)" || tsess=""; fi
   local id; id="$stem@$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')"
@@ -444,10 +519,12 @@ _wbc_make() {
   local rc=0
   rm -f "$dir/request"
   wbc_set "$verb" "$stem" "$state" "$reason" \
-    "id=$id" "task_file=$task_file" "typed=$typed" "declined=$decline" "restart_born=$born" \
+    "id=$id" "task_file=$task_file" "typed=$typed" "declined=$decline" "restart_born=$born" "chain_depth=$depth" \
     "command=$command" "session_id=${CLAUDE_CODE_SESSION_ID:-}" "pane=$pane" "tmux_session=$tsess" \
-    "model=$model" "entry_sha=$(printf '%s\n' "$entry" | _wbc_sha)" "entry_heading=$heading" \
-    "tip=$(_wbc_tip "$wt")" "tree_sha=$(_wbc_tree_sha "$wt")" "worktree=$wt" "new_session_id=" "no_hook=$no_hook" \
+    "model=$model" "entry_sha=$entry_sha" "entry_heading=$heading" \
+    "tip=$tip" "tree_sha=$tree" \
+    "save_tip=$([ "$same_save" = 1 ] && printf '%s' "$save_tip" || printf '%s' "$tip")" \
+    "save_tree=$([ "$same_save" = 1 ] && printf '%s' "$save_tree" || printf '%s' "$tree")" "worktree=$wt" "new_session_id=" "no_hook=$no_hook" \
     "stops_since_save=$([ "$state" = armed ] && echo 0 || echo -1)" || rc=$?
   _wbc_unlock "$stem"
   [ "$rc" = 0 ] || return "$rc"
@@ -586,7 +663,7 @@ wbc_pickup() {
   if [ -z "$command" ]; then say="the entry's Next"
   elif [ "$summary" = 1 ]; then say="the entry's Next in full"
   else say="$(_wbc_oneline "$command")"; fi
-  echo "=== Print this line first, word for word, then carry out the command ==="
+  echo "=== Your reply's first text, before any tool call: the next line, word for word; then carry out the command ==="
   echo "Picked up the save of $ts ($id); carrying out: $say"
 }
 

@@ -24,11 +24,17 @@ with a fresh Claude, which picks up exactly this save through
   them from the transcript's record of the prompt, not from this skill.
 - **The session calls it by itself** (through the Skill tool, or after a turn Jet
   opened with something else): the restart happens by itself only when the
-  command is a code review (`/ce-code-review`, `/compound-engineering:ce-code-review`
-  or `/code-review`) and Jet isn't looking at the pane. Anything else waits in the
-  picker's "ready to continue" list for Jet to release with one key.
-- **A session started by a restart** never restarts itself again; its
-  self-initiated continues always go to the ready list.
+  command is a pipeline stage on the automatic list and Jet isn't looking at the
+  pane. The list: a read-only code review (`/ce-code-review`,
+  `/compound-engineering:ce-code-review` or `/code-review`), `/ce-work` with at
+  most one `.md` plan path, and a bare `/haircut`. The branch tip and working tree
+  must also be unchanged since the save (or the tree clean when there is no save
+  snapshot). Anything else waits in the picker's "ready to continue" list for Jet
+  to release with one key.
+- **A session started by a restart** may restart itself again the same way, up
+  to a restart chain depth of 3 (`WB_CONTINUE_CHAIN_CAP`; a restart Jet typed or
+  released is depth 1, each automatic one adds 1). At the cap its continue goes
+  to the ready list; a release, or a `/wb-continue` Jet types, starts a new chain.
 
 The script decides the lane, never this skill. The skill can only decline (step
 3); it cannot make a request qualify.
@@ -115,8 +121,14 @@ or a scheduled wakeup holds the restart until it finishes.
 - **A build session reaches its review and calls `/wb-continue /ce-code-review`:**
   save with the review in the `run` block, arm with `/ce-code-review` on stdin;
   the script arms it for an automatic restart unless Jet is looking at the pane.
-- **A build session calls `/wb-continue /ce-work`:** same steps; the script puts
-  it in the ready list, and the line says so.
+- **A planning session calls `/wb-continue /ce-work docs/plans/x.md`:** same
+  steps; the script arms it for an automatic restart when the tree is unchanged
+  since the save.
+- **A build session calls `/wb-continue /ce-work build the rest`:** free words
+  after `/ce-work`, so the script puts it in the ready list, and the line says so.
+- **The third automatic restart in a row calls `/wb-continue /haircut`:** the
+  chain is at its cap, so the script puts it in the ready list, and the line says
+  so.
 - **Jet types `/wb-continue switch to Opus, then /ce-plan`:** save, then arm with
   `--decline` (Jet switches the model first); the line says it waits in the
   ready list.
