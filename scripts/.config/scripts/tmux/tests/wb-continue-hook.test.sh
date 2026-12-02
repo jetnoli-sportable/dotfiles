@@ -526,7 +526,7 @@ assert "typed by Jet: copy mode does not stop the claim" "event=hook-claim stem=
 end_case
 
 # =============================================================================
-echo "# U4: an open run lifts the cap and the looking check, not the input-line check"
+echo "# an open run lifts the cap and the looking check, not the input-line check"
 # =============================================================================
 RUN="$XDG_STATE_HOME/wb/continue/run"
 has_run() { [ -e "$RUN/$STEM" ] && echo yes || echo no; }

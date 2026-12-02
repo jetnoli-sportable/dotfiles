@@ -157,7 +157,7 @@ assert_eq "turn endings printed verbatim" "End each reply with a line." "$(WB_TR
 
 # =============================================================================
 # Scenario: each stage id in both shipped definitions has a "### <id>" block
-# under "## Stage notes". Fails until U6 writes the notes; it keeps the two
+# under "## Stage notes". It keeps the two
 # halves of a definition file together.
 # =============================================================================
 

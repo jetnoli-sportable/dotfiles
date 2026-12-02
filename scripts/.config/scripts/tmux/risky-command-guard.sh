@@ -120,7 +120,6 @@ command -v jq >/dev/null 2>&1 || { echo "risky-command-guard: jq not found -- fa
 cmd="$(printf '%s' "$payload" | jq -r '.tool_input.command // empty' 2>/dev/null)" \
   || { echo "risky-command-guard: bad payload -- failing open" >&2; exit 0; }
 [ -z "$cmd" ] && exit 0
-payload_cwd="$(printf '%s' "$payload" | jq -r '.cwd // empty' 2>/dev/null)"
 
 decision=""   # "", ask, deny — deny wins
 reasons=()
@@ -667,6 +666,7 @@ check_segment() {
         # no destination named, or HEAD: the push goes to the current branch
         [ ${#after[@]} -lt 2 ] && tocur=1
         if [ $tocur = 1 ] && [ $hitdef = 0 ]; then
+          payload_cwd="$(printf '%s' "$payload" | jq -r '.cwd // empty' 2>/dev/null)"
           cur="$(git -C "${payload_cwd:-.}" branch --show-current 2>/dev/null)"
           case "$cur" in development|dev|main|master) hitdef=1 ;; esac
         fi

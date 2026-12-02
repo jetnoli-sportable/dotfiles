@@ -128,9 +128,9 @@ assert_eq "self-referential --parent: exit code 1" 1 "$code"
 parent_val="$(wb_get_frontmatter "$FIXTURE_TASKS/proj--self-ref.md" parent)"
 assert_eq "self-referential --parent: parent: was never set" "" "$parent_val"
 
-# --- U3: --depends-on, blank-filled depends_on: (wb-board-display, R5/R19) --
+# --- --depends-on, blank-filled depends_on: (wb-board-display) --
 
-# no flags at all -> no path: line is seeded (lane flow KTD10), and the
+# no flags at all -> no path: line is seeded, and the
 # depends_on: key line itself is actually present (blank-fill convention, not
 # just "absent reads as empty").
 cmd_new proj path-none >/dev/null 2>&1

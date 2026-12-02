@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # execution-summary.test.sh — runs execution-summary.py against the summary-task fixture
-# (copied to a temp dir; nothing is written into the repo) and checks the six U8 scenarios.
+# (copied to a temp dir; nothing is written into the repo) and checks the six scenarios.
 # Run: bash execution-summary.test.sh
 set -uo pipefail
 

@@ -676,7 +676,7 @@ else
 fi
 
 # =============================================================================
-# Scenario: the `track` and `stage` fields (lane flow U2).
+# Scenario: the `track` and `stage` fields.
 # =============================================================================
 
 TRACKS_FIX="$FIXTURE/tracks"

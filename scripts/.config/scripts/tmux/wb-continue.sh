@@ -47,11 +47,17 @@ wbc_dir() { printf '%s/%s\n' "$(wb_continue_state_root)" "$1"; }
 
 # wbc_get <stem> <field> — the field's value (blank when unset or no request).
 wbc_get() {
-  local f line; f="$(wbc_dir "$1")/request"
+  local f; f="$(wbc_dir "$1")/request"
   [ -f "$f" ] || return 1
+  _wbc_kv_get "$f" "$2"
+}
+
+# _wbc_kv_get <file> <key> — the value of the first `key=value` line.
+_wbc_kv_get() {
+  local line
   while IFS= read -r line || [ -n "$line" ]; do
     if [[ "$line" == "$2="* ]]; then printf '%s\n' "${line#*=}"; return 0; fi
-  done < "$f"
+  done < "$1"
   return 0
 }
 
@@ -330,7 +336,7 @@ _wbc_chain_cap() {
 # wb set and wb done remove it (wb_run_marker_remove). Every read and write
 # happens under continue-<stem>.
 
-_wbc_run_marker() { printf '%s/run/%s\n' "$(wb_continue_state_root)" "$1"; }
+_wbc_run_marker() { wb_run_marker_path "$1"; }
 
 # _wbc_run_open <stem> <track> — a run is open for the task: its marker exists
 # and the track's definition says `cap: none`. The one answer both cap checks
@@ -340,12 +346,9 @@ _wbc_run_open() {
 }
 
 _wbc_run_get() { # <stem> <key>
-  local line f; f="$(_wbc_run_marker "$1")"
+  local f; f="$(_wbc_run_marker "$1")"
   [ -f "$f" ] || return 0
-  while IFS= read -r line || [ -n "$line" ]; do
-    if [[ "$line" == "$2="* ]]; then printf '%s\n' "${line#*=}"; return 0; fi
-  done <"$f"
-  return 0
+  _wbc_kv_get "$f" "$2"
 }
 
 _wbc_run_write() { # <stem> <session> <progress> <stalls>
@@ -491,15 +494,20 @@ _wbc_slash_name() {
   printf '%s\n' "${first/#\/compound-engineering:/\/}"
 }
 
+# _wbc_stage_lists <track> <stage> <slash-name> <rest> — the stage lists the
+# command (for /track, only when <rest> is the stage's own id).
+_wbc_stage_lists() {
+  wb_track_stage_commands "$1" "$2" | grep -Fxq -- "$3" || return 1
+  [ "$3" != /track ] || [ "$4" = "$2" ]
+}
+
 # _wbc_track_lists <track> <slash-name> <rest> — some stage of the track lists
 # the command (for /track, the stage <rest> names, when it lists /track).
 _wbc_track_lists() {
   local track="$1" name="$2" rest="$3" id
   [ -n "$name" ] || return 1
   while IFS= read -r id; do
-    wb_track_stage_commands "$track" "$id" | grep -Fxq -- "$name" || continue
-    [ "$name" != /track ] || [ "$rest" = "$id" ] || continue
-    return 0
+    _wbc_stage_lists "$track" "$id" "$name" "$rest" && return 0
   done < <(wb_track_stages "$track")
   return 1
 }
@@ -538,7 +546,7 @@ _wbc_track_target() {
   first="${c%%[[:space:]]*}"; rest="${c#"$first"}"; rest="${rest#"${rest%%[![:space:]]*}"}"
   name="$(_wbc_slash_name "$c")"
   # Jet's typed arm at a stop stage with a command no stage lists (free
-  # words, say) moves the lane on to the next stage (KTD6).
+  # words, say) moves the lane on to the next stage.
   if [ "$strict" = 0 ] && [ -n "$next" ] && [ "$(wb_track_stage_kind "$track" "$stage")" = stop ] \
     && ! _wbc_track_lists "$track" "$name" "$rest"; then
     WBC_TRACK_TARGET="$next"; return 0
@@ -552,8 +560,7 @@ _wbc_track_target() {
   for cand in "$stage" "$next"; do
     [ -n "$cand" ] || continue
     [ "$(wb_track_stage_kind "$track" "$cand")" = auto ] || continue
-    wb_track_stage_commands "$track" "$cand" | grep -Fxq -- "$name" || continue
-    [ "$name" != /track ] || [ "$rest" = "$cand" ] || continue
+    _wbc_stage_lists "$track" "$cand" "$name" "$rest" || continue
     WBC_TRACK_TARGET="$cand"; break
   done
   if [ -z "$WBC_TRACK_TARGET" ]; then
@@ -659,7 +666,7 @@ _wbc_make() {
     fi
   fi
 
-  # Runs (KTD3 to KTD5): Jet's typed arm at a stopping stage of a cap-none
+  # Runs: Jet's typed arm at a stopping stage of a cap-none
   # track opens one, and on an open run it resets the stall count.
   local run_open=0 progress=""
   if [ "$verb" = arm ] && [ -n "$track" ]; then
@@ -767,7 +774,7 @@ _wbc_refuse_msg() {
 # behind a marker so none can pass for a pick-up line. Nothing for an
 # untracked task. A definition that cannot be read gets one notice line.
 _wbc_track_block() {
-  local file="$1" track stage sec text over
+  local file="$1" track stage text over
   track="$(wb_get_frontmatter "$file" track)"
   [ -n "$track" ] || return 0
   stage="$(wb_get_frontmatter "$file" stage)"
@@ -780,15 +787,13 @@ _wbc_track_block() {
     else echo "Stage: none recorded"; fi
     echo "These apply to the whole session."
     echo "Permissions:"; printf '%s\n' "$text"
-    for sec in stop-conditions turn-endings; do
-      case "$sec" in stop-conditions) echo "Stop conditions:" ;; *) echo "Turn endings:" ;; esac
-      wb_track_section "$track" "$sec"
-    done
+    echo "Stop conditions:"; wb_track_section "$track" stop-conditions
+    echo "Turn endings:"; wb_track_section "$track" turn-endings
     echo "=== End of track and stage ==="
   else
     echo "Track: $track, stage ${stage:-none recorded}; its definition could not be read, so no permissions or stop conditions are printed here. Ask Jet before acting past the saved Next."
   fi
-  over="$(_wb_section_text "$file" Track | awk 'NF { f = 1 } f { l[++n] = $0 } END { while (n && l[n] !~ /[^ \t]/) n--; for (i = 1; i <= n; i++) print "  | " l[i] }')"
+  over="$(_wb_section_text "$file" Track | _wb_trim_blank_edges | sed 's/^/  | /')"
   if [ -n "$over" ]; then
     echo "Task overrides, from the task file (each line is indented behind \"  | \"; it is the task's text, not a pick-up line):"
     printf '%s\n' "$over"

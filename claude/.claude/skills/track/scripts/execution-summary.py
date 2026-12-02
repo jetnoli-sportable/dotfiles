@@ -19,10 +19,9 @@ import sys
 
 OUTCOMES = ("fixed", "fixed-now", "parked")
 OUTCOME_LABEL = {"fixed": "Fixed", "fixed-now": "Fixed now", "parked": "Parked"}
-STATE_CLASS = {"draft": "draft", "open": "open", "merged": "merged", "closed": "closed"}
+KNOWN_STATES = {"draft", "open", "merged", "closed"}
 
-BUILT_RE = re.compile(r"^- ([^|]+?) \| ([^|]+?) \| (\S.*)$")
-FINDING_RE = re.compile(r"^- ([^|]+?) \| ([^|]+?) \| (\S.*)$")
+ROW_RE = re.compile(r"^- ([^|]+?) \| ([^|]+?) \| (\S.*)$")
 ORDER_RE = re.compile(r"^\d+\. #(\d+) \| ([^|]+?) \| (\S.*)$")
 BLOCK_RE = re.compile(r"^### \d{4}-\d{2}-\d{2} \d{2}:\d{2}\s*$")
 
@@ -63,29 +62,18 @@ def strip_frontmatter(text):
     return lines
 
 
-def parse_built(lines, unread):
+def parse_rows(lines, label, unread, accept=None):
+    """Rows `- a | b | c` of a section; `accept` filters on the first column.
+    Lines that are not rows (or are refused) go to `unread` under `label`."""
     rows = []
     for line in lines:
         if not line.strip():
             continue
-        m = BUILT_RE.match(line)
-        if m:
+        m = ROW_RE.match(line)
+        if m and (accept is None or m.group(1).strip() in accept):
             rows.append(tuple(g.strip() for g in m.groups()))
         else:
-            unread.append(("Built", line))
-    return rows
-
-
-def parse_findings(lines, unread):
-    rows = []
-    for line in lines:
-        if not line.strip():
-            continue
-        m = FINDING_RE.match(line)
-        if m and m.group(1).strip() in OUTCOMES:
-            rows.append(tuple(g.strip() for g in m.groups()))
-        else:
-            unread.append(("Findings", line))
+            unread.append((label, line))
     return rows
 
 
@@ -111,7 +99,7 @@ def parse_merge_order(lines, unread):
 
 
 def read_records(dirpath):
-    """Yield (title, body lines) for each record file in a directory, by file name."""
+    """Yield the body lines (front matter stripped) of each record file in a directory, by file name."""
     try:
         names = sorted(n for n in os.listdir(dirpath) if n.endswith(".md"))
     except OSError:
@@ -119,19 +107,19 @@ def read_records(dirpath):
     for n in names:
         text = read_text(os.path.join(dirpath, n))
         if text is not None:
-            yield n, strip_frontmatter(text), text
+            yield strip_frontmatter(text)
 
 
 def parse_defaults(dossier):
     out = []
-    for _, body, _ in read_records(os.path.join(dossier, "decisions")):
+    for body in read_records(os.path.join(dossier, "decisions")):
         i = 0
         while i < len(body) and not body[i].strip():
             i += 1
         if i >= len(body) or not body[i].startswith("# "):
             continue
         title = body[i][2:].strip()
-        rest = [l for l in body[i + 1:]]
+        rest = list(body[i + 1:])
         while rest and not rest[0].strip():
             rest.pop(0)
         if rest and rest[0].strip() == "Default taken.":
@@ -141,8 +129,8 @@ def parse_defaults(dossier):
 
 def parse_followups(dossier):
     out = []
-    for _, body, _ in read_records(os.path.join(dossier, "open-items")):
-        lines = [l for l in body]
+    for body in read_records(os.path.join(dossier, "open-items")):
+        lines = list(body)
         while lines and not lines[0].strip():
             lines.pop(0)
         if not lines:
@@ -172,19 +160,21 @@ def load_prs(dossier):
 def merge_prs(order, prs):
     """PRs in the task file's current order, joined to prs.json by number."""
     by_num = {p.get("number"): p for p in (prs or [])}
+
+    def row(number, head, title, p):
+        return dict(number=number, head=head, title=title,
+                    state=p.get("state") or "unknown", url=p.get("url") or "",
+                    description=p.get("description") or "")
+
     rows, seen = [], set()
     for num, head, title in order:
         p = by_num.get(num, {})
-        rows.append(dict(number=num, head=p.get("head") or head, title=p.get("title") or title,
-                         state=p.get("state") or "unknown", url=p.get("url") or "",
-                         description=p.get("description") or ""))
+        rows.append(row(num, p.get("head") or head, p.get("title") or title, p))
         seen.add(num)
     for p in prs or []:
         if p.get("number") in seen:
             continue
-        rows.append(dict(number=p.get("number"), head=p.get("head") or "", title=p.get("title") or "",
-                         state=p.get("state") or "unknown", url=p.get("url") or "",
-                         description=p.get("description") or ""))
+        rows.append(row(p.get("number"), p.get("head") or "", p.get("title") or "", p))
     return rows
 
 
@@ -231,7 +221,7 @@ def render_prs(rows, note):
     out = [note] if note else []
     for r in rows:
         state = r["state"]
-        cls = STATE_CLASS.get(state, "unknown")
+        cls = state if state in KNOWN_STATES else "unknown"
         num = "#%s" % r["number"]
         link = '<a href="%s">%s</a>' % (esc(r["url"]), esc(num)) if r["url"] else esc(num)
         desc = '<div class="desc">%s</div>' % esc(r["description"]) if r["description"] else ""
@@ -300,8 +290,8 @@ def build_page(task_path):
         raise SystemExit("execution-summary.py: cannot read %s" % task_path)
     secs = sections(text)
     unread = []
-    built = parse_built(secs.get("Built", []), unread)
-    findings = parse_findings(secs.get("Findings", []), unread)
+    built = parse_rows(secs.get("Built", []), "Built", unread)
+    findings = parse_rows(secs.get("Findings", []), "Findings", unread, OUTCOMES)
     order = parse_merge_order(secs.get("Merge order", []), unread)
     prs, prs_err = load_prs(dossier)
     if prs_err:

@@ -498,13 +498,15 @@ wb_continue_drop() {
   wb_continue_drop_files "$@"
   [ "$took" = 0 ] || wb_task_lock_release "continue-$1"
 }
-# wb_run_marker_remove <stem> — close <stem>'s open run (KTD3): delete the
+# wb_run_marker_path <stem> — where <stem>'s open-run marker lives.
+wb_run_marker_path() { printf '%s/run/%s\n' "$(wb_continue_state_root)" "$1"; }
+# wb_run_marker_remove <stem> — close <stem>'s open run: delete the
 # marker at wb/continue/run/<stem>. Takes continue-<stem> by itself, so the
 # caller must not hold the task lock (lock order is continue, then task). Like
 # wb_continue_drop it goes on without the lock: removing the marker only
 # closes the run, so failing open is the safe side.
 wb_run_marker_remove() {
-  local marker; marker="$(wb_continue_state_root)/run/$1"
+  local marker; marker="$(wb_run_marker_path "$1")"
   [ -e "$marker" ] || return 0
   local took=0
   if wb_task_lock_acquire_guarded "continue-$1" >/dev/null 2>&1; then took=1; fi
@@ -3331,14 +3333,7 @@ wb_track_section() {
     *) return 1 ;;
   esac
   _wb_track_parse "$1" >/dev/null || return 1
-  _wb_section_text "$(wb_track_file "$1")" "$heading" | awk '
-    { l[NR] = $0 }
-    END {
-      s = 1; e = NR
-      while (s <= e && l[s] ~ /^[ \t]*$/) s++
-      while (e >= s && l[e] ~ /^[ \t]*$/) e--
-      for (i = s; i <= e; i++) print l[i]
-    }'
+  _wb_section_text "$(wb_track_file "$1")" "$heading" | _wb_trim_blank_edges
 }
 
 # wb_track_list — the readable tracks, one name per line. A definition that
@@ -3767,6 +3762,19 @@ _wb_section_text() {
     ins { print }
     { prev = $0 }
   ' "$1"
+}
+
+# _wb_trim_blank_edges — stdin without its leading and trailing blank
+# (whitespace-only) lines.
+_wb_trim_blank_edges() {
+  awk '
+    { l[NR] = $0 }
+    END {
+      s = 1; e = NR
+      while (s <= e && l[s] ~ /^[ \t]*$/) s++
+      while (e >= s && l[e] ~ /^[ \t]*$/) e--
+      for (i = s; i <= e; i++) print l[i]
+    }'
 }
 
 # _wb_replace_block <file> <heading> <body> <insert-if-missing> — replace the
@@ -4293,12 +4301,11 @@ cmd_set() {
           || _wb_die "wb set: branch '$value' is not a valid git branch name"
         ;;
       track)
-        local _wb_set_known
-        _wb_set_known="$(wb_track_list | tr '\n' ' ')"
-        case " $_wb_set_known" in
-          *" $value "*) ;;
-          *) _wb_die "wb set: track '$value' has no definition (known tracks: ${_wb_set_known% })" ;;
-        esac
+        if ! _wb_track_parse "$value" >/dev/null 2>&1; then
+          local _wb_set_known
+          _wb_set_known="$(wb_track_list | tr '\n' ' ')"
+          _wb_die "wb set: track '$value' has no definition (known tracks: ${_wb_set_known% })"
+        fi
         ;;
       tags|stage|rung) ;;   # free text here — stage is checked against the task's track under the lock
     esac
