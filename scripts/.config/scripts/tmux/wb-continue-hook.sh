@@ -219,6 +219,10 @@ wbch_stop() {
   local claim=0 refuse=0
   if [ "$state" = armed ] && [ "$(wbc_get "$stem" pane)" = "$TMUX_PANE" ]; then
     created="$(wbc_get "$stem" created)"
+    # An open run (Jet typed /wb-continue on the lane) has no cap and does not
+    # wait for Jet looking; the helper's input-line check still applies.
+    local run_open=0
+    _wbc_run_open "$stem" "$(wbc_get "$stem" track)" && run_open=1
     local max="${WB_CONTINUE_MAX_AGE:-1800}"
     if [[ "${created:-}" =~ ^[0-9]+$ ]] && _wbc_human_turn_after "$tpath" "$created"; then
       new_state=refused
@@ -235,13 +239,13 @@ wbch_stop() {
       reason="waiting: a scheduled job is pending"
     elif [ -s "$(wb_needs_you_file "$stem")" ]; then
       reason="waiting: a /decide surface is open"
-    elif [ "$(wbc_get "$stem" typed)" != 1 ] && [[ "$(wbc_get "$stem" chain_depth)" =~ ^[0-9]+$ ]] \
+    elif [ "$(wbc_get "$stem" typed)" != 1 ] && [ "$run_open" = 0 ] && [[ "$(wbc_get "$stem" chain_depth)" =~ ^[0-9]+$ ]] \
       && [ "$(wbc_get "$stem" chain_depth)" -ge "$(_wbc_chain_cap)" ]; then
       # Again here, in the hook's own environment: the arm's cap came from the session's.
       new_state=ready
       event=hook-ready
       reason="$(_wbc_cap_reason "$(wbc_get "$stem" chain_depth)" "$(_wbc_chain_cap)")"
-    elif [ "$(wbc_get "$stem" typed)" != 1 ] && wbch_looking "$TMUX_PANE"; then
+    elif [ "$(wbc_get "$stem" typed)" != 1 ] && [ "$run_open" = 0 ] && wbch_looking "$TMUX_PANE"; then
       new_state=ready
       event=hook-ready
       reason="Jet was looking at the pane"

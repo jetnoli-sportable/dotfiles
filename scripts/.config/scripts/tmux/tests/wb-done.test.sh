@@ -139,7 +139,12 @@ alpha_session="$(session_for alpha)"
 # blank it, since a done task's worktree is gone and the record would
 # otherwise claim a resumable conversation that no longer exists.
 wb_set_frontmatter "$FIXTURE_TASKS/proj--alpha.md" claude_sessions 'abc@2026-09-01T00:00:00Z@primary'
+# R11: an open run (the lane's run marker) closes with the task.
+mkdir -p "$FIXTURE_STATE/wb/continue/run"; : > "$FIXTURE_STATE/wb/continue/run/proj--alpha"
 out="$(cmd_done "$alpha_session" 2>&1)"; rc=$?
+[ -e "$FIXTURE_STATE/wb/continue/run/proj--alpha" ] \
+  && { echo "FAIL - plain done: the run marker is still there"; fail=1; } \
+  || echo "ok   - plain done: the run marker is removed"
 assert "plain done: exits 0" '^' "$rc-ok"; [ "$rc" -eq 0 ] || { echo "FAIL - exit $rc: $out"; fail=1; }
 assert "plain done: confirmation says the session stays open" 'worktree removed, session left open \(pass --close to end it\), task -> done' "$out"
 assert "plain done: handoff line says the session stays open" 'Worktree removed, session left open \(`wb done` without `--close`\)\.$' "$(cat "$FIXTURE_TASKS/proj--alpha.md")"

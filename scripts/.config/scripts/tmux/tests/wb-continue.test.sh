@@ -1001,6 +1001,104 @@ refute "unreadable definition: no permission text" 'PERM-ONE|Permissions' "$out"
 assert "unreadable definition: still ends on the Picked up line" '^Picked up the save of ' "$(printf '%s\n' "$out" | tail -n 1)"
 unset WB_TRACKS_DIR
 
+# =============================================================================
+echo "# U4: opening a run, the cap and the brake"
+# =============================================================================
+# The shipped lane (cap none, plan-approved and jet-review stop) and fix (cap default) definitions.
+git -C "$WT" checkout -q -- . 2>/dev/null; rm -f "$WT/untracked.txt"
+RUN="$XDG_STATE_HOME/wb/continue/run"
+has_run() { [ -e "$RUN/$1" ] && echo yes || echo no; }
+# as_sess <session-id> <cmd...> — run as another (hooked) session
+as_sess() { local sid="$1"; shift; hooked "$sid"; ( export CLAUDE_CODE_SESSION_ID="$sid"; "$@" ); }
+typed_arm() { # <stem> <typed args> — Jet types /wb-continue <args> in SID_OLD
+  { tr_assistant claude-opus-5-5; tr_user human "$(typed_prompt "$2")"; } > "$T"; use_transcript
+  lane "$1" 'ignored' >/dev/null; no_transcript
+}
+# open_at <stem> <stage> — a lane task whose run Jet opened at plan-approved, now at <stage>
+open_at() {
+  mk_tracked "$1" lane plan-approved
+  typed_arm "$1" '/ce-work docs/plans/x-plan.md'
+  wb_set_frontmatter "$(tf "$1")" stage "$2"
+}
+
+mk_tracked proj--u1 lane plan-approved
+typed_arm proj--u1 '/ce-work docs/plans/x-plan.md'
+assert_eq "AE1: typed /ce-work at plan-approved: armed, target build" "armed build" "$(state_of proj--u1) $(wbc_get proj--u1 stage)"
+assert_eq "AE1: the run marker is written" yes "$(has_run proj--u1)"
+restarting proj--u1 "$SID_NEW"
+pickup_as "$SID_NEW" "$(id_of proj--u1)" >/dev/null
+assert_eq "AE1: the pick-up writes stage build" build "$(stage_of proj--u1)"
+mk_tracked proj--u1 lane draft-prs
+mkdir -p "$XDG_STATE_HOME/wb/continue/born"; echo 3 > "$XDG_STATE_HOME/wb/continue/born/sess-u1b"
+assert_eq "AE1: at draft-prs, a session-written /haircut at depth 3 on the open run: armed" "armed 3 haircut" \
+  "$(as_sess sess-u1b lane proj--u1 '/haircut') $(wbc_get proj--u1 chain_depth) $(wbc_get proj--u1 stage)"
+rm -f "$XDG_STATE_HOME/wb/continue/born/sess-u1b"
+
+mk_tracked proj--u2 lane plan-approved
+assert_eq "AE2: session-written /ce-work at plan-approved: ready" ready "$(lane proj--u2 '/ce-work docs/plans/x-plan.md')"
+assert_eq "AE2: no run marker" no "$(has_run proj--u2)"
+
+mk_tracked proj--u3 lane build
+typed_arm proj--u3 '/ce-work docs/plans/x-plan.md'
+assert_eq "typed at build (not a stop stage), no marker: armed, no marker written" "armed no" "$(state_of proj--u3) $(has_run proj--u3)"
+
+for st in build merge; do
+  mk_tracked "proj--u4-$st" fix "$st"
+  typed_arm "proj--u4-$st" 'go on'
+  assert_eq "typed on a Fix task at $st: armed, no marker (cap default)" "armed no" "$(state_of "proj--u4-$st") $(has_run "proj--u4-$st")"
+done
+
+mk_tracked proj--u5 lane jet-review
+typed_arm proj--u5 'go on with the fixes'
+assert_eq "KTD6: typed free text at stop stage jet-review targets the next stage, fix-rebase" "armed fix-rebase yes" \
+  "$(state_of proj--u5) $(wbc_get proj--u5 stage) $(has_run proj--u5)"
+
+open_at proj--u6 review
+assert_eq "AE3: first session /track review: armed" armed "$(as_sess s6-a lane proj--u6 '/track review')"
+assert_eq "AE3: second session, no commit: armed" armed "$(as_sess s6-b lane proj--u6 '/track review')"
+assert_eq "AE3: third session, no commit: ready" ready "$(as_sess s6-c lane proj--u6 '/track review')"
+assert "AE3: the reason says no progress" 'no progress' "$(wbc_get proj--u6 reason)"
+
+open_at proj--u7 review
+as_sess s7-a lane proj--u7 '/track review' >/dev/null
+as_sess s7-b lane proj--u7 '/track review' >/dev/null
+assert_eq "the same session arming twice counts once" armed "$(as_sess s7-b lane proj--u7 '/track review')"
+assert_eq "  the next new session is the second stall: ready" ready "$(as_sess s7-c lane proj--u7 '/track review')"
+
+WT2="$CODE_DIR/proj2/.worktrees/y"
+mkdir -p "$WT2"; git -C "$WT2" init -q 2>/dev/null; git -C "$WT2" commit -q --allow-empty -m init
+open_at proj--u8 review
+wb_set_frontmatter "$(tf proj--u8)" worktrees "proj2/.worktrees/y"
+as_sess s8-a lane proj--u8 '/track review' >/dev/null
+as_sess s8-b lane proj--u8 '/track review' >/dev/null
+git -C "$WT2" commit -q --allow-empty -m progress
+assert_eq "a commit in a worktrees: entry between arms resets the count: armed" armed "$(as_sess s8-c lane proj--u8 '/track review')"
+assert_eq "  one stall after it: armed" armed "$(as_sess s8-d lane proj--u8 '/track review')"
+assert_eq "  two stalls after it: ready" ready "$(as_sess s8-e lane proj--u8 '/track review')"
+
+open_at proj--u9 review
+as_sess s9-a lane proj--u9 '/track review' >/dev/null
+as_sess s9-b lane proj--u9 '/track review' >/dev/null
+typed_arm proj--u9 '/track review'
+assert_eq "a typed arm on an open run: armed, the run stays open" "armed yes" "$(state_of proj--u9) $(has_run proj--u9)"
+assert_eq "  it reset the count: the next session is armed" armed "$(as_sess s9-c lane proj--u9 '/track review')"
+
+open_at proj--u10 summary
+assert_eq "AE4: open run at summary" yes "$(has_run proj--u10)"
+(cmd_set proj--u10 stage jet-review) >/dev/null 2>&1
+assert_eq "AE4: setting the stage to jet-review closes the run" no "$(has_run proj--u10)"
+assert_eq "AE4: a later session-written arm: ready" ready "$(as_sess s10-a lane proj--u10 '/track fix-rebase')"
+assert "AE4: with the stopping-stage reason" 'stopping stage' "$(wbc_get proj--u10 reason)"
+
+mk_tracked proj--u11 lane build
+mkdir -p "$RUN"; : > "$RUN/proj--u11"
+wb_set_frontmatter "$(tf proj--u11)" track fix
+echo 3 > "$XDG_STATE_HOME/wb/continue/born/s11-a"
+assert_eq "a marker on a track with cap default is no open run: the cap holds" \
+  "ready the restart chain reached its cap (depth 3, cap 3); a release starts a new chain" \
+  "$(as_sess s11-a lane proj--u11 '/track build') $(wbc_get proj--u11 reason)"
+rm -f "$XDG_STATE_HOME/wb/continue/born/s11-a"
+
 # the call sites are in the verbs themselves
 for v in cmd_pause cmd_down cmd_done cmd_restart; do
   assert "$v calls wb_continue_drop" 'wb_continue_drop ' "$(declare -f "$v")"

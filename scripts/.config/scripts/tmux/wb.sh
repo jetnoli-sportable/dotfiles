@@ -5579,6 +5579,7 @@ cmd_done() {
     || { wb_task_lock_release "$task_file"; echo "$lock_fail (handoff not written)" >&2; exit 1; }
   wb_task_lock_release "$task_file"
   wb_continue_drop "$task_stem" "done" "wb done"
+  wb_run_marker_remove "$task_stem"
   # R19: the task is done, so what it was waiting on no longer is. Say what
   # the marker held, then remove it and its lock. (wb down leaves it: a page
   # outlives its session.)
