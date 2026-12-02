@@ -81,8 +81,10 @@
 #     a command word that is or contains a $( ) or backtick span
 #       (unknowable), except `$(which X)` / `$(command -v X)`, judged as X
 #     a terraform subcommand from a variable or $( ) (`terraform $v`)
-#     git push --force/-f/+ref to development/dev/main/master, with no
-#       branch named, or to HEAD, a variable or $( ) (known only when it runs)
+#     git push to development/dev/main/master, any --force/-f/+ref push, and
+#       a push with no destination or HEAD when the current branch is one, and
+#       a lease push with no branch named, or to HEAD, a variable or $( )
+#       (known only when it runs)
 #     systemctl stop|kill|restart
 #     backstop: any simple command still mentioning kill-server with no
 #       literal -L/-S socket (catches forms the rules above don't parse,
@@ -118,6 +120,7 @@ command -v jq >/dev/null 2>&1 || { echo "risky-command-guard: jq not found -- fa
 cmd="$(printf '%s' "$payload" | jq -r '.tool_input.command // empty' 2>/dev/null)" \
   || { echo "risky-command-guard: bad payload -- failing open" >&2; exit 0; }
 [ -z "$cmd" ] && exit 0
+payload_cwd="$(printf '%s' "$payload" | jq -r '.cwd // empty' 2>/dev/null)"
 
 decision=""   # "", ask, deny — deny wins
 reasons=()
@@ -622,7 +625,7 @@ check_segment() {
       esac
       ;;
     git)
-      local a r lease gitsub="" push=0 force=0 hitdef=0 unknown=0 runs=0 after=()
+      local a r lease gitsub="" push=0 force=0 hard=0 hitdef=0 unknown=0 runs=0 tocur=0 cur after=()
       # diff, log and show are allowed without a prompt, but --output=<file> makes them write any file
       for a in "$@"; do
         if [ -z "$gitsub" ]; then
@@ -643,26 +646,36 @@ check_segment() {
             lease="${lease#refs/heads/}"; lease="${lease#heads/}"
             case "$lease" in development|dev|main|master) hitdef=1 ;; esac
             ;;
-          --force|--force=*|--force-with-lease) force=1 ;;
+          --force|--force=*) force=1; hard=1 ;;
+          --force-with-lease) force=1 ;;
           # the remote end's program: git runs it through a shell for a local-path remote
           --receive-pack|--receive-pack=*|--exec|--exec=*) runs=1 ;;
           --*) ;;
-          -*) [[ "$a" =~ ^-[A-Za-z]*f ]] && force=1 ;;
+          -*) [[ "$a" =~ ^-[A-Za-z]*f ]] && { force=1; hard=1; } ;;
           *) after+=("$a") ;;
         esac
       done
       if [ $push = 1 ]; then
         for r in "${after[@]:1}"; do
-          [[ "$r" == +* ]] && force=1
+          [[ "$r" == +* ]] && { force=1; hard=1; }
           r="${r#+}"; r="${r##*:}"; r="${r#refs/heads/}"; r="${r#heads/}"
           case "$r" in development|dev|main|master) hitdef=1 ;; esac
           # HEAD, @, $BRANCH, $( ) and a refspec glob all name branches only known when it runs
+          case "$r" in HEAD|@) tocur=1 ;; esac
           case "$r" in HEAD|@|*'$'*|*"$SUBST"*|*'*'*) unknown=1 ;; esac
         done
+        # no destination named, or HEAD: the push goes to the current branch
+        [ ${#after[@]} -lt 2 ] && tocur=1
+        if [ $tocur = 1 ] && [ $hitdef = 0 ]; then
+          cur="$(git -C "${payload_cwd:-.}" branch --show-current 2>/dev/null)"
+          case "$cur" in development|dev|main|master) hitdef=1 ;; esac
+        fi
         if [ $runs = 1 ]; then
           flag ask "git push --receive-pack/--exec runs an arbitrary command"
-        elif [ $force = 1 ] && [ $hitdef = 1 ]; then
-          flag ask "force-push to a default branch rewrites shared history"
+        elif [ $hitdef = 1 ]; then
+          flag ask "git push to a default branch lands on shared history, which is Jet's to merge"
+        elif [ $hard = 1 ]; then
+          flag ask "git push --force, -f or +refspec overwrites the remote branch with no lease check"
         elif [ $force = 1 ] && [ $unknown = 1 ]; then
           flag ask "force-push to a branch only known when it runs (HEAD, a variable or \$( )), which may be a default branch"
         elif [ $force = 1 ] && [ ${#after[@]} -lt 2 ]; then

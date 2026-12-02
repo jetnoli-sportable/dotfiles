@@ -51,7 +51,9 @@ allowed() { # <command> -- sets HIT to the first matching rule
 # shellcheck disable=SC2088 # the rule matches a typed ~, unexpanded
 for cmd in "git status" "git status --short" "git diff --stat development..HEAD" \
   "git log --oneline -5" "git show HEAD:README.md" "git add -A" \
-  "git push --force-with-lease=feat/x:abc123 origin feat/x" "mkdir -p /tmp/claude-1000/x" \
+  "git push --force-with-lease=feat/x:abc123 origin feat/x" \
+  "git commit -m x" "git commit --amend --no-edit" "git push origin feat/x" "git push -u origin feat/x" \
+  "gh pr create --draft --title t" "pgh pr create --draft" "mkdir -p /tmp/claude-1000/x" \
   "wb append dotfiles--x Decisions" "wb now dotfiles--x" "wb set dotfiles--x size S" \
   "wb status dotfiles--x doing" "wb followup-done dotfiles--x 2" \
   "~/.config/scripts/tmux/wb.sh append dotfiles--x Handoffs"; do
@@ -59,9 +61,11 @@ for cmd in "git status" "git status --short" "git diff --stat development..HEAD"
 done
 
 # Each of these is guarded or simply not part of the list; none may match.
-for cmd in "git push origin development" "git push --force origin main" \
-  "git push -f origin feat/x" "git push --force-with-lease origin feat/x" \
-  "git -C /x push --force-with-lease=a:b origin a" "git commit -m x" "git reset --hard" \
+for cmd in "git -C /x push --force-with-lease=a:b origin a" "git -C /x commit -m x" "git reset --hard" \
+  "gh pr create --title t" "gh pr create" "gh pr merge 12" "gh pr merge --auto 12" \
+  "pgh pr create --title t" "pgh pr merge 12" "gh pr create --draft=false" \
+  "bash -c 'git commit -m x'" "bash -c 'git push origin feat/x'" "python3 -c 'import os'" \
+  "sh -c 'gh pr create --draft'" "env git push origin feat/x" \
   "rm -rf /tmp/claude-1000/x" "kill 123" "tmux kill-server" "gcloud projects list" \
   "wb done dotfiles--x" "wb new dotfiles--x" "python3 -c 1" "bash -c 'git status'" \
   "timeout 5 git status" "env git status"; do
@@ -103,9 +107,23 @@ for cmd in "git push --force-with-lease=development:abc origin development" \
   else bad "guard does not ask on an allowed lease push: $cmd"; fi
 done
 
+# The plain push rule lets every push through the permission rules, so the guard
+# alone stops these: any push to a default branch, any --force/-f/+ref push, --exec.
+for cmd in "git push origin main" "git push origin development" "git push -u origin master" \
+  "git push --force origin main" "git push --force origin feat/x" "git push -f origin feat/x" \
+  "git push -fu origin feat/x" "git push origin feat/x --force" "git push origin +feat/x" \
+  "git push --force origin HEAD" "git push --exec=x origin feat/x"; do
+  allowed "$cmd" || bad "test premise: the push rule should match: $cmd"
+  out="$(jq -n --arg c "$cmd" '{tool_name: "Bash", tool_input: {command: $c}, cwd: "/tmp"}' | bash "$GUARD")"
+  if [ "$(jq -r '.hookSpecificOutput.permissionDecision // empty' <<<"$out")" = ask ]; then
+    ok "guard asks: $cmd"
+  else bad "guard does not ask: $cmd"; fi
+done
+
 # Ordinary allowed commands stay prompt-free, including the --output-indicator-* look-alikes.
 for cmd in "git diff --output-indicator-new=+ HEAD" "git log --oneline -5" "git show HEAD:README.md" \
-  "git push --force-with-lease=feat/x:abc origin feat/x" "git commit -m 'write --output=x'"; do
+  "git push --force-with-lease=feat/x:abc origin feat/x" "git commit -m 'write --output=x'" \
+  "git push origin feat/x" "gh pr create --draft --title t"; do
   out="$(jq -n --arg c "$cmd" '{tool_name: "Bash", tool_input: {command: $c}, cwd: "/tmp"}' | bash "$GUARD")"
   if [ -z "$(jq -r '.hookSpecificOutput.permissionDecision // empty' <<<"$out" 2>/dev/null)" ]; then
     ok "guard stays quiet: $cmd"
