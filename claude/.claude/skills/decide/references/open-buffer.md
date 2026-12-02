@@ -10,7 +10,7 @@ implementation.
 
 The tmux open/wait recipe is fragile, so one executable implementation backs
 every caller (`wb_open_buffer()` in `scripts/.config/scripts/tmux/wb.sh`,
-`/wb-jira-create`, `/artifact-summary`) instead of each repeating it in prose.
+`/artifact-summary`) instead of each repeating it in prose.
 `/decide`'s own buffer does not use it: that one is `wb decide-buffer` (see
 `../SKILL.md`, section 3).
 
@@ -23,7 +23,7 @@ mode):
 
 | Flag | Who calls it | Blocks? | Writes state file? | Sets `@claude_blocked`? |
 |---|---|---|---|---|
-| `--tmux` (default) | `wb done --review`, wb-jira-create, inside tmux | yes (`tmux wait-for`) | yes | yes |
+| `--tmux` (default) | `wb done --review`, /artifact-summary, inside tmux | yes (`tmux wait-for`) | yes | yes |
 | `--terminal` | the same callers, graphical session, no tmux | yes (`gnome-terminal --wait`) | yes | best-effort, only if a tmux pane happens to be present |
 | `--manual` | the same callers, headless (no tmux, no terminal spawn) | no — prints a copyable `! nvim <path>` command and returns immediately | yes (records the offer was made) | no |
 | `--direct` | `wb.sh`'s own non-agent callers (`wb_open_buffer` outside tmux, sweep-review call sites) | yes, synchronously in the calling shell | **no** | no |

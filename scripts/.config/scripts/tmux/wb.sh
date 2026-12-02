@@ -56,8 +56,7 @@
 #   wb task-file [--edit]            print the current session's task file path (via @task);
 #                                    --edit opens it in $EDITOR instead (what prefix+t runs)
 #   wb jira-set <repo>--<slug> <url> stamp a created Jira ticket URL into a task's jira: field
-#                                    (locked, idempotent-or-refuse) — the /wb-jira-create emit
-#                                    flow's only task-store write; never re-derives the URL
+#                                    (locked, idempotent-or-refuse); never re-derives the URL
 #   wb reconcile                     report task-store/git worktree drift (detection only, read-only)
 #   wb reconcile --machine           the same drift, as parseable TSV (read-only) — the
 #                                    fifth field's meaning differs by kind (orphan: merge
@@ -3036,14 +3035,13 @@ cmd_reviewed() {
 
 # cmd_jira_set <repo>--<slug> <url> — stamp a created Jira ticket's URL into
 # an existing task's `jira:` frontmatter field, under the task-store lock.
-# The ONE store write in the /wb-jira-create emit flow (KTD1/KTD2): the skill
-# calls this once per successfully created ticket, each an independent guarded
-# lock burst. Modeled on cmd_reviewed's single-field locked write above.
+# Called once per created ticket, each an independent guarded lock burst.
+# Modeled on cmd_reviewed's single-field locked write above.
 #
-# Idempotent-or-refuse (KTD3) — the defense-in-depth behind the skill's R11
-# gather-time skip: an empty `jira:` is written; an IDENTICAL value is a no-op
-# success (a create-then-stamp partial failure is safe to retry); a DIFFERENT
-# non-empty value fails loud and writes nothing, so a double-emit bug fails
+# Idempotent-or-refuse (KTD3): an empty `jira:` is written; an IDENTICAL
+# value is a no-op success (a create-then-stamp partial failure is safe to
+# retry); a DIFFERENT non-empty value fails loud and writes nothing, so a
+# double-emit bug fails
 # safe rather than clobbering an existing ticket link. The URL is stored
 # VERBATIM (KTD6) — never normalized or re-derived here, matching
 # cmd_new's --jira path and ~/code/tasks/README.md's "stored exactly as
@@ -3151,7 +3149,7 @@ cmd_unsafe_rewind() {
 # shim over the shared buffer script of the decide skill
 # (~/.claude/skills/decide/scripts/open-buffer.sh), which owns the
 # tmux-split + wait-for recipe (and its channel-uniqueness rule) for every
-# caller of it — `wb done --review`, /wb-jira-create, wb.sh's own internal callers below. See
+# caller of it — `wb done --review`, /artifact-summary, wb.sh's own internal callers below. See
 # ~/.claude/skills/decide/references/open-buffer.md for the full contract.
 # The stowed copy is tried first; if it isn't there (the main checkout has
 # pulled the move but not re-stowed yet) the copy in the checkout this wb.sh
@@ -3977,8 +3975,8 @@ _wb_tags_merge() {
 # WB_SET_FIELDS — the field allowlist `wb set` accepts, one space-separated
 # literal so cmd_set's case statement and its own usage/error text can't
 # drift apart. Deliberately excludes every field owned by a dedicated verb
-# (status: -> wb status/wb done, reviewed: -> wb reviewed, jira: creation ->
-# /wb-jira-create's `wb jira-set`, though jira: itself stays editable here
+# (status: -> wb status/wb done, reviewed: -> wb reviewed, jira: stamping ->
+# `wb jira-set`, though jira: itself stays editable here
 # for a plain URL correction) and every field the tooling derives/stamps
 # itself (created/closed/claude_sessions/repo/worktree). branch: is settable
 # because seeding tools pre-fill it and `wb new` adopts it as the git branch —
