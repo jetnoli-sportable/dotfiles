@@ -255,6 +255,105 @@ no_transcript
 rm -f "$BORN"
 assert_eq "not restart-born: depth 0, review -> armed" "armed 0" "$(lane proj--l1 '/ce-code-review') $(wbc_get proj--l1 chain_depth)"
 
+# tracked tasks, session-initiated: the definition decides, not the fixed list
+mk_tracked() { # <stem> <track> <stage>
+  mk_task "$1"
+  wb_set_frontmatter "$(tf "$1")" track "$2"
+  [ -z "$3" ] || wb_set_frontmatter "$(tf "$1")" stage "$3"
+}
+stage_of() { wb_get_frontmatter "$(tf "$1")" stage; }
+# arm_pick <stem> <command>: arm it, hand it to a fresh session, print "<state> <target> <stage after pick-up>"
+arm_pick() {
+  local s="$1" st tg
+  lane "$s" "$2" >/dev/null
+  st="$(state_of "$s")"; tg="$(wbc_get "$s" stage)"
+  restarting "$s" "$SID_NEW"
+  pickup_as "$SID_NEW" "$(id_of "$s")" >/dev/null
+  printf '%s %s %s\n' "$st" "$tg" "$(stage_of "$s")"
+}
+mk_tracked proj--k1 lane haircut
+assert_eq "lane at haircut, session /ce-code-review apply:local: ready" ready "$(lane proj--k1 '/ce-code-review apply:local')"
+assert_eq "  with the existing read-only review reason" "the review command has arguments that are not read-only review options" "$(wbc_get proj--k1 reason)"
+assert_eq "  and no target stage" "" "$(wbc_get proj--k1 stage)"
+assert_eq "  and the stage stays haircut" haircut "$(stage_of proj--k1)"
+assert_eq "lane at haircut, session /ce-code-review: armed for the next stage, review" "armed review" \
+  "$(lane proj--k1 '/ce-code-review') $(wbc_get proj--k1 stage)"
+assert_eq "  the request records the track" lane "$(wbc_get proj--k1 track)"
+assert_eq "  wb continue status shows track and stage" "track=lane stage=review" \
+  "$(wbc_status "$(tf proj--k1)" | grep -E '^(track|stage)=' | paste -sd' ')"
+assert_eq "  the stage is still haircut before the pick-up" haircut "$(stage_of proj--k1)"
+mk_tracked proj--k2 lane build
+assert_eq "lane at build, session /haircut: ready" ready "$(lane proj--k2 '/haircut')"
+assert "  the reason names the next stage, draft-prs" 'draft-prs' "$(wbc_get proj--k2 reason)"
+assert_eq "  no target stage" "" "$(wbc_get proj--k2 stage)"
+mk_tracked proj--k3 lane draft-prs
+assert_eq "lane at draft-prs, session /haircut: armed, target haircut, stage moves at the pick-up" \
+  "armed haircut haircut" "$(arm_pick proj--k3 '/haircut')"
+mk_tracked proj--k3b lane draft-prs
+lane proj--k3b '/haircut' >/dev/null
+assert_eq "  stage: still reads draft-prs until the pick-up" draft-prs "$(stage_of proj--k3b)"
+mk_tracked proj--k4 lane build
+assert_eq "lane at build, session /track build: armed, stage stays build" "armed build build" "$(arm_pick proj--k4 '/track build')"
+mk_tracked proj--k5 lane review
+assert_eq "lane at review, session /track fix-findings: armed" "armed fix-findings" \
+  "$(lane proj--k5 '/track fix-findings') $(wbc_get proj--k5 stage)"
+assert_eq "lane at review, session /track summary: ready" ready "$(lane proj--k5 '/track summary')"
+assert "  the reason names the next stage, fix-findings" 'fix-findings' "$(wbc_get proj--k5 reason)"
+echo 3 > "$BORN"
+mk_tracked proj--k6 fix build
+assert_eq "fix task at build, depth 3: ready with the existing cap reason" \
+  "ready the restart chain reached its cap (depth 3, cap 3); a release starts a new chain" \
+  "$(lane proj--k6 '/track build') $(wbc_get proj--k6 reason)"
+mk_tracked proj--k6b lane build
+lane proj--k6b '/track build' >/dev/null
+assert_eq "a lane task at depth 3 is capped too (U4 lifts it for open runs)" ready "$(state_of proj--k6b)"
+wbc_drop "$(tf proj--k6)" >/dev/null 2>&1
+assert_eq "a capped request that is dropped leaves stage unchanged" build "$(stage_of proj--k6)"
+rm -f "$BORN"
+mk_tracked proj--k7 lane jet-review
+assert_eq "lane at jet-review, session /track fix-rebase: ready" ready "$(lane proj--k7 '/track fix-rebase')"
+assert "  the reason says stopping stage" 'stopping stage' "$(wbc_get proj--k7 reason)"
+assert_eq "lane at jet-review, session /haircut: ready, stopping stage" "ready 1" \
+  "$(lane proj--k7 '/haircut') $(wbc_get proj--k7 reason | grep -c 'stopping stage')"
+assert_eq "lane at jet-review, session /ce-code-review: ready" ready "$(lane proj--k7 '/ce-code-review')"
+mk_tracked proj--k8 lane build
+assert_eq "/track build extra words: ready" ready "$(lane proj--k8 '/track build extra words')"
+assert "  the reason says /track takes one stage id and nothing else" '/track command must be followed by exactly one stage id' "$(wbc_get proj--k8 reason)"
+assert_eq "/track with no stage id: ready" ready "$(lane proj--k8 '/track')"
+assert_eq "/track naming another stage than build or draft-prs: ready" ready "$(lane proj--k8 '/track review')"
+mk_tracked proj--k9 lane build
+assert_eq "track set, definition unreadable: ready" ready "$(WB_TRACKS_DIR="$FIX/no-tracks" lane proj--k9 '/track build')"
+assert "  the reason names the definition" 'definition' "$(wbc_get proj--k9 reason)"
+mk_tracked proj--k10 nosuchtrack build
+assert_eq "track names no definition: ready, naming it" "ready 1" \
+  "$(lane proj--k10 '/haircut') $(wbc_get proj--k10 reason | grep -c 'nosuchtrack')"
+mk_tracked proj--k11 lane ""
+assert_eq "track with no stage recorded: ready" ready "$(lane proj--k11 '/ce-work')"
+assert "  the reason says no stage is recorded" 'no stage' "$(wbc_get proj--k11 reason)"
+mk_tracked proj--k12 lane build
+assert_eq "lane at build, session /ce-work docs/p.md: armed, stage stays build" "armed build build" "$(arm_pick proj--k12 '/ce-work docs/p.md')"
+mk_tracked proj--k12b lane build
+assert_eq "lane at build, session /ce-work with a free word: ready, existing /ce-work reason" \
+  "ready the /ce-work command has arguments other than one plan path" "$(lane proj--k12b '/ce-work build the rest') $(wbc_get proj--k12b reason)"
+mk_tracked proj--k13 lane plan-approved
+assert_eq "lane at plan-approved, session /ce-work: ready (stopping stage)" "ready 1" \
+  "$(lane proj--k13 '/ce-work docs/p.md') $(wbc_get proj--k13 reason | grep -c 'stopping stage')"
+mk_tracked proj--k14 lane build
+wbc_stage "$(tf proj--k14)" >/dev/null 2>&1
+git -C "$WT" commit -q --allow-empty -m k-moved
+assert_eq "R9: a moved branch still holds a tracked arm (stage not moved)" "ready build" "$(lane proj--k14 '/track build') $(stage_of proj--k14)"
+no_transcript
+{ tr_assistant claude-opus-5-5; tr_user human "$(typed_prompt '/ce-work docs/p.md')"; } > "$T"; use_transcript
+mk_tracked proj--k15 lane plan-approved
+assert_eq "typed /ce-work on a lane at plan-approved: armed, target build" "armed build" "$(lane proj--k15 'ignored') $(wbc_get proj--k15 stage)"
+{ tr_assistant claude-opus-5-5; tr_user human "$(typed_prompt 'go on with the next part')"; } > "$T"
+mk_tracked proj--k16 lane build
+assert_eq "typed free text on a lane at build: armed as before, no target" "armed " "$(lane proj--k16 'ignored') $(wbc_get proj--k16 stage)"
+no_transcript
+mk_task proj--k17
+assert_eq "an untracked task keeps the fixed list" "ready armed" "$(lane proj--k17 '/ce-plan') $(lane proj--k17 '/haircut')"
+assert_eq "  and records no track or stage" "" "$(wbc_get proj--k17 track)$(wbc_get proj--k17 stage)"
+
 mk_task proj--g1
 wbc_stage "$(tf proj--g1)" >/dev/null 2>&1
 git -C "$WT" commit -q --allow-empty -m moved
