@@ -162,14 +162,14 @@ else
 fi
 
 mk_task "proj--set-hash.md" set-hash
-out="$(cmd_set "set-hash" path "plan #1,work" 2>&1)"; rc=$?
-assert_eq "path with whitespace-#: exit 1" 1 "$rc"
-assert "path with whitespace-#: message" "whitespace followed by '#'" "$out"
+out="$(cmd_set "set-hash" rung "plan #1,work" 2>&1)"; rc=$?
+assert_eq "rung with whitespace-#: exit 1" 1 "$rc"
+assert "rung with whitespace-#: message" "whitespace followed by '#'" "$out"
 content="$(cat "$TASKS_DIR/proj--set-hash.md")"
-if printf '%s' "$content" | grep -q '^path: plan'; then
-  echo "FAIL - path hash: value should not have been written"; fail=1
+if printf '%s' "$content" | grep -q '^rung: plan'; then
+  echo "FAIL - rung hash: value should not have been written"; fail=1
 else
-  echo "ok   - path hash: file untouched"
+  echo "ok   - rung hash: file untouched"
 fi
 
 # =============================================================================
@@ -674,6 +674,111 @@ if tmux new-session -d -s "$SESSION" 2>/dev/null; then
 else
   echo "skip - live session refusal: no usable tmux server in this harness"
 fi
+
+# =============================================================================
+# Scenario: the `track` and `stage` fields (lane flow U2).
+# =============================================================================
+
+TRACKS_FIX="$FIXTURE/tracks"
+mkdir -p "$TRACKS_FIX"
+for t in lane:none fix:default; do
+  printf '# %s\n\n## Settings\n\ncap: %s\n\n## Stages\n\n- plan-approved | stop\n- build | auto | /ce-work, /track\n- jet-review | stop\n- merge | stop\n\n## Permissions\n\n- x\n\n## Stop conditions\n\n- x\n\n## Turn endings\n\n- x\n\n## Stage notes\n\n### build\n\nx\n' \
+    "${t%%:*}" "${t##*:}" > "$TRACKS_FIX/${t%%:*}.md"
+done
+export WB_TRACKS_DIR="$TRACKS_FIX"
+RUN_DIR="$XDG_STATE_HOME/wb/continue/run"
+
+mk_marker() { mkdir -p "$RUN_DIR"; printf 'sess1\n' > "$RUN_DIR/$1"; }
+
+mk_task "proj--set-tr.md" set-tr
+out="$(cmd_set "set-tr" track lane 2>&1)"; rc=$?
+assert_eq "track lane: exit 0" 0 "$rc"
+assert "track lane: frontmatter written" '^track: lane$' "$(cat "$TASKS_DIR/proj--set-tr.md")"
+
+out="$(cmd_set "set-tr" track nosuch 2>&1)"; rc=$?
+assert_eq "track nosuch: exit 1" 1 "$rc"
+assert "track nosuch: names the unknown track" "nosuch" "$out"
+assert "track nosuch: names the known tracks" "lane" "$out"
+assert "track nosuch: names fix too" "fix" "$out"
+assert "track nosuch: field untouched" '^track: lane$' "$(cat "$TASKS_DIR/proj--set-tr.md")"
+
+out="$(cmd_set "set-tr" stage build 2>&1)"; rc=$?
+assert_eq "stage build on lane task: exit 0" 0 "$rc"
+assert "stage build: frontmatter written" '^stage: build$' "$(cat "$TASKS_DIR/proj--set-tr.md")"
+
+out="$(cmd_set "set-tr" stage nosuch 2>&1)"; rc=$?
+assert_eq "stage nosuch: exit 1" 1 "$rc"
+assert "stage nosuch: message names the stage and the track" "nosuch.*lane" "$out"
+assert "stage nosuch: stage untouched" '^stage: build$' "$(cat "$TASKS_DIR/proj--set-tr.md")"
+
+mk_task "proj--set-notrack.md" set-notrack
+out="$(cmd_set "set-notrack" stage build 2>&1)"; rc=$?
+assert_eq "stage on a task with no track: exit 1" 1 "$rc"
+assert "stage on a task with no track: message" "no track" "$out"
+assert_not "stage on a task with no track: nothing written" '^stage:' "$(cat "$TASKS_DIR/proj--set-notrack.md")"
+
+# Setting track clears stage and closes the run.
+mk_marker proj--set-tr
+out="$(cmd_set "set-tr" track fix 2>&1)"; rc=$?
+assert_eq "track change: exit 0" 0 "$rc"
+assert "track change: track written" '^track: fix$' "$(cat "$TASKS_DIR/proj--set-tr.md")"
+assert "track change: stage cleared" '^stage: ?$' "$(cat "$TASKS_DIR/proj--set-tr.md")"
+[ ! -e "$RUN_DIR/proj--set-tr" ] && echo "ok   - track change: run marker removed" \
+  || { echo "FAIL - track change: run marker still present"; fail=1; }
+
+# Setting the same track again also clears stage and marker ("to anything").
+(cmd_set "set-tr" stage build) >/dev/null 2>&1
+mk_marker proj--set-tr
+(cmd_set "set-tr" track fix) >/dev/null 2>&1
+assert "same track again: stage cleared" '^stage: ?$' "$(cat "$TASKS_DIR/proj--set-tr.md")"
+[ ! -e "$RUN_DIR/proj--set-tr" ] && echo "ok   - same track again: run marker removed" \
+  || { echo "FAIL - same track again: run marker still present"; fail=1; }
+
+# Unsetting track does the same.
+(cmd_set "set-tr" stage build) >/dev/null 2>&1
+mk_marker proj--set-tr
+out="$(cmd_set "set-tr" track --unset 2>&1)"; rc=$?
+assert_eq "track --unset: exit 0" 0 "$rc"
+assert "track --unset: stage cleared" '^stage: ?$' "$(cat "$TASKS_DIR/proj--set-tr.md")"
+[ ! -e "$RUN_DIR/proj--set-tr" ] && echo "ok   - track --unset: run marker removed" \
+  || { echo "FAIL - track --unset: run marker still present"; fail=1; }
+
+# Setting stage to a stop stage closes the run; to an auto stage it does not.
+(cmd_set "set-tr" track lane) >/dev/null 2>&1
+mk_marker proj--set-tr
+(cmd_set "set-tr" stage build) >/dev/null 2>&1
+[ -e "$RUN_DIR/proj--set-tr" ] && echo "ok   - stage to an auto stage: run marker kept" \
+  || { echo "FAIL - stage to an auto stage: run marker removed"; fail=1; }
+out="$(cmd_set "set-tr" stage jet-review 2>&1)"; rc=$?
+assert_eq "stage jet-review: exit 0" 0 "$rc"
+assert "stage jet-review: written" '^stage: jet-review$' "$(cat "$TASKS_DIR/proj--set-tr.md")"
+[ ! -e "$RUN_DIR/proj--set-tr" ] && echo "ok   - stage to a stop stage: run marker removed" \
+  || { echo "FAIL - stage to a stop stage: run marker still present"; fail=1; }
+
+# Re-asserting the stop stage already held still closes a run.
+(cmd_set "set-tr" stage build) >/dev/null 2>&1
+(cmd_set "set-tr" stage merge) >/dev/null 2>&1
+mk_marker proj--set-tr
+(cmd_set "set-tr" stage merge) >/dev/null 2>&1
+[ ! -e "$RUN_DIR/proj--set-tr" ] && echo "ok   - stage merge again: run marker removed" \
+  || { echo "FAIL - stage merge again: run marker still present"; fail=1; }
+
+# Another task's marker is left alone.
+mk_marker proj--other-task
+(cmd_set "set-tr" track lane) >/dev/null 2>&1
+[ -e "$RUN_DIR/proj--other-task" ] && echo "ok   - another task's run marker untouched" \
+  || { echo "FAIL - another task's run marker was removed"; fail=1; }
+
+# `path` is no longer settable; a file that still carries it loads and lists.
+mk_task "proj--set-path.md" set-path "path: plan"
+out="$(cmd_set "set-path" path plan 2>&1)"; rc=$?
+assert_eq "path: refused (exit 1)" 1 "$rc"
+assert "path: unknown field" "unknown field 'path'" "$out"
+assert_not "path: not in the allowed list" "allowed:.*\\bpath\\b" "$out"
+assert "path: existing value kept" '^path: plan$' "$(cat "$TASKS_DIR/proj--set-path.md")"
+assert "path: file with path: still reads" "^doing	proj	" "$(wb_read_task "$TASKS_DIR/proj--set-path.md")"
+assert "path: still listed in the store rows" "proj--set-path.md" "$(_wb_store_rows)"
+unset WB_TRACKS_DIR
 
 [ "$fail" -eq 0 ] && echo "ALL PASS" || echo "FAILURES"
 exit "$fail"
