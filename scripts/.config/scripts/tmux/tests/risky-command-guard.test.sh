@@ -28,7 +28,8 @@ decide() { # <command> -> deny|ask|allow, or hang when the guard doesn't finish
   # a hook that times out doesn't block, so a hang is a silent allow: bound it
   out="$(jq -n --arg c "$1" --arg d "${DECIDE_CWD:-}" \
     '{tool_name:"Bash", tool_input:{command:$c}} + (if $d == "" then {} else {cwd:$d} end)' \
-    | HOME="$FIXTURE_HOME" XDG_STATE_HOME="$FIXTURE_HOME/.local/state" timeout 10 "$GUARD")"
+    | HOME="$FIXTURE_HOME" XDG_STATE_HOME="$FIXTURE_HOME/.local/state" \
+      CLAUDE_PROJECT_DIR="${DECIDE_PROJECT:-}" timeout 10 "$GUARD")"
   [ $? -eq 124 ] && { echo hang; return; }
   if [ -z "$out" ]; then echo allow; else jq -r '.hookSpecificOutput.permissionDecision' <<<"$out"; fi
 }
@@ -189,10 +190,12 @@ expect deny  'rm -rf /tmp/'
 expect allow 'rm -rf ~/.cleanroom/wb-resume-baseline ~/.cleanroom/wb-resume-mutation'
 expect allow 'rm -rf "$HOME/.cleanroom/decision-propagation-oldsweep" && echo cleaned'
 expect allow 'rm -rf -- /tmp/compound-engineering-1000/ce-code-review/20261025-172822-7ccdd92c /tmp/claude-1000/sessionend-probe'
-expect ask   'S=/tmp/claude-1000/-home-x/abc/scratchpad; rm -rf $S/basedev; mkdir $S/basedev'
-expect ask   'cd /x; S=/tmp/claude-1000/-home-x/abc/scratchpad/regress; rm -rf "$S"; mkdir -p "$S/share"'
-expect ask   'd=/tmp/compound-engineering-1000/ce-code-review/r1; ls "$d" && rm -rf -- "$d" && echo deleted'
-expect ask   'C=~/.cleanroom/x; rm -rf "${C}"'
+# a variable assigned a literal scratch path earlier in the same command
+# (Jet, 2026-12-03); the cases that still ask are in the 2026-12-03 section
+expect allow 'S=/tmp/claude-1000/-home-x/abc/scratchpad; rm -rf $S/basedev; mkdir $S/basedev'
+expect allow 'cd /x; S=/tmp/claude-1000/-home-x/abc/scratchpad/regress; rm -rf "$S"; mkdir -p "$S/share"'
+expect allow 'd=/tmp/compound-engineering-1000/ce-code-review/r1; ls "$d" && rm -rf -- "$d" && echo deleted'
+expect allow 'C=~/.cleanroom/x; rm -rf "${C}"'
 expect ask   'rm -rf ~/.cleanroom'
 expect ask   'rm -rf ~/.cleanroom/*'
 expect ask   'rm -rf /tmp/claude-1000'
@@ -235,7 +238,7 @@ expect ask   'rm -rf /tmp/claude-1000/{x,}'
 expect ask   'rm -rf /tmp/claude-1000/./*'
 expect ask   'rm -rf ~/.cleanroom/./*'
 expect ask   'rm -rf /tmp/compound-engineering-1000/*'
-expect ask   'S=/tmp/claude-1000/x; rm -rf "${S}/build"'
+expect allow 'S=/tmp/claude-1000/x; rm -rf "${S}/build"'   # Jet, 2026-12-03
 expect allow 'rm -rf /tmp/claude-1000/x/{a,b}'
 # third round: literal paths only, symlinks resolved, mv-then-rm, /cleanroom, /tmp/tmux-*
 expect allow 'rm -rf "$HOME/.cleanroom/x"'
@@ -742,6 +745,228 @@ expect ask   "tmux -L pt new -d -s x \; split-window \; send-keys 'gcloud x' Ent
 expect allow "tmux -L pt new-session -d -s x \; send-keys 'ls' Enter"
 expect deny  'tmux new-session -d \; kill-server'
 expect allow 'find . -name "*.tmp" -exec rm {} \;'
+
+# --- 2026-12-03: uncommitted work, and leeway where the guard over-asked ---
+# Scope and rulings: dossier dotfiles--guard-hardening, decisions dated
+# 2026-12-03 and vetting-2026-12-03/ (two weeks of real calls).
+#
+# Fixture: one repo with its main checkout, the session's own worktree, an
+# idle sibling worktree, and a sibling a live tmux session sits in. The
+# guard looks for live sessions on the default tmux server, so the suite runs
+# a private one through TMUX_TMPDIR (never the real one).
+R="$FIXTURE_HOME/code/repo"
+git init -q -b main "$R"
+git -C "$R" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init
+for w in own other busy; do git -C "$R" worktree add -q -b "$w" "$R/.worktrees/$w" 2>/dev/null; done
+OWN="$R/.worktrees/own" OTHER="$R/.worktrees/other" BUSY="$R/.worktrees/busy"
+unset TMUX TMUX_PANE
+export TMUX_TMPDIR="$FIXTURE_HOME/tmuxdir"
+mkdir -p "$TMUX_TMPDIR/tmux-$(id -u)" && chmod 700 "$TMUX_TMPDIR/tmux-$(id -u)"
+SOCK="$TMUX_TMPDIR/tmux-$(id -u)/default"
+tmux -S "$SOCK" -f /dev/null new-session -d -s busy-session -c "$BUSY" 2>/dev/null \
+  || echo "note - tmux unavailable: live-session cases below will fail"
+trap 'tmux -S "$SOCK" kill-server 2>/dev/null; rm -rf "$FIXTURE_HOME"' EXIT
+export DECIDE_CWD="$OWN" DECIDE_PROJECT="$OWN"
+
+# the stash stack is shared by every worktree of a repo
+expect ask   'git stash'
+expect ask   'git stash -q'
+expect ask   'git stash -u'
+expect ask   'git stash push -- f.txt'
+expect ask   'git stash pop'
+expect ask   'git stash drop'
+expect ask   'git stash drop stash@{0}'
+expect ask   'git stash clear'
+expect ask   "cd $OTHER && git stash"
+expect allow 'git stash list'
+expect allow 'git stash show -p stash@{1}'
+expect allow 'git stash push -q -m fix1-verify-tag -- internal/review/classify.go'
+expect allow 'git stash push -u -m "wip-x"'
+expect allow 'git stash apply 1a2b3c4'
+# the CLAUDE.md recipe: drop the entry found by its tag in the same command
+expect allow "n=\$(git stash list | grep -m1 'fix1-verify-tag' | cut -d: -f1); git stash drop \"\$n\""
+expect allow 'S=/tmp/claude-1000/s/x/scratchpad; cd $S/clone && git stash -q && make && git stash pop -q'
+expect allow 'cd ~/.cleanroom/scan-1/clone && git stash && git stash pop'
+
+# discards and branch moves in the session's own worktree pass ...
+expect allow 'git checkout -- .terraform.lock.hcl'
+expect allow 'git restore docs/INDEX.md'
+expect allow 'git switch -c feat/y'
+expect allow 'git checkout feat/x'
+expect allow 'git cherry-pick 1a2b3c4'
+expect allow 'git branch -D old-branch'
+expect allow 'git reset --hard origin/own'
+expect allow 'git clean -fd'
+# ... unless a path-less discard would drop uncommitted changes
+echo wip > "$OWN/wip.txt"
+expect ask   'git reset --hard origin/own'
+expect ask   'git clean -fdx'
+expect ask   'git checkout -- .'
+expect ask   'git restore .'
+expect allow 'git checkout -- wip.txt'
+expect allow 'git restore --staged .'
+rm -f "$OWN/wip.txt"
+
+# a main checkout that isn't the session's own: other sessions share it
+expect ask   "cd $R && git checkout -- learnings.md && git pull --ff-only"
+expect ask   "git -C $R switch -q main"
+expect ask   "cd $R; git checkout -q feat/review-keyboard-model"
+expect ask   "git -C $R cherry-pick -n 249cb44"
+expect ask   "git -C $R branch -D feat/review-keyboard-model-u7"
+expect ask   "cd $R && git restore wb-done-sweep.list"
+expect allow "git -C $R status --short"
+expect allow "cd $R && git log -1 && git diff"
+# ... but it is the coordinator's own when the session started there
+DECIDE_CWD="$R" DECIDE_PROJECT="$R" expect allow 'git checkout -- learnings.md && git pull --ff-only'
+DECIDE_CWD="$R" DECIDE_PROJECT="$R" expect allow 'git branch -D fix/review-full-view-comment-base'
+
+# a sibling worktree: asks only while another live session sits in it, or
+# when a path-less discard would drop its uncommitted changes
+expect ask   "cd $BUSY && git reset -q --hard fd4128a8"
+expect ask   "git -C $BUSY checkout -- environments"
+expect ask   "git -C $BUSY switch -q other-branch"
+expect allow "git -C $OTHER checkout -q -- environments"
+expect allow "cd $OTHER && git switch -q busy-free"
+echo wip > "$OTHER/wip.txt"
+expect ask   "cd $OTHER && git status --porcelain | wc -l && git reset -q --hard fd4128a8"
+rm -f "$OTHER/wip.txt"
+expect allow "cd $OTHER && git reset -q --hard fd4128a8"
+# a directory the guard can't resolve
+expect ask   'cd "$wt" && git reset --hard origin/x'
+expect ask   'git -C "$(git rev-parse --show-toplevel)/../x" checkout -- .'
+# scratch clones are never anyone's work
+expect allow 'S=/tmp/claude-1000/s/x/scratchpad; cd $S/clone && git reset --hard HEAD~1 && git clean -fd'
+expect allow 'cd ~/.cleanroom/security-scan-2/scratch-F1 && git clean -fd && git reset --hard'
+
+# git worktree remove --force skips git's own dirty check
+expect allow "git worktree remove $OTHER"
+expect allow "git worktree remove --force $OTHER"
+expect ask   "git worktree remove --force $BUSY"
+expect ask   'git -C ~/code/other-repo worktree remove --force "$A"'
+echo wip > "$OTHER/wip.txt"
+expect ask   "git worktree remove -f $OTHER"
+rm -f "$OTHER/wip.txt"
+expect allow 'git worktree remove --force /tmp/claude-1000/s/x/scratchpad/wt-u2'
+
+# leeway: git push judged by the repo a literal cd or -C names
+git init -q -b feat/pushed "$FIXTURE_HOME/code/pushrepo"
+git init -q -b main "$FIXTURE_HOME/code/mainrepo"
+expect allow "cd $FIXTURE_HOME/code/pushrepo && git push --force-with-lease=feat/pushed:20a77e6f8 origin HEAD"
+expect allow "cd ~/code/pushrepo; git push -u origin HEAD"
+expect ask   "cd $FIXTURE_HOME/code/mainrepo && git push"
+expect ask   "cd ~/code/mainrepo; git push -u origin HEAD"
+expect ask   'cd "$d" && git push -u origin HEAD'
+expect ask   "cd $FIXTURE_HOME/code/pushrepo; cd $FIXTURE_HOME/code/mainrepo; git push"
+expect ask   "(cd $FIXTURE_HOME/code/pushrepo && make); git push origin HEAD"
+expect allow "git -C $FIXTURE_HOME/code/pushrepo push origin HEAD"
+# ... and a loop over a literal branch list that names no default branch
+expect allow 'for b in feat-stack feat-stack-sites; do git push -q --force-with-lease="${b}:origin/${b}" origin "$b"; done'
+expect ask   'for b in feat-a main; do git push origin "$b"; done'
+expect ask   'for b in feat-a feat-b; do b=main; git push origin "$b"; done'
+expect ask   'for b in $(git branch --format=%(refname:short)); do git push origin "$b"; done'
+
+# leeway: rm -r of a scratch path held in a variable (Jet, 2026-12-03)
+expect allow 'S=/tmp/claude-1000/-home-x/id/scratchpad; rm -rf $S/wbcopy; mkdir -p $S; cp -r ~/code/wb-store $S/wbcopy'
+expect allow 'export D=$HOME/.cleanroom/wbmr; rm -rf "$D"'
+expect allow 'O=/tmp/claude-1000/s/x/scratchpad && rm -rf $O/out'
+expect ask   'S=/tmp/claude-1000/x; S=$HOME; rm -rf "$S"'
+expect ask   'S=/tmp/claude-1000/x; S+=/../../home; rm -rf "$S"'
+expect ask   'S=/tmp/claude-1000/x; read S; rm -rf "$S"'
+expect ask   'S=/tmp/claude-1000/x; for S in a b; do rm -rf "$S"; done'
+expect ask   'S=$(mktemp -d); rm -rf "$S"'
+expect ask   'S=$TMPDIR/x; rm -rf "$S"'
+expect ask   'S=/tmp/claude-1000/x make; rm -rf "$S/y"'
+expect ask   '[ -d /a ] && S=/tmp/claude-1000/x; rm -rf "$S/y"'
+expect ask   'rm -rf "$S/y"; S=/tmp/claude-1000/x'
+expect ask   'S=/tmp/claude-1000/x; rm -rf ~/code/$S'
+expect ask   'S=/tmp/claude-1000/x; echo $S | xargs rm -rf'
+expect ask   'S=~/code; rm -rf "$S/y"'
+# a $( ) elsewhere in the command no longer voids a literal scratch target
+expect allow 'rm -rf ~/.cleanroom/wbmr-collide-pre && docker run --rm -v "$(pwd)":/mnt img true'
+expect allow "rm -rf /tmp/claude-1000/s/x/scratchpad/xdg && git commit -q -m \"\$(cat msg)\""
+expect ask   'rm -rf /tmp/claude-1000/x/$(cat name)'
+
+# leeway: an agent's own background processes (Jet, 2026-12-03)
+expect allow 'kill %1'
+expect allow 'kill -TERM %2 %3'
+expect allow 'kill $(jobs -p) 2>/dev/null; true'
+expect allow 'kill $(cat /tmp/claude-1000/s/x/scratchpad/srv.pid)'
+expect allow 'S=/tmp/claude-1000/s/x/scratchpad; kill $(cat $S/srv-int.pid) $(cat $S/srv-keys.pid)'
+expect allow 'd=/tmp/claude-1000/s/x/scratchpad; pkill -f "$d/poll.sh"'
+expect allow 'pkill -f /tmp/claude-1000/s/x/scratchpad/server.py'
+expect ask   'kill $(cat ~/srv.pid)'
+expect ask   'kill $(cat /tmp/claude-1000/x/../../run/srv.pid)'
+expect ask   'kill %1 12345'
+expect ask   'kill $(lsof -t -iTCP:18920)'
+expect ask   'kill 2952868'
+expect ask   'pkill -f "$d/poll.sh"'
+expect ask   'pkill -f /tmp/claude-1000/s/x/.*'
+expect ask   'pkill -f poll.sh'
+
+# psql against a local container: only writes ask (Jet, 2026-12-03)
+expect allow 'docker exec db psql -U postgres -d appdb -c "select count(*) from sessions"'
+expect allow "docker exec -i db psql -U postgres -c 'BEGIN TRANSACTION READ ONLY; SET LOCAL statement_timeout = 5000; select 1; ROLLBACK;'"
+expect allow 'psql -h localhost -U postgres -l'
+expect allow 'psql postgresql://postgres@127.0.0.1:5432/x -c "\d sessions"'
+expect ask   'docker exec -i db psql -U postgres -d appdb < org_setup.sql'
+expect ask   'docker exec db psql -U postgres -v ON_ERROR_STOP=1 -f /sql/data-checks.sql'
+expect ask   'psql -h localhost -c "UPDATE sessions SET x = 1"'
+expect ask   'psql -c "insert into t values (1)"'
+expect ask   'docker exec db psql -c "CREATE INDEX i ON t (x)"'
+expect ask   "docker exec -i db psql -U postgres <<'SQL'
+select 1;
+delete from sessions where id = 3;
+SQL"
+expect allow "docker exec -i db psql -U postgres <<'SQL'
+select updated_at from sessions;
+SQL"
+# not a local database: Jet runs it (global rule)
+expect ask   'psql -h prod-db.internal -U ro -c "select 1"'
+expect ask   'psql "postgresql://ro@10.2.0.5:5432/x" -c "select 1"'
+expect ask   'PGHOST=db.example.com psql -c "select 1"'
+
+# leeway: `name=($(cmd))` is an array assignment, not a command word
+expect allow "py=(\$(git status --short | awk '{print \$NF}' | grep '\\.py\$')) && ruff format \"\${py[@]}\""
+expect allow 'F=($(git diff --name-only)); git add $F && git commit -q -m x'
+expect ask   '$(uvx --from py-spy which py-spy) dump --pid 1'
+
+# leeway: a <<EOF inside a quoted string is not a heredoc (guard-test strings)
+expect allow "probe \$'git commit -m \"explain <<EOF\"\\nterraform apply'
+probe \$'cat > f <<EOF\\n\`it\\'s\`\\n\`terraform apply\`\\nEOF'
+echo done"
+expect allow "printf '%s' 'cat <<EOF | bash' > notes.txt; echo \"x <<EOF\"; ls"
+# a real heredoc after a quoted one still counts, and its body is still read
+expect deny  "echo 'a <<B'; bash <<'EOF'
+terraform apply
+EOF"
+expect allow "echo \"it's\" && git commit -F - <<'EOF'
+don't run terraform apply
+EOF
+git push origin HEAD"
+
+unset DECIDE_CWD DECIDE_PROJECT
+
+# --- Edit/Write: settings.json and the top-level task files ---------------
+decide_edit() { # <tool> <file_path> -> deny|ask|allow
+  local out
+  out="$(jq -n --arg t "$1" --arg p "$2" '{tool_name:$t, tool_input:{file_path:$p}}' \
+    | HOME="$FIXTURE_HOME" XDG_STATE_HOME="$FIXTURE_HOME/.local/state" timeout 10 "$GUARD")"
+  if [ -z "$out" ]; then echo allow; else jq -r '.hookSpecificOutput.permissionDecision' <<<"$out"; fi
+}
+expect_edit() { # <expected> <tool> <file_path>
+  local got; got="$(decide_edit "$2" "$3")"
+  if [ "$got" = "$1" ]; then echo "ok   - $1: $2 $3"; else echo "FAIL - expected $1, got $got: $2 $3"; fail=1; fi
+}
+mkdir -p "$FIXTURE_HOME/.claude" "$FIXTURE_HOME/code/tasks/dossiers/repo--x"
+expect_edit ask   Edit      "$FIXTURE_HOME/.claude/settings.json"
+expect_edit ask   Write     "$FIXTURE_HOME/.claude/../.claude/settings.json"
+expect_edit ask   MultiEdit "$FIXTURE_HOME/code/tasks/repo--x.md"
+expect_edit ask   Write     "$FIXTURE_HOME/code/tasks/repo--other-task.md"
+expect_edit allow Edit      "$FIXTURE_HOME/code/tasks/dossiers/repo--x/brief.md"
+expect_edit allow Edit      "$FIXTURE_HOME/.claude/settings.local.json"
+expect_edit allow Write     "$FIXTURE_HOME/code/repo/README.md"
+ln -s "$FIXTURE_HOME/code/tasks/repo--x.md" "$FIXTURE_HOME/link.md"
+expect_edit ask   Edit      "$FIXTURE_HOME/link.md"
 
 # --- fail-open / kill switch ---------------------------------------------
 out="$(printf 'not json' | HOME="$FIXTURE_HOME" XDG_STATE_HOME="$FIXTURE_HOME/.local/state" "$GUARD" 2>/dev/null)"
