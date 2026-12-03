@@ -238,7 +238,7 @@ expect ask   'rm -rf /tmp/claude-1000/{x,}'
 expect ask   'rm -rf /tmp/claude-1000/./*'
 expect ask   'rm -rf ~/.cleanroom/./*'
 expect ask   'rm -rf /tmp/compound-engineering-1000/*'
-expect allow 'S=/tmp/claude-1000/x; rm -rf "${S}/build"'   # Jet, 2026-12-03
+expect allow 'S=/tmp/claude-1000/x; rm -rf "${S}/build"'
 expect allow 'rm -rf /tmp/claude-1000/x/{a,b}'
 # third round: literal paths only, symlinks resolved, mv-then-rm, /cleanroom, /tmp/tmux-*
 expect allow 'rm -rf "$HOME/.cleanroom/x"'
@@ -747,9 +747,6 @@ expect deny  'tmux new-session -d \; kill-server'
 expect allow 'find . -name "*.tmp" -exec rm {} \;'
 
 # --- 2026-12-03: uncommitted work, and leeway where the guard over-asked ---
-# Scope and rulings: dossier dotfiles--guard-hardening, decisions dated
-# 2026-12-03 and vetting-2026-12-03/ (two weeks of real calls).
-#
 # Fixture: one repo with its main checkout, the session's own worktree, an
 # idle sibling worktree, and a sibling a live tmux session sits in. The
 # guard looks for live sessions on the default tmux server, so the suite runs
