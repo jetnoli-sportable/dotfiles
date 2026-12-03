@@ -32,6 +32,7 @@
 #   Notification     -> claude-notify-hook.sh needs-input    (agent is asking you)
 #   Stop             -> claude-notify-hook.sh done           (turn finished)
 #   StopFailure      -> claude-notify-hook.sh done           (turn ended on an API error)
+#   Interrupt        -> claude-notify-hook.sh interrupt      (Esc, rewind or remote stop)
 #   SubagentStart    -> claude-notify-hook.sh agent-start    (a subagent began)
 #   SubagentStop     -> claude-notify-hook.sh agent-stop     (a subagent finished)
 #   SessionStart     -> claude-notify-hook.sh session-start  (claude (re)started)
@@ -157,7 +158,10 @@ case "${1:-}" in
     sid="$(json_field session_id)"
     [ -n "$sid" ] && { tmux set -p -t "$P" @claude_session_id "$sid" 2>/dev/null || true; }
     ;;
-  needs-input)  # Notification: blocked on you (permission / question / idle prompt)
+  needs-input)  # Notification: blocked on you (permission / question / idle prompt).
+                # The idle prompt does not fire while a subagent is live: a pane
+                # sat idle 165s with one running and @claude_blocked stayed unset
+                # (Claude Code 2.1.335, 2026-12-03), so it can't hide "working".
     tmux set -p -t "$P" @claude_blocked needs-input 2>/dev/null || true
     ;;
   done)         # Stop, or StopFailure (an API error ended the turn, so Stop never
@@ -172,6 +176,13 @@ case "${1:-}" in
         tmux set -p -t "$P" @claude_blocked done 2>/dev/null || true
       fi
     fi
+    ;;
+  interrupt)    # Interrupt: Esc, a rewind or a remote stop ended the turn, and
+                # neither Stop nor StopFailure fires. Without this the pane showed
+                # "working" until the next prompt. Live subagents keep it working.
+                # Never lit "done": whoever pressed Esc is looking at the pane.
+    tmux set -pu -t "$P" @claude_turn 2>/dev/null || true
+    sync_working
     ;;
   agent-start)  # SubagentStart
     opt="$(agent_opt)"

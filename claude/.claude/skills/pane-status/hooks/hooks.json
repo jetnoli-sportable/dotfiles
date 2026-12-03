@@ -45,6 +45,17 @@
         ]
       }
     ],
+    "Interrupt": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${PANE_STATUS_BIN:-$HOME/.config/scripts/tmux}/claude-notify-hook.sh\" interrupt",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
     "SubagentStart": [
       {
         "hooks": [

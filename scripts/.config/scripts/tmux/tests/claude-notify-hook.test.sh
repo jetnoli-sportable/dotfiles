@@ -41,7 +41,7 @@ hook() {
     FAKE_TMUX_CALLS="$CALLS" ${2:+TMUX_PANE="$2"} bash "$SCRIPT" "$1"
 }
 
-for verb in start needs-input done agent-start agent-stop session-start; do
+for verb in start needs-input done interrupt agent-start agent-stop session-start; do
   hook "$verb" %7
   total=$(wc -l <"$CALLS")
   targeted=$(grep -cE -- '-t %7( |$)' "$CALLS")
@@ -119,6 +119,19 @@ assert_eq "a subagent finishing mid-turn leaves the turn working" 1 "$(opt @clau
 long_turn; run done
 assert_eq "a long turn with no subagents left still lights finished" done "$(opt @claude_blocked)"
 
+# Esc (or a rewind, or a remote stop) ends a turn with no Stop or StopFailure;
+# Claude Code's Interrupt hook is the only sign. The turn is over, but whoever
+# pressed Esc is at the pane, so a long turn is not lit finished.
+reset_pane; run start; long_turn; run interrupt '{"source":"user","reason":"stop","via":"terminal"}'
+assert_eq "an interrupted turn is not working" "" "$(opt @claude_working)"
+assert_eq "an interrupted turn clears the turn marker" "" "$(opt @claude_turn)"
+assert_eq "an interrupted long turn is not lit finished" "" "$(opt @claude_blocked)"
+
+reset_pane; run start; agent agent-start a1; run interrupt '{"source":"user","reason":"stop"}'
+assert_eq "interrupted while a background subagent runs: still working" 1 "$(opt @claude_working)"
+agent agent-stop a1
+assert_eq "the subagent stops after the interrupt: not working" "" "$(opt @claude_working)"
+
 # A SubagentStop that never arrives (an interrupted or killed agent) must not
 # pin the pane "working" for the rest of the process: a marker older than the
 # hook's AGENT_TTL_SECS (2h) counts as gone. Age it by rewriting its start epoch.
@@ -149,20 +162,26 @@ assert_eq "SessionStart(startup) removes stale agent markers" "" "$(opt @claude_
 # Whatever order they take it in, the last subagent is gone and the turn over, so
 # @claude_working must end unset (not stuck at 1 from one hook reading the
 # other's marker before it was cleared).
+# The holder signals once it has the lock and lets go only when told to. The
+# earlier fixed-sleep version failed about once in 80 runs, when the holder
+# started late and the hooks got the lock first.
 reset_pane; run start; agent agent-start a1
 LOCKFILE="$ROOT/claude-notify-hook-${PANE#%}.lock"
+HELD="$ROOT/lock-held"; RELEASE="$ROOT/lock-release"
 (
   exec 9>>"$LOCKFILE"; flock 9
-  sleep 0.7
+  : >"$HELD"
+  for _ in $(seq 100); do [ -e "$RELEASE" ] && break; sleep 0.05; done
 ) &
 holder=$!
-sleep 0.2
+for _ in $(seq 100); do [ -e "$HELD" ] && break; sleep 0.05; done
 run done & p1=$!
 agent agent-stop a1 & p2=$!
-sleep 0.2
+sleep 0.2   # give both hooks time to reach flock; the hook waits up to 2s
 assert_eq "both hooks wait while the pane lock is held" "1" "$(opt @claude_working)"
 assert_eq "Stop waits while the pane lock is held" "1" "$(opt @claude_turn)"
 assert_eq "SubagentStop waits while the pane lock is held" 1 "$([ -n "$(opt @claude_agent_a1)" ] && echo 1)"
+: >"$RELEASE"
 wait "$holder"; wait "$p1"; wait "$p2"
 assert_eq "simultaneous Stop and SubagentStop: not stuck working" "" "$(opt @claude_working)"
 assert_eq "simultaneous Stop and SubagentStop: turn marker cleared" "" "$(opt @claude_turn)"

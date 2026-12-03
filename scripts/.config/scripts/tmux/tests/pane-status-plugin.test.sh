@@ -36,13 +36,13 @@ assert_eq "manifest keys are name/description/author only" '["author","descripti
 
 # --- hooks.json shape -------------------------------------------------------
 jq -e . "$HOOKS" >/dev/null 2>&1 && ok "hooks.json parses" || bad "hooks.json parses"
-assert_eq "exactly the seven picker events" \
-  '["Notification","SessionStart","Stop","StopFailure","SubagentStart","SubagentStop","UserPromptSubmit"]' \
+assert_eq "exactly the eight picker events" \
+  '["Interrupt","Notification","SessionStart","Stop","StopFailure","SubagentStart","SubagentStop","UserPromptSubmit"]' \
   "$(jq -c '.hooks | keys' "$HOOKS" 2>/dev/null)"
-assert_eq "one hook entry per event, seven in all" 7 "$(jq '[.hooks[][].hooks[]] | length' "$HOOKS" 2>/dev/null)"
+assert_eq "one hook entry per event, eight in all" 8 "$(jq '[.hooks[][].hooks[]] | length' "$HOOKS" 2>/dev/null)"
 assert_eq "Notification matches every notification type" '*' "$(jq -r '.hooks.Notification[0].matcher' "$HOOKS" 2>/dev/null)"
 
-for pair in UserPromptSubmit:start Notification:needs-input Stop:done StopFailure:done \
+for pair in UserPromptSubmit:start Notification:needs-input Stop:done StopFailure:done Interrupt:interrupt \
             SubagentStart:agent-start SubagentStop:agent-stop SessionStart:session-start; do
   ev="${pair%%:*}" want="${pair#*:}"
   assert_eq "$ev: type command" command "$(jq -r ".hooks.$ev[0].hooks[0].type" "$HOOKS" 2>/dev/null)"
