@@ -444,7 +444,7 @@ find_scratch_vars() {
   local rest="$main_text" pre="" stmt sep prev=";" compound=0 w name val ok rp_re
   local -a words
   local st_re='^([^;&|'$'\n'']*)(&&|\|\||[;&|'$'\n''])?'
-  local comp_re='(^|[^[:alnum:]_])(if|then|else|elif|fi|for|while|until|do|done|case|esac|select|function|coproc)([^[:alnum:]_]|$)|[(){}]|<<'
+  local comp_re='(^|[^[:alnum:]_])(if|then|else|elif|fi|for|while|until|do|done|case|esac|select|function|coproc)([^[:alnum:]_]|$)|[(){}]'
   while [ -n "$rest" ]; do
     [[ "$rest" =~ $st_re ]] || break
     stmt="${BASH_REMATCH[1]}" sep="${BASH_REMATCH[2]}"
@@ -1244,6 +1244,7 @@ drop_data_heredocs() {
         # check_psql reads this marker line
         [ $sql = 1 ] && [[ "${sqlbody,,}" =~ (^|[^[:alnum:]_])(insert|update|delete|drop|truncate|alter|create)[[:space:]] ]] \
           && printf 'psql --guard-sql-write\n'
+        [ $keep = 1 ] && printf '}\n'
         term="" body="" sqlbody=""
         continue
       fi
@@ -1279,6 +1280,9 @@ drop_data_heredocs() {
       [[ -n "$next" && "|$SHELLS_RE|ssh|" == *"|$next|"* ]] && keep=1
     done
     set +f
+    # a body a shell runs is a group of its own: an assignment in it stays in
+    # the child (find_scratch_vars reads the braces)
+    [ $keep = 1 ] && printf '{\n'
   done
   [ -n "$term" ] && [ $keep = 0 ] && [ $quoted = 0 ] && subst_spans "$body"
   return 0

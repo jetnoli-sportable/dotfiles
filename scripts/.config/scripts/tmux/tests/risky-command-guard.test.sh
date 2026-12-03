@@ -881,6 +881,16 @@ expect ask   'rm -rf "$S/y"; S=/tmp/claude-1000/x'
 expect ask   'S=/tmp/claude-1000/x; rm -rf ~/code/$S'
 expect ask   'S=/tmp/claude-1000/x; echo $S | xargs rm -rf'
 expect ask   'S=~/code; rm -rf "$S/y"'
+# a data heredoc earlier in the command doesn't hide the assignment (replay,
+# 2026-12-03); one a shell runs does, since its assignments stay in the child
+expect allow "git commit -q -F - <<'EOF'
+fix: lock rows in id order
+EOF
+git log -1; S=/tmp/claude-1000/s/x/scratchpad; git worktree add -q --detach \$S/v HEAD && (cd \$S/v && go test ./...); git worktree remove --force \$S/v"
+expect ask   "bash <<'EOF'
+S=/tmp/claude-1000/x
+EOF
+rm -rf \"\$S/y\""
 # a $( ) elsewhere in the command no longer voids a literal scratch target
 expect allow 'rm -rf ~/.cleanroom/wbmr-collide-pre && docker run --rm -v "$(pwd)":/mnt img true'
 expect allow "rm -rf /tmp/claude-1000/s/x/scratchpad/xdg && git commit -q -m \"\$(cat msg)\""
