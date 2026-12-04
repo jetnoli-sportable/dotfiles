@@ -260,7 +260,6 @@ deliver tk-a
 assert_eq "after Interrupt: deliver types the next review at once" 2 "$(sends)"
 endsessions
 
-# Interrupt with nothing in flight changes nothing.
 reset
 newpane s1 tk-a prompt
 P1="$PANE"
