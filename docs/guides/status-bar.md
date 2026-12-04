@@ -50,9 +50,9 @@ the rest, press `prefix` + `j` (below) or open the wb picker (`prefix` + `a`).
 ## Jumping to an agent
 
 `prefix` + `j` jumps to the agent that most needs you. Press it again to move
-on to the next one, and keep pressing to walk all of them. The order is the
-picker's: needs you first, then finished, then idle at the prompt. After the
-last one it wraps back to the first.
+on to the next one, and keep pressing to walk all of them. Agents that need
+you come first; the rest, finished or idle at the prompt, follow in session and
+window order. After the last one it wraps back to the first.
 
 The walk follows a list taken at the first press, so it doesn't jump around
 while agents change. An agent you just answered keeps its place in the list,
