@@ -8,7 +8,6 @@
 # them, since the test server has no client to switch.
 # Agent panes run a copy of `sleep` named `claude`, so pane_current_command
 # reads "claude" (same trick as lib-claude-panes.test.sh).
-# Run: bash scripts/.config/scripts/tmux/tests/claude-sessions-goto.test.sh
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -36,7 +35,7 @@ cleanup() {
 trap cleanup EXIT
 
 fail=0
-assert_eq() { # <desc> <expected> <actual>
+assert_eq() {
   if [ "$2" = "$3" ]; then echo "ok   - $1"; else
     echo "FAIL - $1"
     echo "       expected: $2"
@@ -47,8 +46,6 @@ assert_eq() { # <desc> <expected> <actual>
 
 rt() { "$REAL_TMUX" -u -L "$SOCK" -f /dev/null "$@"; }
 
-# agent <window name> <title> [@claude_blocked] — a window whose one pane runs
-# the claude stub with that title (and marker).
 agent() {
   rt new-window -d -t s -n "$1" "$FIX/stub/claude 600"
   rt select-pane -t "s:$1" -T "$2"
@@ -56,7 +53,6 @@ agent() {
 }
 win_of() { rt display -p -t "s:$1" '#{window_index}'; }
 
-# press — one prefix+j; prints the pane it focused (empty when none).
 press() {
   : >"$LOG"
   PATH="$FIX/bin:$PATH" TMUX=test bash "$SCRIPT" goto >/dev/null 2>&1
@@ -70,8 +66,8 @@ assert_eq "nothing waiting: no jump" "" "$(press)"
 
 agent a "✳ task a" # waiting (idle at the prompt)
 agent b "✳ task b" needs-input
-agent c "✳ task c" # waiting
-agent w "✳ task w" # working: never a jump target
+agent c "✳ task c"
+agent w "✳ task w"
 rt set -p -t s:w @claude_working 1
 A="s:$(win_of a).0" B="s:$(win_of b).0" C="s:$(win_of c).0"
 
@@ -87,7 +83,7 @@ assert_eq "b dropping to waiting keeps the walk going" "$A" "$(press)"
 assert_eq "and the walk still reaches c" "$C" "$(press)"
 
 echo "# an agent that stops waiting is skipped"
-rt set -p -t s:b @claude_working 1 # b started a new turn
+rt set -p -t s:b @claude_working 1
 assert_eq "the walk skips b, which is now working" "$A" "$(press)"
 rt set -pu -t s:b @claude_working
 

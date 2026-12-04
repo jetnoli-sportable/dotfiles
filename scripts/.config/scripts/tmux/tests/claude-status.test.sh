@@ -124,8 +124,6 @@ assert_eq "sourcing the conf again leaves one @wb_unseen segment" 1 \
   "$(tm show -gv status-right | /usr/bin/grep -o '@wb_unseen,' | wc -l)"
 
 echo "# tmux.conf: the window list flags windows whose agent needs you"
-# The conf was sourced twice above. win_flag <window> prints that window's
-# entry in the window list (window-status-format, or -current- for the active one).
 win_flag() {
   tm display -p -t "keepalive:$1" '#{E:window-status-format}|#{E:window-status-current-format}'
 }
