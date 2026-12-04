@@ -240,6 +240,38 @@ assert_eq "StopFailure: busy marker cleared" "" "$(t show -pv -t "$P1" @claude_a
 assert_eq "StopFailure: does not claim a pending item" 1 "$(pending_n tk-a)"
 endsessions
 
+# --- Interrupt: Esc mid hand-over drops the marker, the review stays taken ---------------------------------
+reset
+newpane s1 tk-a prompt
+P1="$PANE"
+item tk-a r-1 "$REC_A"
+hook hook-stop "$P1" >/dev/null
+item tk-a r-2 "$REC_B"
+out="$(hook hook-interrupt "$P1")"
+assert_eq "Interrupt: prints nothing" "" "$out"
+[ ! -e "$RQ/tk-a/queue/inflight" ] && ok "Interrupt: inflight removed" || bad "Interrupt: inflight removed"
+assert_eq "Interrupt: busy marker cleared" "" "$(t show -pv -t "$P1" @claude_agent_wbreview 2>/dev/null)"
+assert_eq "Interrupt: pane no longer working" "" "$(t show -pv -t "$P1" @claude_working 2>/dev/null)"
+assert_eq "Interrupt: not lit done" "" "$(t show -pv -t "$P1" @claude_blocked 2>/dev/null)"
+assert_eq "Interrupt: the interrupted review is not re-queued" turn-end "$(delivered_route tk-a r-1)"
+assert_eq "Interrupt: does not claim a pending item" 1 "$(pending_n tk-a)"
+: >"$CALLS"
+deliver tk-a
+assert_eq "after Interrupt: deliver types the next review at once" 2 "$(sends)"
+endsessions
+
+# Interrupt with nothing in flight changes nothing.
+reset
+newpane s1 tk-a prompt
+P1="$PANE"
+item tk-a r-1 "$REC_A"
+t set -p -t "$P1" @claude_agent_x 123
+out="$(hook hook-interrupt "$P1")"
+assert_eq "Interrupt, nothing in flight: prints nothing" "" "$out"
+assert_eq "Interrupt, nothing in flight: item stays pending" 1 "$(pending_n tk-a)"
+assert_eq "Interrupt, nothing in flight: other pane options untouched" 123 "$(t show -pv -t "$P1" @claude_agent_x 2>/dev/null)"
+endsessions
+
 # --- AE2: idle -> pointer typed, Enter separate ----------------------------------------------
 reset
 newpane s1 tk-a prompt
@@ -660,8 +692,8 @@ MANIFEST="$PLUGIN/.claude-plugin/plugin.json"
 assert_eq "plugin name" wb-review-hook "$(jq -r .name "$MANIFEST" 2>/dev/null)"
 assert_eq "manifest keys are name/description/author only" '["author","description","name"]' "$(jq -c keys "$MANIFEST" 2>/dev/null)"
 [ ! -e "$PLUGIN/SKILL.md" ] && ok "plugin dir carries no SKILL.md (hooks only)" || bad "plugin dir carries no SKILL.md (hooks only)"
-assert_eq "plugin: Stop, StopFailure, SessionStart and UserPromptSubmit" '["SessionStart","Stop","StopFailure","UserPromptSubmit"]' "$(jq -c '.hooks | keys' "$HOOKS" 2>/dev/null)"
-for pair in Stop:hook-stop StopFailure:hook-stop-failure SessionStart:hook-session-start UserPromptSubmit:hook-prompt; do
+assert_eq "plugin: Stop, StopFailure, Interrupt, SessionStart and UserPromptSubmit" '["Interrupt","SessionStart","Stop","StopFailure","UserPromptSubmit"]' "$(jq -c '.hooks | keys' "$HOOKS" 2>/dev/null)"
+for pair in Stop:hook-stop StopFailure:hook-stop-failure Interrupt:hook-interrupt SessionStart:hook-session-start UserPromptSubmit:hook-prompt; do
   ev="${pair%%:*}" want="${pair#*:}"
   RH='[.hooks.'"$ev"'[].hooks[] | select(.command | test("wb-review-hook.sh"))]'
   assert_eq "$ev: exactly one wb-review-hook.sh hook" 1 "$(jq "$RH | length" "$HOOKS" 2>/dev/null)"

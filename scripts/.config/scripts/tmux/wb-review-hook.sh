@@ -11,6 +11,10 @@
 #   hook-session-start   SessionStart hook: add the pointer to Claude's context
 #   hook-stop-failure    StopFailure hook: the turn died on an API error; only
 #                        drop the hand-over marker, print nothing
+#   hook-interrupt       Interrupt hook: Esc, a rewind or a remote stop ended the
+#                        turn; drop the hand-over marker without lighting "done",
+#                        print nothing. The interrupted review stays delivered:
+#                        Esc means stop, so it is not handed over again
 #   hook-prompt          UserPromptSubmit hook: while a review is held, note that
 #                        Jet answered (a prompt he typed), print nothing
 #   deliver <stem>       run by the review server after Send: type the pointer
@@ -48,11 +52,11 @@
 # Stop handler marks the pane done. So the block also sets @claude_agent_wbreview
 # (an epoch, the shape of a subagent marker: the notify hook counts it as a live
 # agent) and queue/inflight records "<pane> <epoch>". The next hook-stop,
-# session start or StopFailure of the task's pane clears both.
+# session start, StopFailure or Interrupt of the task's pane clears both.
 #
 # Tunables (env): WB_REVIEW_SETTLE_MS (1500) and WB_REVIEW_SETTLE_MAX_MS (5000)
 # for the idle wait before typing; WB_REVIEW_INFLIGHT_MAX_S (1800), how long an
-# in-flight marker is trusted when no hook ever cleared it (an interrupt).
+# in-flight marker is trusted when no hook ever cleared it (a killed session).
 set -uo pipefail
 
 WBRH_SRC="${BASH_SOURCE[0]}"
@@ -99,7 +103,7 @@ wbrh_stem_of() {
 }
 
 case "$WBRH_VERB" in
-  hook-stop | hook-session-start | hook-stop-failure | hook-prompt)
+  hook-stop | hook-session-start | hook-stop-failure | hook-interrupt | hook-prompt)
     exec 2>/dev/null
     [ -e "$WBRH_STATE/disable-review" ] && exit 0
     [ "${CLAUDE_CODE_SESSION_ATTENDED:-}" = 0 ] && exit 0
@@ -333,10 +337,10 @@ wbrh_hook() {
   if [ -e "$q/inflight" ]; then
     rm -f "$q/inflight"
     finish=finish
-    [ "$WBRH_VERB" = hook-session-start ] && finish=""
+    case "$WBRH_VERB" in hook-session-start | hook-interrupt) finish="" ;; esac
     wbrh_clear_busy "$TMUX_PANE" "$finish"
   fi
-  [ "$WBRH_VERB" = hook-stop-failure ] && return 0
+  case "$WBRH_VERB" in hook-stop-failure | hook-interrupt) return 0 ;; esac
   if ! wbrh_has_pending "$stem"; then
     wbrh_unhold "$stem"
     return 0
@@ -410,8 +414,8 @@ wbrh_find_pane() {
 
 # wbrh_inflight_live <file> — the hand-over is still being worked on: the marker
 # is younger than WB_REVIEW_INFLIGHT_MAX_S and its pane still carries the busy
-# marker. An interrupt or a StopFailure leaves the marker behind with no hook to
-# clear it. Sets WBRH_INFLIGHT_PANE.
+# marker. A killed session, or a hook that never ran, leaves the marker behind
+# with nothing to clear it. Sets WBRH_INFLIGHT_PANE.
 wbrh_inflight_live() {
   local pane ts max="${WB_REVIEW_INFLIGHT_MAX_S:-1800}"
   WBRH_INFLIGHT_PANE=""
@@ -475,7 +479,7 @@ wbrh_deliver() {
 }
 
 case "$WBRH_VERB" in
-  hook-stop | hook-session-start | hook-stop-failure) wbrh_hook ;;
+  hook-stop | hook-session-start | hook-stop-failure | hook-interrupt) wbrh_hook ;;
   hook-prompt) wbrh_prompt ;;
   deliver)
     wbrh_deliver "$2"
