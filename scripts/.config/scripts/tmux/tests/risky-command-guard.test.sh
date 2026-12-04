@@ -784,6 +784,9 @@ expect allow 'git stash apply 1a2b3c4'
 expect allow "n=\$(git stash list | grep -m1 'fix1-verify-tag' | cut -d: -f1); git stash drop \"\$n\""
 expect allow 'S=/tmp/claude-1000/s/x/scratchpad; cd $S/clone && git stash -q && make && git stash pop -q'
 expect allow 'cd ~/.cleanroom/scan-1/clone && git stash && git stash pop'
+# listing first doesn't make a literal ref the tagged entry (review, 2026-12-05)
+expect ask   'git stash list; git stash drop stash@{0}'
+expect ask   'git stash list && git stash drop 0'
 
 # discards and branch moves in the session's own worktree pass ...
 expect allow 'git checkout -- .terraform.lock.hcl'
@@ -802,6 +805,11 @@ expect ask   'git checkout -- .'
 expect ask   'git restore .'
 expect allow 'git checkout -- wip.txt'
 expect allow 'git restore --staged .'
+# ... also spelled with `.` or a file list from $( ) or xargs
+expect ask   'git clean -fd .'
+expect ask   'git clean -fdx -- .'
+expect ask   'git checkout -- $(git diff --name-only)'
+expect ask   'git diff --name-only | xargs git checkout --'
 rm -f "$OWN/wip.txt"
 
 # a main checkout that isn't the session's own: other sessions share it
@@ -831,6 +839,15 @@ expect allow "cd $OTHER && git reset -q --hard fd4128a8"
 # a directory the guard can't resolve
 expect ask   'cd "$wt" && git reset --hard origin/x'
 expect ask   'git -C "$(git rev-parse --show-toplevel)/../x" checkout -- .'
+# a cd that fails leaves the shell where it was; `&&` stops the git after it
+expect ask   'cd /tmp/claude-1000/s/x/missing; git reset --hard'
+expect allow 'cd /tmp/claude-1000/s/x/missing && git reset --hard'
+expect ask   "cd $FIXTURE_HOME/code/nope; git push origin HEAD"
+# a cd inside a heredoc a shell runs stays in that shell
+DECIDE_CWD="$R" expect ask "bash <<'EOF'
+cd /tmp/claude-1000/s/x/clone
+EOF
+git reset --hard"
 # scratch clones are never anyone's work
 expect allow 'S=/tmp/claude-1000/s/x/scratchpad; cd $S/clone && git reset --hard HEAD~1 && git clean -fd'
 expect allow 'cd ~/.cleanroom/security-scan-2/scratch-F1 && git clean -fd && git reset --hard'
@@ -844,6 +861,10 @@ echo wip > "$OTHER/wip.txt"
 expect ask   "git worktree remove -f $OTHER"
 rm -f "$OTHER/wip.txt"
 expect allow 'git worktree remove --force /tmp/claude-1000/s/x/scratchpad/wt-u2'
+# ... also by the worktree's unique last path component
+expect ask   'git worktree remove --force busy'
+expect allow 'git worktree remove --force other'
+expect ask   'git worktree remove --force no-such-worktree'
 
 # leeway: git push judged by the repo a literal cd or -C names
 git init -q -b feat/pushed "$FIXTURE_HOME/code/pushrepo"
@@ -909,6 +930,11 @@ expect ask   'kill 2952868'
 expect ask   'pkill -f "$d/poll.sh"'
 expect ask   'pkill -f /tmp/claude-1000/s/x/.*'
 expect ask   'pkill -f poll.sh'
+# a root that holds every session's scratch, or a scratch path from a $( )
+expect ask   'pkill -f /tmp/claude-1000/s'
+expect ask   'pkill -f /tmp/compound-engineering-1000/r'
+expect ask   'S=/tmp/claude-1000/$(echo); pkill -f $S'
+expect ask   'D=/tmp/claude-1000/$(basename "$X"); rm -rf $D'
 
 # psql against a local container: only writes ask (Jet, 2026-12-03)
 expect allow 'docker exec db psql -U postgres -d appdb -c "select count(*) from sessions"'
@@ -931,6 +957,17 @@ SQL"
 expect ask   'psql -h prod-db.internal -U ro -c "select 1"'
 expect ask   'psql "postgresql://ro@10.2.0.5:5432/x" -c "select 1"'
 expect ask   'PGHOST=db.example.com psql -c "select 1"'
+# a connection the guard can't read is not assumed local
+expect ask   'psql "$DATABASE_URL" -c "select 1"'
+expect ask   'psql --dbname=postgresql://u@prod.example.com:5432/db -c "select 1"'
+expect ask   'export PGHOST=prod.example.com; psql -c "select 1"'
+expect ask   'PGSERVICE=prod psql -c "select 1"'
+expect ask   'psql service=prod -c "select 1"'
+expect ask   'psql -h localhost,prod.example.com -c "select 1"'
+expect allow 'psql -h localhost -c "select * from t where id = $ID"'
+# SQL piped in is a script
+expect ask   'echo "drop table t" | psql'
+expect ask   'cat migrations/001.sql | docker exec -i db psql -U postgres'
 
 # leeway: `name=($(cmd))` is an array assignment, not a command word
 expect allow "py=(\$(git status --short | awk '{print \$NF}' | grep '\\.py\$')) && ruff format \"\${py[@]}\""

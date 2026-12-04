@@ -342,7 +342,8 @@ rm_target_is_scratch() {
   if [ $home_trusted = 1 ]; then t="${t//\$\{HOME\}/$HOME}"; t="${t//\$HOME/$HOME}"; fi
   [[ "$t" == "~/"* ]] && t="$HOME/${t#\~/}"
   # a space can split into extra targets; .. and /./ climb or name the root
-  [[ "$t" == *"$SEP"* || "$t" == *[[:space:]]* || "$t" == *'$'* ]] && return 1
+  # a $( ) (also inside a scratch variable's value) can come out empty
+  [[ "$t" == *"$SEP"* || "$t" == *[[:space:]]* || "$t" == *'$'* || "$t" == *"$SUBST"* ]] && return 1
   [[ "$t" == *..* || "/$t/" == */./* ]] && return 1
   scratch_text "$t" || return 1
   # a symlink inside scratch (a clean-room copy of logs/ -> the main checkout)
@@ -542,6 +543,13 @@ track_cd() {
   [ -z "$t" ] && t="$HOME"
   [ "$t" = - ] && { cur_dir="$UNKNOWN_DIR"; return; }
   cur_dir="$(resolve_dir "$t")"
+  # a cd that fails leaves the shell where it was, and only `&&` stops the
+  # commands after it
+  local s="${1%"${1##*[![:space:]]}"}"
+  if [ "$cur_dir" != "$UNKNOWN_DIR" ] && [ ! -d "$cur_dir" ] \
+    && [[ "$filtered" != *"$s&&"* && "$filtered" != *"$s &&"* ]]; then
+    cur_dir="$UNKNOWN_DIR"
+  fi
 }
 
 # --- git: uncommitted work, and branches other sessions use (2026-12-03) ----
@@ -634,7 +642,6 @@ check_git_target() {
       done
       if [ $force = 1 ] && [ $dry = 0 ]; then
         class=discard what="git clean -f"
-        [ ${#paths[@]} -eq 0 ] && pathless=1
       fi ;;
     checkout|restore|switch)
       for a in "$@"; do
@@ -648,10 +655,8 @@ check_git_target() {
           *) paths+=("$a") ;;
         esac
       done
-      for a in "${paths[@]}"; do case "$a" in .|./|:/|'*'|':/*') pathless=1 ;; esac; done
       case "$sub" in
-        restore) [ $staged = 1 ] && [ $wt = 0 ] && return; class=discard
-                 [ ${#paths[@]} -eq 0 ] && pathless=1 ;;
+        restore) [ $staged = 1 ] && [ $wt = 0 ] && return; class=discard ;;
         checkout) if [ $dd = 1 ] || [ $pathless = 1 ]; then class=discard; else class=move; fi ;;
         switch) class=move ;;
       esac ;;
@@ -668,6 +673,15 @@ check_git_target() {
       [ $del = 1 ] && [ $frc = 1 ] && { class=move; what="git branch -D"; } ;;
   esac
   [ -n "$class" ] || return 0
+  # the whole tree: no path (xargs may add every file), `.`, or a file list
+  # from a variable or $( ) (`git checkout -- $(git diff --name-only)`)
+  case "$sub" in
+    clean|checkout|restore)
+      [ "$class" = discard ] && [ ${#paths[@]} -eq 0 ] && pathless=1
+      for a in "${paths[@]}"; do
+        case "$a" in .|./|:/|'*'|':/*'|*'$'*|*"$SUBST"*) pathless=1 ;; esac
+      done ;;
+  esac
   git_kind "$dir"
   case "$gk_kind" in
     scratch|norepo) ;;
@@ -694,8 +708,11 @@ check_git_stash() {
       if [ "$op" = save ]; then for a in "$@"; do case "$a" in -*) ;; *) tagged=1 ;; esac; done; fi
       [ $tagged = 1 ] && return ;;
     drop)
-      for a in "$@"; do case "$a" in -*) ;; *) ref=1 ;; esac; done
-      [ $ref = 1 ] && [[ "$filtered" =~ stash[[:space:]]+list ]] && return ;;
+      # the ref must come from the lookup (a variable or $( )); a literal
+      # stash@{N} is the top of the shared stack whatever was listed first
+      for a in "$@"; do case "$a" in *'$'*|*"$SUBST"*) ref=1 ;; esac; done
+      local look_re='stash[[:space:]]+list[^;&'$'\n'']*\|[[:space:]]*(grep|awk)'
+      [ $ref = 1 ] && [[ "$filtered" =~ $look_re ]] && return ;;
     pop|clear) ;;
     *) return ;;
   esac
@@ -718,6 +735,18 @@ check_git_worktree_remove() {
     return
   fi
   scratch_text "$td" && return
+  # git also takes a worktree's unique last path component (`remove -f busy`)
+  if [ ! -d "$td" ]; then
+    local w m=""
+    while IFS= read -r w; do
+      case "$w" in "worktree "*/"$t") m="${w#worktree }" ;; esac
+    done < <(git -C "$dir" worktree list --porcelain 2>/dev/null)
+    if [ -z "$m" ]; then
+      flag ask "git worktree remove --force $t: the guard can't find that worktree to check it, and --force deletes its uncommitted changes"
+      return
+    fi
+    td="$m"
+  fi
   load_panes
   if owner="$(live_owner "$td")"; then
     flag ask "git worktree remove --force $td: tmux session $owner is working in it"
@@ -744,16 +773,24 @@ loop_words() {
 # with a write) or a write statement in -c. Any other host is a shared
 # database, which keeps the global rule: Jet runs the SQL.
 check_psql() {
-  local a prev="" host="" file=0 sqlw=0 text
-  while [ $# -gt 0 ] && [ "$1" != -- ]; do
-    case "$1" in PGHOST=*) host="${1#PGHOST=}" ;; esac
-    shift
-  done
+  local a prev="" host="" file=0 sqlw=0 text h unknown=""
+  local -a hosts
+  # PGHOST set before psql, here or by an earlier `export PGHOST=`
+  local env_re='(^|[^[:alnum:]_])PGHOST=([^[:space:];&|]*)' pipe_re='(^|[^|])\|[^|;&'$'\n'']*(^|[[:space:]/])psql([[:space:]]|$)'
+  [[ "$filtered" =~ $env_re ]] && host="${BASH_REMATCH[2]}"
+  [[ "$filtered" =~ (^|[^[:alnum:]_])(PGSERVICE|PGHOSTADDR)= ]] && unknown="${BASH_REMATCH[2]}"
+  while [ $# -gt 0 ] && [ "$1" != -- ]; do shift; done
   shift
   text=" ${*//$SEP/ } "
   for a in "$@"; do
     a="${a//$SEP/ }"
-    case "$prev" in -h|--host) host="$a" ;; esac
+    case "$prev" in
+      -h|--host) host="$a" ;;
+      -c|--command|-v|--set|--variable) prev="$a"; continue ;;
+    esac
+    case "$a" in --dbname=*) a="${a#--dbname=}" ;; -d?*) a="${a#-d}" ;; esac
+    # the connection comes from a variable or $( ): no telling where it goes
+    [[ "$a" == *'$'* || "$a" == *"$SUBST"* ]] && unknown="$a"
     case "$a" in
       -f|--file|--file=*|-f?*) file=1 ;;
       --host=*) host="${a#--host=}" ;;
@@ -762,15 +799,25 @@ check_psql() {
       postgres://*|postgresql://*)
         host="${a#*://}"; host="${host%%/*}"; host="${host##*@}"
         [[ "$host" == \[* ]] && host="${host%%]*}]" || host="${host%%:*}" ;;
+      *service=*) unknown="$a" ;;
       *host=*) [[ "$a" =~ (^|[[:space:]])host=([^[:space:]]*) ]] && host="${BASH_REMATCH[2]}" ;;
     esac
     prev="$a"
   done
-  host="${host%,*}"
-  case "$host" in
-    ''|localhost|127.*|::1|'[::1]'|/*) ;;
-    *) flag ask "psql to $host, which is not a local database: SQL against a shared database is Jet's to run (hand over a read-only script)"; return ;;
-  esac
+  if [ -n "$unknown" ]; then
+    flag ask "psql to a database named by $unknown, which the guard can't read: SQL against a shared database is Jet's to run (hand over a read-only script)"
+    return
+  fi
+  # libpq tries every host of a comma list
+  IFS=, read -ra hosts <<<"$host"
+  for h in "${hosts[@]}"; do
+    case "$h" in
+      ''|localhost|127.*|::1|'[::1]'|/*) ;;
+      *) flag ask "psql to $h, which is not a local database: SQL against a shared database is Jet's to run (hand over a read-only script)"; return ;;
+    esac
+  done
+  # SQL piped in (`cat x.sql | psql`) is a script like `< file`
+  [[ "$filtered" =~ $pipe_re ]] && file=1
   local rd_re='[[:space:]]0?<[[:space:]]*[^<&([:space:]]'
   if [ $file = 1 ] || [ $sqlw = 1 ] || [[ "$text" =~ $rd_re ]] \
     || [[ "${text,,}" =~ (^|[^[:alnum:]_])(insert|update|delete|drop|truncate|alter|create)[[:space:]] ]]; then
@@ -787,7 +834,7 @@ kill_target_is_own() {
   [ "$t" = "${SUBST}jobs" ] && return 0
   if [[ "$t" == "${SUBST}pidfile:"* ]]; then
     pf="$(expand_vars "${t#"${SUBST}pidfile:"}")"
-    [[ "$pf" == *'$'* || "$pf" == *..* || "$pf" == *"$SEP"* ]] && return 1
+    [[ "$pf" == *'$'* || "$pf" == *..* || "$pf" == *"$SEP"* || "$pf" == *"$SUBST"* ]] && return 1
     scratch_text "$pf" && scratch_text "$(realpath -m -- "$pf" 2>/dev/null)"
     return
   fi
@@ -806,8 +853,13 @@ pkill_own_scratch() {
   done
   [ $f = 1 ] && [ -n "$pat" ] || return 1
   pat="$(expand_vars "$pat")"
-  [[ "$pat" == *[\\\$\*+?\(\)\[\]{}\|^]* || "$pat" == *..* || "$pat" == *"$SEP"* ]] && return 1
-  scratch_text "$pat"
+  [[ "$pat" == *[\\\$\*+?\(\)\[\]{}\|^]* || "$pat" == *..* || "$pat" == *"$SEP"* || "$pat" == *"$SUBST"* ]] && return 1
+  scratch_text "$pat" || return 1
+  # pkill matches the pattern anywhere in every command line, so it must
+  # name one session's file, not a root that holds every session's scratch
+  [[ "$pat" =~ ^/tmp/claude-[0-9]+/[^/]+/[^/]+/[^/]+ \
+    || "$pat" =~ ^/tmp/compound-engineering-[0-9]+/[^/]+/[^/]+ \
+    || "$pat" =~ ^$HOME/\.cleanroom/[^/]+/[^/]+ ]]
 }
 
 check_segment() {
@@ -1244,7 +1296,7 @@ drop_data_heredocs() {
         # check_psql reads this marker line
         [ $sql = 1 ] && [[ "${sqlbody,,}" =~ (^|[^[:alnum:]_])(insert|update|delete|drop|truncate|alter|create)[[:space:]] ]] \
           && printf 'psql --guard-sql-write\n'
-        [ $keep = 1 ] && printf '}\n'
+        [ $keep = 1 ] && printf ')\n'
         term="" body="" sqlbody=""
         continue
       fi
@@ -1280,9 +1332,9 @@ drop_data_heredocs() {
       [[ -n "$next" && "|$SHELLS_RE|ssh|" == *"|$next|"* ]] && keep=1
     done
     set +f
-    # a body a shell runs is a group of its own: an assignment in it stays in
-    # the child (find_scratch_vars reads the braces)
-    [ $keep = 1 ] && printf '{\n'
+    # a body a shell runs is a subshell: an assignment or cd in it stays in
+    # the child (find_scratch_vars and the cd_in_subshell check read the parentheses)
+    [ $keep = 1 ] && printf '(\n'
   done
   [ -n "$term" ] && [ $keep = 0 ] && [ $quoted = 0 ] && subst_spans "$body"
   return 0
