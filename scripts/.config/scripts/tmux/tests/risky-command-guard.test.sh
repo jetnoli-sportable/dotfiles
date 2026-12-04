@@ -810,6 +810,7 @@ expect ask   'git clean -fd .'
 expect ask   'git clean -fdx -- .'
 expect ask   'git checkout -- $(git diff --name-only)'
 expect ask   'git diff --name-only | xargs git checkout --'
+expect ask   'git checkout -f feat/x'
 rm -f "$OWN/wip.txt"
 
 # a main checkout that isn't the session's own: other sessions share it
@@ -821,6 +822,12 @@ expect ask   "git -C $R branch -D feat/review-keyboard-model-u7"
 expect ask   "cd $R && git restore wb-done-sweep.list"
 expect allow "git -C $R status --short"
 expect allow "cd $R && git log -1 && git diff"
+expect allow "git -C $R branch -d merged-branch"
+expect ask   "git -C $R branch --delete --force feat/old"
+expect allow "git -C $R clean -fdn"
+expect ask   "git -C $R clean -f sub"
+expect ask   "git --git-dir=$R/.git --work-tree=$R reset --hard"
+expect allow "cd $FIXTURE_HOME && git reset --hard"
 # ... but it is the coordinator's own when the session started there
 DECIDE_CWD="$R" DECIDE_PROJECT="$R" expect allow 'git checkout -- learnings.md && git pull --ff-only'
 DECIDE_CWD="$R" DECIDE_PROJECT="$R" expect allow 'git branch -D fix/review-full-view-comment-base'
@@ -836,6 +843,10 @@ echo wip > "$OTHER/wip.txt"
 expect ask   "cd $OTHER && git status --porcelain | wc -l && git reset -q --hard fd4128a8"
 rm -f "$OTHER/wip.txt"
 expect allow "cd $OTHER && git reset -q --hard fd4128a8"
+# the session that sits in a worktree is its own live owner
+BUSY_PANE="$(tmux -S "$SOCK" list-panes -t busy-session -F '#{pane_id}' 2>/dev/null)"
+TMUX="$SOCK,1,0" TMUX_PANE="$BUSY_PANE" expect allow "git -C $BUSY switch -q other-branch"
+TMUX="$SOCK,1,0" TMUX_PANE="$BUSY_PANE" expect ask   "git stash pop"
 # a directory the guard can't resolve
 expect ask   'cd "$wt" && git reset --hard origin/x'
 expect ask   'git -C "$(git rev-parse --show-toplevel)/../x" checkout -- .'
@@ -935,6 +946,10 @@ expect ask   'pkill -f /tmp/claude-1000/s'
 expect ask   'pkill -f /tmp/compound-engineering-1000/r'
 expect ask   'S=/tmp/claude-1000/$(echo); pkill -f $S'
 expect ask   'D=/tmp/claude-1000/$(basename "$X"); rm -rf $D'
+# an indexed assignment re-points the variable; a non-empty IFS splits it
+expect ask   'S=/tmp/claude-1000/s/x/scratchpad; S[0]=/; rm -rf $S/y'
+expect ask   'S=/tmp/claude-1000/s/x/scratchpad; IFS=/; rm -rf $S'
+expect allow 'S=/tmp/claude-1000/s/x/scratchpad; while IFS= read -r f; do echo "$f"; done < l; rm -rf $S/y'
 
 # psql against a local container: only writes ask (Jet, 2026-12-03)
 expect allow 'docker exec db psql -U postgres -d appdb -c "select count(*) from sessions"'
@@ -993,7 +1008,8 @@ unset DECIDE_CWD DECIDE_PROJECT
 # --- Edit/Write: settings.json and the top-level task files ---------------
 decide_edit() { # <tool> <file_path> -> deny|ask|allow
   local out
-  out="$(jq -n --arg t "$1" --arg p "$2" '{tool_name:$t, tool_input:{file_path:$p}}' \
+  out="$(jq -n --arg t "$1" --arg p "$2" --arg d "${EDIT_CWD:-}" \
+    '{tool_name:$t, tool_input:{file_path:$p}} + (if $d == "" then {} else {cwd:$d} end)' \
     | HOME="$FIXTURE_HOME" XDG_STATE_HOME="$FIXTURE_HOME/.local/state" timeout 10 "$GUARD")"
   if [ -z "$out" ]; then echo allow; else jq -r '.hookSpecificOutput.permissionDecision' <<<"$out"; fi
 }
@@ -1011,6 +1027,18 @@ expect_edit allow Edit      "$FIXTURE_HOME/.claude/settings.local.json"
 expect_edit allow Write     "$FIXTURE_HOME/code/repo/README.md"
 ln -s "$FIXTURE_HOME/code/tasks/repo--x.md" "$FIXTURE_HOME/link.md"
 expect_edit ask   Edit      "$FIXTURE_HOME/link.md"
+# relative and ~/ paths, a moved store, and what sits beside the task files
+EDIT_CWD="$FIXTURE_HOME/code/tasks" expect_edit ask Edit "repo--x.md"
+EDIT_CWD="$FIXTURE_HOME/.claude" expect_edit ask Write "./settings.json"
+# shellcheck disable=SC2088 # a literal ~/ is what Claude Code may send
+expect_edit ask   Edit      "~/.claude/settings.json"
+# shellcheck disable=SC2088
+expect_edit ask   Edit      "~/code/tasks/repo--x.md"
+expect_edit allow Edit      "$FIXTURE_HOME/code/tasks/README.txt"
+expect_edit allow Edit      "$FIXTURE_HOME/code/tasks/notes/today.md"
+mkdir -p "$FIXTURE_HOME/store"
+TASKS_DIR="$FIXTURE_HOME/store" expect_edit ask Edit "$FIXTURE_HOME/store/repo--y.md"
+TASKS_DIR="$FIXTURE_HOME/store" expect_edit allow Edit "$FIXTURE_HOME/code/tasks/repo--y.md"
 
 # --- fail-open / kill switch ---------------------------------------------
 out="$(printf 'not json' | HOME="$FIXTURE_HOME" XDG_STATE_HOME="$FIXTURE_HOME/.local/state" "$GUARD" 2>/dev/null)"

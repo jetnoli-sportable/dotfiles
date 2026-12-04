@@ -158,7 +158,7 @@ IFS=$'\037' read -r tool_name payload_cwd < <(printf '%s' "$payload" \
   || { echo "risky-command-guard: bad payload -- failing open" >&2; exit 0; }
 
 # Edit/Write: Claude Code's settings and the top-level task files. Agents
-# edited both unprompted (vetting-2026-12-03/gaps.md, section 6); the task
+# edited both unprompted (a replay of two weeks of agent calls, 2026-12-03); the task
 # files belong to the wb verbs, which keep the fields they own consistent.
 # Dossier files stay free.
 ask_out() {
@@ -234,6 +234,7 @@ declare -A WRAP_OPERANDS=([timeout]=1 [flock]=1 [taskset]=1)
 WRAP_RE="direnv|mise|asdf"
 for _w in "${!WRAP_SHORT[@]}"; do WRAP_RE+="|$_w"; done
 SHELLS_RE='bash|sh|zsh|dash|ksh'
+SQL_WRITE_RE='(^|[^[:alnum:]_])(insert|update|delete|drop|truncate|alter|create)[[:space:]]'
 # tmux subcommands that run (or type) a command, each with its options that
 # take a value; check_segment reads the table, process_quotes the names
 declare -A TMUX_RUN_VALS=(
@@ -442,6 +443,9 @@ declare -A SVARS=()
 REPOINT_WORDS='for|read|unset|local|declare|typeset|readonly|mapfile|readarray|getopts|printf'
 find_scratch_vars() {
   [ "$home_trusted" = 1 ] || return 0
+  # a non-empty IFS splits an unquoted $S into other targets
+  local ifs_re='(^|[^[:alnum:]_])IFS\+?=[^[:space:];&|]'
+  [[ "$filtered" =~ $ifs_re ]] && return 0
   local rest="$main_text" pre="" stmt sep prev=";" compound=0 w name val ok rp_re
   local -a words
   local st_re='^([^;&|'$'\n'']*)(&&|\|\||[;&|'$'\n''])?'
@@ -479,7 +483,7 @@ find_scratch_vars() {
 # assign_count NAME: how many `NAME=` or `NAME+=` the whole command holds
 assign_count() {
   local t="$filtered" n=0
-  while [[ "$t" =~ (^|[^[:alnum:]_\$])$1\+?=(.*) ]]; do n=$((n + 1)); t="${BASH_REMATCH[2]}"; done
+  while [[ "$t" =~ (^|[^[:alnum:]_\$])$1(\[[^]]*\])?\+?=(.*) ]]; do n=$((n + 1)); t="${BASH_REMATCH[3]}"; done
   printf '%s' "$n"
 }
 
@@ -554,7 +558,7 @@ track_cd() {
 
 # --- git: uncommitted work, and branches other sessions use (2026-12-03) ----
 # Destructive git rested only on the auto-mode classifier, which let the same
-# command through minutes after blocking it (vetting-2026-12-03/gaps.md). A
+# command through minutes after blocking it (seen in that replay). A
 # target is judged by whose it is: agent scratch and the session's own
 # worktree (the one Claude started in, CLAUDE_PROJECT_DIR) are the agent's;
 # a main checkout it didn't start in is shared; a sibling worktree is someone
@@ -820,7 +824,7 @@ check_psql() {
   [[ "$filtered" =~ $pipe_re ]] && file=1
   local rd_re='[[:space:]]0?<[[:space:]]*[^<&([:space:]]'
   if [ $file = 1 ] || [ $sqlw = 1 ] || [[ "$text" =~ $rd_re ]] \
-    || [[ "${text,,}" =~ (^|[^[:alnum:]_])(insert|update|delete|drop|truncate|alter|create)[[:space:]] ]]; then
+    || [[ "${text,,}" =~ $SQL_WRITE_RE ]]; then
     flag ask "psql runs a write script or statement (-f, < file, or INSERT/UPDATE/DELETE/DROP/TRUNCATE/ALTER/CREATE): writes are confirmed every time, read-only queries pass"
   fi
 }
@@ -1294,7 +1298,7 @@ drop_data_heredocs() {
         [ $keep = 0 ] && [ $quoted = 0 ] && subst_spans "$body"
         # a psql heredoc (also `docker exec -i db psql <<SQL`) that writes:
         # check_psql reads this marker line
-        [ $sql = 1 ] && [[ "${sqlbody,,}" =~ (^|[^[:alnum:]_])(insert|update|delete|drop|truncate|alter|create)[[:space:]] ]] \
+        [ $sql = 1 ] && [[ "${sqlbody,,}" =~ $SQL_WRITE_RE ]] \
           && printf 'psql --guard-sql-write\n'
         [ $keep = 1 ] && printf ')\n'
         term="" body="" sqlbody=""

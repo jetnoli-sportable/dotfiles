@@ -93,8 +93,9 @@ paths/vocabulary in the invocation prompt instead.
     `drop`, before `reset --hard`, `clean -f`, `checkout --`, `restore`,
     `switch`, `cherry-pick` or `branch -D` in a main checkout the session
     didn't start in or a worktree another tmux session is in, and before a
-    path-less discard of a dirty tree. The same script, on the
-    `Edit|Write|MultiEdit` matcher, asks before an edit of
+    path-less discard of a dirty tree. It asks before psql that writes, or
+    that reaches a host other than localhost or a local socket. The same
+    script, on the `Edit|Write|MultiEdit` matcher, asks before an edit of
     `~/.claude/settings.json` or a top-level task file.
     Added after a subagent's `tmux $S kill-server` (with `$S` empty) killed
     all 21 wb sessions on 2026-10-25; the script header has the full rule
