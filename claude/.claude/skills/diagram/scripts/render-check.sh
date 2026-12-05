@@ -24,8 +24,10 @@
 #          Not the snap chromium: a snap has its own /tmp and can't read
 #          hidden dirs, so it can't open a scratchpad file.
 # --no-sandbox is needed where AppArmor blocks Chromium's user-namespace
-# sandbox (Ubuntu 23.10+). It's safe here: the page is a local SVG we wrote,
-# rendered with no network.
+# sandbox (Ubuntu 23.10+). The SVG may come from any page an agent wrote, so
+# a Content-Security-Policy allows only inline styles and data: images, and
+# every request goes to a dead proxy: nothing in it runs or loads. (Turning
+# scripts off with --blink-settings stops headless --screenshot working.)
 set -euo pipefail
 
 in=${1:?usage: render-check.sh <in.svg> [out-dir]}
@@ -82,12 +84,14 @@ fi
 # instead of overflowing it.
 {
   printf '%s\n' '<!doctype html><meta charset="utf-8">' \
+    "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; img-src data:\">" \
     '<style>html,body{margin:0;background:#fff;color:#222}body>svg{display:block;width:100vw;height:100vh}</style>'
   printf '%s\n' "$body"
 } > "$html"
 
 rc=0
 "$chrome" --headless --no-sandbox --disable-gpu --hide-scrollbars \
+  --proxy-server=127.0.0.1:9 --proxy-bypass-list='<-loopback>' \
   --window-size=1400,1000 --screenshot="$png" "file://$html" >"$log" 2>&1 || rc=$?
 if [ "$rc" -ne 0 ]; then
   echo "render-check: renderer failed (exit $rc): $chrome" >&2

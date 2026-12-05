@@ -35,7 +35,7 @@ arrow.
 | Jet reads it on a page, up to ~15 boxes | Hand-written SVG (section 3) |
 | Kept in a repo | D2 source plus its rendered SVG (section 4) |
 | More than ~15 boxes, or generated from code | D2 or a generator (sections 4 and 5), embedded in the page if Jet reads it there |
-| A sequence of calls | D2 `shape: sequence_diagram` in a repo; SVG lifelines on a page |
+| A sequence of calls | D2 `shape: sequence-diagram` in a repo; SVG lifelines on a page |
 | A C4 model the repo maintains (`workspace.dsl` exists) | Structurizr (section 6) |
 
 Say the case, level and format in one line before drawing.
@@ -67,13 +67,19 @@ Say the case, level and format in one line before drawing.
    about five such collisions. Stop after two rounds; if it still doesn't
    read, the diagram has too many boxes for hand placement, so switch to D2.
 
+   A PostToolUse hook (`scripts/render-check-hook.sh`, when wired in
+   `settings.json`) runs this on every HTML or SVG file a session writes and
+   names the PNGs in its feedback. Read those too; the hook doesn't replace
+   looking.
+
    On exit 3 the script prints the one-time install command. Give that to
    Jet rather than running it, and say the diagram is unchecked. On exit 4,
    say the render failed and include the script's message.
 
 ## 4. D2
 
-Pinned to v0.7.2. Check for it with `command -v d2`. Write `<name>.d2`, then
+Pinned to v0.10.1. Check for it with `command -v d2`, and the version with
+`go version -m "$(command -v d2)"` (`d2 --version` can misreport it). Write `<name>.d2`, then
 render:
 
 ```bash
@@ -81,6 +87,8 @@ d2 --layout elk --theme 1 --dark-theme 200 --pad 20 <name>.d2 <name>.svg
 ```
 
 - Use `elk` for boxes and arrows; sequence diagrams ignore the layout.
+- Write `sequence-diagram`, not `sequence_diagram`: v0.10 warns that the
+  underscore form is legacy and goes in D2 1.0.
 - `--dark-theme` only switches the theme's own colours. A colour set in the
   D2 source doesn't adapt to dark mode, so highlight with `stroke-width` or
   `bold` rather than a fill.
@@ -96,7 +104,7 @@ unasked. Say it's missing and give the install command for the platform:
 
 | Platform | Install |
 |---|---|
-| Linux (Go 1.24+) | `go install oss.terrastruct.com/d2@v0.7.2` (lands in `$(go env GOPATH)/bin`, which must be on `PATH`) |
+| Linux (Go 1.21+) | `go install github.com/d2lang/d2@v0.10.1` (Go fetches the 1.27 toolchain it needs; lands in `$(go env GOPATH)/bin`, which must be on `PATH`) |
 | macOS | `brew install d2` |
 
 Meanwhile, for a page of up to ~15 boxes, draw hand-written SVG (section 3)

@@ -100,6 +100,13 @@ paths/vocabulary in the invocation prompt instead.
     Added after a subagent's `tmux $S kill-server` (with `$S` empty) killed
     all 21 wb sessions on 2026-10-25; the script header has the full rule
     list and kill-switch.
+  - a `PostToolUse` hook, `skills/diagram/scripts/render-check-hook.sh`, that
+    renders each diagram in an HTML page or SVG file a session writes (an
+    `<svg>` holding a `<text>`, at most three per file, with the page's own
+    `<style>` carried along) and hands the agent the PNG paths to read before
+    it shows the page. Most diagrams are drawn outside `/diagram`, so the
+    render check can't live only in that skill. It stays quiet when no
+    renderer is installed.
 
   Merge both blocks into your real, untracked `~/.claude/settings.json` by
   hand — this file is reference only, never auto-merged.
