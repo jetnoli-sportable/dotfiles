@@ -87,10 +87,35 @@ unchanged.
   `/wb-resume` never shells out to it — if the worktree/session
   themselves are gone, run `wb resume <task>` first to get a live
   session back, then `/wb-resume` applies once you're in it.
+- **Why the shared name is kept.** The collision was already there when the
+  skill was written, and it was kept on purpose. The "Naming collision to
+  resolve, not conflate" note in `~/code/tasks/dotfiles--feat-self-handoff.md`
+  records the choice. `wb resume <task>` works at the infra level and has its
+  own tests in `scripts/.config/scripts/tmux/tests/wb-resume.test.sh`.
+  `/wb-resume` works at the conversation level and only re-reads context.
 - **Doesn't detect drift with certainty.** The gap check catches
   automatic `wb pause`/`wb done`/`wb resume` entries and an eyeballed
   read of `## Plan`/`decisions/`/status — it isn't a diff against every
   possible out-of-band edit.
+
+## Where the formats are defined
+
+- `~/code/tasks/README.md`, section "Task body", documents the `## Handoffs`
+  convention the skill relies on. The task file keeps only the newest entry,
+  and older entries are files in the dossier's `handoffs/`. Each entry is a
+  terse `(auto)` stamp or a rich `wb-save` entry.
+- The "Compose the entry" section of `claude/.claude/skills/wb-save/SKILL.md`
+  says when `/wb-save` writes a ` ```run ` block after `**Next:**`. The block
+  makes the intended action explicit and machine-readable. It does not change
+  the gap check. The skill runs a directive by itself only on the no-gap path.
+  Across a gap, it quotes the directive as part of the plan and waits for
+  confirmation.
+- Only `/wb-save` and `wb.sh`'s automatic stamps write `## Handoffs`. A plan
+  change that comes out of a resume conversation goes through a fresh
+  `/wb-save`.
+- `/wb-save` is the first half of the save, clear, resume pair. Its own skill
+  file describes it. `/wb-resume` is the half that reads the snapshot and then
+  acts on it, instead of only orienting.
 
 ## Next steps / reverting
 

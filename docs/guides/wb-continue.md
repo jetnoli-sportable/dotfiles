@@ -163,7 +163,8 @@ before then:
 
 - background work is running (monitors don't count);
 - a scheduled job is pending;
-- a `/decide` surface is open for the task;
+- a `/decide` surface is open for the task (so its answers never arrive at a
+  session that no longer exists; the session saves and arms as usual);
 - a new turn started, or there's text or a dialog on the input line.
 
 A release (<kbd>c</kbd>, <kbd>C</kbd>, <kbd>prefix</kbd> <kbd>y</kbd>) that only
@@ -201,7 +202,10 @@ still refuses when files or the branch moved.
 The pick-up's last line, `Picked up the save of <time> (<request id>); carrying
 out: …`, is the line the fresh Claude prints first. When the saving session
 passed its next step in plain words, the pick-up labels that as its summary and
-points at the entry's **Next:**, which holds the whole plan.
+points at the entry's **Next:**, which holds the whole plan. This is why the
+saving session passes nothing on stdin, or the whole plan, never a one-line
+summary. The fresh Claude carries out only the command it receives, so a summary
+would drop the rest of the plan.
 
 A restart is **refused**, and the save is left untouched, when the save entry
 changed, a newer Handoffs entry landed, the branch moved, or the working tree
@@ -339,5 +343,6 @@ Known gaps, one line each; a gap reopens only on an incident:
 - Pairs with [`/wb-save`](wb-save.html) (save and stay) and
   [`/wb-resume`](wb-resume.html) (pick up by hand after a `/clear`). The fresh
   Claude runs `/wb-continue-pickup`.
+- The design is in `docs/plans/2026-11-15-1125-feat-wb-continue-plan.md`.
 - To revert: `touch ~/.local/state/wb/disable-continue`, or remove the
   `wb-continue-hook` plugin link from `~/.claude/skills/` and restart Claude.
