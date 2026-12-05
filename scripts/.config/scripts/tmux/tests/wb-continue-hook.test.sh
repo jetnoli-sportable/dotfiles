@@ -15,7 +15,7 @@ WB="$SELF_DIR/wb.sh"
 HOOK="${HOOK:-$SELF_DIR/wb-continue-hook.sh}"
 PAYLOADS="$SELF_DIR/tests/fixtures/hook-payloads"
 FIX="$(mktemp -d -t wb-continue-hook.XXXXXX)"
-SOCK="wb-continue-hook-test-sock"
+SOCK="wb-continue-hook-test-sock-$$" # per run: concurrent runs must not share a tmux server
 REAL_TMUX="$(command -v tmux)"
 REAL_BASH="$(command -v bash)"
 
