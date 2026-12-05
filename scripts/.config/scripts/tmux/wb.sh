@@ -5701,7 +5701,6 @@ _wb_status_icon_vars() {
 
 # wb_session_urgency <session> — "<rank>\t<icon_label>\t<target>\t<count>" for
 # the most-urgent claude pane in <session>, or the "no agent" default.
-# Inside a render the answer comes from the prefetch (_wb_with_prefetch).
 wb_session_urgency() {
   local rows count rank target status task
   if [ -n "${_WB_PF:-}" ]; then
@@ -5746,9 +5745,8 @@ wb_agent_subrows() {
 }
 
 # _wb_with_prefetch <cmd> [args]... — run <cmd> with the live tab's render
-# caches filled: ONE pane scan and ONE task-file awk for the whole render,
-# where each row used to ask tmux for its own session's panes and awk its
-# own task file (about 15 processes a row). The caches are locals here, so
+# caches filled: ONE pane scan and ONE task-file awk for the whole render.
+# The caches are locals here, so
 # dynamic scoping hands them to everything <cmd> calls, process
 # substitutions included, and nothing outlives the render. Already inside
 # one (collect_combined_rows calls collect_live_rows), it just runs <cmd>.
@@ -5772,8 +5770,7 @@ _wb_render_prefetch() {
   local line s panes
   mapfile -t _WB_PF_TABLE < <(wb_session_table)
 
-  # tmux_claude_panes unscoped lists every session's panes in one tmux call.
-  # Each order is one sort over all of them: sorting the whole set orders
+  # Each order is one sort over all sessions' panes: sorting the whole set orders
   # any one session's rows exactly as sorting that session alone would.
   # tmux keeps ':' out of session names, so the target's last ':' ends it.
   panes="$(tmux_claude_panes)"
