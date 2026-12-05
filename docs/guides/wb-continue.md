@@ -4,7 +4,7 @@ status: current
 tile: Save and carry on in a fresh context, without visiting the pane to type /clear and /wb-resume.
 group: skills
 kind: guide
-updated: 2026-12-02
+updated: 2026-12-05
 ---
 
 ## Overview
@@ -22,7 +22,7 @@ means: save, restart this pane with a fresh Claude, and do this. It runs
 `/wb-save`'s procedure, then asks for a restart. When the turn ends, the
 wb-continue Stop hook checks that nothing is still running and restarts the same
 pane with a fresh Claude. That Claude is handed the save through
-`/wb-resume --continue`, which a script checks: it is exactly the save that asked
+`/wb-continue-pickup`, which a script checks: it is exactly the save that asked
 for the restart, nothing newer landed, and the branch and working tree haven't
 moved since.
 
@@ -237,6 +237,27 @@ A pane at a plain shell is free to restart only when that shell has no child pro
 a script, a loop or a background job in it blocks the release ("a command is still
 running in the pane's shell"). Text typed after a bare shell prompt is not detected.
 
+## How the fresh Claude picks up the save
+
+The hook types `/wb-continue-pickup <request-id>` as the fresh Claude's first
+prompt. That skill holds only the pick-up, so a restart loads about 3 KB of
+skill text and not the 23 KB of `/wb-resume`.
+
+The skill runs `wb continue pickup <request-id>` once and acts only on what it
+prints: the frozen save entry and the one command to carry out. The script, not
+the skill, checks that this session is the one the restart started, that the
+save is unchanged and still the newest, and that the branch and working tree
+haven't moved. It writes one `wb continue (auto)` line to Handoffs naming the
+old session. The skill relays a refusal in one line, and a plain `/wb-resume`
+then reads the task file as usual.
+
+**The fallback.** The hook script is live as soon as its change merges, and the
+skill directory appears only when stow next runs. So the hook types the new
+prompt only when `~/.claude/skills/wb-continue-pickup/SKILL.md` exists.
+Otherwise it types `/wb-resume --continue <request-id>`, and step 0 of
+`/wb-resume` runs the same pick-up. A release accepts either prompt as the
+launch prompt when it checks whether you used the restarted session.
+
 ## Output you missed
 
 A restart takes the old session's last replies off the screen. Gaining and
@@ -258,7 +279,8 @@ start.
 | `wb continue arm [--decline] [<task>]` | What `/wb-continue` runs: records the request and picks its row |
 | `wb continue status [<task>]` / `drop [<task>]` | Show or remove the task's request |
 | `wb continue release <task> \| --all \| --pane <pane>` | Your release: the same checks, then the restart (picker <kbd>c</kbd>/<kbd>C</kbd>, <kbd>prefix</kbd> <kbd>y</kbd>) |
-| `wb continue pickup <request-id>` | Run by the fresh Claude through `/wb-resume --continue`; single use |
+| `wb continue pickup <request-id>` | Run by the fresh Claude through `/wb-continue-pickup`; single use |
+| `/wb-continue-pickup <request-id>` | The skill the restart types as the fresh Claude's first prompt. Typed only |
 | `~/.local/state/wb/continue/<task>/` | The request: a frozen copy of the save entry, the instruction, the branch tip and working-tree hash at save time |
 | `~/.local/state/wb/continue.log` | One line per change: `<time> wbc event=… stem=… id=… state=… reason="…"` |
 | `~/.local/state/wb/continue/run/<task>` | The run marker: exists only while a run is open |
@@ -303,7 +325,7 @@ did before): `touch ~/.local/state/wb/disable-continue`.
 ## Next steps / reverting
 
 - Pairs with [`/wb-save`](wb-save.html) (save and stay) and
-  [`/wb-resume`](wb-resume.html), whose `--continue` mode is what the fresh
-  Claude runs.
+  [`/wb-resume`](wb-resume.html) (pick up by hand after a `/clear`). The fresh
+  Claude runs `/wb-continue-pickup`.
 - To revert: `touch ~/.local/state/wb/disable-continue`, or remove the
   `wb-continue-hook` plugin link from `~/.claude/skills/` and restart Claude.
