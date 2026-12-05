@@ -36,6 +36,8 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 mkdir -p "$HOME" "$XDG_STATE_HOME/wb" "$CODE_DIR" "$TASKS_DIR" "$FIX/bin" "$FIX/zdot" "$WB_CONTINUE_SESSIONS_DIR"
 unset TMUX TMUX_PANE CLAUDE_CODE_SESSION_ID CLAUDE_CODE_ENTRYPOINT CLAUDE_CODE_SESSION_ATTENDED WBC_TRANSCRIPT
+mkdir -p "$HOME/.claude/skills/wb-continue-pickup"
+: >"$HOME/.claude/skills/wb-continue-pickup/SKILL.md"
 
 TMUX_LOG="$FIX/tmux.log"
 : >"$TMUX_LOG"
@@ -69,7 +71,8 @@ sid=""; prev=""; last=""
 for a in "\$@"; do [ "\$prev" = --session-id ] && sid="\$a"; prev="\$a"; last="\$a"; done
 case "\$(cat "$FIX/claude-mode" 2>/dev/null)" in
   pickup)
-    CLAUDE_CODE_SESSION_ID="\$sid" bash "$WB" continue pickup "\${last#/wb-resume --continue }" > "$FIX/claude-pickup-\$n.out" 2>&1
+    id="\${last#/wb-resume --continue }"; id="\${id#/wb-continue-pickup }"
+    CLAUDE_CODE_SESSION_ID="\$sid" bash "$WB" continue pickup "\$id" > "$FIX/claude-pickup-\$n.out" 2>&1
     printf '{"sessionId":"%s","pid":%s}\n' "\$sid" "\$\$" > "\$WB_CONTINUE_SESSIONS_DIR/\$\$.json"
     exec sleep 600 ;;
 esac
@@ -153,16 +156,16 @@ P1="$(tm list-panes -t launch1 -F '#{pane_id}')"
 wait_cmd "$P1" '^zsh$' 10
 assert_eq "the pane starts a zsh" 0 "$?"
 sleep 1 # zsh finishes its startup (zle) before the line goes in, as after a respawn
-LAUNCH='claude --session-id 11111111-2222-3333-4444-555555555555 --model claude-opus-5-5 --effort medium --permission-mode acceptEdits "/wb-resume --continue proj--s1@abcd1234"'
+LAUNCH='claude --session-id 11111111-2222-3333-4444-555555555555 --model claude-opus-5-5 --effort medium --permission-mode acceptEdits "/wb-continue-pickup proj--s1@abcd1234"'
 tm send-keys -t "$P1" C-u
 tm send-keys -t "$P1" -l "$LAUNCH"
 tm send-keys -t "$P1" Enter
 wait_file "$FIX/claude-argv-1" 10
 assert_eq "the stub claude ran" 0 "$?"
 assert_eq "its argv: session id, model, effort, permission mode, one prompt argument" \
-  "--session-id 11111111-2222-3333-4444-555555555555 --model claude-opus-5-5 --effort medium --permission-mode acceptEdits /wb-resume --continue proj--s1@abcd1234" \
+  "--session-id 11111111-2222-3333-4444-555555555555 --model claude-opus-5-5 --effort medium --permission-mode acceptEdits /wb-continue-pickup proj--s1@abcd1234" \
   "$(tr '\n' ' ' <"$FIX/claude-argv-1" | sed 's/ $//')"
-assert_eq "the prompt reached claude as ONE argument (quoting kept)" 1 "$(/usr/bin/grep -c '^/wb-resume --continue proj--s1@abcd1234$' "$FIX/claude-argv-1")"
+assert_eq "the prompt reached claude as ONE argument (quoting kept)" 1 "$(/usr/bin/grep -c '^/wb-continue-pickup proj--s1@abcd1234$' "$FIX/claude-argv-1")"
 assert "through the wrapper: systemd-run --scope with a wb-agent unit" '^--scope$' "$(cat "$FIX/systemd-run.argv")"
 assert "scope arguments: --user, --collect, the unit name and the memory caps" 'wb-agent-launch1-' "$(cat "$FIX/systemd-run.argv")"
 assert "scope arguments: MemoryHigh and MemoryMax" 'MemoryHigh=.*' "$(cat "$FIX/systemd-run.argv")"
@@ -229,7 +232,7 @@ else
   echo "FAIL - the first key was sent only ${GAP_MS} ms after the respawn; the wait loop did not hold"
   fail=1
 fi
-assert "the stub claude got the request id" "/wb-resume --continue $ID" "$(cat "$FIX/claude-argv-1")"
+assert "the stub claude got the request id" "/wb-continue-pickup $ID" "$(cat "$FIX/claude-argv-1")"
 assert "through the wrapper: a systemd scope" '^--scope$' "$(cat "$FIX/systemd-run.argv")"
 tm kill-session -t late
 
