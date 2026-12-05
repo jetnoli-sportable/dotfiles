@@ -250,12 +250,13 @@ _wbc_last_opener() {
 }
 
 # _wbc_typed_since <transcript> <epoch> — 0 when a person typed a prompt stamped
-# later than <epoch> anywhere in the transcript (a queued_command attachment
+# in <epoch>'s second or later anywhere in the transcript (a queued_command attachment
 # with a human origin is one typed while a turn ran), 1 when not, 2 when the
 # transcript or the epoch cannot be read. Messages from other sessions, task
 # notifications and scheduled prompts never count; neither does a line with no
-# readable stamp. The save's `created` is written during the save turn, after
-# its own prompt, so that prompt never counts.
+# readable stamp. The save's `created` is written during the save turn, at
+# least a model round-trip after its own prompt, so that prompt never counts;
+# a prompt queued in created's own second does.
 _wbc_typed_since() {
   local out
   [ -r "$1" ] && [[ "$2" =~ ^[0-9]+$ ]] || return 2
@@ -264,7 +265,7 @@ _wbc_typed_since() {
         | select((.type == "user" and .turnOrigin == "human" and .origin.kind? == "human")
             or (.type == "attachment" and .attachment.type? == "queued_command" and .attachment.origin.kind? == "human"))
         | (.timestamp // "") | strings | sub("\\.[0-9]+Z$"; "Z") | try fromdateiso8601 catch empty
-        | select(. > $since); true)' 2>/dev/null)"
+        | select(. >= $since); true)' 2>/dev/null)"
   case "$out" in true) return 0 ;; false) return 1 ;; *) return 2 ;; esac
 }
 

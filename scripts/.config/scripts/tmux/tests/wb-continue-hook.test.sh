@@ -1900,6 +1900,18 @@ wait_gone "$STEM" 15
 assert_eq "... and picked up" 0 "$?"
 end_case
 
+new_case
+stage_req
+stop_server
+BGALL="not released: background work is still running \\(make run\\); release this task on its own to restart anyway"
+assert "release --all: waits on the server and names it" "$BGALL" "$(wbc_release --all 2>&1)"
+assert_eq "... and opens no window" "" "$(wbc_get "$STEM" bg_wait)"
+wbc_release "$(tf "$STEM")" >/dev/null 2>&1
+assert "release --all within 60 s of a named wait: still waits" "$BGALL" "$(wbc_release --all 2>&1)"
+refute "... nothing respawned" 'respawn-pane' "$(tlog)"
+assert_eq "... still ready" ready "$(state_of "$STEM")"
+end_case
+
 new_live_case
 arm_req ""
 stop_server

@@ -6616,7 +6616,9 @@ _continue_release() {
   if [ "${1:-}" != --all ] && [ ! -f "${1:-}" ]; then return 0; fi
   out="$(wbc_release "$@" 2>&1)" || true
   [ -n "$out" ] || return 0
-  if [ -n "${TMUX:-}" ]; then tmux display-message -d 6000 "$(printf '%s\n' "$out" | head -n 3 | tr '\n' '|')" 2>/dev/null || true
+  # tmux expands #(cmd) and #{..} in display-message text, and a reason can
+  # carry a background task's command: double every # so it is shown, never run.
+  if [ -n "${TMUX:-}" ]; then tmux display-message -d 6000 "$(printf '%s\n' "${out//#/##}" | head -n 3 | tr '\n' '|')" 2>/dev/null || true
   else printf '%s\n' "$out" >&2; fi
 }
 

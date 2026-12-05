@@ -729,14 +729,21 @@ wbch_helper() {
 # waits on every press. Background work alone waits once: the first press names
 # it and stamps bg_wait, and a press within 60 s of that returns 0 so the other
 # checks decide (the respawn ends the old Claude and its background tasks). A
-# snapshot with no last_cron (written before it existed) just waits.
+# snapshot with no last_cron (written before it existed) just waits. A release
+# of every task (`cmd`: --all, the picker's C) never goes past background work:
+# its message is cut to three lines, so Jet may not have seen the names.
 wbch_release_busy() {
-  local stem="$1" cron at names now id
+  local stem="$1" need="${2:-any}" cron at names now id
   id="$(wbc_get "$stem" id)"
   cron="$(wbc_get "$stem" last_cron)"
   if [ "$cron" != 0 ]; then
     if [ "$cron" = 1 ]; then echo "a scheduled job is pending"
     else echo "background work or a scheduled job was still running at the last turn end"; fi
+    return 1
+  fi
+  names="$(wbc_get "$stem" bg_tasks)"
+  if [ "$need" = cmd ]; then
+    echo "background work is still running${names:+ ($names)}; release this task on its own to restart anyway"
     return 1
   fi
   now="$EPOCHSECONDS"
@@ -746,18 +753,17 @@ wbch_release_busy() {
   [ "$(wbc_get "$stem" id)" != "$id" ] ||
     wbc_set snapshot "$stem" "$(wbc_get "$stem" state)" "$(wbc_get "$stem" reason)" "bg_wait=$now"
   _wbc_unlock "$stem"
-  names="$(wbc_get "$stem" bg_tasks)"
   echo "background work is still running${names:+ ($names)}; release again within 60 s to restart anyway; the restart stops the running work"
   return 1
 }
 
-# wbch_release_check <stem> — the KTD8 checks, in order, before anything is
+# wbch_release_check <stem> [any|cmd] — the KTD8 checks, in order, before anything is
 # ended. Prints the reason and returns 1 when the request stays as it is (busy,
 # a turn in progress, text on the input line, a /decide surface, the session is
 # not there), 2 when the save itself no longer holds (drift, or the session kept
 # working after it: the request is refused). Reuses the helper's own input-line, drift and pane-Claude checks.
 wbch_release_check() {
-  local stem="$1" pane tsess tf busy stop nsid="" tsc used=1 typed_rc=1
+  local stem="$1" need="${2:-any}" pane tsess tf busy stop nsid="" tsc used=1 typed_rc=1
   nsid="$(wbc_get "$stem" new_session_id)"
   pane="$(wbc_get "$stem" pane)"
   tf="$(wbc_get "$stem" task_file)"
@@ -794,7 +800,7 @@ wbch_release_check() {
     return 1
   fi
   if [ "$busy" != 0 ]; then
-    wbch_release_busy "$stem" || return 1
+    wbch_release_busy "$stem" "$need" || return 1
   fi
   if [ -n "$(tmux show -pv -t "$pane" @claude_working 2>/dev/null)" ]; then
     echo "a turn is in progress"
@@ -846,7 +852,7 @@ wbch_release_one() {
   if [ "$need" = cmd ] && [ -z "$(wbc_get "$stem" command)" ]; then return 2; fi
   id="$(wbc_get "$stem" id)"
   WBCH_PANE="$(wbc_get "$stem" pane)"
-  reason="$(wbch_release_check "$stem")" && rc=0 || rc=$?
+  reason="$(wbch_release_check "$stem" "$need")" && rc=0 || rc=$?
   if [ "$rc" = 1 ]; then
     wb_continue_log release-wait "$stem" "$id" "$state" "not released: $reason"
     # A request whose session is gone is a leftover: its pane id may now be

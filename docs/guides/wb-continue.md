@@ -176,7 +176,9 @@ A release that waits only on background work names it: "background work is still
 running (make run); release again within 60 s to restart anyway; the restart stops
 the running work". A second release of the same request within 60 seconds goes past
 the background work and runs every other check as usual; after 60 seconds the next
-release waits again and opens a new window. When the work finishes on its own, a
+release waits again and opens a new window. Releasing every task at once
+(`release --all`, the picker's C) never goes past background work: its message is
+cut to three lines, so press c on the row itself. When the work finishes on its own, a
 release goes through on the same save. A pending scheduled job is different: the
 release waits on it every time ("a scheduled job is pending"). Automatic restarts
 always wait on both.
@@ -285,6 +287,18 @@ did before): `touch ~/.local/state/wb/disable-continue`.
   longer exists. The sender's own task file still records the decision.
 - **The input-line check reads Claude's screen.** If Claude Code changes its
   prompt glyph, every restart waits (it fails closed) until the check is updated.
+- **Turns nobody typed are dropped without a word.** A turn opened by another
+  session's message, a task notification or a cron doesn't make a save stale. Work
+  such a turn did outside git (a task-store write outside Handoffs, a post, a
+  decision made in conversation) is lost on restart, and the release doesn't say how
+  many such turns it dropped.
+- **A second release also covers background work started after the first.** The
+  60-second window doesn't compare the task names, so a task that started between
+  the two presses is stopped without being named.
+- **A re-release after a failed restart skips the typed-prompt check** once the old
+  Claude has left the pane. If you resumed the old session by hand, typed there and
+  exited, the release restarts from the old save; only the git drift check stands
+  in the way.
 
 ## Next steps / reverting
 
