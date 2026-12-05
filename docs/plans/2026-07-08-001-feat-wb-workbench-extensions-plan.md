@@ -25,7 +25,7 @@ single view of live + deferred + parked work beyond the interim
 plain-text `wb board` (`/board`); and no detection when the task store
 silently drifts from actual git state (`wb reconcile`). All four were
 scoped this session via decision-buffer rounds, grounded in real evidence
-(a drift scan of `be--monorepo` found 4 orphaned worktrees, one a likely
+(a drift scan of `be--api` found 4 orphaned worktrees, one a likely
 duplicate).
 
 ---
@@ -637,7 +637,7 @@ pick (R20):
 ```markdown
 - [x] merge with task
   - [ ] survivor: this finding (new stub)
-  - [x] survivor: `be--monorepo--sfb-988.md` (existing)   <!-- pre-checked default -->
+  - [x] survivor: `be--api--abc-988.md` (existing)   <!-- pre-checked default -->
 ```
 
 On re-invocation with `--apply` (or equivalent), parse checked boxes and
@@ -686,9 +686,9 @@ the "create a task" action's frontmatter seeding.
 
 **Verification:** `bash scripts/.config/scripts/tmux/tests/wb-reconcile.test.sh`
 passes (full suite, detection + review + actions); manually run the full
-cycle once against the real `be--monorepo` fixtures found this session
-(`fix/sfb-1046-byid-gates`, `refactor/state-management`,
-`fix/sfb-985-pitch-map-regression`, `fix/sfb-988-af-sprints`) and confirm
+cycle once against the real `be--api` fixtures found this session
+(`fix/abc-1046-gates`, `refactor/state-management`,
+`fix/abc-985-map-regression`, `fix/abc-988-sprints`) and confirm
 the report matches the findings already documented in
 `docs/roadmap-wb-reconcile.md`.
 

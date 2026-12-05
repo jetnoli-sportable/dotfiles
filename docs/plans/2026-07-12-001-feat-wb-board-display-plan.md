@@ -337,7 +337,7 @@ All paths under `scripts/.config/scripts/tmux/` unless otherwise shown; `~/code/
   - Covers AE7. `path: work,review` row → ideate/brainstorm/plan cells render the n/a glyph, not pending.
   - Stage cell for a done plan links to the plan doc; work cell links to the PR URL when `pr_info` is stubbed; branch-only doc (worktree gone, unmerged) renders unlinked glyph with tooltip.
   - Deps column: blocked fixture shows `⛔ 1` with blocker name + status in `title=`; its blocker shows `→ 1`; dep-free rows show `—`.
-  - be--monorepo scenario: a fixture repo literally named `be--monorepo` with task `be--monorepo--sfb-988` renders its Pipeline row with the right repo cell, anchor, and stage states — the `--` in the repo name must not corrupt stem/anchor/family handling anywhere in the row.
+  - be--api scenario: a fixture repo literally named `be--api` with task `be--api--abc-988` renders its Pipeline row with the right repo cell, anchor, and stage states — the `--` in the repo name must not corrupt stem/anchor/family handling anywhere in the row.
   - Untracked worktree rows absent from Pipeline, still present in All/Unclassified.
   - Panel-count and highlight-rule count assertions updated and passing.
 - **Verification:** board-html suite all-pass; manual `wb board --html` shows the Pipeline tab first with real-store rows matching the mockup's shape.
@@ -374,7 +374,7 @@ All paths under `scripts/.config/scripts/tmux/` unless otherwise shown; `~/code/
   - Repo × family AND composition: generated hide rules stay independent per group (no combined-selector explosion), panel count still 13.
   - Empty intersection: a fixture combination with zero matching rows in one panel emits the reveal rule for that panel's pre-rendered empty-state div.
   - `:target`-wins override rule present, so a filter-hidden card still reveals when anchored.
-  - be--monorepo repo-filter option: id/value derived from the `--`-bearing repo name is a valid, collision-free HTML id.
+  - be--api repo-filter option: id/value derived from the `--`-bearing repo name is a valid, collision-free HTML id.
   - Window control renders as the segmented control in the header, separate from the tab row (structural assert on header markup).
   - A checked non-All repo option toggles its selection span in the collapsed dropdown summary (`Repo: <name> ▾`).
 - **Verification:** board-html suite all-pass; manual check in a browser: selecting a repo narrows table + cards on every tab, family filter stacks on top, Key Findings never changes.
@@ -424,7 +424,7 @@ All paths under `scripts/.config/scripts/tmux/` unless otherwise shown; `~/code/
 |---|---|---|
 | Lifecycle detection | `bash scripts/.config/scripts/tmux/tests/wb-lifecycle.test.sh` | U1, U2 (R1-R8, R27; AE1-AE3, AE7, AE8) |
 | Creation flags | `bash scripts/.config/scripts/tmux/tests/wb-new.test.sh` | U3 (R5, R19) |
-| Board render | `bash scripts/.config/scripts/tmux/tests/wb-board-html.test.sh` | U4-U7, U9 (R9-R22, R26, R28; AE4-AE6, AE9; be--monorepo row) |
+| Board render | `bash scripts/.config/scripts/tmux/tests/wb-board-html.test.sh` | U4-U7, U9 (R9-R22, R26, R28; AE4-AE6, AE9; be--api row) |
 | Regression | `bash scripts/.config/scripts/tmux/tests/wb-board.test.sh`, `wb-schema.test.sh`, `wb-parent-child.test.sh` | plain-text `wb board` and existing schema/rollup behavior unchanged |
 | Sandboxed suite | `docker build -t wb-tests -f scripts/.config/scripts/tmux/tests/Dockerfile .` then `docker run --rm -v "$(pwd)":/repo:ro -w /repo wb-tests` | whole suite in the no-`~/code`, no-`gh`, no-`jq` sandbox (stub `gh`-dependent paths by function redefinition; keep Key Findings `jq`-free) |
 | Live smoke | `wb board --html` against the real store; open `logs/board.html` | Pipeline tab, steppers, filters, Key Findings on real data; done tasks (worktrees gone) show real history |

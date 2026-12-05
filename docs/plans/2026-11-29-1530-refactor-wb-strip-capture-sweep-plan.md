@@ -137,7 +137,7 @@ The sweep ran a headless Claude pass after every Stop to find decisions nobody r
 - **Files:** none in the repo. It touches `~/.local/state/wb/disable-capture` and the drafts under `~/.local/state/wb/capture/shelved/`.
 - **Approach:**
   1. Create the kill-switch file `~/.local/state/wb/disable-capture`, which stops the live sweep from shelving more drafts. Removing the file undoes it.
-  2. Settle each remaining draft. At review time there were three, all under `be--monorepo--spike-port-post-processor-to-metric-server` (15:10 and 15:32 on 29 Nov). Use the same approach as the 29 Nov pass: record the real decisions with `wb append … Decisions && wb-capture.sh accept --task <stem> <path>`, and dismiss the rest with `wb-capture.sh dismiss --task <stem> <path>`.
+  2. Settle each remaining draft. At review time there were three, all under `be--api--spike-port-processor` (15:10 and 15:32 on 29 Nov). Use the same approach as the 29 Nov pass: record the real decisions with `wb append … Decisions && wb-capture.sh accept --task <stem> <path>`, and dismiss the rest with `wb-capture.sh dismiss --task <stem> <path>`.
 - **Test expectation:** none, as this is a one-off state operation.
 - **Verification:** `find ~/.local/state/wb/capture/shelved -type f -name '*.md'` prints nothing just before merge.
 

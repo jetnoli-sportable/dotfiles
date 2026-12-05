@@ -52,7 +52,7 @@ from cold.
 
 ## Dry-run findings — 2026-07-10 (the flow run by hand, single-target)
 
-A `be--monorepo` session ran the exact single-target flow `/handoff` is
+A `be--api` session ran the exact single-target flow `/handoff` is
 meant to automate, **by hand** — not a test of `/handoff` (it doesn't
 exist yet), but doing manually what it's supposed to do: mid-conversation,
 a clearly-standalone piece of follow-up work (a flaky test root-caused in
@@ -107,7 +107,7 @@ that were still open.
    bootstrap only copies gitignored files named by a repo's
    `.worktree-bootstrap` manifest, falling back to root `.env*` files
    when there's no manifest (`wb_bootstrap`, `wb.sh:136-157`). A repo
-   with neither — `be--monorepo`'s `config.hjson` at root and
+   with neither — `be--api`'s `config.hjson` at root and
    `apps/metrics_server/config.hjson` — gets **silently skipped**, and
    the dry run had to copy them by hand. Fix lives in that repo (add the
    manifest); tracked as its own roadmap line item so it isn't painfully

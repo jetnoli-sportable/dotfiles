@@ -27,7 +27,7 @@ execution: code
 
 ### Problem Frame
 
-On 2026-10-26, `/close-out` in the SFB-1338 averages session reported "no live family session" while two family sessions were live. The PR-merge notice had to be relayed by hand.
+On 2026-10-26, `/close-out` in the ABC-1338 session reported "no live family session" while two family sessions were live. The PR-merge notice had to be relayed by hand.
 
 Two rules in `/wb-decide` step 6 dropped them:
 
@@ -62,7 +62,7 @@ The same day, `wb done` on the averages task said its parent could be closed. Th
 ### Key Technical Decisions
 
 - KTD1. **`wb` resolves the SendMessage name from the session registry.** For each family tmux session, read `~/.claude/sessions/*.json` (overridable with `CLAUDE_SESSIONS_DIR`, the same variable `claude-reply-log.sh` uses). Keep entries whose `tmux` value ends in `.<pane_id>` for one of that session's panes (`tmux list-panes -s`) and whose `pid` passes `kill -0`, and print each entry's `name`. The join is on the pane id, as in `pane_session`, because Claude Code writes the `tmux` field once at startup and the picker's `r` binding can rename a session later, while pane ids survive renames. (session-settled: user-approved — chosen over matching ListAgents names against the worktree folder name, which collides when two panes share a worktree, breaks after `/rename`, and can't predict the random 2-character suffix; and over using the registry only as a fallback when ListAgents lacks the tmux field, which keeps two code paths for one answer.) Governs R1, R4.
-- KTD2. **`shell` rows are messaged like `busy` ones.** (session-settled: user-approved — chosen over skipping them: on 2026-10-26 the SFB-1338 unowned-sessions auth fix session showed `shell` while its Claude was alive and waiting on a decision buffer, and SendMessage's own docs say messages queue and drain at the receiver's next tool round.) Governs R2.
+- KTD2. **`shell` rows are messaged like `busy` ones.** (session-settled: user-approved — chosen over skipping them: on 2026-10-26 the ABC-1338 fix session showed `shell` while its Claude was alive and waiting on a decision buffer, and SendMessage's own docs say messages queue and drain at the receiver's next tool round.) Governs R2.
 - KTD3. **The 4th column is appended, one line per Claude.** The existing three columns keep their order, so readers that take fields 1-3 still work. A family session with two Claudes prints two lines that differ only in the name. A session with no live registry entry prints one line with an empty 4th field. ListAgents stays the source of liveness and state: a name missing from ListAgents is treated as not live.
 - KTD4. **Registry parsing uses `jq`, like `pane_session` in `claude-reply-log.sh`.** This corrects the chat proposal, which said "jq-free to match wb.sh": wb.sh already uses `jq` in `install-hooks`, and the closest precedent for reading this registry uses it. The pass reads each file as one input line through `fromjson?`, so a half-written or corrupt file is skipped instead of stopping `jq` before the files after it (checked against jq 1.7). Any registry failure (no `jq`, a moved directory, renamed fields) shows up the same way: the caller's own SendMessage name, which ListAgents prints in its header, is missing from the 4th column even though the caller's tmux session is in the family. `/wb-decide` then reports "not propagated: session registry unreadable" and lists the family sessions for hand relay, instead of "no live family session".
 - KTD5. **The close hint uses the same descendant walk as `wb family`.** Factor the descent half of `_wb_family_stems` (the parent → children map with its seen-set) into a helper that lists every descendant of a stem. Both `_wb_family_stems` and `wb_family_all_done` use it, so the cycle guard isn't written twice. Governs R5.
@@ -108,7 +108,7 @@ flowchart TB
   - A truncated registry file that sorts before a live family entry: the family entry's name still prints.
   - An entry for a pane in a non-family session whose name has a family name as its prefix (`proj--child-two` vs `proj--child`): no false match.
   - The existing three-column assertions are updated to the four-column shape and still pass, including the migrated-breakdown case (a session reported under its `@task` stem).
-- **Verification:** `wb-family.test.sh` passes, and on the live machine `wb family be--monorepo--sfb-1338-unowned-sessions-auth --sessions`, run from this worktree, shows the soft-deleted-team-sessions session with the name `session-admission-soft-deleted-team-sess-a7`, even though ListAgents shows no tmux field for it.
+- **Verification:** `wb-family.test.sh` passes, and on the live machine `wb family be--api--abc-1338-session-auth --sessions`, run from this worktree, shows a grandchild session with its full tmux name, even though ListAgents shows no tmux field for it.
 
 ### U2. The close hint checks every descendant
 
@@ -125,7 +125,7 @@ flowchart TB
   - The existing nudge cases (two children, an only child, no parent, a ghost parent) are unchanged.
   - A parent/child cycle written by hand: `wb done` terminates and doesn't nudge falsely.
   - The `wb family` enumeration assertions in `wb-family.test.sh` still pass after the refactor.
-- **Verification:** both test files pass. On the live store, the helper run against `be--monorepo--sfb-1338-unowned-sessions-auth` lists the two open grandchildren, so the hint would not fire.
+- **Verification:** both test files pass. On the live store, the helper run against `be--api--abc-1338-session-auth` lists the two open grandchildren, so the hint would not fire.
 
 ### U3. `/wb-decide` step 6 matches by name and messages `shell` sessions
 
@@ -151,7 +151,7 @@ flowchart TB
 |---|---|---|
 | Family tests | `bash scripts/.config/scripts/tmux/tests/wb-family.test.sh` | U1, plus U2's refactor of the enumeration |
 | Nudge tests | `bash scripts/.config/scripts/tmux/tests/wb-breakdown.test.sh` | U2 |
-| Live name column | `bash scripts/.config/scripts/tmux/wb.sh family be--monorepo--sfb-1338-unowned-sessions-auth --sessions` | R1 on a session whose ListAgents tmux string is 68 characters |
+| Live name column | `bash scripts/.config/scripts/tmux/wb.sh family be--api--abc-1338-session-auth --sessions` | R1 on a session whose ListAgents tmux string is 68 characters |
 | Docs regen | `docgen.sh` after the doc edits | docs index and HTML stay in step |
 
 Judge test files by their own FAIL lines. The full Docker suite has known environment-dependent failures and is not the gate here.

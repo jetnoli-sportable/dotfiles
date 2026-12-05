@@ -52,4 +52,4 @@ open questions.
 Recall output must respect the same personal/employer boundary rules as
 every other aggregation surface in this system (§10/Decision 4) — a task
 recall triggered in a personal-repo session must never surface or
-cross-reference employer-repo (Sportable) task records.
+cross-reference employer-repo task records.

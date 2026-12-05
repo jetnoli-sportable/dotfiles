@@ -54,7 +54,7 @@ On a recent work PR review, the most useful step was checking Jet's nine draft c
 - R8. The result is a Markdown source in the matching task's dossier, rendered to HTML and published as a claude.ai artifact; the chat reply names the path, the URL and the verdict counts.
 - R9. A re-run re-checks only comments that are new, whose `updated_at` changed, whose file changed between the previously checked head (base, for a deleted-line comment) and the current one, or whose stack survival (R6) changed; it keeps the other comments' cards as they were, notes removed comments without reusing their numbers, re-runs the gap pass when the head moved or any comment changed, and republishes to the same URL.
 - R10. The skill never posts, edits or submits a review or comment, and never writes text as Jet; GitHub calls it makes are reads, except the dry run's own synthetic review (R12).
-- R11. Every identifier on the page or in chat carries a plain description, and Sportable comment text, code and run state stay in the task store, never in dotfiles.
+- R11. Every identifier on the page or in chat carries a plain description, and work-org comment text, code and run state stay in the task store, never in dotfiles.
 
 **Prove**
 - R12. A dry run on a synthetic pending review covering a new file, a changed file, a deleted line and a file-level comment produces a correct page, after which the synthetic review is deleted.
@@ -91,7 +91,7 @@ On a recent work PR review, the most useful step was checking Jet's nine draft c
 - KTD2. **The script never calls `gh`/`pgh`.** `pgh` is a zsh function a subprocess can't see, so SKILL.md has the session fetch the pending review id and comments into the run directory, and the script reads that JSON plus git at pinned SHAs. Same split as review-guide's `cite_check.py`.
 - KTD3. **Lines come from `diff_hunk`, not `position`.** A pending comment's `line` is null, but its `diff_hunk` ends on the commented line. Parse the last `@@ -a,b +c,d @@` header in the hunk and count lines to the end. The comment's own `side` field (`LEFT` or `RIGHT`) decides base or head when present; otherwise a last line starting `-` gives a base-side line, else head-side. The last hunk line's text is the code as drafted. Check it against the file on the comment's own side (base SHA for base-side, head SHA for head-side): exact line first, then the whole file, matching the drafted line together with the hunk line before it. One match at the line gives `ok`; a match elsewhere gives `moved` with the nearest match as the corrected line, marked `ambiguous` when more than one candidate fits; no match anywhere gives `gone`. (session-settled: user-approved — chosen over mapping `position`: one rule for new and changed files.)
 - KTD4. **Render with review-guide's `build-page.py`, found through this skill's realpath.** The script lives at `<skills>/review-guide/scripts/build-page.py`, where `<skills>` is the parent of this skill's resolved directory, so it works from a worktree and after stow. Add one form to it: `**Comment N** agree|partly|drop` renders a comment label plus a verdict chip. This edits a shared file rather than copying 137 lines and the template. (session-settled: user-approved — chosen over a separate copy of the builder: no duplicated renderer.)
-- KTD5. **Run state is a JSON file in the run directory, keyed by GitHub comment id.** `<dossier>/validate-comments/<target>/state.json` records each comment's id, its stable page number (assigned in file then line order on the first run, new comments take the next number, never a removed one's), `updated_at`, its stack survival, and the head and base SHAs checked. A re-run diffs the fresh fetch against it and, when the head moved, asks git which commented files changed between the two heads (R9). This puts Sportable data in the task store only (R11).
+- KTD5. **Run state is a JSON file in the run directory, keyed by GitHub comment id.** `<dossier>/validate-comments/<target>/state.json` records each comment's id, its stable page number (assigned in file then line order on the first run, new comments take the next number, never a removed one's), `updated_at`, its stack survival, and the head and base SHAs checked. A re-run diffs the fresh fetch against it and, when the head moved, asks git which commented files changed between the two heads (R9). This puts work-org data in the task store only (R11).
 - KTD6. **Landing path and target naming follow review-guide stage 2.** The dossier of the task whose `branch:` matches the PR head, else `dossiers/<repo>--pr<N>/`. Target is `pr<N>` or `stack<first>-<last>`; page is `validate-comments-<target>.md`.
 - KTD7. **Model-invocable, unlike review-guide.** A run is one session and no subagents, so phrases like "check my draft comments" may trigger it. Its writes are the dossier files (including a row in `<dossier>/tools/README.md`), one `wb append` to the matched task's Handoffs, and a private artifact.
 
@@ -201,7 +201,7 @@ docs/guides/validate-review-comments.md
      - **Re-run:** per R9.
   2. Page shape: an "At a glance" section with verdict counts and the comments most worth changing; "Your comments" with one `### Comment N · file:line` card each (quoted code, **My reading:**, the verdict line, evidence, stronger or weaker, Claude's draft in a fenced block, later-PR survival for a stack); "Worth raising"; "Checked and fine". On a re-run, a "Changed since last check" line opens the page.
   3. Hard rules section: R10 and R11 verbatim, plus Jet's explaining rules (why first, define terms, real excerpts, conclusion).
-  4. Learnings ledger rule copied from review-guide: Sportable runs log in their dossier; only scrubbed, skill-changing lessons go in `learnings.md`.
+  4. Learnings ledger rule copied from review-guide: work-org runs log in their dossier; only scrubbed, skill-changing lessons go in `learnings.md`.
   5. Guide `docs/guides/validate-review-comments.md` with `group: skills`, `kind: guide` frontmatter, mirroring `docs/guides/review-guide.md`'s shape.
 - **Patterns to follow:** `claude/.claude/skills/review-guide/SKILL.md` (stage layout, `<skill>` realpath note, deliver step, ledger); `docs/guides/review-guide.md`.
 - **Test expectation:** none -- instructions and docs; U4 exercises them end to end.
@@ -240,7 +240,7 @@ docs/guides/validate-review-comments.md
 - All U1–U4 verification checks pass, and the test scripts exit 0.
 - The dry-run page is published, with its `.md` source and HTML in the task's dossier, and its URL recorded in the task's Handoffs.
 - The synthetic pending review is deleted.
-- No Sportable names, code or comment text appear in any dotfiles file added or changed.
+- No work-org names, code or comment text appear in any dotfiles file added or changed.
 - No dead-end or experimental code is left in the diff.
 
 ### Assumptions

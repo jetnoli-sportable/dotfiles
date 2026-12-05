@@ -33,7 +33,7 @@ On 2026-09-23, 68 of 325 task files carried a duplicated canonical heading: Foll
 
 - Done/Follow-ups duplicates come from the `_wb_append_under_heading` fallback bug fixed in PR #68; every one sits above `## Decisions`.
 - Handoffs duplicates come from a second, still-live bug. `_wb_breakdown_replace_section` drops the blank line between the rewritten Plan body and the next heading. `_wb_append_under_heading`'s blank-line guard (`isHeadingLine`) then treats the now-flush `## Handoffs` as prose, and the breakdown's auto-handoff splices a fresh `## Handoffs` before `## Decisions`. Evidence: tasks-store commits `9c4627c`, `7fb8230`, `fdbee6f`.
-- The single Decisions duplicate (`be--monorepo--unify-single-session-read-auth.md`) is a 2026-09-21 hand edit that added a section above Handoffs and left the empty template copy.
+- The single Decisions duplicate (`be--api--unify-read-auth.md`) is a 2026-09-21 hand edit that added a section above Handoffs and left the empty template copy.
 
 Duplicates split readers: `/wb-resume` and the board read one copy and miss the other, and every later `wb append` lands in whichever copy the guard happens to see.
 

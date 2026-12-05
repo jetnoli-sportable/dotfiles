@@ -259,7 +259,7 @@ This plan covers the dossier layout, the `wb done` rework, the Go store (reads, 
 
 - The reply log format (`docs/guides/reply-log.md`: frontmatter `session_id, task, cwd, branch, created`, one `## <time> · <prompt>` section per turn with `### Prompt`, `### Reply`, `### Artifacts`) stays stable. R17's recent replies depend on it.
 - tmux pane options set by `claude-notify-hook.sh` (`@claude_blocked`, `@claude_working`, `@claude_session_id`), Claude Code's session registry `~/.claude/sessions/<pid>.json` and the statusline cache `~/.cache/claude-status/<session-id>.json` are the sources of live session state (phase 3). The registry and statusline payload are undocumented internals.
-- PR state comes from `gh` for Sportable repos and `pgh` for personal repos.
+- PR state comes from `gh` for work-org repos and `pgh` for personal repos.
 - Go 1.24 is installed on Jet's machines; the shim builds wb-store from source on first use.
 - The store has about 480 task files today, and its working tree usually holds other sessions' uncommitted edits.
 

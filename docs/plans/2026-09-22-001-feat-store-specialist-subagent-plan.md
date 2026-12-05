@@ -175,7 +175,7 @@ docs/agents/                    # (only if docgen needs a rendered stub — deci
 
 Keep it terse and imperative (aider-`CONVENTIONS.md` grain); the README is the source of truth, this is the index.
 
-**Patterns to follow** — the tone of `dossiers/be--monorepo--spike-port-post-processor-to-metric-server/CONCEPTS.md` (cited in README as the exemplar grain).
+**Patterns to follow** — the tone of `dossiers/be--api--spike-port-processor/CONCEPTS.md` (cited in README as the exemplar grain).
 
 **Test scenarios** — Covered by the U3 retriever smoke (a rulebook question must resolve to the right pointer). No separate automated test — the rulebook is prose grounding.
 

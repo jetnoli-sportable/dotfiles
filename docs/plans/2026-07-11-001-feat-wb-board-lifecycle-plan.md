@@ -176,7 +176,7 @@ design work this plan does.
   against `dotfiles`-convention tasks** (`docs/plans/`/`docs/brainstorms/`
   at the worktree root, task-file prose citing them under `## Decisions`).
   The central task store also carries tasks for other repos
-  (`be--monorepo`, `frontend`, etc.) that may not share this convention;
+  (`be--api`, `frontend`, etc.) that may not share this convention;
   for those, the heuristic may under-report `/ce-plan`/`/ce-brainstorm`
   presence until validated against a non-`dotfiles` example. Not blocking
   for this plan (every currently-open task in the store happens to be a
