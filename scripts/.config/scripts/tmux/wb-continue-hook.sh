@@ -691,7 +691,13 @@ wbch_helper() {
   [ -z "$mw" ] || launch+=" --model $mw"
   [ -z "$effort" ] || launch+=" --effort $effort"
   [ -z "$pm" ] || launch+=" --permission-mode $pm"
-  launch+=" \"/wb-resume --continue $id\""
+  # The pick-up skill is stowed some time after this script's change merges;
+  # until then the older prompt, which /wb-resume still answers, is typed.
+  if [ -f "$HOME/.claude/skills/wb-continue-pickup/SKILL.md" ]; then
+    launch+=" \"/wb-continue-pickup $id\""
+  else
+    launch+=" \"/wb-resume --continue $id\""
+  fi
   tmux send-keys -t "$pane" C-u
   tmux send-keys -t "$pane" -l "$launch"
   tmux send-keys -t "$pane" Enter

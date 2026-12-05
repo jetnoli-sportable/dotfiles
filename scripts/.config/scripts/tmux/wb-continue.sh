@@ -275,9 +275,13 @@ _wbc_typed_reason() {
 }
 
 # _wbc_used_beyond_launch <transcript> <request-id> — 0 when a person sent that
-# session a prompt other than the pick-up launch prompt (`/wb-resume --continue
-# <request-id>`), 1 when not, 2 when the transcript cannot be read. A prompt
-# typed while a turn runs has no turnOrigin: it is a queued_command attachment.
+# session a prompt other than the pick-up launch prompt, 1 when not, 2 when the
+# transcript cannot be read. The launch prompt is `/wb-continue-pickup
+# <request-id>`, or `/wb-resume --continue <request-id>` from a restart made
+# before the pick-up skill was installed. A typed `/wb-continue <text>` is use
+# even when the text holds the id: only the full pick-up name is exempt. A
+# prompt typed while a turn runs has no turnOrigin: it is a queued_command
+# attachment.
 _wbc_used_beyond_launch() {
   local out
   [ -r "$1" ] || return 2
@@ -287,7 +291,8 @@ _wbc_used_beyond_launch() {
           elif .type == "attachment" and .attachment.type? == "queued_command" and .attachment.origin.kind? == "human" then .attachment.prompt
           else empty end
         | (if type == "string" then . elif type == "array" then [.[]? | select(type == "object") | (.text? // empty)] | join("\n") else "" end)
-        | select((contains("/wb-resume") and contains("--continue " + $id)) | not); true)' 2>/dev/null)"
+        | select(((contains("/wb-resume") and contains("--continue " + $id))
+            or (contains("/wb-continue-pickup") and contains($id))) | not); true)' 2>/dev/null)"
   case "$out" in true) return 0 ;; false) return 1 ;; *) return 2 ;; esac
 }
 
