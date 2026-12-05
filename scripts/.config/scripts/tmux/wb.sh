@@ -4177,7 +4177,8 @@ _wb_tags_merge() {
 # children by it. track: names a track definition (wb_track_list) and stage:
 # one of that track's stages; setting track clears stage, and either change
 # can close the task's open run (wb_run_marker_remove). A forward stage jump
-# over a stop stage is refused (_wb_set_skipped_stop).
+# over a stop stage is refused (_wb_set_skipped_stop), and so is any forward
+# move off a stop stage from a Claude session (CLAUDE_CODE_SESSION_ID set).
 WB_SET_FIELDS="priority value size parent depends_on jira pr tags track stage branch rung"
 
 # _wb_set_track_clears_stage <file> <field> — a new track starts at no stage:
@@ -4194,6 +4195,7 @@ _wb_set_track_clears_stage() {
 # <stages> is wb_track_stages' output.
 _wb_set_skipped_stop() {
   local track="$1" stages="$2" old="$3" new="$4" s after_old=0 stop=""
+  read -r old <<<"$old"
   [ -n "$old" ] || return 0
   while IFS= read -r s; do
     if [ "$after_old" -eq 0 ]; then
@@ -4205,6 +4207,23 @@ _wb_set_skipped_stop() {
       stop="$s"
     fi
   done <<<"$stages"
+}
+
+# _wb_set_stage_forward <stages> <old> <new> — true when <new> comes after <old>
+# in <stages> (wb_track_stages' output); false for a backward move, the same
+# stage, or an <old> the track doesn't list.
+_wb_set_stage_forward() {
+  local s after_old=0 old new="$3"
+  read -r old <<<"$2"
+  [ -n "$old" ] || return 1
+  while IFS= read -r s; do
+    if [ "$after_old" -eq 0 ]; then
+      [ "$s" = "$old" ] && after_old=1
+    elif [ "$s" = "$new" ]; then
+      return 0
+    fi
+  done <<<"$1"
+  return 1
 }
 
 # cmd_set <task-ref> <field> <value> — resolves <task-ref> the same way
@@ -4419,6 +4438,18 @@ cmd_set() {
     _wb_set_skipped="$(_wb_set_skipped_stop "$_wb_set_track" "$_wb_set_stages" "$old" "$value")"
     if [ -n "$_wb_set_skipped" ]; then
       echo "wb set: stage '$old' -> '$value' skips the stopping stage '$_wb_set_skipped' of track '$_wb_set_track'; set it to '$_wb_set_skipped' first" >&2
+      wb_task_lock_release "$file"
+      exit 1
+    fi
+    # Only Jet moves a task forward off a stop stage: his typed /wb-continue's
+    # pick-up writes stage: itself (wb_set_frontmatter), and a wb set from his
+    # own shell carries no session id. A Claude session doing it in steps
+    # (summary -> jet-review -> fix-rebase) would walk past his review.
+    local _wb_set_old_stage; read -r _wb_set_old_stage <<< "$old"
+    if [ -n "${CLAUDE_CODE_SESSION_ID:-}" ] \
+      && [ "$(wb_track_stage_kind "$_wb_set_track" "$_wb_set_old_stage")" = stop ] \
+      && _wb_set_stage_forward "$_wb_set_stages" "$_wb_set_old_stage" "$value"; then
+      echo "wb set: stage '$_wb_set_old_stage' -> '$value' moves forward off the stopping stage '$_wb_set_old_stage' of track '$_wb_set_track'; only Jet moves it on (a typed /wb-continue, or wb set from his own shell)" >&2
       wb_task_lock_release "$file"
       exit 1
     fi

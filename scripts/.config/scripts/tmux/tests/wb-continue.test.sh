@@ -1133,6 +1133,39 @@ open_at proj--u10d fix-rebase
 (cmd_set proj--u10d stage build) >/dev/null 2>&1
 assert_eq "setting fix-rebase -> build (backwards) keeps the run open" yes "$(has_run proj--u10d)"
 
+open_at proj--u10e summary
+(cmd_set proj--u10e stage jet-review) >/dev/null 2>&1
+out="$( (cmd_set proj--u10e stage fix-rebase) 2>&1)"; rc=$?
+assert_eq "a session's second step, jet-review -> fix-rebase, is refused" 1 "$rc"
+assert "  naming the stopping stage it would leave" "forward off the stopping stage 'jet-review'" "$out"
+assert_eq "  the stage stays jet-review" jet-review "$(stage_of proj--u10e)"
+out="$( (cmd_set proj--u10e stage merge) 2>&1)"; rc=$?
+assert_eq "  and so is the jump to merge" 1 "$rc"
+out="$( (cmd_set proj--u10e stage summary) 2>&1)"; rc=$?
+assert_eq "  a backward move off it still works" "0 summary" "$rc $(stage_of proj--u10e)"
+wb_set_frontmatter "$(tf proj--u10e)" stage "jet-review "
+out="$( (cmd_set proj--u10e stage fix-rebase) 2>&1)"; rc=$?
+assert_eq "  an untrimmed 'jet-review ' stage is still a stop: refused" 1 "$rc"
+out="$( (CLAUDE_CODE_SESSION_ID='' cmd_set proj--u10e stage fix-rebase) 2>&1)"; rc=$?
+assert_eq "  with no session id (Jet's own shell) the move goes through" "0 fix-rebase" "$rc $(stage_of proj--u10e)"
+
+mk_tracked proj--u10f lane jet-review
+typed_arm proj--u10f 'go on with the fixes'
+restarting proj--u10f "$SID_NEW"
+pickup_as "$SID_NEW" "$(id_of proj--u10f)" >/dev/null
+assert_eq "Jet's typed /wb-continue at jet-review: the pick-up moves the stage to fix-rebase" fix-rebase "$(stage_of proj--u10f)"
+
+if [ "$(id -u)" != 0 ]; then
+  open_at proj--u10g review
+  chmod a-w "$RUN"
+  assert_eq "a stall count that can't be saved: ready" ready "$(as_sess s10g-a lane proj--u10g '/track review')"
+  chmod u+w "$RUN"
+  assert "  with the save-failure reason, not no progress" "stall count could not be saved" "$(wbc_get proj--u10g reason)"
+  refute "  and not the no-progress reason" "no progress" "$(wbc_get proj--u10g reason)"
+else
+  echo "skip - stall write failure: running as root, the run directory stays writable"
+fi
+
 mk_tracked proj--u11 lane build
 mkdir -p "$RUN"; : > "$RUN/proj--u11"
 wb_set_frontmatter "$(tf proj--u11)" track fix
