@@ -132,8 +132,10 @@ names what to do if a buffer turns out to be warranted. Never write "open a
 decision buffer" as the opening ask on its own.
 
 For that buffer, recommend the shape that fits the routed task. A spike or
-scoping task gets **Interview** (or **Questions** when findings need a
-reaction; `decide/references/buffer-shapes.md`). A settled plan gets
+scoping task (open-ended investigation, "figure out X", no settled direction
+yet) gets **Interview** (or **Questions** when findings need a reaction;
+`decide/references/buffer-shapes.md`). A settled plan (the routing discussion
+already has clear direction and only needs decisions checked off) gets
 **Questions** with a recommended option each. Put the check and the shape in
 the same line, adapting this template to the task at write time:
 

@@ -21,7 +21,7 @@ The script decides whether a request restarts by itself, never this skill. The
 skill can only decline (step 3). It cannot make a request qualify.
 
 - **Jet typed `/wb-continue`** (the turn opened with it): any instruction
-  restarts by itself. The script reads his words from the transcript's record
+  qualifies. The script reads his words from the transcript's record
   of the prompt, and the fresh Claude receives them verbatim.
 - **The session called it** (through the Skill tool, or in a turn Jet opened
   with something else): it restarts by itself only when the command is on the
