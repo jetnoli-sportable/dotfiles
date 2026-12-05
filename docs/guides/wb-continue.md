@@ -52,7 +52,9 @@ Any plain `/wb-save` can be continued later too:
 
 - In the pane: <kbd>prefix</kbd> <kbd>y</kbd>.
 - In the picker: the row shows **ready to continue** when the save has a next
-  command. <kbd>c</kbd> releases that row, <kbd>C</kbd> every ready row.
+  command. <kbd>c</kbd> releases that row, <kbd>C</kbd> every ready row. An
+  automatic restart still waiting 30 minutes after its save shows the same way,
+  even when no turn has ended since.
 
 ## Who decides whether it restarts by itself
 
@@ -130,9 +132,13 @@ fresh session's `born/<session-id>` marker: 1 after a restart you typed or
 released, one more after an automatic one. A session at depth 3
 (`WB_CONTINUE_CHAIN_CAP`) can't arm another automatic restart; its continue
 waits with the reason "the restart chain reached its cap", and releasing it
-starts a new chain. The Stop hook checks the cap again in its own environment,
-so a session can't lift it by setting `WB_CONTINUE_CHAIN_CAP` for its arm. The
-helper's `helper-restarting` log line names the depth.
+starts a new chain. A prompt you type in a restarted session, other than the
+launch prompt it started with, also starts a new chain: its next continue arms
+at depth 0, so the cap only stops chains nobody has looked at. A cron's prompt
+or a message from another session doesn't. The Stop hook checks the cap again in
+its own environment, so a session can't lift it by setting
+`WB_CONTINUE_CHAIN_CAP` for its arm. The helper's `helper-restarting` log line
+names the depth.
 
 The fresh Claude is told who wrote the command: its pick-up prints a `Command
 source:` line, "typed by Jet" for your words or "written by the saving session,
@@ -152,7 +158,8 @@ of a session whose client was used in the last minute.
 
 Nothing restarts while any of these hold. The request waits for the next quiet
 turn end; if it is still waiting 30 minutes after the save, the next turn end
-moves it to the ready list:
+moves it to the ready list, and the picker shows it as ready to continue
+before then:
 
 - background work is running (monitors don't count);
 - a scheduled job is pending;
@@ -165,10 +172,14 @@ locked request or a missing turn-end record, tells you why in the tmux message
 (or the picker's line) and in `continue.log`, and leaves the status line alone:
 waiting is not a failure, so the yellow mark never shows for it.
 
-A release of a saved (not armed) request that waits on background work says "background
-work was still running at the last turn end; when it finishes, save again": the work's
-own turn end would count as the session working on after the save, so the release would
-then be refused.
+A release that waits only on background work names it: "background work is still
+running (make run); release again within 60 s to restart anyway; the restart stops
+the running work". A second release of the same request within 60 seconds goes past
+the background work and runs every other check as usual; after 60 seconds the next
+release waits again and opens a new window. When the work finishes on its own, a
+release goes through on the same save. A pending scheduled job is different: the
+release waits on it every time ("a scheduled job is pending"). Automatic restarts
+always wait on both.
 
 A release also waits, with "no turn end was recorded since the save (is the
 wb-continue hook loaded?)", when the Stop hook has not recorded a turn end for the
@@ -181,9 +192,9 @@ hook's SessionStart and Stop leave a marker per session under
 puts the save in the ready list with "restart Claude to get the hook", even when
 the session declined the restart. Release it from the picker, and quit and start
 Claude again to get the hook for next time. Without the hook nothing records that
-session's turn ends, so a release can't tell whether you kept talking after the
-save (it still refuses when files or the branch moved): if you did, save again
-before releasing.
+session's turn ends, so a release can't see whether background work is running.
+It still reads the session's transcript for prompts you typed after the save, and
+still refuses when files or the branch moved.
 
 The pick-up's last line, `Picked up the save of <time> (<request id>); carrying
 out: …`, is the line the fresh Claude prints first. When the saving session
@@ -192,16 +203,18 @@ points at the entry's **Next:**, which holds the whole plan.
 
 A restart is **refused**, and the save is left untouched, when the save entry
 changed, a newer Handoffs entry landed, the branch moved, or the working tree
-changed since the save. A release is also refused with "the session kept working
-after the save; save again" when a turn ended after the save's own turn: the
-fresh Claude would start from an older save and silently drop those turns (the
-old session is still there with `claude --resume <old-id>`). Run `/wb-save`
-again, then release. A request that was armed and waited through turn ends for
-background work is not counted against this: those turn ends belong to the same
-continue. A turn *you* open while an armed request waits does count: the next turn
-end refuses the request with the same reason (it never restarts a session you kept
-working in), and you save again. A background task's notification turn or other
-non-human turn doesn't. Only a refusal or a failed restart shows as a yellow `↻N` in the status
+changed since the save. A restart or a release is also refused with "the session
+kept working after the save; save again" when you typed a prompt after the save,
+including one you typed while a turn was running: the fresh Claude would start
+from an older save and silently drop that work (the old session is still there
+with `claude --resume <old-id>`). Run `/wb-save` again, then release. Only your
+own prompts count. Turns opened by a message from another session, a background
+task's notification or a cron job don't, so a save stays good however many of
+those arrive after it. The check reads the session's transcript, at each turn end
+while the request waits and again right before the restart, so a prompt typed
+between the two is caught too. When the transcript can't be read, the release or
+restart is refused with "the session's transcript could not be read; save again".
+Only a refusal or a failed restart shows as a yellow `↻N` in the status
 line (its reason is on the pane, and the row's reason in the picker); the next
 save in that pane clears it. `/clear` then `/wb-resume` always works as before.
 
