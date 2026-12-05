@@ -5,93 +5,74 @@ description: "Use when Jet types /handoff or says \"hand this off\", \"route thi
 
 # Handoff
 
-`/handoff` takes something being discussed right now and routes it to the
-worker that should own it: an already-live tmux session for that repo/slug
-(switch it into focus, put a pointer on the clipboard), or a fresh one
-(`wb new --agent`, then inject the pointer once it boots). The mechanical
-half — checking for a live session, spawning, polling for boot-ready,
-clearing the one-time permission prompt — is entirely `scripts/.config/scripts/tmux/handoff.sh`,
-already built: `handoff.sh <repo> <slug>`, no flags. This skill is
-everything that script can't do on its own: deciding which repo/slug the
-conversation actually maps to, and making sure the target task file
-carries the context and instructions the routed worker will need before
-`handoff.sh` ever runs.
+`/handoff` routes something under discussion to the worker that should own it:
+a live tmux session for that repo and slug (switch to it, pointer on the
+clipboard), or a fresh one (`wb new --agent`, then inject the pointer once it
+boots). `scripts/.config/scripts/tmux/handoff.sh <repo> <slug>`, with no flags,
+does all the mechanical work: checking for a live session, spawning, polling
+for boot-ready, and clearing the one-time permission prompt. Never check
+`tmux has-session` yourself, because the switch-or-spawn decision (R5) belongs
+to the script. This skill decides which repo and slug the conversation maps to,
+and makes sure the task file carries the context and instructions the routed
+worker needs before `handoff.sh` runs. Its job ends at "task file is ready,
+here's `<repo> <slug>`".
 
 > **Store-only field/status edits:** never Edit/Write a task file's frontmatter by
 > hand — `wb status <task-ref> <planned|paused|doing|review>` flips status and
 > `wb set <task-ref> <field> <value>` (any field `wb help` lists) writes any
 > other frontmatter field under the task lock, both refusing when a live session owns the task.
 
-## Scope — what this does and doesn't do
+## Scope
 
-- **Single-target only.** One repo/slug per invocation. Splitting a single
-  discussion into several linked tasks (fan-out) is out of scope. If a
-  discussion genuinely has multiple independent targets, route the single
-  most relevant one and say so — don't try to approximate fan-out by
-  looping this skill yourself.
-- **Never modifies `scripts/.config/scripts/tmux/wb.sh` and never calls a
-  bare `wb new`/`cmd_new` (no `--agent`, no `--planned`).** Only
-  `handoff.sh` does that, and only inside its own spawn branch (step 6).
-  This skill's own side effects against `~/code/tasks/<repo>--<disp_slug>.md`
-  are exactly two locked `wb` verbs — `wb new --planned` (step 3, creation
-  only; never touches a worktree or tmux session, see step 3 for why that's
-  safe here) and `wb append` (step 5, body writes) — plus exactly one final
-  shell-out to `handoff.sh`. **Task files under `~/code/tasks` are never
-  written with the Edit/Write tool** (step 4's opening ask goes into the
-  dossier's `brief.md`, not the task file — see step 5's note).
-  If something seems to need a `wb.sh` change or helper to work well, don't
-  add it — note it as a follow-up in the target task's `open-items/`
-  instead.
-- **Trigger phrasing:** `/handoff`, "hand this off", "route this to
-  <repo>", "spin up an agent for this", "send this to its own worker", or
-  any mid-conversation ask to move a tangential piece of the current
-  discussion out to its own session rather than keep working it here.
+- **Single target only.** Route one repo and slug per invocation. Fan-out,
+  splitting a discussion into several linked tasks, is a different unit. Don't
+  approximate it by looping this skill, and don't grow the skill to half-support
+  it. If a discussion has several independent targets, route the most relevant
+  one and say so. `~/code/tasks/README.md` holds the frontmatter schema and the
+  parent/child convention, which this skill does not use.
+- **Side effects.** Never modify `scripts/.config/scripts/tmux/wb.sh`, and never
+  call a bare `wb new` or `cmd_new` (no `--agent`, no `--planned`). Only
+  `handoff.sh` runs `wb new --agent`, inside its own spawn branch. Against
+  `~/code/tasks/<repo>--<disp_slug>.md` the skill uses exactly two locked `wb`
+  verbs, `wb new --planned` (step 3, creation only) and `wb append` (step 5,
+  body writes), plus one final shell-out to `handoff.sh`. Task files under
+  `~/code/tasks` are never written with the Edit/Write tool.
+  The opening ask goes into the dossier's `brief.md` (step 4), not the task
+  file. If something seems to need a `wb.sh` change or helper, don't add it.
+  Note it as a follow-up in the target task's `open-items/` instead.
+- **Triggers:** `/handoff`, "hand this off", "route this to <repo>", "spin up an
+  agent for this", "send this to its own worker", or any mid-conversation ask
+  to move a tangential piece of the discussion out to its own session instead
+  of working it here.
 
 ## What to do
 
 ### 1. Infer `repo` and `slug`
 
-Decide which repo and which slug (task-file topic string, branch-shaped —
-e.g. `feat/foo-bar`) the discussion maps to.
+The slug is a branch-shaped task-file topic string, such as `feat/foo-bar`.
+Before minting one, check `~/code/tasks/<repo>--*.md` for a task that already
+represents this discussion. Task files are `<repo>--<slug>.md`, with `/` and
+`.` in the slug turned into `-`. Match by `repo:` frontmatter first, then by
+judgment on the task's title and `branch:` against what is being discussed,
+not only an exact filename hit. A discussion about "the flaky auth test"
+matches an existing `be--api--fix-flaky-auth-test.md`.
 
-Check `~/code/tasks/<repo>--*.md` for a task that already represents this
-discussion before minting a new slug (task files are `<repo>--<slug>.md`,
-with `/` and `.` in the slug turned into `-`). Match by `repo:`
-frontmatter first, then judgment on the task's title/`branch:` against
-what's actually being discussed — not just an exact filename hit. A
-discussion about "the flaky auth test" should be recognized against an
-existing `be--api--fix-flaky-auth-test.md` even though nobody typed
-that exact string.
+- A task matches: reuse its repo and slug, reading the slug off its `branch:`
+  field. Never mint a second slug for the same work.
+- Nothing matches: mint a short, branch-shaped slug that describes the piece
+  being routed (e.g. `feat/retry-backoff`, `fix-flaky-auth-test`).
+- Ask one brief clarifying question only when it is genuinely ambiguous: a
+  cross-repo discussion with no obvious target repo, or unclear which thread
+  "this" refers to. Otherwise proceed without asking.
 
-- If a matching task already exists, reuse its `repo`/`slug` (read `slug`
-  back off its `branch:` frontmatter field) — do not mint a second slug
-  for the same work.
-- If nothing matches, mint a new slug: short, kebab/branch-shaped,
-  descriptive of the piece being routed (e.g. `feat/retry-backoff`,
-  `fix-flaky-auth-test`).
-- **Ask the user (one brief clarifying question) only when genuinely
-  ambiguous** — a cross-repo discussion where the target repo isn't
-  obvious, or unclear which piece of a multi-threaded conversation "this"
-  refers to. Otherwise proceed directly: this runs in an auto-mode-biased,
-  low-ceremony personal workflow, so don't over-ask when the answer is
-  reasonably inferable from context.
+### 2. Compute the task-file path the way `handoff.sh` will
 
-### 2. Compute the task-file path exactly the way `handoff.sh` will
-
-`handoff.sh` builds its target path as
-`wb_task_file "$repo" "$(wb_sanitize "$slug")"` — the slug run through
-`wb_sanitize` (`/`, `.`, `:` → `-`) before it's ever used to build a
-filename. Every real consumer of this path (`wb_seed_task`, `cmd_new`,
-`cmd_pause`, the board) computes it from the *sanitized* slug, never the
-raw one — a slug containing `/` (the common case: branch-shaped slugs like
-`feat/foo-bar`) resolves to two different files if the skill's write uses
-the raw slug while `handoff.sh`'s later read uses the sanitized one. That
-fails silently: the skill writes rich context into one file, and
-`wb new --agent` seeds and the agent reads a different, blank one.
-
-Don't re-derive the sanitize transform by hand — shell out to `wb.sh`'s
-own helpers so the path can never drift from what `wb_task_file`/
-`wb_sanitize` actually compute:
+`handoff.sh` builds the path from the sanitized slug,
+`wb_task_file "$repo" "$(wb_sanitize "$slug")"`, where `wb_sanitize` turns `/`,
+`.` and `:` into `-`. Never build it from the raw slug, or the context lands in
+a different file from the one the worker reads. Don't re-derive the transform
+by hand. `cd` to the dotfiles root and source `wb.sh`'s own helpers, which is
+safe because its CLI dispatch doesn't fire when sourced:
 
 ```bash
 DOTFILES="${DOTFILES_ROOT:-$HOME/code/dotfiles}"
@@ -101,116 +82,60 @@ task_file="$(cd "$DOTFILES" && bash -c '
 ' _ "$repo" "$slug")"
 ```
 
-(The `scripts/.config/scripts/tmux/wb.sh` path is relative to the dotfiles
-repo root — `cd` there first, exactly the way the command above does,
-rather than trying to make the path work from whatever directory the
-current conversation happens to be in.) Sourcing `wb.sh` this way is
-safe — its CLI dispatch is guarded (`wb.sh`, end of file) and never fires
-when it's sourced rather than executed, the same property
-`scripts/.config/scripts/tmux/tests/wb-resume.test.sh` and `handoff.sh`
-itself already rely on.
+### 3. Ensure the task file exists
 
-### 3. Ensure the task file exists at that path
+If a file exists at `$task_file`, skip to step 4. Never overwrite existing
+frontmatter or body content wholesale.
 
-If a file already exists at `$task_file`, skip to step 4 — never
-overwrite existing frontmatter or body content wholesale.
-
-If it's missing, create it by shelling out to `wb new --planned` — the
-locked, planned-preserving creation verb (`scripts/.config/scripts/tmux/wb.sh`,
-search `cmd_new`'s `--planned` branch) that seeds the task file via
-`wb_seed_task_planned` instead of an Edit/Write-tool file creation:
+If it is missing, create it with `wb new --planned`, the locked creation verb,
+instead of an Edit/Write-tool file creation:
 
 ```bash
 DOTFILES="${DOTFILES_ROOT:-$HOME/code/dotfiles}"
 task_file="$("$DOTFILES/scripts/.config/scripts/tmux/wb.sh" new --planned --title "<title>" "$repo" "$slug")"
 ```
 
-`wb new --planned` creates the file from `~/code/tasks/TEMPLATE.md` and
-fills `status: planned` (deliberately **not** `doing`), `repo:`, `branch:`,
-and `created:` when the file is new — it never stamps `worktree:` to a
-path, since no worktree exists yet at this point — and it only ever fills
-blank fields on an existing file, never overwrites. `--title` sets the
-`# <title>` heading of a new file: pass a short, readable title of your own
-(e.g. `feat/foo-bar` → `Foo bar`), not a mechanical transform of the slug.
+It seeds the file from `~/code/tasks/TEMPLATE.md` with `status: planned`,
+`repo:`, `branch:` and `created:`, leaves `worktree:` blank, and only fills
+blank fields on an existing file. Pass `--title` a short, readable title of
+your own (e.g. `feat/foo-bar` becomes `Foo bar`), not a mechanical transform of
+the slug. Don't stamp `status: doing` or `worktree:`. `handoff.sh`'s
+`wb new --agent` fills both once the worktree exists. `docs/handoff-guide.md`
+explains why `--planned` is safe here when a bare `wb new` is not.
 
-Don't stamp `status: doing` or `worktree:` here. Step 6's `handoff.sh`
-calls `wb new --agent`, which fills both through the locked path once the
-worktree exists.
+### 4. Write `first_action` into the brief
 
-Calling `wb new --planned` here does **not** reintroduce the hazard a bare
-`wb new`/`cmd_new` call would: the plan's Key Technical Decision
-"Responsibility split" (`docs/plans/2026-07-11-001-feat-handoff-v1-plan.md`)
-explains why a bare call is dangerous — `cmd_new`'s `is_new` check would
-already see the session as existing by the time `handoff.sh`'s own
-`wb new --agent` runs moments later, so the thing that actually types
-`claude` into the agent pane would silently never run, and the boot poller
-would wait forever for a process that was never started. `--planned` mode
-returns before ever touching a worktree or a tmux session at all (see its
-own header comment in `wb.sh`), so it can't trip that hazard — the thing
-still genuinely forbidden here is a bare `wb new <repo> <slug>` (no
-`--agent`, no `--planned`) or `cmd_new` call, which does reach that code.
+There is no "First action" line in the task file. Draft the task's `brief.md`
+in its dossier (`wb new` seeds it): type, why, done when, not doing, and each
+claim marked *checked* or *assumed* with its date. Fill what this discussion
+settled and leave the rest blank or marked *assumed*. The routed worker's first
+session confirms those fields one question at a time. See `docs/wb-guide.md`,
+"Dossier layout".
 
-`handoff.sh`'s R11 bootstrap-gap warning (`handoff_append_followup`)
-appends its follow-up as a file in the task's `open-items/`.
+The first action is one `**Opening ask:**` line right under the brief's
+`# Brief:` heading.
 
-### 4. Determine `first_action` and write it into the brief
+**Choose the action.** Default to `/ce-plan`. Pick something else, such as
+`/ce-work`, only when the work is fully scoped with no open design decisions.
+Always tell the user which action you chose and why, never a silent inference.
+If the brief already has an opening ask, leave it alone unless the new
+discussion calls for a different first action. Say so when you change it.
 
-There is no "First action" line in the task file. Instead, draft the task's
-`brief.md` in its dossier (`wb new` seeds it): type, why, done when, not doing,
-and each claim marked *checked* or *assumed* with its date. Fill what this
-discussion settled; leave the rest blank or marked *assumed*. The routed
-worker's first session confirms the blank and assumed fields one question at a
-time. See `docs/wb-guide.md`, "Dossier layout".
+**Add the align check by default.** Whatever the stage (`/ce-ideate`,
+`/ce-brainstorm`, `/ce-plan`, `/ce-work`), the routed worker first presents the
+gathered findings and a proposed direction in chat and checks alignment before
+opening anything, per `decide/SKILL.md` section 1, "Agree the direction in chat
+first". Read that file for its current wording instead of recalling it. A task
+file's "first action: buffer" line does not bypass the check, and a surface is
+never the first move. The routed worker runs the check itself. Your line only
+names what to do if a buffer turns out to be warranted. Never write "open a
+decision buffer" as the opening ask on its own.
 
-The rest of this step decides the brief's opening ask: one
-`**Opening ask:**` line right under the brief's `# Brief:` heading.
-
-Default: `/ce-plan`. Only pick something else (e.g. `/ce-work`) when the
-work is already fully scoped with no open design decisions left to make.
-Always state explicitly, to the user, which action was chosen and why —
-never let this be a silent inference.
-
-```
-**Opening ask:** `/ce-plan` from the task file.
-```
-
-- If the brief is brand new (step 3), add this line right after its
-  `# Brief:` heading.
-- If the brief already existed and already has an opening ask (routing a
-  new, related discussion to an already-active task), leave it alone unless
-  the new discussion genuinely calls for a *different* first action than
-  what's already there — update it only in that case, and say so explicitly
-  (same rule: never silent).
-
-**Default the routed worker's kickoff to present findings and check
-alignment, before whatever stage `first_action` names — not straight
-into a buffer.** Whichever stage this routes into — `/ce-ideate`,
-`/ce-brainstorm`, `/ce-plan`, `/ce-work` — default `first_action` to
-starting with presenting the gathered findings and a proposed direction
-in chat, then checking alignment before opening anything, per
-`decide/SKILL.md`'s own section 1 "Agree the direction in chat first"
-(read that file directly for its exact current wording — cite it, don't
-re-derive it from memory; in short: present what is being decided and
-which way you lean, then ask whether the open points should go to a
-surface, and never open one as the first move, even when a task file's
-"first action: buffer" line says to — that line does not bypass this
-check). The routed worker runs that align check
-itself — this default names what to do *if* a buffer turns out to be
-warranted afterward, not a skip of the check.
-
-If a buffer is warranted, default the shape recommendation to the
-routed task's kind: a **spike or scoping task** (open-ended
-investigation, "figure out X", no settled direction yet) defaults to
-recommending the **Interview** shape (or **Questions**, when findings
-need a reaction; `decide/references/buffer-shapes.md`); a **settled
-plan** (routing discussion already has clear direction, just needs
-decisions checked off) defaults to recommending **Questions** with a
-recommended option each. Never write "open a decision buffer" as the
-opening ask on its own: a buffer opened before the ground is understood
-comes out mis-shaped. Write the default as part of the same line, not
-a separate instruction the routed worker might skim past, choosing the
-kind/shape that actually fits the routed task at write-time (this is a
-template for the prose, not a literal string to hard-code):
+For that buffer, recommend the shape that fits the routed task. A spike or
+scoping task gets **Interview** (or **Questions** when findings need a
+reaction; `decide/references/buffer-shapes.md`). A settled plan gets
+**Questions** with a recommended option each. Put the check and the shape in
+the same line, adapting this template to the task at write time:
 
 ```
 **Opening ask:** present findings and a proposed direction, then check
@@ -219,47 +144,37 @@ buffer turns out to be warranted, default to [Interview|Questions] given this
 is a [spike/scoping|settled-plan] task, then `/ce-plan` from the task file.
 ```
 
-**Overridable — don't force it when it's already redundant.** Skip the
-align-check-then-shape prefix and write the bare `first_action` (the
-original form above) when: the routing discussion already resolved
-every open question before handoff (nothing left to align on or ask in
-a buffer), the user explicitly says to skip it ("just spin it up and
-have it start", "skip the alignment step, go straight to work"), or the
-chosen stage is `/ce-work` against an already-fully-scoped plan with no
-decisions left — a buffer with zero real questions is worse than none
-(see `/decide`'s rule that a single or trivial question stays in chat). When
-in doubt, default to including it; it's cheap for the routed worker to
-run an align check and skip irrelevant shapes, expensive for the
-requester to get a session that immediately starts asking questions one
-at a time in chat instead.
+Write the bare form instead when the discussion already resolved every open
+question, when the user says to skip the alignment step ("just spin it up and
+have it start"), or when the stage is `/ce-work` on a fully scoped plan with no
+decisions left. When in doubt, include the check.
+
+```
+**Opening ask:** `/ce-plan` from the task file.
+```
+
+Write the line with a direct Read and Edit of `brief.md`. The brief has no `##`
+section for `wb append` to target, and it is not task-file content.
 
 ### 5. Write the rich context
 
-This is the payload the routed worker actually reads — `handoff.sh` only
-ever injects a short, fixed pointer naming this file (never the context
-itself), so whatever isn't captured here is lost to the routed session.
+`handoff.sh` injects only a short pointer naming the task file, so anything not
+written here is lost to the routed worker. Pass the full context to
+`wb append` as a multi-line body on stdin. Never write or edit task-file body
+content under a `##` section with the Edit/Write tool. Always use `wb append`.
 
-Shell out to `wb append` (the same locked, heading-scoped verb step 3's
-creation call goes through) instead of an Edit-tool write on the task
-file's prose, passing the full context as a multi-line body via stdin:
-
-- **New task (empty `## Plan`):** target `Plan` as the heading — the rich
-  context (what's being discussed, why, relevant constraints, anything
-  already decided or ruled out) lands as that section's own content, since
-  it's currently empty.
+- **New task (empty `## Plan`):** target `Plan` with what is being discussed,
+  why, the relevant constraints, and anything already decided or ruled out.
 
   ```bash
   wb append "$task_file" Plan <<EOF
-  <the rich context — what's being discussed, why, constraints, anything
-  already decided or ruled out>
+  <the rich context>
   EOF
   ```
 
-- **Existing, already-active task (`## Plan` already holds unrelated
-  in-flight narrative):** target `Follow-ups` instead — the new
-  discussion's context lands as its own block at the end of that section,
-  clearly distinguishable from whatever's already there, never touching
-  `## Plan`'s existing prose.
+- **Active task whose `## Plan` holds other in-flight narrative:** target
+  `Follow-ups`, so the new context lands as its own block (a file in the
+  dossier's `open-items/`) and `## Plan` stays untouched.
 
   ```bash
   wb append "$task_file" Follow-ups <<EOF
@@ -267,98 +182,50 @@ file's prose, passing the full context as a multi-line body via stdin:
   EOF
   ```
 
-`Follow-ups` is a series of files in the dossier's `open-items/`.
+### 6. Run `handoff.sh` and relay the outcome
 
-`wb append` is append-only by construction — it can only ever add a new
-record, never touch a byte of what's already in `## Plan`, the decision
-files, or the existing follow-ups. This preserves the "never overwrite" guarantee as a structural property of the verb rather
-than a habit to remember.
-
-**Never write or edit task-file body content under a `##` section with the
-Edit/Write tool — always shell out to `wb append` instead.** Step 4's
-`**Opening ask:**` line is not task-file content: it goes into the dossier's
-`brief.md` with a direct Read+Edit, because the brief has no `##` section
-`wb append` could target.
-
-### 6. Invoke `handoff.sh` and relay the outcome
-
-Run `handoff.sh <repo> <slug>` with no flags — `first_action` already lives
-in the task's `brief.md` from step 4, so there's nothing else to pass. **Substitute
-the literal repo/slug/path values you already resolved in steps 1-2** —
-do not copy the `$DOTFILES`/`$repo`/`$slug` variable names verbatim into a
-fresh shell call. Each of steps 2-5 above runs as its own tool call (a
-`bash -c` invocation for step 2, a `wb new --planned` Bash call for step 3,
-Read/Edit for step 4's `**Opening ask:**` line in `brief.md`, and a `wb append`
-Bash call for step 5), and this harness's shell state does not persist
-between separate Bash calls — a
-literal `"$DOTFILES/.../handoff.sh" "$repo" "$slug"` composed as a new,
-independent command would see all three as empty:
+Run `handoff.sh <repo> <slug>` with no flags, because `first_action` already
+lives in `brief.md`. Steps 2 to 5 each ran as a separate tool call (`bash -c`
+for step 2, a `wb new --planned` Bash call for step 3, Read and Edit for step
+4, a `wb append` Bash call for step 5), and shell state does not persist
+between calls. Write the literal repo, slug and path values from steps 1 and 2,
+never `$DOTFILES`, `$repo` or `$slug`:
 
 ```bash
 /home/jetnoli/code/dotfiles/scripts/.config/scripts/tmux/handoff.sh dotfiles feat/foo-bar
 ```
 
-Relay the outcome back to the user in one line. `handoff.sh`'s own
-stdout/stderr messages say exactly which case happened — read the pane
-output rather than guessing. Messages below are quoted verbatim from the
-script; a trailing internal source-reference like `(see wb_bootstrap,
-wb.sh:142-171)` can be dropped when relaying to the user, it's there for
-whoever debugs handoff.sh itself, not user-facing content.
+Read the script's stdout and stderr to see which case happened, never guess,
+and relay it to the user in one line. Each message starts `handoff: `; you may
+drop a trailing source reference such as `(see wb_bootstrap, wb.sh:142-171)`.
+On a clean switch (`switched to live session <session> — pointer copied to
+clipboard`), say they were switched in and the pointer is on the clipboard. On
+a clean spawn (`spawned <session>, injected pointer, cleared the tasks/ read
+permission prompt`), say it spawned, injected and is ready with no manual step.
+The other messages need these reactions:
 
-**Argument validation (before anything else runs):**
-- `handoff: must run from inside a tmux client (...)` (exit 1) — this
-  skill's own invocation always runs from inside a tmux-backed session,
-  so this should not fire in normal use; if it does, something about the
-  invoking environment is unusual and worth surfacing as-is.
-- `handoff: invalid repo: <repo>` / `handoff: invalid slug: <slug>` (exit
-  1) — the repo/slug you inferred in step 1 contained a path-traversal
-  segment (`..`), a leading `/`, a `:`, or another disallowed character.
-  Re-derive a clean repo/slug rather than retrying the same values.
-
-**Switch path** (a live session already existed for this repo/slug):
-- `handoff: switched to live session <session> — pointer copied to
-  clipboard` (exit 0) — clean success; tell the user it switched them and
-  the pointer's on the clipboard.
-- `handoff: switched to live session <session>, but its agent window has
-  no running claude process — pointer copied to clipboard` (stderr, exit
-  0) — the session exists but nobody started `claude` there (or a prior
-  spawn's boot never completed); tell the user they switched in, but may
-  need to start the agent themselves.
-- Either of the above may instead end `— clipboard copy failed — pointer
-  not on clipboard` if `wl-copy` itself failed; the switch still happened,
-  just paste manually isn't available.
-- `handoff: warning: <session> is live but <task_file> does not exist`
-  (stderr, alongside either switch message above) — an inconsistent state
-  worth mentioning, but the switch itself still succeeded.
-
-**Spawn path** (no live session; `wb new --agent` ran):
-- `handoff: spawned <session>, injected pointer, cleared the tasks/ read
-  permission prompt` (exit 0) — fully clean; tell the user it spawned,
-  injected, and is ready with no manual step needed.
-- `handoff: spawned <session> but it never showed a boot-ready anchor
-  within <N>s — check <target> by hand` (exit 1) — tell the user the
-  spawn may need a manual look at that pane.
-- `handoff: spawned and injected <session> — no permission prompt seen
-  within <N>s (...)` (stderr, exit 0 — not a failure) — tell the user it
-  spawned and injected fine; the permission state just isn't confirmed.
-- `handoff: spawned and injected <session> — a permission prompt appeared
-  but didn't match the expected tasks/Read shape; leaving it for you to
-  answer at <target>` (stderr, exit 0) — tell the user to answer that
-  prompt by hand.
-- `handoff: warning: <repo_dir> has neither a .worktree-bootstrap manifest
-  nor a root .env* file — ...` (stderr, may appear alongside any spawn
-  outcome above) — R11's bootstrap-gap surfacing; `handoff.sh` also
-  durably records this as a follow-up in the task's `open-items/` itself, so it's not
-  just scrollback. Mention it if it fires, but it's non-blocking.
-
-## Notes
-
-- This skill never checks `tmux has-session` itself — that decision (R5)
-  belongs entirely to `handoff.sh`. The skill's job ends at "task file is
-  ready, here's `<repo> <slug>`" — everything about switch-vs-spawn is the
-  script's call.
-- `~/code/tasks/README.md` has the full frontmatter schema and the
-  parent/child convention (not used by this skill — single-target only,
-  see Scope above).
-- Fan-out is a different unit entirely — don't grow this one to
-  half-support it.
+- `must run from inside a tmux client (...)`: should not fire in normal use.
+  Surface it as-is, because the invoking environment is unusual.
+- `invalid repo: <repo>` or `invalid slug: <slug>`: the value has a `..`
+  segment, a leading `/`, a `:` or another disallowed character. Re-derive a
+  clean repo and slug. Never retry the same values.
+- `switched to live session <session>, but its agent window has no running
+  claude process`: they switched in but may need to start the agent
+  themselves.
+- A switch message ending `— clipboard copy failed — pointer not on clipboard`
+  (`wl-copy` failed): the switch still happened, but the pointer is not on the
+  clipboard to paste.
+- `warning: <session> is live but <task_file> does not exist`: mention the
+  inconsistent state. The switch itself still succeeded.
+- `spawned <session> but it never showed a boot-ready anchor within <N>s —
+  check <target> by hand` (exit 1): the spawn may need a manual look at that
+  pane.
+- `spawned and injected <session> — no permission prompt seen within <N>s`
+  (exit 0): not a failure. It spawned and injected fine, and only the
+  permission state is unconfirmed.
+- `spawned and injected <session> — a permission prompt appeared but didn't
+  match the expected tasks/Read shape; leaving it for you to answer at
+  <target>`: tell the user to answer that prompt by hand.
+- `warning: <repo_dir> has neither a .worktree-bootstrap manifest nor a root
+  .env* file` (alongside any spawn outcome): mention it as non-blocking.
+  `handoff.sh` already records it as a follow-up in the task's `open-items/`.
