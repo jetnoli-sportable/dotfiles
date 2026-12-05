@@ -7,6 +7,8 @@
 # A diagram is an <svg> with a <text> in it; icons have none. At most three
 # per file are rendered. Never blocks: every path exits 0. No renderer
 # installed stays quiet, since /diagram already says how to install one.
+# Renders are cached by the diagram's hash, so an edit that leaves a diagram
+# unchanged says nothing.
 set -uo pipefail
 
 command -v jq >/dev/null 2>&1 || exit 0
@@ -21,10 +23,12 @@ esac
 grep -q '<svg' "$file" 2>/dev/null || exit 0
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-out="$(mktemp -d -t render-check-hook.XXXXXX)" || exit 0
+out="${XDG_CACHE_HOME:-$HOME/.cache}/render-check-hook"
+mkdir -p "$out" || exit 0
+find "$out" -type f -mtime +7 -delete 2>/dev/null
 
-python3 -I - "$file" "$out" <<'PY' || exit 0
-import re, sys
+mapfile -t svgs < <(python3 -I - "$file" "$out" <<'PY'
+import hashlib, os, re, sys
 src, out = sys.argv[1], sys.argv[2]
 text = open(src, encoding="utf-8", errors="replace").read()
 # A page styles its diagram's classes from its own <style>, so the cut-out
@@ -38,16 +42,19 @@ for m in re.finditer(r"<svg\b.*?</svg\s*>", text, re.S | re.I):
     n += 1
     if styles:
         svg = re.sub(r"(<svg\b[^>]*>)", lambda t: t.group(1) + styles, svg, count=1)
-    with open(f"{out}/diagram-{n}.svg", "w", encoding="utf-8") as f:
-        f.write(svg)
+    path = f"{out}/{hashlib.sha256(svg.encode()).hexdigest()[:16]}.svg"
+    if not os.path.exists(path[:-4] + ".check.png"):
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(svg)
+        print(path)
     if n == 3:
         break
 PY
+)
 
 pngs=()
 fails=()
-for svg in "$out"/diagram-*.svg; do
-  [ -f "$svg" ] || continue
+for svg in "${svgs[@]}"; do
   rc=0
   msg="$(bash "$here/render-check.sh" "$svg" "$out" 2>&1)" || rc=$?
   case "$rc" in
