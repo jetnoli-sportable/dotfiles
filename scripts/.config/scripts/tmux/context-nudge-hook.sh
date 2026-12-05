@@ -19,8 +19,9 @@ esac
 
 payload="$(cat)"
 [ -n "$payload" ] || exit 0
-sid="$(jq -r '.session_id // empty' <<<"$payload")" || exit 0
-[ -z "$(jq -r '.agent_id // empty' <<<"$payload")" ] || exit 0
+# '|' rather than a tab: read would merge empty tab-separated fields
+IFS='|' read -r sid agent < <(jq -r '"\(.session_id // "")|\(.agent_id // "")"' <<<"$payload")
+[ -z "$agent" ] || exit 0
 [[ "$sid" =~ ^[A-Za-z0-9-]+$ ]] || exit 0
 
 marker_dir="${XDG_STATE_HOME:-$HOME/.local/state}/claude/context-nudge"
@@ -28,9 +29,8 @@ marker="$marker_dir/$sid.$suffix"
 [ ! -e "$marker" ] || exit 0
 
 cache="${CLAUDE_STATUS_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/claude-status}/$sid.json"
-[ -f "$cache" ] || exit 0
-pct="$(jq -r '.context_pct | select(type == "number") | floor' "$cache")" || exit 0
-ts="$(jq -r '.ts | select(type == "number") | floor' "$cache")" || exit 0
+read -r pct ts < <(jq -r 'select((.context_pct | type) == "number" and (.ts | type) == "number")
+  | "\(.context_pct | floor) \(.ts | floor)"' "$cache")
 [ -n "$pct" ] && [ -n "$ts" ] || exit 0
 
 threshold="${CLAUDE_CONTEXT_NUDGE_PCT:-40}"
@@ -38,18 +38,17 @@ threshold="${CLAUDE_CONTEXT_NUDGE_PCT:-40}"
 max_age="${CLAUDE_CONTEXT_NUDGE_MAX_AGE:-300}"
 [[ "$max_age" =~ ^[0-9]+$ ]] || max_age=300
 
-[ $(($(date +%s) - ts)) -le "$max_age" ] || exit 0
+printf -v now '%(%s)T' -1
+[ $((now - ts)) -le "$max_age" ] || exit 0
 [ "$pct" -ge "$threshold" ] || exit 0
 
-message() {
-  printf 'Context is past %s%%. Finish the current unit, commit, then run /wb-continue to carry on in a fresh session. The convention is that /ce-work builds hand off at a unit boundary once past the threshold.' "$threshold"
-}
+msg="Context is past ${threshold}%. Finish the current unit, commit, then run /wb-continue to carry on in a fresh session. The convention is that /ce-work builds hand off at a unit boundary once past the threshold."
 
 case "$verb" in
 post-tool-use)
-  jq -n --arg m "$(message)" '{hookSpecificOutput: {hookEventName: "PostToolUse", additionalContext: $m}}' ;;
+  jq -n --arg m "$msg" '{hookSpecificOutput: {hookEventName: "PostToolUse", additionalContext: $m}}' ;;
 stop)
-  jq -n --arg m "$(message)" '{systemMessage: $m}' ;;
+  jq -n --arg m "$msg" '{systemMessage: $m}' ;;
 esac
 
 mkdir -p "$marker_dir" && : >"$marker"

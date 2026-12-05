@@ -38,13 +38,13 @@ read -r wk_pct wk_reset < <(jq -r '.rate_limits.seven_day // empty
 
 # traffic-light thresholds: the plan-usage windows warn at 60%; context warns
 # at 40%, the point to finish the unit and hand off (context-nudge-hook.sh)
-traffic() { # <pct 0-100> [warn=60] [crit=85]
-  if   [ "$1" -ge "${3:-85}" ]; then printf '\e[38;2;210;15;57m'   # crit (Catppuccin red)
+traffic() { # <pct 0-100> [warn=60]
+  if   [ "$1" -ge 85 ]; then printf '\e[38;2;210;15;57m'   # crit (Catppuccin red)
   elif [ "$1" -ge "${2:-60}" ]; then printf '\e[38;2;223;142;29m'  # warn (Catppuccin yellow)
   else                             printf '\e[38;2;64;160;43m'   # ok   (Catppuccin green)
   fi
 }
-ctx_color=$(traffic "$pct" 40 85)
+ctx_color=$(traffic "$pct" 40)
 reset=$'\e[0m'
 dim=$'\e[2m'
 accent=$'\e[38;2;136;57;239m'  # Catppuccin mauve
