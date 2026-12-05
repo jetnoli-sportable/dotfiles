@@ -158,7 +158,6 @@ function M.parse(lines)
 	return turns
 end
 
--- The line numbers `]]`/`[[` stop at, in order.
 function M.stops(turns)
 	local out = {}
 	for _, t in ipairs(turns) do
@@ -194,7 +193,6 @@ function M.prompt_point(prompt, n)
 	end
 end
 
--- Links and file paths mentioned in lines[from..to], deduplicated, in order.
 function M.mentions(lines, from, to)
 	local out, seen = {}, {}
 	local function add(s)
@@ -270,7 +268,6 @@ function M.context(lines, row, turns)
 	}
 end
 
--- Jump <count> stops forward (dir 1) or back (dir -1) from the cursor.
 local function jump(dir)
 	local win = vim.api.nvim_get_current_win()
 	local buf = vim.api.nvim_win_get_buf(win)
@@ -297,8 +294,6 @@ local function jump(dir)
 	end
 end
 
--- The context float, pinned top-right of the view and redrawn as the cursor
--- moves while it is open.
 local function float_lines(ctx)
 	if not ctx then
 		return { "*Not on a turn.*" }
@@ -388,7 +383,6 @@ local function attach_float(buf)
 	return { draw = draw, is_open = is_open, close = close }
 end
 
--- Keymaps on the view: ]] / [[ between answers, K for the context float.
 function M.navigation(buf)
 	vim.keymap.set("n", "]]", function()
 		jump(1)
