@@ -76,7 +76,7 @@ wb-board.sh
 
 Cutover (D1): `board2` runs the new path beside `board` (old) until a parity script confirms count/content agreement on the real store; then one commit flips `board)` → `wb_board_render_v2` and deletes `wb_board_render_html` + the now-orphan `wb_board_live_session_for` / `wb_board_pr_info` helpers.
 
-The Family view (PR 2) renders a family either as a **version-ladder** (when the parent carries a "Version ladder status" table — the pattern from `be--monorepo--spike-port-post-processor-to-metric-server`) or as a **flat family** (children + aggregated decisions/artifacts) otherwise:
+The Family view (PR 2) renders a family either as a **version-ladder** (when the parent carries a "Version ladder status" table — the pattern from `be--api--spike-port-processor`) or as a **flat family** (children + aggregated decisions/artifacts) otherwise:
 
 ```
 Family view (mockup D + A):
@@ -154,7 +154,7 @@ scripts/.config/scripts/tmux/
 **Dependencies:** U2 (rides the same collect pass).
 **Files:** `scripts/.config/scripts/tmux/wb-board.sh` (extend `wb_board_build_model` with a family map), test: wb-board-model test file from U2.
 **Approach:** during the single pass, group tasks by `parent` frontmatter into families; per family aggregate: children (id, status, age), the union of `## Decisions` entries (`wb_board_section "$f" "Decisions"` across parent+children, dated, tagged with source task — the data mockup A's timeline renders), and the artifact links (`wb_board_task_doc_chips` / `wb_board_related_docs`, deduped across the family via `wb_board_children_rollup_docs`, wb.sh:4691). Detect a "Version ladder status" table in the parent body → parse rungs (id, goal, status, realizing child) for the ladder shape; absent → flat family. Emit as a JSON side-output (e.g. `~/code/tasks/.board-cache/family-rollup.json`) plus the in-memory map.
-**Patterns to follow:** `wb_board_children_rollup_docs` (4691), `wb_board_related_docs` (4653); the ladder-table pattern in `be--monorepo--spike-port-post-processor-to-metric-server.md` (§"Version ladder status").
+**Patterns to follow:** `wb_board_children_rollup_docs` (4691), `wb_board_related_docs` (4653); the ladder-table pattern in `be--api--spike-port-processor.md` (§"Version ladder status").
 **Execution note:** keep this inside the U2 pass — a second file read would break R16's one-pass constraint.
 **Test scenarios:** `Covers R23.` Family child counts sum to the store's task count with no double-count. A family with a ladder table parses N rungs each mapped to its child; a family without one yields the flat shape. Decisions aggregation preserves source-task attribution and date order. Artifact dedup across parent+children.
 **Verification:** `family-rollup.json` validates; counts reconcile with U2's model.
@@ -213,5 +213,5 @@ Status kanban, burndown/velocity, drag-drop, persisted localStorage checkbox sta
 - UX review: `~/code/tasks/dossiers/dotfiles--workflow-strategy-and-ceremonies/ux-review-board-m-2026-09-14.md`
 - Decision buffer (D1/D2/D3): `~/code/tasks/dossiers/dotfiles--feat-board-build/decision-records/2026-09-21-board-build-open-points.md`
 - Family-view mockups: `~/design-mocks/wb-board-family/{a-fourth-view,d-ladder-view}.html`
-- Version-ladder pattern: `~/code/tasks/be--monorepo--spike-port-post-processor-to-metric-server.md` (§"Version ladder status"); upkeep task `dotfiles--wb-hooks-parent-task-roadmap-upkeep`
+- Version-ladder pattern: `~/code/tasks/be--api--spike-port-processor.md` (§"Version ladder status"); upkeep task `dotfiles--wb-hooks-parent-task-roadmap-upkeep`
 - Current code: `scripts/.config/scripts/tmux/wb.sh` — `wb_board_*` (4393–6323), `wb_board_render_html` (5308), tags helpers `_wb_tags_parse`/`_wb_tags_merge` (3677/3708), dispatch (7386).

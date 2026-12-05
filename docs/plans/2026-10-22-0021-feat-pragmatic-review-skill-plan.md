@@ -82,7 +82,7 @@ Plans written by agents (ce-plan output, epic ladders, breakdown families) tend 
 ### Key Technical Decisions
 
 - KTD1. **Name: `pragmatic-review`.** It uses Jet's own word from the request and the task slug, and it covers both passes. `right-size` only names the second pass. The name is cheap to change before merge.
-- KTD2. **The business key is worked out from the target repo's origin owner.** `sportabletech` maps to `sportable`; `jetnoli-sportable` maps to `personal`. For a task family, the repo comes from the parent's `repo:` frontmatter, resolved to `~/code/<repo>`. With no repo, or an owner not in the map, the skill asks once and records the mapping as a fact. (session-settled: user-approved — chosen over one learnings file per repo: one business's repos share the same scale and risks.) Governs R7.
+- KTD2. **The business key is worked out from the target repo's origin owner.** the work org maps to its business key; `jetnoli-sportable` maps to `personal`. For a task family, the repo comes from the parent's `repo:` frontmatter, resolved to `~/code/<repo>`. With no repo, or an owner not in the map, the skill asks once and records the mapping as a fact. (session-settled: user-approved — chosen over one learnings file per repo: one business's repos share the same scale and risks.) Governs R7.
 - KTD3. **The learnings file has two sections.**
   - `## Facts` holds the business's current truth: scale, users, what failure costs and who notices, deploy rhythm, which consumers are near. It is rewritten in place, and a correction names what it supersedes, the same rule `CONCEPTS.md` follows.
   - `## Calibration` is an append-only list of dated lines, one per verdict Jet overrode and why, in the form `YYYY-MM-DD — observation — source`, like `quick-wins/learnings.md`.
@@ -162,11 +162,11 @@ docs/guides/pragmatic-review.md        (+ generated .html)
   6. The apply step (R10) starts with a preflight. It lists every task whose `depends_on` will change, with old and new values. If any of those tasks has a live session, it stops before the first `wb set` and names them, because `wb set` refuses live-session tasks (`_wb_refuse_if_live_session` in `wb.sh`). Each `wb set … depends_on` writes the full comma-joined list, since the command replaces the field. The `wb append` Decisions entry records only the edits that actually landed. A standalone plan with no task family skips both commands, and the review doc's changes section is the record.
 - **Patterns to follow:** `claude/.claude/skills/quick-wins/SKILL.md` (a ledger read first and written last); `claude/.claude/skills/review-page/SKILL.md` and `claude/.claude/skills/decision-buffer/SKILL.md` for how to call the verdict surfaces; `claude/.claude/skills/decision-buffer/references/shapes/confirm-facts.md` for KTD4.
 - **Test scenarios:** prose skills here have no automated suite. U4's live runs are the scenarios that matter. Before U4, check the following by reading SKILL.md cold:
-  - A cold reader can name, from SKILL.md alone, where learnings are written for a target in `~/code/be--monorepo` and for one in `~/code/dotfiles`.
+  - A cold reader can name, from SKILL.md alone, where learnings are written for a target in `~/code/be--api` and for one in `~/code/dotfiles`.
   - A target whose repo has no origin remote leads to a single question about the business key, not a guess.
   - A standalone plan file with no task family produces a review doc and no `wb set` calls.
   - A target with 16 steps routes to review-page; one with 8 steps routes to the buffer.
-- **Verification:** `grep -riE 'sportable|SW-[0-9]|SFB-[0-9]|be--monorepo'` over the new skill directory matches only the owner-to-key map line (KTD2).
+- **Verification:** a grep for the work-name denylist over the new skill directory matches only the owner-to-key map line (KTD2).
 
 ### U2. Task-store `context/` area
 
@@ -221,7 +221,7 @@ docs/guides/pragmatic-review.md        (+ generated .html)
 
 | Check | How | Applies to |
 |---|---|---|
-| No business facts in dotfiles | `grep -riE 'sportable\|SW-[0-9]\|SFB-[0-9]\|be--monorepo'` over `claude/.claude/skills/pragmatic-review/` and `docs/guides/pragmatic-review.md` matches only KTD2's owner map | U1, U3 |
+| No business facts in dotfiles | a grep for the work-name denylist over `claude/.claude/skills/pragmatic-review/` and `docs/guides/pragmatic-review.md` matches only KTD2's owner map | U1, U3 |
 | Docs regenerate cleanly | `docgen.sh` twice; the second run is a no-op | U3 |
 | Store tooling unaffected | `wb board` and `wb reconcile` with `context/` present | U2 |
 | Skill works end to end | U4's two live runs and their scenarios | U4 |

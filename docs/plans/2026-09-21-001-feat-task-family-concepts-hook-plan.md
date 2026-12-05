@@ -237,7 +237,7 @@ Prose is authoritative where it and the diagram disagree.
   (CONCEPTS = current-state settled facts / decisions log = immutable ADR-style / dossier = reasoning / task
   file = status + handoffs) + the rule-of-thumb (behaves → fact; argument → reasoning; progress → task). Lift
   from the umbrella source, named explicitly (D12):
-  `~/code/tasks/dossiers/be--monorepo--spike-port-post-processor-to-metric-server/CONCEPTS.md`.
+  `~/code/tasks/dossiers/be--api--spike-port-processor/CONCEPTS.md`.
 - **Test scenarios:** `Test expectation: none -- docs.`
 - **Verification:** section present and consistent with the umbrella + the family's `living-task-store-plan.html`.
 
@@ -245,8 +245,8 @@ Prose is authoritative where it and the diagram disagree.
 - **Requirements:** KTD7 (D3 adoption + D8 gate/rollback).
 - **Dependencies:** U4 (+ U5) verified live in both seeded worktrees.
 - **Files (delete, only after the gate below passes):**
-  `~/code/be--monorepo/.worktrees/spike-port-post-processor-to-metric-server/CLAUDE.local.md` and
-  `~/code/lib--algorithms/.worktrees/feat/post-processor-manifest-schema/CLAUDE.local.md`, plus their
+  `~/code/be--api/.worktrees/spike-port-processor/CLAUDE.local.md` and
+  `~/code/lib--core/.worktrees/feat/processor-manifest-schema/CLAUDE.local.md`, plus their
   `.git/info/exclude` lines in each repo. **First** preserve the working 5-line pointer format verbatim in this
   plan's dossier (`decision-records/` or a `seed-format.md`) so the fallback is reconstructable if the hook
   later regresses (D8).

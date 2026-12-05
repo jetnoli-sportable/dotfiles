@@ -37,7 +37,7 @@ source "$WB"
 # Poll timeouts — env-var overridable, matching wb.sh's own
 # WB_SWEEP_THRESHOLD="${WB_SWEEP_THRESHOLD:-5}" convention (wb.sh:32).
 # 90s, not 30s (raised post-PR#52): a large checkout's first `claude` boot
-# (be--monorepo's ~4.5k files) can eat most of a 30s budget on cold caches,
+# (a monorepo of ~4.5k files) can eat most of a 30s budget on cold caches,
 # so the poller gave up and reported "check it by hand" on a launch that
 # was still merely slow, not stuck.
 HANDOFF_BOOT_TIMEOUT="${HANDOFF_BOOT_TIMEOUT:-90}"

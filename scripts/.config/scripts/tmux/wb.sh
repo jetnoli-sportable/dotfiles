@@ -193,7 +193,7 @@
 # ($TASKS_DIR/*.md), status from frontmatter, overlaid with live session/agent
 # state. Repo-level checkouts (main checkouts, no task) appear as extra rows.
 # Never parse repo/slug back out of a tmux session name or filename — both can
-# contain the "--" delimiter (e.g. repo `be--monorepo`). Recover repo from a
+# contain the "--" delimiter (e.g. repo `be--api`). Recover repo from a
 # task's `repo:` frontmatter and slug from its `worktree:` field
 # (`.worktrees/<slug>` — strip the prefix) instead.
 set -euo pipefail
@@ -1441,7 +1441,7 @@ wb_layout_session() {
   tmux rename-window -t "=$session:1" nvim
   # LAZY editor, mirroring the agent window below: we PRE-TYPE the nvim launch
   # into win1 but deliberately DON'T send Enter, so nvim + its LSP (gopls in
-  # be--monorepo is 1-4GB *per session*) only start when you actually land here
+  # a large Go monorepo is 1-4GB *per session*) only start when you actually land here
   # and press Enter — not eagerly on every `wb new`/`wb resume`. Resuming N
   # sessions at once used to spawn N gopls immediately; that eager cost was a
   # direct contributor to the 2026-08-24 systemd-oomd kill that took down the
@@ -1507,7 +1507,7 @@ _wb_new_interactive() { [ -t 0 ] && [ -t 2 ]; }
 #   - The default branch is always fetched first: it is the fallback, and
 #     each blocker's staleness is measured against it. It is resolved from
 #     the origin/HEAD symref, then ls-remote, never
-#     hard-coded — Sportable repos use dev/development/main.
+#     hard-coded — work repos use dev, development or main.
 #   - Usable blockers: with a terminal, a menu of each blocker (ahead/behind
 #     the default) plus the latest default; without one, or when the menu
 #     would have a single entry, the first blocker.
@@ -2265,7 +2265,7 @@ cmd_new() {
     # session), then "claude_sessions: non-empty" (the field can be
     # populated from an earlier session whose transcript no longer exists
     # under THIS worktree path — reported live as `claude --continue`
-    # failing the same way for a be--monorepo task). Both guesses produced
+    # failing the same way for a task in another repo). Both guesses produced
     # "No conversation found to continue" with `--agent`'s auto-Enter,
     # boot-ready never appearing, and handoff.sh's poller timing out.
     local agent_cmd="" resume_id
@@ -2573,7 +2573,7 @@ wb_repo_worktrees() {
 # number` output for <branch>/<state>. Falls back from `gh` to a personal
 # PAT (mirroring the `pgh` shell function in ~/.zshrc — reimplemented
 # inline since wb.sh is bash and pgh is a zsh function, not a standalone
-# binary an agent's Bash tool could see) when the Sportable-scoped token
+# binary an agent's Bash tool could see) when the work-org-scoped token
 # can't see the repo. Prints the raw gh output and returns gh's own final
 # exit code — callers decide how to read it. Shared by wb_pr_merge_status
 # and wb_branch_has_open_pr (U3/KTD6) so the fallback lives in one place.
@@ -2754,7 +2754,7 @@ wb_reconcile_collect_duplicates() {
       if (repo != "" && index(base, repo "--" repo "--") == 1)
         printf "duplicate\tprefix\t%s\t%s\t%s\n", repo, base, file
       if (jira != "") {
-        # A jira: value may carry several keys ("SFB-1, SFB-2"), quotes, or
+        # A jira: value may carry several keys ("ABC-1, ABC-2"), quotes, or
         # URLs: strip quotes, split on commas/whitespace, normalise each
         # token to its KEY-N, and count every distinct key on its own.
         v = jira; gsub("[\"\047]", "", v)

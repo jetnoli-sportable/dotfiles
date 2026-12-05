@@ -76,7 +76,7 @@ A comment that survives should be cut to 1-2 lines where possible.
 | Field comment that repeats the struct tag or the field name | `// the user's email` above `Email string` |
 | Doc comment on an exported symbol whose name already says what it does | `// Name returns the name.` above `func (u User) Name()` |
 | Narrates the change | `# now uses the new helper` |
-| Refers to the session, plan or task | `# per the plan, U3` or `# see SW-1234` |
+| Refers to the session, plan or task | `# per the plan, U3` or `# see ABC-1234` |
 | Commented-out code | `# old_call(x)` |
 | Link to anything but reference documentation | a PR link, a Jira link, a chat link |
 
@@ -194,9 +194,9 @@ counts once, as kept, and its reference goes on the report's `References:`
 line so a person can decide whether it still belongs there:
 
 ```bash
-# retry: the API returns 503 during deploys (SW-1234)   <- kept; SW-1234 under References
-# TODO(SW-1234): drop this shim after the migration      <- kept; SW-1234 under References
-# see SW-1234                                            <- removed: nothing but a reference
+# retry: the API returns 503 during deploys (ABC-1234)   <- kept; ABC-1234 under References
+# TODO(ABC-1234): drop this shim after the migration     <- kept; ABC-1234 under References
+# see ABC-1234                                           <- removed: nothing but a reference
 ```
 
 ### 3. Edit
@@ -251,7 +251,7 @@ Haircut: 3 removed, 3 kept, 1 flagged (base: origin/development)
 Removed:    scripts/a.sh:12 (restates), scripts/a.sh:30 (task ref), lib/b.py:8 (commented-out code)
 Kept:       lib/b.py:21 (why), tmux/keys.conf:4 (docgen reads it), lib/d.py:40 (workaround)
 Flagged:    lib/c.py:15 (dense regex, needs its comment; rework candidate)
-References: lib/d.py:40 cites SW-1234 (check it still belongs)
+References: lib/d.py:40 cites ABC-1234 (check it still belongs)
 ```
 
 Omit the `References:` line when no kept comment cites anything.
@@ -278,7 +278,7 @@ wb append <task> Follow-ups - "lib/c.py:15: dense date regex needs its comment; 
 1. A branch adds `# increment the counter` above `count += 1`: removed.
 2. A branch adds `# retry because the API returns 503 during deploys` above
    a retry loop: kept.
-3. A branch adds `# see SW-1234` or a PR link: removed.
+3. A branch adds `# see ABC-1234` or a PR link: removed.
    `# see https://www.rfc-editor.org/rfc/rfc9110` is kept.
 4. A branch adds a tmux keybind with a comment above it under `tmux/`: kept
    (docgen reads it).
@@ -296,10 +296,10 @@ wb append <task> Follow-ups - "lib/c.py:15: dense date regex needs its comment; 
    edit is still uncommitted and unstaged afterwards.
 10. A hunk that mixes a trimmed comment with an uncommitted code edit and
     cannot be split: stop, name the file, commit nothing for it.
-11. A branch adds `# retry: the API returns 503 during deploys (SW-1234)`:
-    kept whole, counted once as kept, SW-1234 listed under `References:`,
-    and no follow-up is appended. `# TODO(SW-1234): drop this shim after
-    the migration` is kept the same way; a bare `# see SW-1234` is removed.
+11. A branch adds `# retry: the API returns 503 during deploys (ABC-1234)`:
+    kept whole, counted once as kept, ABC-1234 listed under `References:`,
+    and no follow-up is appended. `# TODO(ABC-1234): drop this shim after
+    the migration` is kept the same way; a bare `# see ABC-1234` is removed.
     A rerun does not append a follow-up already in the task's
     `## Follow-ups`.
 12. A branch adds a zsh function with a comment above it in `zsh/.zshrc`:

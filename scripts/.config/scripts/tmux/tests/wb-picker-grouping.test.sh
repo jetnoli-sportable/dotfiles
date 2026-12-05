@@ -329,19 +329,19 @@ assert_eq "U3 interleaved repos: two contiguous groups, newest-visited group fir
 reset_u3
 
 # --- a cross-repo family stays contiguous in its ROOT's repo group ----------
-# be--monorepo parent P (visit 100) with a lib--algorithms child C (500); an
-# unrelated lib--algorithms session L (400) and zeta session Z (300). The
-# family's 500 lifts the be--monorepo group; C keeps its own repo name and
+# be--api parent P (visit 100) with a lib--core child C (500); an
+# unrelated lib--core session L (400) and zeta session Z (300). The
+# family's 500 lifts the be--api group; C keeps its own repo name and
 # does NOT join L's group.
-mk p be--monorepo parent 100
-mk c lib--algorithms kid 500 be--monorepo--parent
-mk q be--monorepo other 50
-mk l lib--algorithms solo 400
+mk p be--api parent 100
+mk c lib--core kid 500 be--api--parent
+mk q be--api other 50
+mk l lib--core solo 400
 mk z zeta zed 300
 assert_eq "U3 cross-repo family: contiguous under the root's repo group; other repos by their own newest visit" \
   "p c q l z" "$(ord)"
 child_repo="$(collect_combined_rows | awk -F'\t' -v s="${PREFIX}-c" '$7 == s { print $1 }')"
-assert_eq "U3 cross-repo family: the child keeps its own repo name" lib--algorithms "$child_repo"
+assert_eq "U3 cross-repo family: the child keeps its own repo name" lib--core "$child_repo"
 reset_u3
 
 # --- a sibling group under a non-live parent lands in the anchor's repo group

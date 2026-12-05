@@ -108,7 +108,7 @@ flowchart TB
   - **Steps:** skill climbs the evidence ladder → writes the proposal buffer → opens it blocking → Jet edits/checks/closes → skill hands the buffer to `wb breakdown --apply` → family written under the lock, `@task` re-pointed by apply (D4's explicit apply step) → skill reports the family.
   - **Covers:** R1, R3, R5–R11.
 - F2. Ticket breakdown
-  - **Trigger:** `/wb-breakdown SFB-1234` or a Jira URL.
+  - **Trigger:** `/wb-breakdown ABC-1234` or a Jira URL.
   - **Steps:** MCP fetch → seed parent task file with `jira:` URL → continue as F1 from the ladder's ticket rung.
   - **Covers:** R2, R13.
 - F3. Last-child close

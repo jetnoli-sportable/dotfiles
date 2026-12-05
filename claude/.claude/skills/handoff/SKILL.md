@@ -60,7 +60,7 @@ with `/` and `.` in the slug turned into `-`). Match by `repo:`
 frontmatter first, then judgment on the task's title/`branch:` against
 what's actually being discussed — not just an exact filename hit. A
 discussion about "the flaky auth test" should be recognized against an
-existing `be--monorepo--fix-flaky-auth-test.md` even though nobody typed
+existing `be--api--fix-flaky-auth-test.md` even though nobody typed
 that exact string.
 
 - If a matching task already exists, reuse its `repo`/`slug` (read `slug`

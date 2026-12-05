@@ -190,8 +190,8 @@ declared source root is missing** — never emit a silently partial INDEX.
 ### U8: Redaction guard (Decision-4 interim)
 
 - **Goal:** INDEX/HUB/HTML outputs never carry employer content.
-- **Approach:** docgen carries a work-repo denylist (`be--monorepo`,
-  `frontend`, `lib--algorithms`, `terraform-gcp`, `tool--*`, `qa--tools`,
+- **Approach:** docgen carries a work-repo denylist (`be--api`,
+  `frontend`, `lib--core`, `tool--*`,
   `docs--architecture`); MEMORY.md-derived and task-store-derived entries
   matching it render name-free or are dropped, with a build-log line saying
   what was withheld (loud, not silent).

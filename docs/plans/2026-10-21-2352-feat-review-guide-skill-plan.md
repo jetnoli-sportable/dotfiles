@@ -36,14 +36,14 @@ Before it's rendered for publishing, a clarity sweep (one more Sonnet agent) rea
 
 Large PRs and stacks hand a reviewer thousands of changed lines with no map. Attention goes evenly to generated files, fixtures and the few lines that can break something. PR #95 (the decision auto-capture feature, merge `1c96d77`) is the motivating case: 5,720 changed lines, of which about a third needed close reading. The hand-written recap for it (`pr95-recap.md` in the auto-capture dossier) took a full session to produce. Existing skills don't cover this:
 - `/ce-code-review` does a full multi-persona review.
-- `sportable:pr-review` checks Sportable conventions.
+- `<work-plugin>:pr-review` checks the work org's conventions.
 - `ce-explain` explains why code has its shape, but doesn't weigh risk or direct review time.
 
 ### Requirements
 
 **Input**
 - R1. Accepts a PR number or URL, an ordered list of stacked PRs, a `base..tip` range of branches, or a local branch with no PR (compared against `git merge-base`).
-- R2. Uses `gh` for Sportable-owned repos and `pgh` for every other owner, judged by the `origin` remote. A broken stack chain (a PR whose base isn't the previous PR's head branch) stops the run with a message naming the break. A PR whose base is the default branch still continues the chain when the previous PR in the list has merged, because GitHub moves the next PR's base there on merge.
+- R2. Uses `gh` for work-org repos and `pgh` for every other owner, judged by the `origin` remote. A broken stack chain (a PR whose base isn't the previous PR's head branch) stops the run with a message naming the break. A PR whose base is the default branch still continues the chain when the previous PR in the list has merged, because GitHub moves the next PR's base there on merge.
 
 **Review**
 - R3. A script buckets every changed line (rename only, generated, tests, agent instructions, docs, logic), sets hot flags (migrations, auth, `*.tf`, CI workflows, locking, destructive commands), and computes the proportion of explanation to logic lines.
@@ -55,7 +55,7 @@ Large PRs and stacks hand a reviewer thousands of changed lines with no map. Att
 **Output**
 - R8. The page has the four parts A–D. Part C has at least one diagram per critical decision and real code excerpts. Part D gives at least two real alternatives per decision.
 - R9. The page follows Jet's explaining rules (why first, terms defined at first use, real excerpts, a conclusion and recommendation per point) and the wide layout with always-visible navigation.
-- R10. The page's source is Markdown in the dossier of the task whose `branch:` matches. If no task matches, it goes in `dossiers/<repo>--pr<N>/`, or `dossiers/<repo>--<branch-slug>/` for a branch with no PR (the slug sanitised like task filenames: `/` and `.` become `-`). Sportable work never goes in dotfiles `docs/`. The HTML is generated from the Markdown, published as an Artifact, and both the path and the URL are named in chat, in the dossier's `tools/README.md` and in the task file.
+- R10. The page's source is Markdown in the dossier of the task whose `branch:` matches. If no task matches, it goes in `dossiers/<repo>--pr<N>/`, or `dossiers/<repo>--<branch-slug>/` for a branch with no PR (the slug sanitised like task filenames: `/` and `.` become `-`). work-org work never goes in dotfiles `docs/`. The HTML is generated from the Markdown, published as an Artifact, and both the path and the URL are named in chat, in the dossier's `tools/README.md` and in the task file.
 - R11. Working files (`target.json`, `context.md`, `inventory.json`, `briefs/`, lens reports, `quick-pass.json`, `verified.json`, `clarity.json` and the page's `.pre-clarity.md` backup) stay in `<dossier>/review-guide/<target>/`.
 - R12. Once the page source is written, one Sonnet agent (the clarity sweep) reads it cold and proposes exact rewrites for every identifier or term not explained where it's used (a bare "R1", "KTD7", ticket key or SHA) and every jargon-heavy sentence. It never edits the page. The orchestrator judges each proposed edit, and a script applies the accepted ones, refusing any that touch code, figures, headings, frontmatter or a renderer form, drop a code span, number or finding id, or were already applied, so cited excerpts (R6) are never rewritten. Added 2026-10-22, after this plan was first written.
 
@@ -73,11 +73,11 @@ Large PRs and stacks hand a reviewer thousands of changed lines with no map. Att
 - On PR #95, part B ranks the logic in `wb-capture.sh` and `wb-capture-sweep.sh` and the hook wiring as the focus, and puts the docgen outputs (`docs/guides/wb-decide.html`, `docs/HUB.html`, `docs/INDEX.md`) in the skim list.
 - Jet judges the PR #95 page at least as useful for reviewing as `pr95-recap.md`.
 - No finding on any trial page fails the cite check, and no REJECTED finding appears on a page.
-- On the `lib--algorithms` stack trial, each finding is tagged with its PR, and the page and working files land in that task's dossier, not on a personal surface.
+- On the `lib--core` stack trial, each finding is tagged with its PR, and the page and working files land in that task's dossier, not on a personal surface.
 
 ### Scope Boundaries
 
-- Not a line-by-line review: that stays with `/ce-code-review`. L1 reads the repo's `AGENTS.md`, but the skill doesn't run `sportable:pr-review`.
+- Not a line-by-line review: that stays with `/ce-code-review`. L1 reads the repo's `AGENTS.md`, but the skill doesn't run `<work-plugin>:pr-review`.
 - No PR comments are posted; the page is the only output.
 - Considered and not built: auto-discovering a stack from the branch graph when given one branch. Explicit lists and ranges cover the cases seen so far. This changes if Jet starts handing over single tip branches.
 - Considered and not built: caching lens results across runs by hunk hash. Kept working files already let a re-run skip unchanged stages by hand. This changes if re-runs on large stacks become routine.
@@ -106,7 +106,7 @@ Large PRs and stacks hand a reviewer thousands of changed lines with no map. Att
   - **Fetch first.** For each PR it runs `git fetch origin pull/<n>/head` and fetches the base branch, so a teammate's commits exist locally.
   - **Base is the merge-base.** Every input records `base` as `git merge-base <base-ref> <head>`, not `baseRefOid`. An open PR whose base branch has moved on would otherwise show other merged work, reversed, in its diff.
   - **`target.json` maps each PR to its own base and head.** L1 and the cite check use that PR's pair. L2–L5 use the range ends.
-- KTD8. **Agents read code from a detached worktree at each pinned head, never the session's checkout.** The orchestrator creates one with `git worktree add --detach` under the target repo's `.worktrees/review-guide-<target>[-<pr>]` and records its path in `target.json`. These stay in the target repo, so Sportable code never lands in the task store. Every brief names its worktree, and lenses and the coordinator read files and run tests only there. Without this, a lens reviewing a teammate's PR would read Jet's own branch. The chat summary lists the worktrees and offers to remove them; the skill doesn't remove them unasked.
+- KTD8. **Agents read code from a detached worktree at each pinned head, never the session's checkout.** The orchestrator creates one with `git worktree add --detach` under the target repo's `.worktrees/review-guide-<target>[-<pr>]` and records its path in `target.json`. These stay in the target repo, so work-org code never lands in the task store. Every brief names its worktree, and lenses and the coordinator read files and run tests only there. Without this, a lens reviewing a teammate's PR would read Jet's own branch. The chat summary lists the worktrees and offers to remove them; the skill doesn't remove them unasked.
 - KTD9. **SKILL.md finds its scripts relative to its own file, not a hard-coded `~/.claude/skills/...` path.** The skill only appears under `~/.claude/skills` after merge and `stow`. Before that, a session can run it by reading the worktree's `SKILL.md` and following it, which U6 relies on.
 - KTD5. **The page generator is a skill-local copy of the auto-capture dossier's `build-page.py` and `page.template.html`, taking the dossier path as an argument.** It includes the figure and SVG styles added for the pipeline page. The `decision-page` kit isn't reused: it builds interactive answer pages (`kit.js`, Copy answers), which is a different job from a read-only Markdown page.
 - KTD6. **Coordinator continuity uses `SendMessage` to the same agent.** After the lenses finish, the orchestrator resumes the coordinator with the lens report paths, so it keeps what it read in its quick pass. If `SendMessage` isn't available or the agent has gone, a fresh Opus agent gets `quick-pass.json` plus the lens reports. The run notes this in the chat summary.
@@ -267,7 +267,7 @@ docs/guides/review-guide.md
      - Synthesise A–D, with the source table from the pipeline page. Then the clarity sweep (U7, added later), then Render (U4).
      - Deliver: Artifact publish, `tools/README.md` row, `wb append` to the task, and the worktree list with an offer to remove them.
      Script paths are resolved from SKILL.md's own directory (KTD9).
-  3. The landing path rule and the Sportable boundary (R10).
+  3. The landing path rule and the work-org boundary (R10).
   4. Target to stay under about 150 lines. The page's section rules point at Jet's explaining rules rather than restating them.
   5. The guide follows the `docs/guides/decision-page.md` frontmatter (`title`, `status`, `tile`, `group: skills`, `kind: guide`, `updated`).
 - **Patterns to follow:** `claude/.claude/skills/decision-page/SKILL.md` (frontmatter, length, references split), `claude/.claude/skills/research/SKILL.md` (`disable-model-invocation`).
@@ -284,7 +284,7 @@ docs/guides/review-guide.md
   0. Before merge, `/review-guide` doesn't resolve yet (KTD9). Run each trial by having the session read the worktree's `claude/.claude/skills/review-guide/SKILL.md` and follow it.
   1. Run it on `fix/capture-handback-none`, the branch with three fixes to the capture hooks. It has no PR, so this exercises the local-branch path and the `pgh` decision.
   2. Fix what breaks, then run on PR #95 (the whole decision auto-capture feature, merged as `1c96d77`). The page lands in the auto-capture dossier, since its task's branch matches.
-  3. Run it on the `lib--algorithms` stack for the post-processor stage runner (SW-6698): #541, then #543, then #544, which sit on #537. This is the first real test of the stack path, the `gh` path for Sportable repos, the Sportable landing rule, the per-PR worktrees and a Python codebase. It uses 8 agents.
+  3. Run it on the `lib--core` stack for a stage runner (ABC-6698): #541, then #543, then #544, which sit on #537. This is the first real test of the stack path, the `gh` path for work-org repos, the work-org landing rule, the per-PR worktrees and a Python codebase. It uses 8 agents.
   4. Record agent count, wall-clock time and anything surprising in `learnings.md`, then add the token cost to the pipeline page's agents section.
   5. Put the PR #95 page and `pr95-recap.md` in front of Jet for the comparison in Success Criteria.
 - **Test expectation:** none. The trial is the test.
@@ -317,7 +317,7 @@ Added 2026-10-22, after U6. Jet saw the trial pages and asked for a pass that ca
 | Page generator | `bash claude/.claude/skills/review-guide/scripts/build-page.test.sh` | U4 rendering and symlinked lookup |
 | Docs platform | the docgen pre-commit hook (`.githooks/pre-commit`) on the U5 commit | skill and guide are indexed |
 | Clarity edits | `bash claude/.claude/skills/review-guide/scripts/apply_edits.test.sh` | U7 applies safe edits and refuses unsafe ones, including on a re-run |
-| End to end | U6 trial runs on `fix/capture-handback-none`, PR #95 and the `lib--algorithms` #541/#543/#544 stack | R1–R11 and Success Criteria |
+| End to end | U6 trial runs on `fix/capture-handback-none`, PR #95 and the `lib--core` #541/#543/#544 stack | R1–R11 and Success Criteria |
 
 ---
 

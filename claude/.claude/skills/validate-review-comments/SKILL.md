@@ -25,14 +25,14 @@ Run directory `<run>` = `<dossier>/validate-comments/<target>/`, `<target>` =
 - **Never write as Jet.** A suggested rewording is labelled "Claude's draft" in
   a fenced block, never a paste-ready reply in Jet's voice.
 - **Identifiers get a plain description** (a commit, PR, ticket, comment
-  number), in the same sentence. Sportable comment text, code and run state
+  number), in the same sentence. Work-org comment text, code and run state
   stay in the task store; nothing from a run goes into dotfiles.
 - **Explaining:** follow `~/.claude/CLAUDE.md` "Explaining": why it matters
   first, terms defined at first use, real code excerpts, a plain conclusion.
 
 ## 1. Resolve → `target.json`
 
-Follow `<rg>/SKILL.md` stage 1 for the CLI choice (`gh` for Sportable-owned
+Follow `<rg>/SKILL.md` stage 1 for the CLI choice (`gh` for work-org
 repos, `pgh` for the rest), the merge-base rule, the stack chain check and the
 detached worktrees, with these differences: a PR or stack only (a pending
 review needs a PR); no agent cap; worktrees named
@@ -210,7 +210,7 @@ since an edited comment may now cover a gap item.
 
 Append one dated line to `<skill>/learnings.md` when a run surprises: a
 mapping the script got wrong, a misread comment, a page Jet found unhelpful.
-For a Sportable target, write that line to `<dossier>/validate-comments/learnings.md`
+For a work-org target, write that line to `<dossier>/validate-comments/learnings.md`
 instead, and add a line to `<skill>/learnings.md` only for a lesson that
 changes the skill, with no repo, PR, commit, path or comment detail: the skill
 lives in dotfiles, which will become public.

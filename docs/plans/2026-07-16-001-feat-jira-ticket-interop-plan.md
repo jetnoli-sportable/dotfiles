@@ -158,8 +158,8 @@ F2. **Sprint pull — ingest (Phase 2).**
 - AE3. **Covers R6, R7, R8.** Parent field set to the coordinator batch row →
   the coordinator ticket is created first, then each child is created and
   "Relates"-linked to it.
-- AE4. **Covers R6, R7.** Parent field set to an existing `SFB-1234` → children
-  are "Relates"-linked to `SFB-1234`; no parent ticket is created.
+- AE4. **Covers R6, R7.** Parent field set to an existing `ABC-1234` → children
+  are "Relates"-linked to `ABC-1234`; no parent ticket is created.
 
 ### Scope Boundaries
 
@@ -339,7 +339,7 @@ to it.
 flowchart TB
   Q{"parent ticket field value?"}
   Q -->|blank| R["flat — children created, no link (AE2)"]
-  Q -->|"existing key/URL (e.g. SFB-1234)"| S["link children to it — no parent created (AE4)"]
+  Q -->|"existing key/URL (e.g. ABC-1234)"| S["link children to it — no parent created (AE4)"]
   Q -->|"batch row (default: family coordinator)"| CT{"coordinator already has jira:?"}
   CT -->|yes| S2["link children to its existing URL — no create (KTD10)"]
   CT -->|no| T["create coordinator ticket FIRST (R8)"]
@@ -463,7 +463,7 @@ Phase 1. U5 (Phase 2) is independent and last.
   Improvement/New Feature — R2), the `summary` (task title), and the full
   description that will be sent — the entire `## Plan` body verbatim, shown in
   full (not a truncated preview) so the approver sees exactly what publishes to
-  the shared tracker; a single run-level `Parent ticket:` field (blank | `SFB-1234` | a
+  the shared tracker; a single run-level `Parent ticket:` field (blank | `ABC-1234` | a
   batch-row reference, default the family coordinator — R5, R6); and a read-only
   "skipped (already has jira:)" list (R11, AE1). Refuse to clobber an unresolved
   prior buffer (the `wb_reconcile_generate_review` guard `/wb-breakdown` cites).
@@ -536,7 +536,7 @@ Phase 1. U5 (Phase 2) is independent and last.
     stamped (AE2).
   - Family with coordinator as parent → coordinator ticket created first, each
     child created and "Relates"-linked to it, each `jira:` stamped (AE3).
-  - Existing `SFB-1234` as parent → children "Relates"-linked to it, no parent
+  - Existing `ABC-1234` as parent → children "Relates"-linked to it, no parent
     ticket created (AE4).
   - Already-ticketed task in the batch → skipped and reported, never
     double-created (R11).

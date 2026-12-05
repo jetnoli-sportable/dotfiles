@@ -45,7 +45,7 @@ Success, in Jet's words from the task file: after switching into a session, Jet 
 ### Key Decisions
 
 - **One task in two phases, with one PR per phase.** Splitting into a follow-up task adds overhead in a personal repo. The card reads plain files and does not wait for the wb rework's Go store reader. (session-settled: user-approved — chosen over a separate follow-up task for the card: the card has no blocking dependency, so a split is paperwork.) Governs R11-R15.
-- **Reply files are local and untracked, under `~/.claude/replies/`.** Sportable replies must never reach the task store's remote or the soon-to-be-public dotfiles repo. (session-settled: user-approved — chosen over a per-task file in the task store's dossier: keeps work content out of synced and public surfaces.) Governs R7.
+- **Reply files are local and untracked, under `~/.claude/replies/`.** work-org replies must never reach the task store's remote or the soon-to-be-public dotfiles repo. (session-settled: user-approved — chosen over a per-task file in the task store's dossier: keeps work content out of synced and public surfaces.) Governs R7.
 - **Every reply text block of a turn is logged, not only the last.** (session-settled: user-approved — chosen over logging only the final block: short status lines between tool calls carry context.) Governs R1.
 - **Background-agent turns are logged and marked, not dropped.** (session-settled: user-approved — chosen over skipping them.) Governs R5.
 - **The context card is a standalone script that wb's picker calls.** wb is being ported to Go, so logic in the bash picker would be thrown away. (session-settled: user-approved — chosen over building the card into the bash picker.) Governs R12.
@@ -457,7 +457,7 @@ docs/guides/reply-log.md
 - **Stop hook chain:** three hook sources now fire on Stop: the notify hook from the live settings, wb-capture's sync and async entries, and this plugin. They run in parallel. This hook only reads the transcript and writes under `~/.claude/replies/`, and it never prints or blocks, so it cannot change what the others decide.
 - **Status line:** `statusline.sh` gains one fail-safe file write on every refresh. Its printed output must not change.
 - **wb picker:** only the preview command changes. Row building, keys and reload stay as they are.
-- **Privacy:** reply files hold full prompts and replies, including Sportable work. They live outside every repo and synced store, have permissions `0600`/`0700`, and are never referenced by docgen or INDEX.
+- **Privacy:** reply files hold full prompts and replies, including work-org work. They live outside every repo and synced store, have permissions `0600`/`0700`, and are never referenced by docgen or INDEX.
 
 ## Risks & Dependencies
 

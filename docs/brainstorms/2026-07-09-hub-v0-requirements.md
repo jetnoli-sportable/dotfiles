@@ -75,7 +75,7 @@ live outside this repo's git tree.
   three dated clocks that exist today.
 - **The task parent/child relationship is fully designed but ships
   separately.** Raised mid-brainstorm as a related concern (full-stack
-  work spanning a `be--monorepo` worktree and a `frontend` worktree tied
+  work spanning a `be--api` worktree and a `frontend` worktree tied
   to one unit of work) and resolved in the same session, but it's real new
   application behavior (a task-store schema field, `wb.sh` session
   handling, two renderer changes) distinct in kind from Hub v0's

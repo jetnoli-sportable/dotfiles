@@ -462,7 +462,7 @@ existing `wb_board_html_escape`.
   toggle.
 - Edge case: a task whose `parent:` is its own stem is excluded from its
   own children map — its card never nests inside itself.
-- Edge case: cross-repo children (e.g. one `be--monorepo`, one `frontend`)
+- Edge case: cross-repo children (e.g. one `be--api`, one `frontend`)
   each render with their own repo label, proving the relationship isn't
   repo-scoped.
 - Regression: a task with no children renders identically to before this

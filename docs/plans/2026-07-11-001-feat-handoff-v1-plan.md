@@ -263,7 +263,7 @@ in between that `/handoff` v1 mechanizes.
   existing "settings.json stays untracked" boundary.** `~/.claude/settings.json`
   is real, un-symlinked machine state, deliberately excluded from this
   repo's `claude` stow package "pending its own audit" (`b616561`); it also
-  currently references Sportable-owned plugin marketplaces, which
+  currently references work-org plugin marketplaces, which
   shouldn't land in this personal repo without a deliberate call. Rather
   than either overriding that boundary or writing script logic that
   mutates live global config, the recommended `permissions.allow` rule

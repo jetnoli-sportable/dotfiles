@@ -63,8 +63,11 @@ plugin_formatter() {
   fi
 }
 
-if [ "$group" = go ] || [ "$group" = prettier ]; then
-  if [ "$(jq -r '.enabledPlugins["sportable@sportabletech-harness"] // false' "$HOME/.claude/settings.json" 2>/dev/null)" = true ]; then
+# The work plugin's key (<plugin>@<marketplace>) is read from a local file so
+# its name stays out of this repo. No file, no skip.
+work_plugin="$(head -n1 "$HOME/.config/dotfiles/work-format-plugin" 2>/dev/null)"
+if [ -n "$work_plugin" ] && { [ "$group" = go ] || [ "$group" = prettier ]; }; then
+  if [ "$(jq -r --arg k "$work_plugin" '.enabledPlugins[$k] // false' "$HOME/.claude/settings.json" 2>/dev/null)" = true ]; then
     [ "$(plugin_formatter)" = "$group" ] && exit 0
   fi
 fi

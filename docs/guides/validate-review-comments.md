@@ -35,7 +35,7 @@ pre-review orientation (`/review-guide`).
 ```
 
 The model may also start it from phrases like "check my draft comments".
-`gh` is used for Sportable-owned repos and `pgh` for everything else, judged by
+`gh` is used for work-org repos and `pgh` for everything else, judged by
 the `origin` remote. A run is one session with no subagents.
 
 Run it again after editing drafts or after the author pushes: only comments
@@ -67,8 +67,8 @@ URL.
 ## Where the page lands
 
 In the dossier of the task whose `branch:` matches; otherwise
-`~/code/tasks/dossiers/<repo>--pr<N>/`. Never dotfiles `docs/`, and Sportable
-work never on a personal surface. The Markdown is the source; the HTML is
+`~/code/tasks/dossiers/<repo>--pr<N>/`. Never dotfiles `docs/`, and work-org
+content never on a personal surface. The Markdown is the source; the HTML is
 generated from it.
 
 ## Files

@@ -277,9 +277,9 @@ together. Groups, and the rows inside each group, are ordered by **when you
 last visited them** (tmux's last-attached time for the session, which moves
 each time you switch into it): the repo you were in most recently comes
 first. A parent/child family always stays together, under its parent's
-repo, even when a child lives in another repo (a lib--algorithms child
-under a be--monorepo parent keeps its own repo name but sits in the
-be--monorepo group).
+repo, even when a child lives in another repo (a lib--core child
+under a be--api parent keeps its own repo name but sits in the
+be--api group).
 
 Each repo name is printed **once**, on the first row of its group; the rows
 below it leave the REPO cell blank. A family member in a different repo from
@@ -644,8 +644,8 @@ A fresh worktree only has tracked files — anything gitignored (a local
 Drop a `.worktree-bootstrap` file at a repo's root, one path per line:
 
 ```
-# be--monorepo/.worktree-bootstrap
-apps/metrics_server/config.hjson
+# be--api/.worktree-bootstrap
+apps/server/config.hjson
 node_modules
 .env.local
 ```
@@ -1154,7 +1154,7 @@ in this PR:
 - **`wb adopt`** — a command to retroactively tag an existing plain tmux
   session as a wb task (sets `@wb_repo`/`@wb_slug`, seeds a task file)
   without creating a new worktree. Useful if you're migrating hand-rolled
-  sessions like an ad-hoc `be--monorepo` or `frontend` session into this
+  sessions like an ad-hoc `be--api` or `frontend` session into this
   workflow. Not built — say the word if the manual path (open a task file
   by hand, `tmux set-option` the two variables) gets old.
 - **Slices 4 and 5** from the original plan (`roadmap.md` §8) — notes-tui

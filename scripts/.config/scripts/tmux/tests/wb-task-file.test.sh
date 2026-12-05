@@ -140,12 +140,12 @@ assert_eq "wb.sh dispatches 'task-file' to cmd_task_file" "1" "$dispatch"
 # Loose Markdown in the store (AGENTS.md, CLAUDE.md, README.md, TEMPLATE.md, a
 # recovery note) must never be returned as a task file: every walker would otherwise treat them as tasks.
 TF_STORE="$FIXTURE/tf-store"; mkdir -p "$TF_STORE/dossiers/proj--dir"
-for n in proj--real.md be--monorepo--feat-x.md a--b.md AGENTS.md CLAUDE.md README.md TEMPLATE.md RECOVERY-NOTES-2026-07-10.md notes.md --lead.md proj--.md; do
+for n in proj--real.md be--api--feat-x.md a--b.md AGENTS.md CLAUDE.md README.md TEMPLATE.md RECOVERY-NOTES-2026-07-10.md notes.md --lead.md proj--.md; do
   printf -- '---\nstatus: x\n---\n' > "$TF_STORE/$n"
 done
 printf 'x\n' > "$TF_STORE/proj--not-markdown.txt"
 got="$(TASKS_DIR="$TF_STORE" wb_task_files | sed 's|.*/||' | LC_ALL=C sort | tr '\n' ' ')"
-assert_eq "wb_task_files returns only <repo>--<slug>.md stems" "a--b.md be--monorepo--feat-x.md proj--real.md " "$got"
+assert_eq "wb_task_files returns only <repo>--<slug>.md stems" "a--b.md be--api--feat-x.md proj--real.md " "$got"
 
 echo
 if [ "$fail" = 0 ]; then

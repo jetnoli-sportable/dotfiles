@@ -98,7 +98,7 @@ Three gaps in the verification family (`dotfiles--verification-workflow`). Jet t
 - **Test scenarios** (written into the skill's own Test scenarios section and exercised by the test guide):
   - A branch adding `# increment the counter` above `count += 1`: the comment is removed.
   - A branch adding `# retry because the API returns 503 during deploys` above a retry loop: kept.
-  - A branch adding `# see SW-1234` or a PR link: removed; `# see https://www.rfc-editor.org/rfc/rfc9110` kept.
+  - A branch adding `# see ABC-1234` or a PR link: removed; `# see https://www.rfc-editor.org/rfc/rfc9110` kept.
   - A branch adding a tmux keybind with a comment above it in `tmux/`: kept (docgen reads it).
   - A dense regex with `# match YYYY-MM-DD or YYYY/MM/DD`: the code does not read clearly without it, so the comment stays and the line is flagged as a rework candidate.
   - A comment that predates the branch, on a line the branch did not touch: untouched.

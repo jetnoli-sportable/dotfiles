@@ -119,7 +119,7 @@ alias wb="~/.config/scripts/tmux/wb.sh"
 # capture window's verdict.
 [ -f ~/code/notes-tui/scripts/note.sh ] && source ~/code/notes-tui/scripts/note.sh
 
-# Personal-account gh: the default `gh` uses the Sportable-scoped PAT in the
+# Personal-account gh: the default `gh` uses the work-org-scoped PAT in the
 # keyring; `pgh ...` runs gh against the personal-account PAT instead (e.g. for
 # repos owned by your personal user). Token is read from the system keyring at
 # call time (never stored here). Set it up once with:
@@ -210,13 +210,6 @@ if [[ -o interactive ]]; then
   autoload -Uz add-zsh-hook
   add-zsh-hook preexec _live_xauthority
 fi
-
-# replay — typed daemon-replay launcher (github.com/jetnoli-sportable/replay-tui)
-# Rebuild with: cd ~/code/replay-tui* && go build -o "$HOME/go/bin/replay" ./cmd/replay
-alias replay="$HOME/go/bin/replay"
-
-# msconfig — open the Metrics Server's local config.hjson (Env / Region / SportType …)
-alias msconfig="nvim $HOME/code/be--monorepo/apps/metrics_server/config.hjson"
 
 # Completion scripts (nvm, gcloud, npm below) register through compdef, which
 # needs the compinit run in the interactive block above; in a

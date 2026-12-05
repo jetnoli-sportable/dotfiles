@@ -256,7 +256,7 @@ into task files, and distinct transcripts that ran it through Bash.
 | [roadmap](roadmap.html) | 2026-07-18 | <span class="chip mut">retired 2026-11-28</span>: long-form history; the dotfiles coordinator's plan replaces it |
 | [handoff-guide](handoff-guide.html) | 2026-07-19 | <span class="chip warn">keep · stale</span>: still documents pane mode, whose skill was removed in #52 |
 | [setup](setup.html) · [glossary](glossary.html) · [limitations](limitations.html) · [docgen](docgen.html) · [guide-format](guide-format.html) | 2026-07-07 → 07-14 | <span class="chip ok">keep</span> |
-| guides: [wb-save](guides/wb-save.html) · [wb-resume](guides/wb-resume.html) · [tasks-store-guards](guides/tasks-store-guards.html) · [help](guides/help.html) · [claude-tmux](guides/claude-tmux.html) · [notes-tui](guides/notes-tui.html) · [replay-tui](guides/replay-tui.html) | 2026-07-07 → 07-14 | <span class="chip ok">keep</span>. The workflow now lives here; replay-tui simplification is tracked in `replay-tui--replay-improvements` |
+| guides: [wb-save](guides/wb-save.html) · [wb-resume](guides/wb-resume.html) · [tasks-store-guards](guides/tasks-store-guards.html) · [help](guides/help.html) · [claude-tmux](guides/claude-tmux.html) · [notes-tui](guides/notes-tui.html) | 2026-07-07 → 07-14 | <span class="chip ok">keep</span>. The workflow now lives here; replay-tui simplification is tracked in `replay-tui--replay-improvements` |
 | 7 `roadmap-*` design notes | 2026-07-08 → 07-19 | <span class="chip mut">archived</span>, folded into [wb design &amp; open threads](#wb-design--open-threads) |
 | 10 recaps plus slice-4b | — | <span class="chip mut">archived</span> in #52 |
 
@@ -321,7 +321,7 @@ decisions written down.
 <div class="wwa-cards">
   <div class="wwa-card batch"><h3>dotfiles--fix-strategy-quick-fixes <span class="chip acc">doing</span></h3>
     <p>Clear fixes with no design decisions, in one worker session:</p>
-    <p>① <code>wb new</code> bootstrap self-heal (bootstrap was skipped when the worktree dir already existed) · ② <code>be--monorepo</code> bootstrap manifest (local) · ③ empty-key schema backfill · ④ docgen: a missing source root becomes a warning · ⑤ statusline usage and reset times, if Claude Code provides the data · ⑥ render <code>docs/archive/</code> pages (fixes 22 broken recap links)</p></div>
+    <p>① <code>wb new</code> bootstrap self-heal (bootstrap was skipped when the worktree dir already existed) · ② work-repo bootstrap manifest (local) · ③ empty-key schema backfill · ④ docgen: a missing source root becomes a warning · ⑤ statusline usage and reset times, if Claude Code provides the data · ⑥ render <code>docs/archive/</code> pages (fixes 22 broken recap links)</p></div>
 </div>
 
 ### Tasks that need a decision first

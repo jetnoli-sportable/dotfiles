@@ -66,7 +66,7 @@ poller, injector, and permission-handshake helpers are reused in place;
 Mid-session, you sometimes want a *second* agent looking at the work in your
 *current* worktree — most concretely, to code-review changes you haven't
 committed yet and either report or fix them. This surfaced live on 2026-07-19
-in the `be--monorepo` customer-download-files session and had to be done by
+in the `be--api` download-files session and had to be done by
 hand: `tmux split-window -c <worktree>` then paste a prompt. Neither existing
 `/handoff` mode fits — a fresh `wb new --agent` worktree is a clean checkout
 that physically cannot see uncommitted changes, and switching to a live

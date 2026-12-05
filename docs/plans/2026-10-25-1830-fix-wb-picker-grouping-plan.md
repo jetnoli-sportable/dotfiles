@@ -192,7 +192,7 @@ U1 is independent. U2 must land before U3. U4 depends on U2 and U3. U5 depends o
 - **Patterns to follow:** The existing two-pass buffering in `collect_combined_rows`; the sibling-anchor rule (earliest `created:`) stays as is.
 - **Test scenarios:**
   - Two repos whose sessions interleave by visit time come out as two contiguous groups, the group with the most recent visit first.
-  - A be--monorepo parent with a lib--algorithms child stays contiguous inside the be--monorepo group, child keeps repo `lib--algorithms`.
+  - A be--api parent with a lib--core child stays contiguous inside the be--api group, child keeps repo `lib--core`.
   - A sibling group under a non-live parent lands in its anchor's repo group.
   - With `WB_PICKER_SESSION` set to a child row, the whole family is first, and the order below is unchanged.
   - With the pinned family in dotfiles and two other dotfiles families, those two still form one contiguous dotfiles group, ordered as if the pinned family were absent.

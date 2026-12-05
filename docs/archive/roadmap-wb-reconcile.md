@@ -26,13 +26,13 @@ worktree gets created outside `wb new`, a branch gets merged and never
 cleaned up, a task's worktree gets removed by hand outside `wb done`.
 Nothing today detects this.
 
-Not hypothetical: a first pass over `be--monorepo` alone found four
-worktrees with no matching task file — `fix/sfb-1046-byid-gates` (untouched
+Not hypothetical: a first pass over `be--api` alone found four
+worktrees with no matching task file — `fix/abc-1046-gates` (untouched
 over a month), `refactor/state-management` (last commit references an
-already-merged PR, worktree just never got cleaned up), `fix/sfb-985-
-pitch-map-regression` (real uncommitted work, completely invisible to `wb
-board`), and `fix/sfb-988-af-sprints` (shares a commit with the already-
-tracked `sfb-988` task — a likely duplicate branch for the same work).
+already-merged PR, worktree just never got cleaned up), `fix/abc-985-
+map-regression` (real uncommitted work, completely invisible to `wb
+board`), and `fix/abc-988-sprints` (shares a commit with the already-
+tracked `abc-988` task — a likely duplicate branch for the same work).
 
 ## What v1 detects
 
@@ -40,7 +40,7 @@ Presence-diff (worktree/branch with no task file, or a task file whose
 `worktree:` no longer exists on disk) plus a GitHub merged-status check per
 candidate branch (via `gh`/`pgh`, same call pattern as
 `pr-review-session`'s driver, `claude/.claude/skills/pr-review-session/driver.py:130`).
-Same-commit duplicate flagging (the `fix/sfb-988-af-sprints`-style case) is
+Same-commit duplicate flagging (the `fix/abc-988-sprints`-style case) is
 a later addition, kept report-only given how easily it can be wrong — two
 branches can legitimately share a base commit before diverging.
 

@@ -30,8 +30,9 @@ this run. Ask him in chat and name the exact command first.
 In this session's shell (scripts never call `gh`/`pgh`; `pgh` is a zsh
 function a subprocess can't see):
 
-- **CLI:** `git remote get-url origin`. A Sportable-owned repo uses `gh`;
-  every other owner (including `jetnoli-sportable/*`) uses `pgh`.
+- **CLI:** `git remote get-url origin`. A repo in the work org uses `gh`;
+  every other owner uses `pgh`. Unsure? If `gh repo view <owner>/<repo>`
+  can't see it, the default token isn't scoped to it: use `pgh`.
 - **PR:** `<cli> pr view <n> --json number,title,body,state,headRefName,baseRefName,headRefOid,commits,url`.
   Fetch it: `git fetch origin pull/<n>/head` and `git fetch origin <baseRefName>`.
   `base` = `git merge-base origin/<baseRefName> <headRefOid>`, never
@@ -67,12 +68,12 @@ the dossier of the task whose `branch:` matches the head branch
 (`grep -l '^branch: <branch>$' ~/code/tasks/*.md` → `~/code/tasks/dossiers/<repo>--<slug>/`);
 else `dossiers/<repo>--pr<N>/`, or `dossiers/<repo>--<branch-slug>/` for a
 branch with no PR (`/` and `.` become `-`). Never dotfiles `docs/`, even for
-a dotfiles PR, and **Sportable work never on any personal surface**.
+a dotfiles PR, and **work-org content never on any personal surface**.
 
 `context.md`, written by this session:
 - **Intent**, at most 300 words, a source on each claim: the PR body, commit
   messages, the matched task's `## Plan` and decision files, and the Jira
-  ticket (Atlassian connector) when a key like `SW-6698` is in the title or
+  ticket (Atlassian connector) when a key like `ABC-123` is in the title or
   branch. Where sources disagree, say which you took and why.
 - **Rules:** excerpts of `AGENTS.md`/`CLAUDE.md` at the root and in touched
   directories, and `CONTRIBUTING.md`.
@@ -280,7 +281,7 @@ Never edit the HTML; change the `.md` and re-run.
 
 Append to `<skill>/learnings.md` (one dated line) whenever a run surprises:
 a stage that broke, a lens that drifted, a page Jet found unhelpful.
-For a Sportable target, write that dated line to `<dossier>/review-guide/learnings.md`
+For a work-org target, write that dated line to `<dossier>/review-guide/learnings.md`
 instead. Add a line to `<skill>/learnings.md` only for a lesson that changes the
 skill, with no repo, PR, commit, path or finding detail: the skill lives in
 dotfiles, which will become public.
