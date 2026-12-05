@@ -279,8 +279,10 @@ Known gaps, one line each; a gap reopens only on an incident:
   of a stacked lane, so a restart that commits only to a branch that isn't
   checked out counts as a stall. It brakes early, which is the safe side.
 - Untested: a pick-up whose track changed between arm and pick-up leaves the
-  stage alone; a stage the definition no longer lists sends the request to the
-  ready list; a typed arm at a stop stage of a cap-none track whose definition
+  stage alone.
+- Untested: a stage the definition no longer lists sends the request to the
+  ready list.
+- Untested: a typed arm at a stop stage of a cap-none track whose definition
   can't be read opens no run.
 
 ## Next steps / reverting
