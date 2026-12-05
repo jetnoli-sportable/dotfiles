@@ -2456,6 +2456,10 @@ _wb_restart_back() {
 # resume is reported as FAIL and the batch moves on; then clear the agent window's pre-typed command and type
 # `claude "/wb-resume"` WITHOUT Enter, so each Claude starts only when its
 # window is visited. The typing waits for the window to show a shell (KTD6).
+# Known gaps, one line each; a gap reopens only on an incident:
+# - Ctrl-C waits for the current resume to finish or hit the timeout, because
+#   timeout runs it in its own process group (--foreground would leave a
+#   timed-out resume's children running).
 cmd_restart() {
   local dry=0 crashed=0 list=""
   while [ $# -gt 0 ]; do
@@ -2663,7 +2667,8 @@ wb_worktree_has_task() {
 
 # wb_worktree_other_owner <repo> <rel_worktree> <own_task_file> — print the
 # first task file other than <own_task_file> that owns that worktree (see
-# _wb_task_worktree_set); false when none does.
+# _wb_task_worktree_set); false when none does. A done task keeps its
+# worktree: line but owns nothing.
 wb_worktree_other_owner() {
   local line
   local -a r
@@ -2671,6 +2676,7 @@ wb_worktree_other_owner() {
   while IFS= read -r line; do
     wb_tsv_split "$line" r
     [ "${r[0]:-}" != "$3" ] || continue
+    [ "${r[1]:-}" != done ] || continue
     owned=()
     _wb_task_worktree_set owned <<< "$line"
     if [ -n "${owned["$1|$2"]:-}" ]; then printf '%s\n' "${r[0]}"; return 0; fi
@@ -3661,6 +3667,9 @@ wb_record_write() {
 # a fence) splits at its headings instead: each heading and everything under
 # it, bullets included, is one open item, so a relayed "### <date> — <title>"
 # block stays whole; text before the first heading is its own item.
+# Known gaps, one line each; a gap reopens only on an incident:
+# - Any unfenced column-0 "# " line counts as a heading, so a stray shell
+#   comment in relayed follow-ups regroups the bullets under it.
 _wb_followup_items() {
   WB_FU_TEXT="$1" awk '
     function flush() {
@@ -4167,7 +4176,8 @@ _wb_tags_merge() {
 # and punctuation-insensitively and the page server's Plan view groups
 # children by it. track: names a track definition (wb_track_list) and stage:
 # one of that track's stages; setting track clears stage, and either change
-# can close the task's open run (wb_run_marker_remove).
+# can close the task's open run (wb_run_marker_remove). A forward stage jump
+# over a stop stage is refused (_wb_set_skipped_stop).
 WB_SET_FIELDS="priority value size parent depends_on jira pr tags track stage branch rung"
 
 # _wb_set_track_clears_stage <file> <field> — a new track starts at no stage:
@@ -4175,6 +4185,26 @@ WB_SET_FIELDS="priority value size parent depends_on jira pr tags track stage br
 _wb_set_track_clears_stage() {
   [ "$2" = track ] || return 0
   [ -z "$(wb_get_frontmatter "$1" stage)" ] || wb_set_frontmatter "$1" stage ""
+}
+
+# _wb_set_skipped_stop <track> <stages> <old> <new> — print the first stop stage
+# strictly between <old> and <new> when <new> comes after <old> in the track's
+# order, such as jet-review for summary -> fix-rebase; print nothing otherwise
+# (a backward move, no stop between, or an <old> the track doesn't list).
+# <stages> is wb_track_stages' output.
+_wb_set_skipped_stop() {
+  local track="$1" stages="$2" old="$3" new="$4" s after_old=0 stop=""
+  [ -n "$old" ] || return 0
+  while IFS= read -r s; do
+    if [ "$after_old" -eq 0 ]; then
+      [ "$s" = "$old" ] && after_old=1
+    elif [ "$s" = "$new" ]; then
+      [ -z "$stop" ] || printf '%s\n' "$stop"
+      return 0
+    elif [ -z "$stop" ] && [ "$(wb_track_stage_kind "$track" "$s")" = stop ]; then
+      stop="$s"
+    fi
+  done <<<"$stages"
 }
 
 # cmd_set <task-ref> <field> <value> — resolves <task-ref> the same way
@@ -4383,6 +4413,15 @@ cmd_set() {
         ;;
     esac
     [ "$(wb_track_stage_kind "$_wb_set_track" "$value")" = stop ] && _wb_set_close_run=1
+    # A forward jump over a stop stage would let the open run's next restart
+    # carry on past Jet's review, so it is refused: set the stop stage first.
+    local _wb_set_skipped
+    _wb_set_skipped="$(_wb_set_skipped_stop "$_wb_set_track" "$_wb_set_stages" "$old" "$value")"
+    if [ -n "$_wb_set_skipped" ]; then
+      echo "wb set: stage '$old' -> '$value' skips the stopping stage '$_wb_set_skipped' of track '$_wb_set_track'; set it to '$_wb_set_skipped' first" >&2
+      wb_task_lock_release "$file"
+      exit 1
+    fi
   fi
   [ "$field" != "track" ] || _wb_set_close_run=1
   local _wb_set_stem; _wb_set_stem="$(basename -- "$file" .md)"

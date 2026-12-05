@@ -748,12 +748,16 @@ assert "stage jet-review: written" '^stage: jet-review$' "$(cat "$TASKS_DIR/proj
 [ ! -e "$RUN_DIR/proj--set-tr" ] && echo "ok   - stage to a stop stage: run marker removed" \
   || { echo "FAIL - stage to a stop stage: run marker still present"; fail=1; }
 
-(cmd_set "set-tr" stage build) >/dev/null 2>&1
 (cmd_set "set-tr" stage merge) >/dev/null 2>&1
 mk_marker proj--set-tr
 (cmd_set "set-tr" stage merge) >/dev/null 2>&1
 [ ! -e "$RUN_DIR/proj--set-tr" ] && echo "ok   - stage merge again: run marker removed" \
   || { echo "FAIL - stage merge again: run marker still present"; fail=1; }
+(cmd_set "set-tr" stage build) >/dev/null 2>&1
+out="$(cmd_set "set-tr" stage merge 2>&1)"; rc=$?
+assert_eq "build -> merge (over jet-review): refused" 1 "$rc"
+assert "build -> merge: names jet-review" "skips the stopping stage 'jet-review'" "$out"
+assert "build -> merge: stage stays build" '^stage: build$' "$(cat "$TASKS_DIR/proj--set-tr.md")"
 
 mk_marker proj--other-task
 (cmd_set "set-tr" track lane) >/dev/null 2>&1

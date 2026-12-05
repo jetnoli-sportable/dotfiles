@@ -37,6 +37,10 @@
 #   SubagentStop     -> claude-notify-hook.sh agent-stop     (a subagent finished)
 #   SessionStart     -> claude-notify-hook.sh session-start  (claude (re)started)
 #
+# Known gaps, one line each; a gap reopens only on an incident:
+# - A remote stop followed at once by a new prompt can let `start` take the
+#   pane lock before `interrupt`, which then clears the new turn's @claude_turn.
+#
 # Runs inside the agent's TTY, so $TMUX_PANE names the agent's own pane. Every
 # call passes it with -t: without -t, tmux acts on the attached client's
 # FOCUSED pane, so an agent finishing while you look at another pane would mark

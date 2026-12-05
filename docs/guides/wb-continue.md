@@ -300,6 +300,18 @@ did before): `touch ~/.local/state/wb/disable-continue`.
   exited, the release restarts from the old save; only the git drift check stands
   in the way.
 
+Known gaps, one line each; a gap reopens only on an incident:
+
+- The no-progress brake reads each worktree's checked-out tip, not every branch
+  of a stacked lane, so a restart that commits only to a branch that isn't
+  checked out counts as a stall. It brakes early, which is the safe side.
+- Untested: a pick-up whose track changed between arm and pick-up leaves the
+  stage alone.
+- Untested: a stage the definition no longer lists sends the request to the
+  ready list.
+- Untested: a typed arm at a stop stage of a cap-none track whose definition
+  can't be read opens no run.
+
 ## Next steps / reverting
 
 - Pairs with [`/wb-save`](wb-save.html) (save and stay) and

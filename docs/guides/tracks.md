@@ -111,13 +111,17 @@ passes.
 - A stale run marker after a crash keeps the cap lifted for that task. Remove it
   by hand (see [wb-continue](wb-continue.html)).
 - `wb set <task> stage` checks that the stage exists, not that it is the next one.
-  A wrong stage only sends the next restart to the ready list.
+  It does refuse a forward jump over a stop stage (`summary` to `fix-rebase` skips
+  `jet-review`): set the stop stage first.
 - The 30-minute age limit may send a long stage to the ready list while it waits
   on subagents. Not yet seen in a real run.
 - The Go store reader (`wb-store`) still parses the old `path` field and shows
   neither `track` nor `stage`.
 - Only Lane and Fix exist. A Research and a Design track are planned.
 - The shape step, the Design exit check and the mutation-testing trial stay by hand.
+- Known gap (reopens only on an incident): the track reader, about 140 lines of
+  `wb_track_*` and `_wb_track_parse`, still lives in `wb.sh` rather than its own
+  sourced file.
 
 ## Next steps / reverting
 

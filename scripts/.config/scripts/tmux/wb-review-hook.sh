@@ -57,6 +57,13 @@
 # Tunables (env): WB_REVIEW_SETTLE_MS (1500) and WB_REVIEW_SETTLE_MAX_MS (5000)
 # for the idle wait before typing; WB_REVIEW_INFLIGHT_MAX_S (1800), how long an
 # in-flight marker is trusted when no hook ever cleared it (a killed session).
+#
+# Known gaps, one line each; a gap reopens only on an incident:
+# - After Esc, a review queued during the hand-over keeps the status "a review
+#   hand-over is still being worked on" until the next deliver.
+# - With two Claude panes in one task session, a hook in pane B drops pane A's
+#   queue/inflight and leaves A's @claude_agent_wbreview marker.
+# - The lock test's `sleep 0.2` doesn't prove both hooks reached flock.
 set -uo pipefail
 
 WBRH_SRC="${BASH_SOURCE[0]}"
