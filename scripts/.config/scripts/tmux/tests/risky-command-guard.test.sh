@@ -808,6 +808,9 @@ expect allow 'git clean -ndx'
 expect allow 'git clean -fdx --dry-run'
 expect allow 'cd ~/.cleanroom/scan-1/clone && git clean -fdx'
 expect allow 'git clean -fd -e .env'
+expect ask   'git clean -fdx -e.env'
+expect ask   'git clean -fdx -e .env'
+expect ask   "git -C $OWN clean -fdx"
 # ... unless a path-less discard would drop uncommitted changes
 echo wip > "$OWN/wip.txt"
 expect ask   'git reset --hard origin/own'

@@ -75,8 +75,8 @@
 #       DELETE, DROP, TRUNCATE, ALTER or CREATE), and psql to any host that
 #       isn't local (Jet runs SQL against shared databases)
 #     git stash, stash pop, stash clear, stash branch (a pop), an untagged
-#       stash push, and a stash drop the same command didn't find by tag: one stash stack serves
-#       every worktree of a repo
+#       stash push, and a stash drop the same command didn't find by tag:
+#       one stash stack serves every worktree of a repo
 #     git reset --hard, clean -f, checkout -- / checkout <ref>, restore,
 #       switch, cherry-pick and branch -D in a main checkout the session
 #       didn't start in, in a worktree another tmux session has a pane in, or
@@ -84,8 +84,8 @@
 #       (reset --hard, clean -f, checkout -- ., restore .) of a tree with
 #       uncommitted changes; and git clean -x/-X anywhere, which deletes
 #       ignored files (.env, local databases) that git status never lists.
-#       git worktree remove --force of a worktree with
-#       uncommitted changes or a live pane. Agent scratch is exempt.
+#       git worktree remove --force of a worktree with uncommitted changes
+#       or a live pane. Agent scratch is exempt.
 #     Edit/Write of ~/.claude/settings.json or a top-level ~/code/tasks/*.md
 #       task file (the wb verbs own those)
 #     every gcloud, gsutil and bq call not on the read-only list
@@ -647,6 +647,7 @@ check_git_target() {
       while [ $# -gt 0 ]; do
         case "$1" in
           -e|--exclude) shift ;;
+          -e?*) ;; # an attached pattern (-e.env): its letters aren't flags
           --force) force=1 ;;
           --dry-run) dry=1 ;;
           --*) ;;
@@ -705,7 +706,7 @@ check_git_target() {
     main) flag ask "$what in $gk_top, a main checkout this session didn't start in: other sessions share it, and their uncommitted work or checked-out branch would go; do it in your own worktree, or ask Jet" ;;
     busy) flag ask "$what in $gk_top, where tmux session $gk_owner is working right now" ;;
     *) if [ $ign = 1 ] && [ "$class" = discard ]; then
-         flag ask "$what in $gk_top also deletes ignored files (.env, local databases, caches), which git status never lists and git can't bring back: drop -x, or name the paths"
+         flag ask "$what in $gk_top also deletes ignored files (.env, local databases, caches), which git status never lists and git can't bring back: drop -x, or ask Jet"
        elif [ $pathless = 1 ] && git_dirty "$gk_top"; then
          flag ask "$what discards every uncommitted change in $gk_top, and it has some: commit them first, or name the files to discard"
        fi ;;
