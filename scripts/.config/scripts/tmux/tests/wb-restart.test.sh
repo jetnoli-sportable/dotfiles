@@ -210,9 +210,10 @@ assert "crashed + terminal: n launches nothing" 'nothing launched' "$out"
 assert_eq "crashed + terminal: no new sessions" "$before" "$(tmux list-sessions -F '#S' | sort | tr '\n' ' ')"
 
 # --- a continuing child: its session is named after the worktree it inherited ------
-# wb breakdown moves the parent's branch: and worktree: onto the child, so the
-# child's session is proj--mom, not proj--kid, and the parent is left with no
-# branch: (nothing to resume; its old worktree now belongs to the child).
+# A child made by the retired wb breakdown inherited its parent's branch: and
+# worktree:, so the child's session is proj--mom, not proj--kid, and the parent
+# is left with no branch: (nothing to resume; its old worktree now belongs to
+# the child). Open tasks still have this shape.
 rm -f "${FIXTURE_TASKS:?}"/*.md
 mkdir -p "$FIXTURE_CODE/proj/.worktrees/mom"
 printf -- '---\nstatus: doing\nrepo: proj\nbranch: mom\nworktree: .worktrees/mom\ntags: []\ncreated: 2026-10-01\nclosed:\n---\n# kid\n' > "$FIXTURE_TASKS/proj--kid.md"

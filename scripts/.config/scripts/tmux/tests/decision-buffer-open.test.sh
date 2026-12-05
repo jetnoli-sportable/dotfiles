@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Tests for claude/.claude/skills/decide/scripts/open-buffer.sh (U1,
 # extended coverage added at U7 — docs/plans/2026-09-08-001-feat-decision-
-# buffer-v2-plan.md). Unlike wb-handoffs.test.sh / wb-breakdown.test.sh,
+# buffer-v2-plan.md). Unlike wb-handoffs.test.sh,
 # open-buffer.sh is a standalone script, not a function sourced out of
 # wb.sh — every scenario below invokes it as a subprocess
 # (`bash "$SCRIPT" <flags> <path>`) against a fixture directory, same
