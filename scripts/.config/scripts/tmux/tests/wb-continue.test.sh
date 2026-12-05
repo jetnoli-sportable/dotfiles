@@ -532,14 +532,37 @@ restarting proj--c11 "$SID_NEW"
 wbc_drop "$(tf proj--c11)" >/dev/null 2>&1
 assert_eq "a drop leaves no picked-up marker" no "$([ -e "$XDG_STATE_HOME/wb/continue/picked-up/$id_c11" ] && echo yes || echo no)"
 
-# the stop counter starts where the save's own turn end brings it to 0
+# _wbc_typed_since: did a person type a prompt after the save's created time?
+at() { date -u -d "@$1" +%Y-%m-%dT%H:%M:%S.123Z; }
+stamped() { jq -c --arg t "$(at "$1")" '.timestamp = $t'; } # <epoch>: stamp the line on stdin
+TS=1700000000
+TT="$FIX/typed.jsonl"
+typed_since() { _wbc_typed_since "$TT" "$TS" && echo 0 || echo $?; }
+{ tr_user human "the save's own prompt" | stamped $((TS - 5)); } >"$TT"
+assert_eq "typed since: only the save's own prompt (before created) -> 1" 1 "$(typed_since)"
+{ tr_user human "save" | stamped $((TS - 5)); tr_user human "go on" | stamped $((TS + 5)); } >"$TT"
+assert_eq "typed since: a typed prompt after created -> 0" 0 "$(typed_since)"
+{ tr_user human "save" | stamped $((TS - 5)); for i in 1 2 3; do tr_user peer "a message from another session $i" | stamped $((TS + i)); done; } >"$TT"
+assert_eq "typed since: three cross-session messages -> 1" 1 "$(typed_since)"
+{ tr_user human "go on" | stamped $((TS + 5)); tr_user peer "a message from another session" | stamped $((TS + 9)); } >"$TT"
+assert_eq "typed since: a typed prompt, then a cross-session message as the last opener -> 0" 0 "$(typed_since)"
+{ tr_user task-notification "<task-notification>done</task-notification>" | stamped $((TS + 5)); } >"$TT"
+assert_eq "typed since: a background-task notification -> 1" 1 "$(typed_since)"
+{ jq -nc --arg c "/ce-code-review" '{type:"user",turnOrigin:"scheduled",wakeupSource:"schedule_wakeup",message:{content:$c}}' | stamped $((TS + 5)); } >"$TT"
+assert_eq "typed since: a scheduled prompt -> 1" 1 "$(typed_since)"
+{ jq -nc '{type:"attachment",attachment:{type:"queued_command",commandMode:"prompt",prompt:"and also this",origin:{kind:"human"}}}' | stamped $((TS + 2)); } >"$TT"
+assert_eq "typed since: a prompt queued while the save turn ran, stamped after created -> 0" 0 "$(typed_since)"
+{ jq -nc '{type:"attachment",attachment:{type:"queued_command",commandMode:"prompt",prompt:"and also this",origin:{kind:"human"}}}' | stamped $((TS - 2)); } >"$TT"
+assert_eq "typed since: a queued prompt stamped before created -> 1" 1 "$(typed_since)"
+{ jq -nc '{type:"attachment",attachment:{type:"queued_command",commandMode:"prompt",prompt:"from a peer",origin:{kind:"peer"}}}' | stamped $((TS + 2)); } >"$TT"
+assert_eq "typed since: a queued cross-session message -> 1" 1 "$(typed_since)"
+: >"$TT"
+assert_eq "typed since: an empty transcript -> 1" 1 "$(typed_since)"
+assert_eq "typed since: no transcript -> 2 (fail closed)" 2 "$(_wbc_typed_since "$FIX/none.jsonl" "$TS" && echo 0 || echo $?)"
+assert_eq "typed since: no epoch -> 2 (fail closed)" 2 "$(_wbc_typed_since "$TT" "" && echo 0 || echo $?)"
 mk_task proj--c12
 wbc_stage "$(tf proj--c12)" >/dev/null 2>&1
-assert_eq "stage (ready): the counter starts at -1" -1 "$(wbc_get proj--c12 stops_since_save)"
-printf '' | wbc_arm "$(tf proj--c12)" >/dev/null 2>&1
-assert_eq "arm that begins armed: the counter starts at 0" "armed 0" "$(state_of proj--c12) $(wbc_get proj--c12 stops_since_save)"
-printf '/ce-code-review' | wbc_arm --decline "$(tf proj--c12)" >/dev/null 2>&1
-assert_eq "arm that begins ready (declined): the counter starts at -1" "ready -1" "$(state_of proj--c12) $(wbc_get proj--c12 stops_since_save)"
+refute "the request no longer carries a stop counter" 'stops_since_save' "$(cat "$(wbc_dir proj--c12)/request")"
 mk_task proj--c9
 wbc_stage "$(tf proj--c9)" >/dev/null 2>&1
 restarting proj--c9 "$SID_NEW"

@@ -206,12 +206,6 @@ wbch_stop() {
   now="$(date +%s)"
   cur_reason="$(wbc_get "$stem" reason)"
   local -a snap=("last_stop=$now" "last_busy=$busy" "effort=$effort" "permission_mode=$perm")
-  if [ "$state" != armed ]; then
-    local stops
-    stops="$(wbc_get "$stem" stops_since_save)"
-    [[ "$stops" =~ ^-?[0-9]+$ ]] || stops=0
-    snap+=("stops_since_save=$((stops + 1))")
-  fi
   new_state="$state"
   reason="$cur_reason"
   event=snapshot
@@ -223,11 +217,13 @@ wbch_stop() {
     # wait for Jet looking; the helper's input-line check still applies.
     local run_open=0
     _wbc_run_open "$stem" "$(wbc_get "$stem" track)" && run_open=1
+    # A transcript it cannot read is not a refusal here: the waits below still
+    # apply, and the helper's final look reads it again and fails closed.
     local max="${WB_CONTINUE_MAX_AGE:-1800}"
-    if [[ "${created:-}" =~ ^[0-9]+$ ]] && _wbc_human_turn_after "$tpath" "$created"; then
+    if _wbc_typed_since "$tpath" "$created"; then
       new_state=refused
       event=hook-refused
-      reason="the session kept working after the save; save again"
+      reason="$(_wbc_typed_reason 0)"
       refuse=1
     elif [[ "${created:-}" =~ ^[0-9]+$ ]] && [ $((now - created)) -gt "$max" ]; then
       new_state=ready
@@ -640,7 +636,18 @@ wbch_helper() {
   # focus stamp are still there; nothing slow may sit between the final look and
   # the respawn.
   # A re-release of a request that already respawned once has counted them.
-  if [ -z "$prev_new" ] || wbch_pane_claude_is "$pane" "$old"; then wbch_unseen_scan "$pane" "$old"; fi
+  # While the old Claude is still the pane's, a prompt Jet typed since the save
+  # (even one the Stop hook's turn did not see) refuses: the transcript scan
+  # goes here so the fast tmux checks below stay last before the respawn.
+  local typed_rc=1
+  if [ -z "$prev_new" ] || wbch_pane_claude_is "$pane" "$old"; then
+    wbch_unseen_scan "$pane" "$old"
+    _wbc_typed_since "$(_wbc_transcript_of "$old")" "$(wbc_get "$stem" created)" && typed_rc=0 || typed_rc=$?
+  fi
+  if [ "$typed_rc" != 1 ]; then
+    rm -f "$(wb_continue_state_root)/born/$new"
+    wbch_end helper-refused refused "$(_wbc_typed_reason "$typed_rc")" "new_session_id=$prev_new" model_fallback=
+  fi
 
   # 7. The final look, immediately before the respawn.
   local undo=""
@@ -719,7 +726,7 @@ wbch_helper() {
 # not there), 2 when the save itself no longer holds (drift, or the session kept
 # working after it: the request is refused). Reuses the helper's own input-line, drift and pane-Claude checks.
 wbch_release_check() {
-  local stem="$1" pane tsess tf busy stop nsid="" tsc used=1
+  local stem="$1" pane tsess tf busy stop nsid="" tsc used=1 typed_rc=1
   nsid="$(wbc_get "$stem" new_session_id)"
   pane="$(wbc_get "$stem" pane)"
   tf="$(wbc_get "$stem" task_file)"
@@ -731,10 +738,12 @@ wbch_release_check() {
   fi
   case "$(wbc_get "$stem" state)" in
     ready | failed)
-      if { [ -z "$nsid" ] || wbch_pane_claude_is "$pane" "$(wbc_get "$stem" session_id)"; } \
-        && [ "$(wbc_get "$stem" stops_since_save)" -gt 0 ] 2>/dev/null; then
-        echo "the session kept working after the save; save again"
-        return 2
+      if [ -z "$nsid" ] || wbch_pane_claude_is "$pane" "$(wbc_get "$stem" session_id)"; then
+        _wbc_typed_since "$(_wbc_transcript_of "$(wbc_get "$stem" session_id)")" "$(wbc_get "$stem" created)" && typed_rc=0 || typed_rc=$?
+        if [ "$typed_rc" != 1 ]; then
+          _wbc_typed_reason "$typed_rc"
+          return 2
+        fi
       fi
       if [ -n "$nsid" ] && wbch_pane_claude_is "$pane" "$nsid"; then
         tsc="$(_wbc_transcript_of "$nsid")" && { _wbc_used_beyond_launch "$tsc" "$(wbc_get "$stem" id)" && used=0 || used=$?; }
@@ -756,7 +765,7 @@ wbch_release_check() {
   if [ "$busy" != 0 ]; then
     case "$(wbc_get "$stem" state)" in
       armed) echo "background work was still running at the last turn end" ;;
-      *) echo "background work was still running at the last turn end; when it finishes, save again" ;;
+      *) echo "background work was still running at the last turn end" ;;
     esac
     return 1
   fi
