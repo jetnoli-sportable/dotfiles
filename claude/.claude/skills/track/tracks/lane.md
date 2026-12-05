@@ -115,7 +115,7 @@ In this session: copy the review's report into the dossier at `summary/review.md
 ### summary
 
 - Run the repo's tests on the tip of the last branch in merge order, since `cut-stack` rewrote the branches after the last test run. Add the command and its exit code to that PR's description under "Verification". A failure is a stop condition.
-- If the dossier has `verify/verify.json`, read it back: set each test's `status` to `built` or `planned`, record the steps you ran as `/verify-plan` section 5 describes, and list the steps left for Jet in the same PR's "Verification" section.
+- If the dossier has `verify/verify.json`, read it back: set each test's `status` to `built` or `planned`, record the steps you ran as `/verify-plan` section 5 describes, and write that PR's sections as `/verify-plan` section 7 describes: the steps you ran under "Verification", the steps left for Jet under "How to test".
 - Write `summary/prs.json` in the dossier, in the current merge order (format in `/track`).
 - Run `python3 ~/.claude/skills/track/scripts/execution-summary.py "$task_file"`. It writes `execution-summary.html` into the dossier.
 - Publish that file with the Artifact tool. Name the dossier path beside the link.
