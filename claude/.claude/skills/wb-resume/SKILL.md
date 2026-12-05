@@ -219,13 +219,17 @@ an `(auto)` stamp, and any `handoffs/` files with a later timestamp.
   the entry has no directive, fall back to the prior behavior: continue
   into the action described in the `**Next:**` prose.
 
-  **On a tracked task past plan approval** (step 3c: a `track:` and a `stage:`
-  are set, and the stage is not `plan-approved`), this branch continues into the
-  saved `**Next:**` without asking, unless the branch tip or the stage moved
-  since the save: a commit on the branch dated after the save's timestamp
+  **On a tracked task at an auto stage** (step 3c: a `track:` and a `stage:`
+  are set, and the track's `## Stages` line for that stage says `auto`), this
+  branch continues into the saved `**Next:**` without asking, unless the branch
+  tip or the stage moved since the save: a commit on the branch dated after the save's timestamp
   (`git log --since='<timestamp>' -1`), or a `stage:` that differs from the stage
   the save names. That replaces the ask-on-gap rule for this case only. If either
-  moved, state what changed and confirm before acting, as below.
+  moved, state what changed and confirm before acting, as below. At a `stop`
+  stage (`plan-approved`, `jet-review`, `merge`, or any other the definition marks
+  `stop`), or when the stage's kind can't be read, never continue on your own:
+  state the saved `**Next:**` and wait for Jet, because a stop stage is where Jet
+  reviews before the lane goes on.
 
   If something does look newer, treat it the same as the gap case below —
   state what changed and confirm before acting. This applies whether or
@@ -348,10 +352,10 @@ picked up from.
   marker has lines:** reopen each one (step 3b) on either branch, and say so
   in the one-line statement; a buffer answered while the session was gone is
   read and recorded at once.
-- **Tracked task past plan approval, nothing moved since the save:** report the
+- **Tracked task at an auto stage, nothing moved since the save:** report the
   track, stage, permissions and stop conditions, then continue into the saved
   `**Next:**` without asking. If the branch tip or the stage moved, say what
-  changed and confirm first.
+  changed and confirm first. At a stop stage, report the same and wait for Jet.
 - **Edge case — only automatic entries, no `/wb-save` entry yet:** say explicitly that no rich save entry exists, fall back to
   `## Plan` (and the rest of the task file) for context, and summarize
   what was found there instead of a done/in-flight/next snapshot.

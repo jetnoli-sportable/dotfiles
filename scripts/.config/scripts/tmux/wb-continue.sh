@@ -366,6 +366,13 @@ _wbc_progress() {
   printf '%s\n' "$out"
 }
 
+# _wbc_typed_arm_opens_run <track> <stage> — a typed arm opens a run only at a
+# stop stage of a cap-none track; an unreadable definition opens none.
+_wbc_typed_arm_opens_run() {
+  [ "$(wb_track_cap "$1" 2>/dev/null)" = none ] \
+    && [ "$(wb_track_stage_kind "$1" "$2" 2>/dev/null)" = stop ]
+}
+
 # _wbc_run_brake <stem> <progress> — a session-written arm on an open run. A
 # new session (or one with no id) compares its progress with the marker's:
 # equal adds a stall, different resets to 0. The same session arming again
@@ -376,7 +383,8 @@ _wbc_run_brake() {
   [[ "$stalls" =~ ^[0-9]+$ ]] || stalls=0
   if [ -z "$sid" ] || [ "$sid" != "$(_wbc_run_get "$stem" session)" ]; then
     if [ "$(_wbc_oneline "$progress")" = "$(_wbc_run_get "$stem" progress)" ]; then stalls=$((stalls + 1)); else stalls=0; fi
-    _wbc_run_write "$stem" "$sid" "$progress" "$stalls" || true
+    # A count that can't be saved never rises, so treat the failure as a stall.
+    _wbc_run_write "$stem" "$sid" "$progress" "$stalls" || stalls=2
   fi
   [ "$stalls" -lt 2 ]
 }
@@ -665,14 +673,13 @@ _wbc_make() {
     fi
   fi
 
-  # Runs: Jet's typed arm at a stopping stage of a cap-none
-  # track opens one, and on an open run it resets the stall count.
+  # Runs: Jet's typed arm opens one (_wbc_typed_arm_opens_run), and on an
+  # open run it resets the stall count.
   local run_open=0 progress=""
   if [ "$verb" = arm ] && [ -n "$track" ]; then
     progress="$(_wbc_progress "$task_file" "$target_stage" "$tip")"
     _wbc_run_open "$stem" "$track" && run_open=1
-    if [ "$typed" = 1 ] && { [ "$run_open" = 1 ] || { [ "$(wb_track_cap "$track" 2>/dev/null)" = none ] \
-      && [ "$(wb_track_stage_kind "$track" "$cur_stage" 2>/dev/null)" = stop ]; }; }; then
+    if [ "$typed" = 1 ] && { [ "$run_open" = 1 ] || _wbc_typed_arm_opens_run "$track" "$cur_stage"; }; then
       _wbc_run_write "$stem" "${CLAUDE_CODE_SESSION_ID:-}" "$progress" 0 && run_open=1
     fi
   fi

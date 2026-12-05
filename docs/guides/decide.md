@@ -113,6 +113,19 @@ for what you flagged as unhelpful). The page template is shared with
 - Outside a wb task there is no Decisions section; answers are recorded where
   the work keeps its notes, and the surface belongs to the tmux session.
 
+Known gaps, one line each; a gap reopens only on an incident:
+
+- The page's global note saves on its own 600 ms timer: `flushPending` skips it,
+  a failed save is never retried, and Submit neither waits for it nor is blocked by it.
+- `flushPending` doesn't wait for a write already in flight, so `meta/submitted`
+  can land before that answer.
+- Answers made before `state.db` attaches stay in the page and are never written.
+- With a second tab open, a snapshot overwrites the answer of the row being typed in.
+- The verdicts accept box isn't restored from `meta/submitted` on reload.
+- No page harness: `page-core.test.sh` covers only the DOM-free core.
+- No test that `wb done` failing between taking the needs-you lock and removing
+  the marker leaves both usable.
+
 ## Next steps / reverting
 
 Flag anything unhelpful or confusing and it lands in `learnings.md`. The three

@@ -1082,6 +1082,20 @@ assert_eq "setting the stage to jet-review closes the run" no "$(has_run proj--u
 assert_eq "a later session-written arm: ready" ready "$(as_sess s10-a lane proj--u10 '/track fix-rebase')"
 assert "with the stopping-stage reason" 'stopping stage' "$(wbc_get proj--u10 reason)"
 
+open_at proj--u10b summary
+out="$( (cmd_set proj--u10b stage fix-rebase) 2>&1)"; rc=$?
+assert_eq "setting summary -> fix-rebase (over jet-review) is refused" 1 "$rc"
+assert "  naming the skipped stopping stage" "skips the stopping stage 'jet-review'" "$out"
+assert_eq "  the stage stays summary" summary "$(wb_get_frontmatter "$(tf proj--u10b)" stage)"
+
+open_at proj--u10c review
+(cmd_set proj--u10c stage summary) >/dev/null 2>&1
+assert_eq "setting review -> summary (no stop between) keeps the run open" yes "$(has_run proj--u10c)"
+
+open_at proj--u10d fix-rebase
+(cmd_set proj--u10d stage build) >/dev/null 2>&1
+assert_eq "setting fix-rebase -> build (backwards) keeps the run open" yes "$(has_run proj--u10d)"
+
 mk_tracked proj--u11 lane build
 mkdir -p "$RUN"; : > "$RUN/proj--u11"
 wb_set_frontmatter "$(tf proj--u11)" track fix

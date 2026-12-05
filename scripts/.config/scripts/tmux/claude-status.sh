@@ -10,6 +10,10 @@
 #                   failed to restart; the pane option @wb_continue_reason holds
 #                   why, and the next save in that pane clears it
 #
+# Known gaps, one line each; a gap reopens only on an incident:
+# - A permission modal with no @claude_blocked marker gets no count here and no
+#   window-list flag, though the picker's collect_rows ranks it needs-input.
+#
 # Wired in tmux.conf:  set -g status-left '#(~/.config/scripts/tmux/claude-status.sh)'
 set -uo pipefail
 

@@ -28,6 +28,10 @@
 # in ~/.claude/settings.json: plugin and settings hooks both run, so every
 # event would fire twice. PANE_STATUS_BIN overrides where the plugin finds
 # this script (default ~/.config/scripts/tmux).
+#
+# Known gaps, one line each; a gap reopens only on an incident:
+# - A remote stop followed at once by a new prompt can let `start` take the
+#   pane lock before `interrupt`, which then clears the new turn's @claude_turn.
 #   UserPromptSubmit -> claude-notify-hook.sh start          (a turn began)
 #   Notification     -> claude-notify-hook.sh needs-input    (agent is asking you)
 #   Stop             -> claude-notify-hook.sh done           (turn finished)

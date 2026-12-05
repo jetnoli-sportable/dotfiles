@@ -273,6 +273,16 @@ did before): `touch ~/.local/state/wb/disable-continue`.
 - **The input-line check reads Claude's screen.** If Claude Code changes its
   prompt glyph, every restart waits (it fails closed) until the check is updated.
 
+Known gaps, one line each; a gap reopens only on an incident:
+
+- The no-progress brake reads each worktree's checked-out tip, not every branch
+  of a stacked lane, so a restart that commits only to a branch that isn't
+  checked out counts as a stall. It brakes early, which is the safe side.
+- Untested: a pick-up whose track changed between arm and pick-up leaves the
+  stage alone; a stage the definition no longer lists sends the request to the
+  ready list; a typed arm at a stop stage of a cap-none track whose definition
+  can't be read opens no run.
+
 ## Next steps / reverting
 
 - Pairs with [`/wb-save`](wb-save.html) (save and stay) and
