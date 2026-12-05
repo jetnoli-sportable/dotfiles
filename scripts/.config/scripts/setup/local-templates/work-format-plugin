@@ -1,0 +1,7 @@
+# The Claude Code plugin key whose formatter replaces the format-on-edit hook
+# for Go and Prettier files. Optional: with no key line, the hook formats
+# everything itself.
+#
+# Put the key on its own line, as it appears under enabledPlugins in
+# ~/.claude/settings.json:
+# <plugin>@<marketplace>

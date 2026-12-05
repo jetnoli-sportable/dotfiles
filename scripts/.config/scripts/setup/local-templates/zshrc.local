@@ -1,0 +1,5 @@
+# Machine-local zsh config, sourced last by dotfiles' .zshrc. Not tracked.
+# Host PATH tweaks, SDK paths and work-only aliases go here. Optional.
+#
+# Example:
+# alias proj='cd ~/code/my-project'
