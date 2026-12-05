@@ -178,7 +178,8 @@ the one-line statement.
   `wb done` or `wb resume` cycle. A manual edit or a concurrent `/ce-plan` or
   `/ce-work` session can change the task file without touching `## Handoffs`,
   so never trust the absence of a terse entry as proof nothing changed.
-  - If nothing looks newer, state in one line what was read, e.g.
+  - If nothing looks newer, state in one line what was read (what's
+    done, what's in flight, the recorded next action), e.g.
     `Read the wb-save entry from <timestamp>: done — …, in flight — …`. Then
     continue directly into the recorded next action, without asking for
     confirmation. Do not just summarize it and wait.

@@ -68,7 +68,8 @@ in `/wb-decide`'s step 3 format and record it with its own
 lists their titles, so a wrong one can be replaced later with
 `wb decide-supersede`. When none are found, record nothing and say nothing.
 
-Skip this step only when the session has no `@task` (step 1 already stopped).
+Skip this step silently only when the session has no `@task` (step 1 already
+stopped there).
 
 ### 3. Check for drift
 
@@ -176,8 +177,8 @@ Afterwards `## Now` holds the new block, the task file holds only this
 handoff, the old one is a file in `handoffs/`, and `wb continue status` shows
 a ready request for this save.
 
-Mention `notes.md` (Jet's scratch file in the dossier) only when it changed
-since the last save, as one line: `notes.md changed since the last save`.
+Mention `notes.md` (Jet's scratch file in the dossier) in the entry only when
+it changed since the last save, as one line: `notes.md changed since the last save`.
 Never write it.
 
 **Entry format.** It must match the section conventions of `wb.sh`'s
@@ -214,9 +215,9 @@ using a heredoc, `wb append "$task_file" Handoffs <<EOF`, with the heading
 written as `### $(date '+%Y-%m-%d %H:%M') — wb-save`. A run block is more
 literal lines in the same body, and the call does not change. Inside the
 unquoted heredoc, escape the run fence backticks as `` \`\`\`run `` and
-`` \`\`\` ``. Read `references/entry-examples.md` when the entry has a shape
-the example above does not show: the four fields alone, a run block after
-**Next:**, the heredoc form, or a run block inside a heredoc.
+`` \`\`\` ``. The rules above are complete. Read `references/entry-examples.md`
+only when you need to see one written out: the four fields alone, a run block
+after **Next:**, the heredoc form, or a run block inside a heredoc.
 
 `wb append` takes the per-task `flock` lock and moves the previous handoff to
 `handoffs/`. Do not shell out to `wb_append_handoff` itself: it hardcodes the
