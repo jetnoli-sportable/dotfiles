@@ -233,6 +233,11 @@
             "type": "command",
             "command": "$HOME/.config/scripts/tmux/format-on-edit-hook.sh",
             "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "$HOME/.claude/skills/diagram/scripts/render-check-hook.sh",
+            "timeout": 30
           }
         ]
       }
