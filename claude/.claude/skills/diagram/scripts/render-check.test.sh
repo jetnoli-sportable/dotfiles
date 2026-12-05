@@ -30,6 +30,40 @@ printf '%s\n' '<svg' "  $NS" '  viewBox="0 0 100 100">' "$RECT</svg>" > "$WORK/m
 printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?>' "<svg $NS viewBox=\"0 0 100 100\">$RECT</svg>" > "$WORK/prolog.svg"
 FIXTURES="plain noxmlns styled multiline prolog"
 
+# Decodes a PNG and checks its centre pixel is "dark" or "light".
+cat >"$WORK/centre.py" <<'PY'
+import sys, struct, zlib
+data = open(sys.argv[1], "rb").read()
+assert data[:8] == b"\x89PNG\r\n\x1a\n"
+pos, idat = 8, b""
+while pos < len(data):
+    n, kind = struct.unpack(">I4s", data[pos:pos + 8])
+    body = data[pos + 8:pos + 8 + n]
+    if kind == b"IHDR":
+        w, h, depth, ctype = struct.unpack(">IIBB", body[:10])
+    elif kind == b"IDAT":
+        idat += body
+    pos += 12 + n
+assert depth == 8 and ctype in (2, 6), (depth, ctype)
+bpp = 3 if ctype == 2 else 4
+raw, stride, prev, rows, i = zlib.decompress(idat), w * bpp, bytearray(w * bpp), [], 0
+for _ in range(h):
+    f, line = raw[i], bytearray(raw[i + 1:i + 1 + stride]); i += 1 + stride
+    for x in range(stride):
+        a = line[x - bpp] if x >= bpp else 0
+        b, c = prev[x], prev[x - bpp] if x >= bpp else 0
+        if f == 1: line[x] = (line[x] + a) & 255
+        elif f == 2: line[x] = (line[x] + b) & 255
+        elif f == 3: line[x] = (line[x] + (a + b) // 2) & 255
+        elif f == 4:
+            p = a + b - c; pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+            line[x] = (line[x] + (a if pa <= pb and pa <= pc else b if pb <= pc else c)) & 255
+    rows.append(line); prev = line
+px = rows[h // 2][(w // 2) * bpp:(w // 2) * bpp + 3]
+want_dark = sys.argv[2] == "dark"
+assert (max(px) < 100) == want_dark, f"centre pixel {tuple(px)}, wanted {sys.argv[2]}"
+PY
+
 # No argument: usage error, nonzero.
 if bash "$RC" >/dev/null 2>&1; then fail "no argument exits nonzero"; else pass "no argument exits nonzero"; fi
 
@@ -114,38 +148,12 @@ else
       pass "$f: renders a non-empty PNG (no python3, drawing not checked)"
       continue
     fi
-    python3 - "$png" <<'PY' && pass "$f: render shows the drawing" || fail "$f: render shows the drawing (error page?)"
-import sys, struct, zlib
-data = open(sys.argv[1], "rb").read()
-assert data[:8] == b"\x89PNG\r\n\x1a\n"
-pos, idat = 8, b""
-while pos < len(data):
-    n, kind = struct.unpack(">I4s", data[pos:pos + 8])
-    body = data[pos + 8:pos + 8 + n]
-    if kind == b"IHDR":
-        w, h, depth, ctype = struct.unpack(">IIBB", body[:10])
-    elif kind == b"IDAT":
-        idat += body
-    pos += 12 + n
-assert depth == 8 and ctype in (2, 6), (depth, ctype)
-bpp = 3 if ctype == 2 else 4
-raw, stride, prev, rows, i = zlib.decompress(idat), w * bpp, bytearray(w * bpp), [], 0
-for _ in range(h):
-    f, line = raw[i], bytearray(raw[i + 1:i + 1 + stride]); i += 1 + stride
-    for x in range(stride):
-        a = line[x - bpp] if x >= bpp else 0
-        b, c = prev[x], prev[x - bpp] if x >= bpp else 0
-        if f == 1: line[x] = (line[x] + a) & 255
-        elif f == 2: line[x] = (line[x] + b) & 255
-        elif f == 3: line[x] = (line[x] + (a + b) // 2) & 255
-        elif f == 4:
-            p = a + b - c; pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
-            line[x] = (line[x] + (a if pa <= pb and pa <= pc else b if pb <= pc else c)) & 255
-    rows.append(line); prev = line
-px = rows[h // 2][(w // 2) * bpp:(w // 2) * bpp + 3]
-assert max(px) < 100, f"centre pixel {tuple(px)} is not the dark fill"
-PY
+    python3 "$WORK/centre.py" "$png" dark && pass "$f: render shows the drawing" || fail "$f: render shows the drawing (error page?)"
   done
+  # A script that would paint the centre dark must not run.
+  printf '%s\n' "<svg $NS viewBox=\"0 0 100 100\"><rect width=\"100\" height=\"100\" fill=\"#fff\"/><script>document.querySelector('rect').setAttribute('fill','#000')</script></svg>" >"$WORK/scripted.svg"
+  png=$(bash "$RC" "$WORK/scripted.svg" "$WORK/out" 2>/dev/null) &&
+    python3 "$WORK/centre.py" "$png" light && pass "scripted: script in the SVG does not run" || fail "scripted: script in the SVG does not run"
   grep -q 'style=' "$WORK/plain.svg" && fail "original left untouched" || pass "original left untouched"
 fi
 

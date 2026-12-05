@@ -9,6 +9,9 @@
 # installed stays quiet, since /diagram already says how to install one.
 # Renders are cached by the diagram's hash, so an edit that leaves a diagram
 # unchanged says nothing.
+# Known gaps: a nested <svg> before the first <text>, ancestor-scoped or linked
+# CSS, <foreignObject>-only labels, a race with format-on-edit-hook.sh, slow
+# regex on many unclosed <svg> tags, and one cache shared by all sessions.
 set -uo pipefail
 
 command -v jq >/dev/null 2>&1 || exit 0
