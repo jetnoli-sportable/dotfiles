@@ -24,6 +24,12 @@ directory instead of replacing it.
   `scripts/.config/scripts/tmux/claude-reply-log.sh` are live. Do NOT duplicate the hook
   into `settings.recommended.json`, or it fires twice. See
   [`reply-log.md`](../docs/guides/reply-log.html).
+- `skills/context-nudge-hook/` — a hooks-only plugin behind the context hand-off nudge: once
+  the status line's cached context figure passes 40% (`CLAUDE_CONTEXT_NUDGE_PCT`), a
+  PostToolUse hook tells the model once per session to finish the unit, commit and run
+  `/wb-continue`, and a Stop hook shows Jet the same notice once. Logic lives in
+  `scripts/.config/scripts/tmux/context-nudge-hook.sh`. Do NOT copy the hook into
+  `settings.recommended.json`, or it fires twice.
 
 ## Vendored (third-party, via `npx skills`)
 
