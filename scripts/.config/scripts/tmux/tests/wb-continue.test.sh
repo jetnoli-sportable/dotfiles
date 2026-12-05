@@ -252,6 +252,20 @@ echo 5 > "$BORN"
 { tr_assistant claude-opus-5-5; tr_user human "$(typed_prompt '/ce-code-review')"; } > "$T"; use_transcript
 assert_eq "past the cap, typed /wb-continue -> armed" armed "$(lane proj--l1 'ignored')"
 no_transcript
+# a prompt Jet typed after the session's own launch resets the chain (R7)
+launch_prompt() { printf '<command-message>wb-resume</command-message>\n<command-name>/wb-resume</command-name>\n<command-args>--continue %s</command-args>' "$1"; }
+LID=proj--prev@abcd1234
+printf '3\n%s\n' "$LID" > "$BORN"
+{ tr_user human "$(launch_prompt "$LID")"; tr_assistant claude-opus-5-5; } > "$T"; use_transcript
+assert_eq "depth 3, no prompt but its own launch: the cap holds" "ready 3" "$(lane proj--l1 '/ce-code-review') $(wbc_get proj--l1 chain_depth)"
+{ tr_user human "$(launch_prompt "$LID")"; tr_user human "go on with the review"; tr_assistant claude-opus-5-5; } > "$T"
+assert_eq "depth 3 with one typed prompt after its launch: armed at depth 0" "armed 0" "$(lane proj--l1 '/ce-code-review') $(wbc_get proj--l1 chain_depth)"
+{ tr_user human "$(launch_prompt "$LID")"; jq -nc '{type:"user",turnOrigin:"scheduled",wakeupSource:"schedule_wakeup",message:{content:"/ce-code-review"}}'; } > "$T"
+assert_eq "depth 3, a cron prompt after its launch: the cap holds" "ready 3" "$(lane proj--l1 '/ce-code-review') $(wbc_get proj--l1 chain_depth)"
+printf '3\n' > "$BORN"
+{ tr_user human "$(launch_prompt "$LID")"; tr_user human "go on with the review"; } > "$T"
+assert_eq "a marker with no launch id: the cap holds (the launch can't be told apart)" "ready 3" "$(lane proj--l1 '/ce-code-review') $(wbc_get proj--l1 chain_depth)"
+no_transcript
 rm -f "$BORN"
 assert_eq "not restart-born: depth 0, review -> armed" "armed 0" "$(lane proj--l1 '/ce-code-review') $(wbc_get proj--l1 chain_depth)"
 

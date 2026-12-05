@@ -346,7 +346,8 @@ assert "the typed line carries the request id" "claude --session-id $NEW --model
 refute "the saving session's words never reach a command line" 'pwned|ce-code-review' "$(tlog | /usr/bin/grep -E 'run-shell|send-keys')"
 assert_eq "injected instruction text ran nothing" "none" "$([ -e "$FIX/pwned" ] || [ -e "$FIX/pwned2" ] && echo ran || echo none)"
 assert_eq "restart-born marker for the new id" yes "$([ -e "$XDG_STATE_HOME/wb/continue/born/$NEW" ] && echo yes || echo no)"
-assert_eq "a typed restart starts a new chain: depth 1 in the marker" 1 "$(cat "$XDG_STATE_HOME/wb/continue/born/$NEW" 2>/dev/null)"
+assert_eq "a typed restart starts a new chain: depth 1 in the marker" 1 "$(head -1 "$XDG_STATE_HOME/wb/continue/born/$NEW" 2>/dev/null)"
+assert_eq "... and the launch prompt's request id on its second line" "$ID" "$(sed -n 2p "$XDG_STATE_HOME/wb/continue/born/$NEW" 2>/dev/null)"
 assert "log: helper-restarting names the chain depth" "event=helper-restarting stem=$STEM .*reason=\"restarting the pane \\(restart chain depth 1\\)\"" "$(log_text)"
 assert_eq "the pane's @claude_session_id is the new id" "$NEW" "$(tm show -pv -t "$PANE" @claude_session_id)"
 assert_eq "the old Claude process is gone" gone "$([ -d "/proc/$OLDPID" ] && echo alive || echo gone)"
@@ -372,7 +373,7 @@ stop_clean
 wait_gone "$STEM" 15
 assert_eq "the chain restart was picked up" 0 "$?"
 NEW="$(sed -n 2p "$FIX/claude-argv-1")"
-assert_eq "the fresh session's marker holds depth 3" 3 "$(cat "$XDG_STATE_HOME/wb/continue/born/$NEW" 2>/dev/null)"
+assert_eq "the fresh session's marker holds depth 3" 3 "$(head -1 "$XDG_STATE_HOME/wb/continue/born/$NEW" 2>/dev/null)"
 end_case
 
 # =============================================================================
@@ -833,7 +834,7 @@ assert "AE5: ... and carries the save's command" 'ce-code-review' "$(cat "$FIX/c
 wait_log "event=restarted"
 assert "log: release then restarted" "event=release stem=$STEM id=$ID state=claimed" "$(log_text)"
 NEW="$(sed -n 2p "$FIX/claude-argv-1")"
-assert_eq "a release from a depth-3 session starts a new chain: depth 1" 1 "$(cat "$XDG_STATE_HOME/wb/continue/born/$NEW" 2>/dev/null)"
+assert_eq "a release from a depth-3 session starts a new chain: depth 1" 1 "$(head -1 "$XDG_STATE_HOME/wb/continue/born/$NEW" 2>/dev/null)"
 end_case
 
 # a turn in progress: refused for that reason, the request stays ready

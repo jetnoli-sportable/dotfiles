@@ -627,7 +627,7 @@ wbch_helper() {
   depth="$(wbc_get "$stem" chain_depth)"
   [[ "$depth" =~ ^[0-9]+$ ]] || depth=0
   if [ "$WBCH_RELEASE" = release ] || [ "$(wbc_get "$stem" typed)" = 1 ]; then depth=1; else depth=$((depth + 1)); fi
-  if ! { mkdir -p "$(wb_continue_state_root)/born" && printf '%s\n' "$depth" >"$(wb_continue_state_root)/born/$new"; }; then
+  if ! { mkdir -p "$(wb_continue_state_root)/born" && printf '%s\n%s\n' "$depth" "$id" >"$(wb_continue_state_root)/born/$new"; }; then
     wbch_end helper-failed failed "could not mark the fresh session as restart-born"
   fi
   model="$(wbc_get "$stem" model)"

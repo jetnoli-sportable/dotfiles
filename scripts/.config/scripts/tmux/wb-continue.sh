@@ -17,7 +17,8 @@
 # needed), appends one line to .../wb/continue.log, and rewrites `row`.
 # wb/continue/born/<session-id> marks a session a restart started and holds its
 # chain depth: how many automatic restarts in a row led to it (1 when Jet typed
-# or released the restart; an empty legacy marker counts as 1). "born" can
+# or released the restart; an empty legacy marker counts as 1), then the request
+# id its launch prompt carries. "born" can
 # never be a task stem, which always contains "--". wb/continue/hooked/<session-id>
 # is written by the hook (SessionStart and Stop): a session without one started before
 # the hook was installed (a /clear does not load plugins), so its Stop hook will
@@ -328,12 +329,17 @@ _wbc_model() {
 _wbc_born() { [ -n "${CLAUDE_CODE_SESSION_ID:-}" ] && [ -e "$(wb_continue_state_root)/born/$CLAUDE_CODE_SESSION_ID" ]; }
 
 # _wbc_chain_depth — this session's restart chain depth: 0 when no restart
-# started it, else its born marker's number (1 when the marker is empty).
+# started it, or when Jet typed it a prompt other than its pick-up launch (the
+# marker's second line names the launch's request id; without one the launch
+# can't be told apart, so the depth stands). Else its born marker's number (1
+# when the marker is empty). A cron's prompt is not typed, so it never resets.
 _wbc_chain_depth() {
-  local d=""
+  local d="" lid="" f
   _wbc_born || { echo 0; return 0; }
-  read -r d <"$(wb_continue_state_root)/born/$CLAUDE_CODE_SESSION_ID" 2>/dev/null || true
+  f="$(wb_continue_state_root)/born/$CLAUDE_CODE_SESSION_ID"
+  { read -r d; read -r lid; } <"$f" 2>/dev/null || true
   [[ "$d" =~ ^[0-9]+$ ]] && [ "$d" -ge 1 ] || d=1
+  if [ -n "$lid" ] && _wbc_used_beyond_launch "$(_wbc_transcript)" "$lid"; then d=0; fi
   printf '%s\n' "$d"
 }
 
