@@ -46,7 +46,9 @@ Look up the next stage in `## Stages`:
 ## 4. Records
 
 Read `references/records.md` before you write any record. It holds the exact
-formats, and the execution summary generator parses them exactly. Write each
+formats, and the execution summary generator parses them exactly. If it is not
+beside this file (stow has not linked it yet), read
+`~/code/dotfiles/claude/.claude/skills/track/references/records.md`. Write each
 one as it happens, never in a batch at the end. Use the verbs it
 shows, and never edit the task file by hand.
 
