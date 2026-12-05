@@ -860,9 +860,9 @@ end_case
 # a dirty snapshot: background work at the last turn end
 new_case
 stage_req
-(_wbc_lock "$STEM"; wbc_set snapshot "$STEM" ready "$(reason_of "$STEM")" "last_stop=$(date +%s)" last_busy=1; _wbc_unlock "$STEM")
+(_wbc_lock "$STEM"; wbc_set snapshot "$STEM" ready "$(reason_of "$STEM")" "last_stop=$(date +%s)" last_busy=1 last_cron=0; _wbc_unlock "$STEM")
 out="$(wbc_release "$(tf "$STEM")" 2>&1)"
-assert "busy snapshot: refused with its reason" "not released: background work was still running at the last turn end" "$out"
+assert "busy snapshot: refused with its reason" "not released: background work is still running; release again within 60 s" "$out"
 assert_eq "busy snapshot: the request stays ready" ready "$(state_of "$STEM")"
 refute "busy snapshot: nothing respawned" 'respawn-pane' "$(tlog)"
 (_wbc_lock "$STEM"; wbc_set snapshot "$STEM" ready "$(reason_of "$STEM")" last_busy=0; _wbc_unlock "$STEM")
@@ -1871,11 +1871,96 @@ assert_eq "A1 --all: the used request stays refused" refused "$(state_of "$A1_US
 tm kill-session -t "wbch-s$(( N - 1 ))" 2>/dev/null
 end_case
 
-# R9: the background-work wait says what happens next
+# R9: a legacy snapshot (no scheduled-job field) waits without the second-press offer
 new_case
 stage_req
 (_wbc_lock "$STEM"; wbc_set snapshot "$STEM" ready "saved" "last_stop=$(date +%s)" last_busy=1; _wbc_unlock "$STEM")
-assert "R9: a ready request waiting on background work no longer says to save again" "not released: background work was still running at the last turn end$" "$(wbc_release "$(tf "$STEM")" 2>&1)"
+assert "R9: a busy snapshot with no scheduled-job field waits, and offers no second press" "not released: background work or a scheduled job was still running at the last turn end$" "$(wbc_release "$(tf "$STEM")" 2>&1)"
+end_case
+
+# =============================================================================
+echo "# round 3 U2: background work is named, a second release goes past it"
+# =============================================================================
+SERVER='.session_crons = [] | .background_tasks = [{"id":"srv1","type":"shell","status":"running","description":"make run","command":"make run"}] | .transcript_path = "'"$FIX"'/monitor-transcript.jsonl"'
+stop_server() { run_hook hook-stop "$PANE" "$(payload Stop-background-work.json "$SID" "${1:-$SERVER}")"; }
+BGWAIT="not released: background work is still running \\(make run\\); release again within 60 s to restart anyway; the restart stops the running work"
+
+# the Stop hook stores what is running, monitors left out, a task with no description by its command
+new_case
+stage_req
+stop_server '.session_crons = [] | .transcript_path = "'"$FIX"'/monitor-transcript.jsonl"'
+assert_eq "the stored names leave the monitor out" "Sleep 25 seconds in background; Sleep 15 and reply done" "$(wbc_get "$STEM" bg_tasks)"
+assert_eq "... and no scheduled job is recorded" "1 0" "$(wbc_get "$STEM" last_busy) $(wbc_get "$STEM" last_cron)"
+stop_server '.session_crons = [] | .background_tasks = [{"id":"x1","type":"shell","status":"running","command":"npm run dev"}] | .transcript_path = "'"$FIX"'/monitor-transcript.jsonl"'
+assert_eq "a task with no description is named by its command" "npm run dev" "$(wbc_get "$STEM" bg_tasks)"
+stop_clean
+assert_eq "a quiet Stop clears the names" "" "$(wbc_get "$STEM" bg_tasks)"
+stop_server '.background_tasks = [] | .transcript_path = "'"$FIX"'/monitor-transcript.jsonl"'
+assert_eq "a pending scheduled job is recorded apart" "1 1 " "$(wbc_get "$STEM" last_busy) $(wbc_get "$STEM" last_cron) $(wbc_get "$STEM" bg_tasks)"
+end_case
+
+# the first release names the task and offers the second press; the second goes
+new_case
+stage_req
+stop_server
+out="$(wbc_release "$(tf "$STEM")" 2>&1)"
+assert "a running server: the release waits and names it" "$BGWAIT" "$out"
+assert "... and records when it waited" '^[0-9]+$' "$(wbc_get "$STEM" bg_wait)"
+assert_eq "... still ready" ready "$(state_of "$STEM")"
+echo pickup >"$FIX/claude-mode"
+out="$(wbc_release "$(tf "$STEM")" 2>&1)"
+assert "a second release within 60 s: released" "$STEM: released" "$out"
+wait_gone "$STEM" 15
+assert_eq "... and picked up" 0 "$?"
+end_case
+
+# an armed request waiting on the same server is released the same way
+new_live_case
+arm_req ""
+stop_server
+assert_eq "armed and waiting on the server" armed "$(state_of "$STEM")"
+assert "an armed request: the release names it too" "$BGWAIT" "$(wbc_release "$(tf "$STEM")" 2>&1)"
+echo pickup >"$FIX/claude-mode"
+assert "... and the second press goes" "$STEM: released" "$(wbc_release "$(tf "$STEM")" 2>&1)"
+wait_gone "$STEM" 15
+end_case
+
+# a second release after 60 s waits again, with a fresh window
+new_case
+stage_req
+stop_server
+wbc_release "$(tf "$STEM")" >/dev/null 2>&1
+sed -i "s/^bg_wait=.*/bg_wait=$(($(date +%s) - 61))/" "$(wbc_dir "$STEM")/request"
+assert "a second release after 60 s: waits again" "$BGWAIT" "$(wbc_release "$(tf "$STEM")" 2>&1)"
+assert "... with a fresh window" '^[0-9]+$' "$(wbc_get "$STEM" bg_wait)"
+if [ "$(wbc_get "$STEM" bg_wait)" -ge $(($(date +%s) - 5)) ]; then echo "ok   - ... stamped now"; else echo "FAIL - the window was not renewed"; fail=1; fi
+end_case
+
+# within 60 s, text on the input line still waits
+new_case "$SCREEN_TEXT"
+stage_req
+stop_server
+wbc_release "$(tf "$STEM")" >/dev/null 2>&1
+assert "a second release with text on the input line: still waits on it" "not released: text or a dialog on the input line" "$(wbc_release "$(tf "$STEM")" 2>&1)"
+refute "... nothing respawned" 'respawn-pane' "$(tlog)"
+end_case
+
+# a pending scheduled job waits on every press
+new_case
+stage_req
+stop_server '.background_tasks = [{"id":"srv1","type":"shell","status":"running","description":"make run","command":"make run"}] | .transcript_path = "'"$FIX"'/monitor-transcript.jsonl"'
+assert "with a scheduled job pending: waits on it" "not released: a scheduled job is pending" "$(wbc_release "$(tf "$STEM")" 2>&1)"
+assert "... and the second press waits too" "not released: a scheduled job is pending" "$(wbc_release "$(tf "$STEM")" 2>&1)"
+assert_eq "... no window was opened" "" "$(wbc_get "$STEM" bg_wait)"
+end_case
+
+# only a monitor running: the first press goes
+new_case
+stage_req
+stop_server "$ONLY_MONITOR"
+echo pickup >"$FIX/claude-mode"
+assert "only a monitor running: released on the first press" "$STEM: released" "$(wbc_release "$(tf "$STEM")" 2>&1)"
+wait_gone "$STEM" 15
 end_case
 
 # =============================================================================

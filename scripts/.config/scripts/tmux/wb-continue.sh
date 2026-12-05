@@ -31,6 +31,10 @@
 # A save goes stale only when Jet typed a prompt after its `created` time
 # (_wbc_typed_since over the session's transcript); turns other sessions,
 # notifications or crons opened never count.
+# Each Stop records last_busy (anything blocks), last_cron (1 when a scheduled
+# job is pending) and bg_tasks (the running non-monitor tasks, by description or
+# command). bg_wait is when a release last waited only on background work: a
+# second release within 60 s goes past it.
 # wb/continue/picked-up/<id> marks a request the fresh Claude's pick-up removed,
 # so the helper can tell that from a drop; pick-up sweeps markers over a day old.
 # released=1 marks a restart Jet released (picker, prefix+y), for the pick-up text.
@@ -39,7 +43,7 @@ WBC_FIELDS=(id stem task_file state reason typed declined restart_born command
   session_id pane tmux_session model entry_sha entry_heading tip tree_sha
   worktree created updated new_session_id chain_depth save_tip save_tree
   last_stop last_busy effort permission_mode model_fallback released no_hook
-  track stage)
+  track stage last_cron bg_tasks bg_wait)
 
 wbc_dir() { printf '%s/%s\n' "$(wb_continue_state_root)" "$1"; }
 

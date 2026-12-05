@@ -158,13 +158,13 @@ wbch_looking() {
   return 1
 }
 
-# wbch_blocking_count <input-json> <transcript-path> <running-ids...> — prints
-# how many of the running ids are not monitors. Monitors show as type "shell"
-# in the payload, so they are told apart through the transcript: a line whose
+# wbch_blocking_ids <transcript-path> <running-ids...> — prints, one per line,
+# the running ids that are not monitors. Monitors show as type "shell" in the
+# payload, so they are told apart through the transcript: a line whose
 # toolUseResult is an object with a `persistent` key names a monitor in its
-# taskId. An unreadable transcript counts every running id (fail closed).
-wbch_blocking_count() {
-  local tpath="$1" id n=0 m
+# taskId. An unreadable transcript keeps every running id (fail closed).
+wbch_blocking_ids() {
+  local tpath="$1" id m
   shift
   local -A mon=()
   if [ "$#" -gt 0 ] && [ -r "$tpath" ]; then
@@ -173,8 +173,7 @@ wbch_blocking_count() {
         jq -rR 'fromjson? | select(type == "object") | .toolUseResult | select(type == "object" and has("persistent")) | .taskId // empty' 2>/dev/null
     )
   fi
-  for id in "$@"; do [ -n "${mon[$id]:-}" ] || n=$((n + 1)); done
-  printf '%s\n' "$n"
+  for id in "$@"; do [ -n "${mon[$id]:-}" ] || printf '%s\n' "$id"; done
 }
 
 # --- hook-stop ----------------------------------------------------------------------------
@@ -184,17 +183,24 @@ wbch_stop() {
   line="$(jq -r '[(.effort.level // ""), (.permission_mode // ""), ((.session_crons // []) | length), (.transcript_path // "")] | join("|")' <<<"$WBCH_INPUT" 2>/dev/null)"
   IFS='|' read -r effort perm ncron tpath <<<"$line"
   [[ "${ncron:-}" =~ ^[0-9]+$ ]] || ncron=1 # unreadable: assume a job is pending
-  local -a running=()
-  local nblock=0 parse_ok=1
+  local -a running=() blocking=()
+  local nblock=0 parse_ok=1 names=""
   jq -e . >/dev/null 2>&1 <<<"$WBCH_INPUT" || parse_ok=0
   if [ "$parse_ok" = 1 ]; then
     mapfile -t running < <(jq -r '(.background_tasks // [])[] | select((.status // "running") == "running" and (.type // "") != "monitor") | .id // ""' <<<"$WBCH_INPUT" 2>/dev/null)
-    nblock="$(wbch_blocking_count "$tpath" "${running[@]}")"
+    mapfile -t blocking < <(wbch_blocking_ids "$tpath" "${running[@]}")
+    nblock="${#blocking[@]}"
+    # What a release names: each blocking task's description, else its command.
+    if [ "$nblock" -gt 0 ]; then
+      names="$(jq -r --args '[(.background_tasks // [])[] | select(.id as $i | $ARGS.positional | index($i))
+        | (.description // .command // .id // "") | strings | select(. != "")] | join("; ")' "${blocking[@]}" <<<"$WBCH_INPUT" 2>/dev/null)"
+    fi
   else
     nblock=1
   fi
-  local busy=0
-  { [ "$nblock" -gt 0 ] || [ "$ncron" -gt 0 ]; } && busy=1
+  local busy=0 cron=0
+  [ "$ncron" -gt 0 ] && cron=1
+  { [ "$nblock" -gt 0 ] || [ "$cron" = 1 ]; } && busy=1
 
   _wbc_lock "$stem" || return 0
   local state now created reason event new_state cur_reason
@@ -205,7 +211,7 @@ wbch_stop() {
   fi
   now="$(date +%s)"
   cur_reason="$(wbc_get "$stem" reason)"
-  local -a snap=("last_stop=$now" "last_busy=$busy" "effort=$effort" "permission_mode=$perm")
+  local -a snap=("last_stop=$now" "last_busy=$busy" "last_cron=$cron" "bg_tasks=$names" "effort=$effort" "permission_mode=$perm")
   new_state="$state"
   reason="$cur_reason"
   event=snapshot
@@ -720,6 +726,32 @@ wbch_helper() {
 
 # --- release (Jet's own: the picker keys, the tmux key, `wb continue release`) -----
 
+# wbch_release_busy <stem> — the last turn end was busy. A pending scheduled job
+# waits on every press. Background work alone waits once: the first press names
+# it and stamps bg_wait, and a press within 60 s of that returns 0 so the other
+# checks decide (the respawn ends the old Claude and its background tasks). A
+# snapshot with no last_cron (written before it existed) just waits.
+wbch_release_busy() {
+  local stem="$1" cron at names now id
+  id="$(wbc_get "$stem" id)"
+  cron="$(wbc_get "$stem" last_cron)"
+  if [ "$cron" != 0 ]; then
+    if [ "$cron" = 1 ]; then echo "a scheduled job is pending"
+    else echo "background work or a scheduled job was still running at the last turn end"; fi
+    return 1
+  fi
+  now="$(date +%s)"
+  at="$(wbc_get "$stem" bg_wait)"
+  if [[ "$at" =~ ^[0-9]+$ ]] && [ "$now" -ge "$at" ] && [ $((now - at)) -le 60 ]; then return 0; fi
+  _wbc_lock "$stem" || { echo "the request is locked by another command"; return 1; }
+  [ "$(wbc_get "$stem" id)" != "$id" ] ||
+    wbc_set snapshot "$stem" "$(wbc_get "$stem" state)" "$(wbc_get "$stem" reason)" "bg_wait=$now"
+  _wbc_unlock "$stem"
+  names="$(wbc_get "$stem" bg_tasks)"
+  echo "background work is still running${names:+ ($names)}; release again within 60 s to restart anyway; the restart stops the running work"
+  return 1
+}
+
 # wbch_release_check <stem> — the KTD8 checks, in order, before anything is
 # ended. Prints the reason and returns 1 when the request stays as it is (busy,
 # a turn in progress, text on the input line, a /decide surface, the session is
@@ -763,11 +795,7 @@ wbch_release_check() {
     return 1
   fi
   if [ "$busy" != 0 ]; then
-    case "$(wbc_get "$stem" state)" in
-      armed) echo "background work was still running at the last turn end" ;;
-      *) echo "background work was still running at the last turn end" ;;
-    esac
-    return 1
+    wbch_release_busy "$stem" || return 1
   fi
   if [ -n "$(tmux show -pv -t "$pane" @claude_working 2>/dev/null)" ]; then
     echo "a turn is in progress"
