@@ -740,7 +740,7 @@ wbch_release_busy() {
     else echo "background work or a scheduled job was still running at the last turn end"; fi
     return 1
   fi
-  now="$(date +%s)"
+  now="$EPOCHSECONDS"
   at="$(wbc_get "$stem" bg_wait)"
   if [[ "$at" =~ ^[0-9]+$ ]] && [ "$now" -ge "$at" ] && [ $((now - at)) -le 60 ]; then return 0; fi
   _wbc_lock "$stem" || { echo "the request is locked by another command"; return 1; }

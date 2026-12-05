@@ -528,7 +528,8 @@ wb_continue_unseen_sum() {
 # wb_continue_armed_aged <stem> — true when the task's continue request was made
 # longer ago than WB_CONTINUE_MAX_AGE (1800 s). The Stop hook ages an armed
 # request out only at a turn end, so the picker shows an old one as ready itself
-# (a release accepts armed requests). Builtins only: called once per row.
+# (a release accepts armed requests). Builtins only: called once per row. The
+# 1800 default must match wbch_stop's in wb-continue-hook.sh.
 wb_continue_armed_aged() {
   local f="${XDG_STATE_HOME:-$HOME/.local/state}/wb/continue/$1/request" line c="" max="${WB_CONTINUE_MAX_AGE:-1800}"
   [[ "$max" =~ ^[0-9]+$ ]] || max=1800
@@ -6597,8 +6598,7 @@ _preview_continue() {
   reason="${rest%%$'\t'*}"; rest="${rest#*$'\t'}"
   dl="${rest%%$'\t'*}"; cmd="${rest#*$'\t'}"
   case "$st" in
-    armed)   { [ -n "$cmd" ] && wb_continue_armed_aged "$stem"; } || return 0
-             printf '\033[1mReady to continue\033[0m  (c releases it)\n' ;;
+    armed)   wb_continue_armed_aged "$stem" || return 0 ;&
     ready)   [ -n "$cmd" ] || return 0; printf '\033[1mReady to continue\033[0m  (c releases it)\n' ;;
     failed)  printf '\033[1mRestart failed\033[0m  (c tries again)\n%s\n' "$reason" ;;
     refused) printf '\033[1mContinue refused\033[0m\n%s\n\n' "$reason"; return 0 ;;
