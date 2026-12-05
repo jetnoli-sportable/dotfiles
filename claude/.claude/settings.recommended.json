@@ -184,7 +184,8 @@
           },
           {
             "type": "command",
-            "command": "$HOME/.config/scripts/tmux/risky-command-guard.sh"
+            "command": "$HOME/.config/scripts/tmux/risky-command-guard.sh",
+            "timeout": 10
           }
         ]
       },
@@ -197,7 +198,8 @@
           },
           {
             "type": "command",
-            "command": "$HOME/.config/scripts/tmux/risky-command-guard.sh"
+            "command": "$HOME/.config/scripts/tmux/risky-command-guard.sh",
+            "timeout": 10
           }
         ]
       },

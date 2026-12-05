@@ -774,6 +774,8 @@ expect ask   'git stash pop'
 expect ask   'git stash drop'
 expect ask   'git stash drop stash@{0}'
 expect ask   'git stash clear'
+expect ask   'git stash branch fix-x'
+expect ask   'git stash branch fix-x stash@{1}'
 expect ask   "cd $OTHER && git stash"
 expect allow 'git stash list'
 expect allow 'git stash show -p stash@{1}'
@@ -797,6 +799,18 @@ expect allow 'git cherry-pick 1a2b3c4'
 expect allow 'git branch -D old-branch'
 expect allow 'git reset --hard origin/own'
 expect allow 'git clean -fd'
+# clean -x also deletes ignored files, which git status never shows
+expect ask   'git clean -fdx'
+expect ask   'git clean -fdX'
+expect ask   'git clean -xfd build/'
+expect ask   'git clean -f -d -x'
+expect allow 'git clean -ndx'
+expect allow 'git clean -fdx --dry-run'
+expect allow 'cd ~/.cleanroom/scan-1/clone && git clean -fdx'
+expect allow 'git clean -fd -e .env'
+expect ask   'git clean -fdx -e.env'
+expect ask   'git clean -fdx -e .env'
+expect ask   "git -C $OWN clean -fdx"
 # ... unless a path-less discard would drop uncommitted changes
 echo wip > "$OWN/wip.txt"
 expect ask   'git reset --hard origin/own'

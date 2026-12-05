@@ -74,16 +74,18 @@
 #     psql that writes (-f, < file, a heredoc or -c with INSERT, UPDATE,
 #       DELETE, DROP, TRUNCATE, ALTER or CREATE), and psql to any host that
 #       isn't local (Jet runs SQL against shared databases)
-#     git stash, stash pop, stash clear, an untagged stash push, and a stash
-#       drop the same command didn't find by tag: one stash stack serves
-#       every worktree of a repo
+#     git stash, stash pop, stash clear, stash branch (a pop), an untagged
+#       stash push, and a stash drop the same command didn't find by tag:
+#       one stash stack serves every worktree of a repo
 #     git reset --hard, clean -f, checkout -- / checkout <ref>, restore,
 #       switch, cherry-pick and branch -D in a main checkout the session
 #       didn't start in, in a worktree another tmux session has a pane in, or
 #       in a directory a cd or -C hides; anywhere, a path-less discard
 #       (reset --hard, clean -f, checkout -- ., restore .) of a tree with
-#       uncommitted changes. git worktree remove --force of a worktree with
-#       uncommitted changes or a live pane. Agent scratch is exempt.
+#       uncommitted changes; and git clean -x/-X anywhere, which deletes
+#       ignored files (.env, local databases) that git status never lists.
+#       git worktree remove --force of a worktree with uncommitted changes
+#       or a live pane. Agent scratch is exempt.
 #     Edit/Write of ~/.claude/settings.json or a top-level ~/code/tasks/*.md
 #       task file (the wb verbs own those)
 #     every gcloud, gsutil and bq call not on the read-only list
@@ -134,7 +136,16 @@
 # attached short-option value hiding the command word (`sudo -ujet
 # terraform apply`); terragrunt global options outside its list hiding the
 # verb; process_quotes' lifts() keeping its own wrapper list; $( ) nested
-# more than five deep; quote tracking inside $( ); shell aliases. It is an accident guard, not a sandbox: Claude
+# more than five deep; quote tracking inside $( ); shell aliases. Also left
+# open (2026-12-05, no use or harm in two weeks of calls): state a command
+# changes before a later git (`git switch main && git push` is judged on the
+# branch from before the switch; a cd after `[ -d X ] &&` or inside an
+# if/loop body counts as run; `bash -c '…'` text is judged in the outer
+# command's final directory); branch moves git can undo from the reflog and
+# that never overwrite uncommitted work (rebase, merge, pull, reset
+# --soft/--mixed/--keep/--merge) pass in a shared main checkout; local psql
+# side effects that aren't writes (`\!`, COPY ... FROM PROGRAM, `\i`, GRANT,
+# pg_terminate_backend). It is an accident guard, not a sandbox: Claude
 # Code's docs say a hook is best-effort (a timed-out hook doesn't block) and
 # point to permissions.deny rules for a hard deny. An "ask" from this hook
 # still reaches Jet in auto mode; in bypassPermissions mode hook behaviour
@@ -611,7 +622,7 @@ git_kind() {
 
 # check_git_target ARGS: the words after `git`
 check_git_target() {
-  local sub="" gdir="" unk=0 dir a class="" pathless=0 what force=0 dry=0 dd=0 staged=0 wt=0
+  local sub="" gdir="" unk=0 dir a class="" pathless=0 what force=0 dry=0 dd=0 staged=0 wt=0 ign=0
   local -a paths=()
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -636,16 +647,18 @@ check_git_target() {
       while [ $# -gt 0 ]; do
         case "$1" in
           -e|--exclude) shift ;;
+          -e?*) ;; # an attached pattern (-e.env): its letters aren't flags
           --force) force=1 ;;
           --dry-run) dry=1 ;;
           --*) ;;
-          -*) [[ "$1" == *f* ]] && force=1; [[ "$1" == *n* ]] && dry=1 ;;
+          -*) [[ "$1" == *f* ]] && force=1; [[ "$1" == *n* ]] && dry=1; [[ "$1" == *[xX]* ]] && ign=1 ;;
           *) paths+=("$1") ;;
         esac
         [ $# -gt 0 ] && shift
       done
       if [ $force = 1 ] && [ $dry = 0 ]; then
         class=discard what="git clean -f"
+        [ $ign = 1 ] && what="git clean -x"
       fi ;;
     checkout|restore|switch)
       for a in "$@"; do
@@ -692,7 +705,9 @@ check_git_target() {
     unknown) flag ask "$what in a directory the guard can't resolve (a cd or -C from a variable or \$( )), so it can't tell whose work it touches" ;;
     main) flag ask "$what in $gk_top, a main checkout this session didn't start in: other sessions share it, and their uncommitted work or checked-out branch would go; do it in your own worktree, or ask Jet" ;;
     busy) flag ask "$what in $gk_top, where tmux session $gk_owner is working right now" ;;
-    *) if [ $pathless = 1 ] && git_dirty "$gk_top"; then
+    *) if [ $ign = 1 ] && [ "$class" = discard ]; then
+         flag ask "$what in $gk_top also deletes ignored files (.env, local databases, caches), which git status never lists and git can't bring back: drop -x, or ask Jet"
+       elif [ $pathless = 1 ] && git_dirty "$gk_top"; then
          flag ask "$what discards every uncommitted change in $gk_top, and it has some: commit them first, or name the files to discard"
        fi ;;
   esac
@@ -717,7 +732,7 @@ check_git_stash() {
       for a in "$@"; do case "$a" in *'$'*|*"$SUBST"*) ref=1 ;; esac; done
       local look_re='stash[[:space:]]+list[^;&'$'\n'']*\|[[:space:]]*(grep|awk)'
       [ $ref = 1 ] && [[ "$filtered" =~ $look_re ]] && return ;;
-    pop|clear) ;;
+    pop|clear|branch) ;;
     *) return ;;
   esac
   git_kind "$dir"
