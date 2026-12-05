@@ -82,6 +82,7 @@ stage's id. `/ce-work`, `/haircut` and the reviews keep their argument rules fro
 | A session arms a restart, or you release one from the picker | No run opens. A session-written restart at a stopping stage waits in the ready list with "stopping stage" |
 | Fresh session picks up a restart | `wb continue pickup` sets `stage:` to the stage the command belongs to, and prints the task's track, stage, permissions and overrides |
 | Two restarts in a row leave the stage and every branch tip unchanged | The run stops; the next request waits with "no progress" |
+| The run's stall count can't be saved | The run stops; the request says the count could not be saved |
 | `wb set <task> stage <stopping stage>`, a change of `track:`, or `wb done` | The run closes |
 
 A stage with no restart command (`draft-prs` on Lane, `draft-pr` on Fix) runs in
@@ -112,7 +113,9 @@ passes.
   by hand (see [wb-continue](wb-continue.html)).
 - `wb set <task> stage` checks that the stage exists, not that it is the next one.
   It does refuse a forward jump over a stop stage (`summary` to `fix-rebase` skips
-  `jet-review`): set the stop stage first.
+  `jet-review`): set the stop stage first. From a Claude session it also refuses
+  any forward move off a stop stage (`jet-review` to `fix-rebase`), so only your
+  typed `/wb-continue` or a `wb set` from your own shell moves the task on.
 - The 30-minute age limit may send a long stage to the ready list while it waits
   on subagents. Not yet seen in a real run.
 - The Go store reader (`wb-store`) still parses the old `path` field and shows

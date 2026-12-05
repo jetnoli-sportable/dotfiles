@@ -11,6 +11,8 @@ set -uo pipefail
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WB="$SELF_DIR/wb.sh"
 
+# Jet's own shell: a Claude session's id would turn on its stop-stage guard.
+unset CLAUDE_CODE_SESSION_ID
 FIXTURE="$(mktemp -d -t wb-set-fixture.XXXXXX)"
 SESSION="wb-set-test-$$"
 trap 'rm -rf "$FIXTURE"; tmux kill-session -t "=$SESSION" 2>/dev/null || true' EXIT
@@ -758,6 +760,19 @@ out="$(cmd_set "set-tr" stage merge 2>&1)"; rc=$?
 assert_eq "build -> merge (over jet-review): refused" 1 "$rc"
 assert "build -> merge: names jet-review" "skips the stopping stage 'jet-review'" "$out"
 assert "build -> merge: stage stays build" '^stage: build$' "$(cat "$TASKS_DIR/proj--set-tr.md")"
+
+(cmd_set "set-tr" stage jet-review) >/dev/null 2>&1
+out="$(CLAUDE_CODE_SESSION_ID=sess-x cmd_set "set-tr" stage merge 2>&1)"; rc=$?
+assert_eq "session: jet-review -> merge refused" 1 "$rc"
+assert "session: names the stop stage it leaves" "forward off the stopping stage 'jet-review'" "$out"
+assert "session: stage stays jet-review" '^stage: jet-review$' "$(cat "$TASKS_DIR/proj--set-tr.md")"
+out="$(CLAUDE_CODE_SESSION_ID=sess-x cmd_set "set-tr" stage build 2>&1)"; rc=$?
+assert_eq "session: jet-review -> build (backward) allowed" 0 "$rc"
+(cmd_set "set-tr" stage jet-review) >/dev/null 2>&1
+out="$(cmd_set "set-tr" stage merge 2>&1)"; rc=$?
+assert_eq "no session: jet-review -> merge allowed" 0 "$rc"
+assert "no session: stage written" '^stage: merge$' "$(cat "$TASKS_DIR/proj--set-tr.md")"
+(cmd_set "set-tr" stage build) >/dev/null 2>&1
 
 mk_marker proj--other-task
 (cmd_set "set-tr" track lane) >/dev/null 2>&1

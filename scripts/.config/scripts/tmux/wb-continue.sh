@@ -397,20 +397,25 @@ _wbc_typed_arm_opens_run() {
 # _wbc_run_brake <stem> <progress> — a session-written arm on an open run. A
 # new session (or one with no id) compares its progress with the marker's:
 # equal adds a stall, different resets to 0. The same session arming again
-# changes nothing. False at two stalls. CALLER HOLDS continue-<stem>.
+# changes nothing. False at two stalls, with WBC_BRAKE_REASON saying why.
+# CALLER HOLDS continue-<stem>.
 _wbc_run_brake() {
   local stem="$1" progress="$2" sid="${CLAUDE_CODE_SESSION_ID:-}" stalls
+  WBC_BRAKE_REASON="$WBC_NO_PROGRESS_REASON"
   stalls="$(_wbc_run_get "$stem" stalls)"
   [[ "$stalls" =~ ^[0-9]+$ ]] || stalls=0
   if [ -z "$sid" ] || [ "$sid" != "$(_wbc_run_get "$stem" session)" ]; then
     if [ "$(_wbc_oneline "$progress")" = "$(_wbc_run_get "$stem" progress)" ]; then stalls=$((stalls + 1)); else stalls=0; fi
     # A count that can't be saved never rises, so treat the failure as a stall.
-    _wbc_run_write "$stem" "$sid" "$progress" "$stalls" || stalls=2
+    if ! _wbc_run_write "$stem" "$sid" "$progress" "$stalls"; then
+      stalls=2; WBC_BRAKE_REASON="$WBC_STALL_WRITE_REASON"
+    fi
   fi
   [ "$stalls" -lt 2 ]
 }
 
 WBC_NO_PROGRESS_REASON="no progress: two restarts in a row left the stage and every branch tip unchanged; a typed /wb-continue starts the run again"
+WBC_STALL_WRITE_REASON="the run's stall count could not be saved, so the brake stops the run; a typed /wb-continue starts it again"
 
 # _wbc_tree_clean <dir> — the tree has no changes; a git error is not clean.
 _wbc_tree_clean() {
@@ -718,7 +723,7 @@ _wbc_make() {
     state=ready; reason="$(_wbc_cap_reason "$depth" "$cap")"
   elif [ "$auto_rc" != 0 ]; then state=ready; reason="$WBC_AUTO_REASON"
   elif [ "$run_open" = 1 ] && ! _wbc_run_brake "$stem" "$progress"; then
-    state=ready; reason="$WBC_NO_PROGRESS_REASON"
+    state=ready; reason="$WBC_BRAKE_REASON"
   elif [ -z "$tip" ]; then
     state=ready; reason="the branch tip could not be read; an automatic restart needs it"
   elif [ "$same_save" = 1 ] && [ "$tip" != "$save_tip" ]; then
