@@ -1,10 +1,10 @@
 ---
 title: Status bar marks
 status: current
-tile: What ✳ ✔ on the tmux status bar mean, when each appears, and what clears it.
+tile: What ✳ ✔ on the tmux status bar and window list mean, what clears them, and every key that jumps to an agent.
 group: workflow
 kind: page
-updated: 2026-11-29
+updated: 2026-12-05
 ---
 
 ## Overview
@@ -15,8 +15,9 @@ so an empty bar means nothing needs you. A number after a mark is a count. The
 bar redraws every 5 seconds.
 
 ```
- ✳4 ✔1   1 nvim  2 agent  3 shell                      agent   dotfiles--coordinator
+ ✳4 ✔1   1 nvim  ✳2 agent  3 shell                     agent   dotfiles--coordinator
  └─ left: agents waiting on you
+                 └─ window list: this window holds one of them
 ```
 
 ## The two marks
@@ -25,6 +26,8 @@ bar redraws every 5 seconds.
 |---|---|---|---|---|
 | **✳N** | left | magenta | N Claude panes **need you**: a permission prompt, a question, or idle waiting for input | you focus that pane |
 | **✔N** | left | cyan | N Claude panes **finished a long turn** (30 s or more) that you haven't looked at yet | you focus that pane |
+| **✳** before a window | window list | magenta | a pane in that window needs you | you focus that pane |
+| **✔** before a window | window list | cyan | a pane in that window finished a long turn, and none needs you | you focus that pane |
 
 ### ✳ and ✔: agents waiting on you
 
@@ -41,13 +44,46 @@ prompt leaves no mark in the transcript, so this file is how prompts per week
 get counted; `wc -l` or `cut -f3 | sort | uniq -c` over a date range answers it.
 
 The count covers every pane in every tmux session, not just the one you're in.
-Use the wb picker (`prefix` + `a`) to find which ones.
+In the current session, the window list shows which windows they are in. For
+the rest, press `prefix` + `j` (below) or open the wb picker (`prefix` + `a`).
+
+## Jumping to an agent
+
+`prefix` + `j` jumps to the agent that most needs you. Press it again to move
+on to the next one, and keep pressing to walk all of them. Agents that need
+you come first; the rest, finished or idle at the prompt, follow in session and
+window order. After the last one it wraps back to the first.
+
+The walk follows a list taken at the first press, so it doesn't jump around
+while agents change. An agent you just answered keeps its place in the list,
+and one that starts working again is skipped. The walk starts over from the
+most urgent when a new agent starts waiting, or when one already in the list
+comes to need you.
+
+Every way to jump somewhere today:
+
+| Key or command | Lands on |
+|---|---|
+| `prefix` + `j` | the most urgent waiting agent; repeat for the next one |
+| `prefix` + `J` | a preview of the most urgent agent; `j` or Enter jumps, any other key closes |
+| `prefix` + `a` or `m` | the wb picker: every session, agent and task; Enter jumps |
+| `ca` (shell alias) | the agent picker (`claude-sessions.sh`); Enter jumps to the pane |
+| `wb resume <task>` | that task's session, rebuilt first if it was torn down |
+| `/handoff` | the session that should own the work, created if needed |
+| `prefix` + `1`…`9`, `n`, `p` | a window in the current session (tmux's own) |
+| `ctrl` + `h`/`j`/`k`/`l` | the next pane in that direction (vim-tmux-navigator) |
+
+`prefix` + `1`…`5` stay with tmux's window selection rather than jumping to the
+first five waiting agents; repeating `prefix` + `j` covers that need. New jump
+keys wait for a review of this map.
 
 ## Reference
 
 | Mark | Set by | Read by | Configured at |
 |---|---|---|---|
 | ✳ ✔ | `claude-notify-hook.sh` (pane option `@claude_blocked`) | `claude-status.sh` | `tmux.conf`, `status-left` |
+| ✳ ✔ in the window list | the same `@claude_blocked` | the format in `@claude_win_flag` | `tmux.conf`, prepended to `window-status-format` and `window-status-current-format` |
+| `prefix` + `j` walk | `claude-sessions.sh goto` | server options `@claude_jump_list` (the list) and `@claude_jump_idx` (the position) | `tmux.conf`, `bind j` |
 
 The theme (catppuccin) owns the rest of the right side: the window name, then
 the session name. The block before the session name turns red while the tmux
@@ -61,11 +97,13 @@ tmux list-panes -a -F '#{session_name} #{@claude_blocked}' | grep -v ' $'   # wh
 
 ## Known rough edges
 
-- **✳ and ✔ don't say which session.** The count is global; the picker
-  tells you where.
+- **✳ and ✔ don't say which session.** The count is global. The window list
+  only shows windows in the session you're in; `prefix` + `j` or the picker
+  reaches the others.
 
 ## Turning a mark off
 
 The marks are one block in `~/.config/tmux/tmux.conf`. Remove `status-left` for
-✳ and ✔, then reload tmux
-(`prefix` + `r`).
+the ✳ and ✔ counts, or the `@claude_win_flag` lines for the window-list marks,
+then reload tmux (`prefix` + `r`). A reload doesn't take a mark already added
+to the window formats back out; restart tmux or set the formats again.

@@ -145,17 +145,49 @@ dashboard() {
   done
 }
 
-# goto — jump straight to the most-urgent waiting agent (needs-input first, else
-# a just-finished long turn). Bound to prefix+j; reuses collect_rows' ranking and
-# tmux_goto_pane (lib.sh). rank<=1 means "needs-input or done", never working/idle.
+# waiters — "<target>\t<status>" for every agent waiting on you, most urgent
+# first (collect_rows' ranking). rank<=1 means needs-input, done or waiting.
+waiters() {
+  collect_rows | sort -n | awk -F'\t' '$1 <= 1 { print $2 "\t" $3 }'
+}
+
+# goto — prefix+j. The first press jumps to the most-urgent waiting agent; each
+# repeat moves to the next one, wrapping at the end. The list walked is a
+# snapshot (@claude_jump_list, position in @claude_jump_idx) so it stays stable
+# while agents change state: an agent that stops waiting is skipped, and one you
+# just handled (focus clears its marker) keeps its place. The walk restarts at
+# the top when a new agent starts waiting or one rises to needs-input.
 goto() {
-  local target
-  target="$(collect_rows | sort -n | awk -F'\t' '$1 <= 1 { print $2; exit }')"
-  if [ -n "$target" ]; then
-    tmux_goto_pane "$target"
-  else
+  local cur snap idx n i j
+  local -a list
+  cur="$(waiters)"
+  if [ -z "$cur" ]; then
+    tmux set -gu @claude_jump_list 2>/dev/null || true
+    tmux set -gu @claude_jump_idx 2>/dev/null || true
     tmux display-message "No Claude agent waiting."
+    return 0
   fi
+  snap="$(tmux show -gv @claude_jump_list 2>/dev/null || true)"
+  idx="$(tmux show -gv @claude_jump_idx 2>/dev/null || true)"
+  [[ "$idx" =~ ^[0-9]+$ ]] || idx=-1
+  if [ -z "$snap" ] || awk -F'\t' '
+      NR == FNR { seen[$1] = $2; next }
+      !($1 in seen) || ($2 == "needs-input" && seen[$1] != "needs-input") { found = 1; exit }
+      END { exit !found }' <(printf '%s\n' "$snap") <(printf '%s\n' "$cur"); then
+    snap="$cur"
+    idx=-1
+  fi
+  mapfile -t list <<<"$snap"
+  n=${#list[@]}
+  for ((i = 1; i <= n; i++)); do
+    j=$(((idx + i) % n))
+    if cut -f1 <<<"$cur" | grep -qxF -- "${list[j]%%$'\t'*}"; then
+      tmux set -g @claude_jump_list "$snap"
+      tmux set -g @claude_jump_idx "$j"
+      tmux_goto_pane "${list[j]%%$'\t'*}"
+      return 0
+    fi
+  done
 }
 
 # preview_popup — runs INSIDE a tmux display-popup (bound to prefix+J). Shows the

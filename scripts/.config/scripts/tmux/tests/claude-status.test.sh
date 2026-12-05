@@ -123,6 +123,25 @@ sleep 0.5
 assert_eq "sourcing the conf again leaves one @wb_unseen segment" 1 \
   "$(tm show -gv status-right | /usr/bin/grep -o '@wb_unseen,' | wc -l)"
 
+echo "# tmux.conf: the window list flags windows whose agent needs you"
+win_flag() {
+  tm display -p -t "keepalive:$1" '#{E:window-status-format}|#{E:window-status-current-format}'
+}
+tm new-window -d -t keepalive -n hl 'sleep 600'
+tm split-window -d -t keepalive:hl 'sleep 600'
+read -r hl_active hl_other < <(tm list-panes -t keepalive:hl -F '#{pane_id}' | tr '\n' ' ')
+assert_eq "each format carries the flag once after two sources" "1 1" \
+  "$(tm show -gv window-status-format | /usr/bin/grep -o '@claude_win_flag' | wc -l) $(tm show -gv window-status-current-format | /usr/bin/grep -o '@claude_win_flag' | wc -l)"
+assert "no marker: no flag" '^[^✳✔]*$' "$(win_flag hl)"
+tm set -p -t "$hl_other" @claude_blocked needs-input
+assert "a blocked pane that is not the active one flags its window magenta" \
+  '^#\[fg=magenta,bold\]✳#\[default\].*\|#\[fg=magenta,bold\]✳#\[default\]' "$(win_flag hl)"
+tm set -p -t "$hl_other" @claude_blocked done
+assert "a done pane flags its window cyan" '^#\[fg=cyan\]✔#\[default\]' "$(win_flag hl)"
+tm set -p -t "$hl_active" @claude_blocked nvim-buffer
+assert "needs-input wins over done in the same window" '^#\[fg=magenta,bold\]✳#\[default\]' "$(win_flag hl)"
+assert "the other windows stay unflagged" '^[^✳✔]*$' "$(win_flag base)"
+
 echo
 if [ "$fail" -eq 0 ]; then echo "ALL PASSED"; else echo "FAILED"; fi
 exit "$fail"
