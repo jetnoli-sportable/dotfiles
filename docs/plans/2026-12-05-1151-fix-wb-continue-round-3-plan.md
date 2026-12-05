@@ -14,7 +14,7 @@ execution: code
 - **Objective:** a saved session restarts unless Jet himself typed something after the save, and no restart stays blocked for good without Jet being able to see it and push it through.
 - **Means:** an "any typed prompt since" check on the transcript replaces the Stop counter (KTD1); a release names the running background task and goes through on a second press (KTD2); the picker shows an old waiting request as ready (KTD3); a typed turn resets the restart chain (KTD4).
 - **Authority:** this plan, then `docs/guides/wb-continue.md` as the behaviour contract, then the existing tests.
-- **Stop conditions:** stop and report if the transcript no longer marks typed prompts (`turnOrigin`/`origin.kind == "human"`, or `queued_command` attachments with a human origin), or if the Stop payload stops listing `background_tasks` with a `description`.
+- **Stop conditions:** stop and report if the transcript no longer marks typed prompts (`turnOrigin`/`origin.kind == "human"`, or `queued_command` attachments with a human origin), or if the Stop payload stops listing `background_tasks` at all. A task with no `description` falls back to its command (U2) and is not a reason to stop.
 - **Execution profile:** shell (bash) changes in `scripts/.config/scripts/tmux/`, with the existing shell test suites. One branch, `wb-continue-round-3`, one draft PR.
 - **Who finishes:** `/ce-work`, then `/ce-code-review`; the coordinator (`dotfiles--coordinator`) gets the PR number; Jet merges.
 
@@ -71,13 +71,13 @@ In the trial, all 17 automatic restarts carried out the right command, but Jet c
 ### Key Technical Decisions
 
 - KTD1. **Anchor on the save's `created` time and scan every opener after it.** A new helper answers "did a person type a prompt after epoch T?" over the whole transcript. It takes the human-turn filter from `_wbc_used_beyond_launch` and the timestamp handling from `_wbc_human_turn_after`, without the launch-prompt exclusion. `_wbc_human_turn_after` looks only at the last opener, so it misses a typed turn followed by a cross-session message. `created` is written during the save turn, after its own prompt, so the save turn never counts. This drops the `stops_since_save` field and its writers.
-- KTD2. **The second-press window lives on the request.** A release that waits only on background work records the time of that wait on the request. The next release within 60 s skips the busy check and runs every other check as normal. The Stop hook already parses `background_tasks`. It also stores the descriptions of the running non-monitor tasks, so the release message can name them without a transcript read.
+- KTD2. **The second-press window lives on the request.** A release that waits only on background work records the time of that wait on the request. The next release within 60 s skips the background-task part of the busy check and runs every other check as normal. A pending scheduled job still makes every press wait, because today one busy flag covers both, so the Stop hook records the two apart. The Stop hook already parses `background_tasks`. It also stores the descriptions of the running non-monitor tasks, so the release message can name them without a transcript read.
 - KTD3. **Age-out is computed by the reader, not written by a timer.** The picker row already reads the `row` file with builtins. For a row in state `armed` only, it also reads `created` from the request and shows the ready mark when the request is older than the age limit. Release already accepts armed requests, so no state change is needed. The row format stays as it is, because its fields are split by position in several places.
 - KTD4. **Chain reset uses the existing "used beyond launch" check.** At arm, a born session whose own transcript shows a typed prompt other than its pick-up launch arms at depth 0 (`_wbc_used_beyond_launch`). The cap check in the Stop hook reads the depth from the request, so it follows without its own change.
 
 ### Sequencing
 
-U1 first: U2's "goes through after background work" (R3) relies on the anchor. U3 is independent.
+U1 first: U2 edits the same Stop hook and release-check code that U1 changes, so it lands second. R3 is delivered in U1. U3 is independent.
 
 ---
 
@@ -113,8 +113,8 @@ U1 first: U2's "goes through after background work" (R3) relies on the anchor. U
 - **Dependencies:** U1.
 - **Files:** `scripts/.config/scripts/tmux/wb-continue-hook.sh`, `scripts/.config/scripts/tmux/wb-continue.sh`, `scripts/.config/scripts/tmux/wb.sh`, `scripts/.config/scripts/tmux/tests/wb-continue-hook.test.sh`, `scripts/.config/scripts/tmux/tests/wb-picker-rows.test.sh`.
 - **Approach:**
-  1. In `wbch_stop`, store the descriptions of the running non-monitor tasks on the request, or the command when a task has no description. Clear them when nothing is running.
-  2. In `wbch_release_check`, when busy is the only blocker, record the wait time and print the reason with the task names and the "release again within 60 s" line. When a recorded wait is under 60 s old, skip the busy check.
+  1. In `wbch_stop`, store the descriptions of the running non-monitor tasks on the request, or the command when a task has no description. Clear them when nothing is running. Record pending scheduled jobs apart from background tasks, so the release can tell the two blockers apart.
+  2. In `wbch_release_check`, when background tasks are the only blocker, record the wait time and print the reason with the task names and the "release again within 60 s" line. When a recorded wait is under 60 s old, skip the background-task check. A pending scheduled job still waits with "a scheduled job is pending" on every press.
   3. In the picker's row builder in `wb.sh`, for state `armed` only, compare `created` from the request against the age limit and show the ready mark when the request is older.
 - **Patterns to follow:** the `Stop-background-work.json` fixture and the `CLEAN` / `ONLY_MONITOR` jq overrides in `wb-continue-hook.test.sh`; the builtins-only `row` read in `wb.sh`.
 - **Test scenarios:**
@@ -122,6 +122,7 @@ U1 first: U2's "goes through after background work" (R3) relies on the anchor. U
   - A second release within 60 s: claims and restarts.
   - A second release after 60 s: waits again with a fresh window.
   - A second release within 60 s while text sits on the input line: still waits on the input line.
+  - A second release within 60 s while a scheduled job is pending: still waits on the scheduled job.
   - Only a monitor running: the release goes through on the first press (unchanged).
   - A picker row for an armed request created 31 minutes ago: shows "ready to continue".
   - A picker row for an armed request created 5 minutes ago: no ready mark.
