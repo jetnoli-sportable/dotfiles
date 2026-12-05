@@ -117,9 +117,9 @@ deliberately set aside.
    Tied to Hub v0's launch.
 2. <a id="detail-wb-new-bootstrap-gap"></a>**`wb new` bootstrap gap** —
    `wb_bootstrap` (`wb.sh:136-157`) only copies files named by a repo's
-   `.worktree-bootstrap` manifest, else root `.env*`; `be--monorepo`'s
-   `config.hjson` (root + `apps/metrics_server/`) is silently skipped.
-   Fix: add that manifest in `be--monorepo`. Found 2026-07-10 during the
+   `.worktree-bootstrap` manifest, else root `.env*`; a work repo's
+   gitignored `config.hjson` files are silently skipped.
+   Fix: add that manifest in the work repo. Found 2026-07-10 during the
    `/handoff` dry-run — [detail](archive/roadmap-handoff.html).
 3. <a id="detail-wb-reconcile-duplicate-gap"></a>**`wb reconcile` duplicate-task detection** —
    two tasks that both have valid worktrees but represent the same real

@@ -39,7 +39,7 @@ seven or more agents, one of them Opus.
 /review-guide fix/capture-handback-none   # a branch with no PR yet
 ```
 
-`gh` is used for Sportable-owned repos and `pgh` for everything else, judged by
+`gh` is used for work-org repos and `pgh` for everything else, judged by
 the `origin` remote. A stack whose PRs don't chain (each PR's base must be the
 previous PR's branch, or the default branch once the previous PR has merged)
 stops with a message naming the break. A stack of more than 5 PRs stops and
@@ -82,7 +82,7 @@ claim on the page is traceable):
 
 In the dossier of the task whose `branch:` matches; otherwise
 `~/code/tasks/dossiers/<repo>--pr<N>/`, or `<repo>--<branch-slug>/` for a branch
-with no PR. Never dotfiles `docs/`, and Sportable work never on a personal
+with no PR. Never dotfiles `docs/`, and work-org content never on a personal
 surface. The Markdown (`review-guide-<target>.md`) is the source; the HTML is
 generated from it. The chat summary names both the path and the URL, and lists
 the review worktrees it created with an offer to remove them.

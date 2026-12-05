@@ -87,7 +87,9 @@ commit_file() { # <repo> <relpath> <content>
   git -C "$1" commit -q -m c
 }
 plugin() { # on|off
-  printf '{"enabledPlugins":{"sportable@sportabletech-harness":%s}}\n' \
+  mkdir -p "$FIXTURE_HOME/.config/dotfiles"
+  echo 'work@work-marketplace' >"$FIXTURE_HOME/.config/dotfiles/work-format-plugin"
+  printf '{"enabledPlugins":{"work@work-marketplace":%s}}\n' \
     "$([ "$1" = on ] && echo true || echo false)" >"$FIXTURE_HOME/.claude/settings.json"
 }
 check() { # <name> <condition-result: 0 pass>

@@ -79,8 +79,8 @@ mk_task() {
   } > "$f"
 }
 
-URL='https://sportable.atlassian.net/browse/SFB-1234'
-OTHER_URL='https://sportable.atlassian.net/browse/SFB-9999'
+URL='https://example.atlassian.net/browse/ABC-1234'
+OTHER_URL='https://example.atlassian.net/browse/ABC-9999'
 
 # =============================================================================
 # Happy path — task with an empty `jira:` -> the verb writes the URL, the
@@ -113,7 +113,7 @@ before_clobber="$(cat "$TASKS_DIR/proj--feat-clobber.md")"
 err_clobber="$(cmd_jira_set 'proj--feat-clobber' "$OTHER_URL" 2>&1 1>/dev/null)"; rc_clobber=$?
 assert "refuse-clobber: non-zero exit" '^[1-9]' "$rc_clobber-x"
 [ "$rc_clobber" -ne 0 ] || { echo "FAIL - refuse-clobber: expected non-zero exit, got $rc_clobber"; fail=1; }
-assert "refuse-clobber: error names the existing value" 'SFB-1234' "$err_clobber"
+assert "refuse-clobber: error names the existing value" 'ABC-1234' "$err_clobber"
 assert_eq "refuse-clobber: file left byte-identical" "$before_clobber" "$(cat "$TASKS_DIR/proj--feat-clobber.md")"
 
 # =============================================================================

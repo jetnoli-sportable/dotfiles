@@ -33,7 +33,7 @@ name this page.
 
 - **A durable path, never only the scratchpad or `/tmp`:** the task's dossier
   (`~/code/tasks/dossiers/<repo>--<slug>/<YYYY-MM-DD>-<name>.json`), or the repo's
-  `docs/` when it's worth tracking there. Employer-repo (Sportable) content never
+  `docs/` when it's worth tracking there. Employer-repo (work) content never
   goes in personal surfaces.
 - **The spec is the source, and the HTML is generated beside it.** Never edit the
   HTML. Change the spec, regenerate, and republish to the same URL. If the dossier

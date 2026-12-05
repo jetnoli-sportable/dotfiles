@@ -20,8 +20,7 @@ source changed, then runs it with `-root ~/code/dotfiles`. Three
 subcommands, `docgen.sh [build|index|all]` (`all` is the default):
 
 1. **Load policy** — read `docs/docgen.json`: which directories hold page
-   sources, the HUB's groups/sidecar tiles, the INDEX's scan sources, the
-   redaction denylist.
+   sources, the HUB's groups/sidecar tiles, and the INDEX's scan sources.
 2. **Scan pages** — read every `*.md` in the declared page directories,
    parse its frontmatter (fails loudly on anything malformed — missing
    title, unknown `kind`/`status`, an unterminated block), render its body
@@ -60,10 +59,10 @@ worktree you are in.
 | What | Lives at | Feeds |
 |---|---|---|
 | Page sources | `docs/*.md`, `docs/guides/*.md` | Their own rendered `.html`, a HUB tile, and an INDEX `doc` entry |
-| Policy | `docs/docgen.json` | Which dirs get scanned, HUB layout, INDEX sources, the redaction denylist |
+| Policy | `docs/docgen.json` | Which dirs get scanned, HUB layout, INDEX sources |
 | Templates | `docs/_templates/*.html` | The shared Catppuccin design system + the `page`/`guide`/`hub` layouts every generated page uses |
 | The tool | `~/code/docgen` — a separate git repo (stdlib + goldmark only) | The `docgen` binary `docgen.sh` builds and runs |
-| Non-rendered INDEX inputs | `tmux/.config/tmux/tmux.conf`, `zsh/.zshrc`, `claude/.claude/skills/*/SKILL.md`, `scripts/.config/scripts/**/*.sh`, `logs/decisions/*.md`, `~/code/tasks`, `~/code/notes-tui` and `~/code/replay-tui`'s READMEs | Only `INDEX.md` entries — these are scanned for provenance, never rendered into a page |
+| Non-rendered INDEX inputs | `tmux/.config/tmux/tmux.conf`, `zsh/.zshrc`, `claude/.claude/skills/*/SKILL.md`, `scripts/.config/scripts/**/*.sh` (tracked files only, so the public INDEX never reads the task store, memory or the gitignored decision logs) | Only `INDEX.md` entries — these are scanned for provenance, never rendered into a page |
 
 The split matters: editing a page source or the templates and running
 `docgen.sh build` regenerates pages and the HUB; editing anything in the

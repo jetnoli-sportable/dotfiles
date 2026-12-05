@@ -124,10 +124,10 @@ content_before="$(cat "$TASKS_DIR/proj--set-d.md")"
 if printf '%s' "$content_before" | grep -q '^jira:'; then
   echo "FAIL - insert-when-missing setup: fixture unexpectedly already has jira:"; fail=1
 fi
-out="$(cmd_set "set-d" jira https://example.atlassian.net/browse/SFB-1 2>&1)"; rc=$?
+out="$(cmd_set "set-d" jira https://example.atlassian.net/browse/ABC-1 2>&1)"; rc=$?
 assert_eq "insert-when-missing: exit 0" 0 "$rc"
 content="$(cat "$TASKS_DIR/proj--set-d.md")"
-assert "insert-when-missing: jira line inserted" '^jira: https://example\.atlassian\.net/browse/SFB-1$' "$content"
+assert "insert-when-missing: jira line inserted" '^jira: https://example\.atlassian\.net/browse/ABC-1$' "$content"
 
 # =============================================================================
 # Scenario: parent must name an existing task file.
@@ -318,7 +318,7 @@ else
   echo "ok   - tags noise: no Handoffs entry appended"
 fi
 
-out="$(cmd_set "set-j" jira "https://example.atlassian.net/browse/SFB-2" 2>&1)"; rc=$?
+out="$(cmd_set "set-j" jira "https://example.atlassian.net/browse/ABC-2" 2>&1)"; rc=$?
 assert_eq "jira structural: exit 0" 0 "$rc"
 content="$(cat "$TASKS_DIR/proj--set-j.md")"
 assert_not "jira: no Handoffs entry appended" 'wb set \(auto\)' "$content"
@@ -392,7 +392,7 @@ assert "jira invalid scheme: message" "must start with https://" "$out"
 # =============================================================================
 
 PR1="https://github.com/jetnoli-sportable/dotfiles/pull/95"
-PR2="https://github.com/sportable/be--monorepo/pull/1234"
+PR2="https://github.com/acme/be--api/pull/1234"
 
 mk_template_task_pr() { # <file> <branch> — TEMPLATE.md-shaped, no pr: line, priority already set
   printf -- '---\nstatus: planned\npath:\nrepo: proj\nbranch: %s\nworktree:\nparent:\ndepends_on:\nsize:\npriority: P1\nvalue:\ntags: []\njira:\ncreated: 2026-07-01\nclosed:\nreviewed:\nclaude_sessions:\n---\n# Title\n' \

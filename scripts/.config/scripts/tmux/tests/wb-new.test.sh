@@ -349,7 +349,7 @@ tmux kill-session -t "=proj--feat-auto-only" 2>/dev/null
 # claude_sessions:-based signal that changes that. (This is exactly what
 # `claude_sessions: non-empty -> --continue`, the first attempt at this
 # fix, still got wrong: reported live as `claude --continue` failing for a
-# be--monorepo task the same way the original Handoffs-scan bug did.)
+# be--api task the same way the original Handoffs-scan bug did.)
 printf -- '---\nstatus: doing\nrepo: proj\nbranch: feat/history\nworktree: .worktrees/feat/history\nparent:\nclaude_sessions: purged-id-999@2026-09-01T09:00:00Z@primary\ntags: []\ncreated: 2026-07-01\nclosed:\n---\n# History\n\n## Handoffs\n\n### 2026-09-01 09:00 — wb pause (auto)\n\nSession paused via `wb pause`.\n' \
   > "$FIXTURE_TASKS/proj--feat-history.md"
 git -C "$FIXTURE_CODE/proj" worktree add -q -b feat/history "$FIXTURE_CODE/proj/.worktrees/feat/history" >/dev/null 2>&1
@@ -473,9 +473,9 @@ assert "--prospective --body -: lands under ## Plan" 'prospective body line' "$(
 assert_eq "--prospective --body -: status prospective" "prospective" "$(wb_get_frontmatter "$FIXTURE_TASKS/proj--body-prospective.md" status)"
 
 # --jira + --body -
-printf 'jira body line\n' | cmd_new --planned --jira https://x.atlassian.net/browse/SFB-1 --body - proj body-jira >/dev/null 2>&1
+printf 'jira body line\n' | cmd_new --planned --jira https://x.atlassian.net/browse/ABC-1 --body - proj body-jira >/dev/null 2>&1
 assert "--planned --jira --body -: lands under ## Plan" 'jira body line' "$(plan_body "$FIXTURE_TASKS/proj--body-jira.md")"
-assert_eq "--planned --jira --body -: jira: stamped" "https://x.atlassian.net/browse/SFB-1" "$(wb_get_frontmatter "$FIXTURE_TASKS/proj--body-jira.md" jira)"
+assert_eq "--planned --jira --body -: jira: stamped" "https://x.atlassian.net/browse/ABC-1" "$(wb_get_frontmatter "$FIXTURE_TASKS/proj--body-jira.md" jira)"
 
 # --depends-on alongside a body (the #73 half, end to end)
 printf 'dep body\n' | cmd_new --planned --depends-on proj--existing --body - proj body-dep >/dev/null 2>&1
@@ -486,7 +486,7 @@ assert_eq "--planned --depends-on + body: depends_on: written" "proj--existing" 
 printf 'file body one\nfile body two\n' > "$FIXTURE_BIN/body.md"
 cmd_new --planned --body-file "$FIXTURE_BIN/body.md" proj body-file >/dev/null 2>&1
 assert "--planned --body-file: lands under ## Plan" 'file body two' "$(plan_body "$FIXTURE_TASKS/proj--body-file.md")"
-cmd_new --planned --jira https://x.atlassian.net/browse/SFB-2 --body-file "$FIXTURE_BIN/body.md" proj body-file-jira >/dev/null 2>&1
+cmd_new --planned --jira https://x.atlassian.net/browse/ABC-2 --body-file "$FIXTURE_BIN/body.md" proj body-file-jira >/dev/null 2>&1
 assert "--planned --jira --body-file: lands under ## Plan" 'file body one' "$(plan_body "$FIXTURE_TASKS/proj--body-file-jira.md")"
 cmd_new --prospective --body-file "$FIXTURE_BIN/body.md" proj body-file-prosp >/dev/null 2>&1
 assert "--prospective --body-file: lands under ## Plan" 'file body one' "$(plan_body "$FIXTURE_TASKS/proj--body-file-prosp.md")"
@@ -508,7 +508,7 @@ assert "--planned --body - slow piped body: read to EOF" 'slow body' "$(plan_bod
 # NO body flag: piped stdin is never read and never lands in the file.
 printf 'ignored body\n' | cmd_new --planned proj body-noflag >/dev/null 2>&1
 assert_eq "--planned without --body: piped stdin ignored (Plan empty)" "" "$(plan_body "$FIXTURE_TASKS/proj--body-noflag.md" | tr -d '[:space:]')"
-printf 'ignored jira body\n' | cmd_new --planned --jira https://x.atlassian.net/browse/SFB-3 proj body-noflag-jira >/dev/null 2>&1
+printf 'ignored jira body\n' | cmd_new --planned --jira https://x.atlassian.net/browse/ABC-3 proj body-noflag-jira >/dev/null 2>&1
 assert_eq "--planned --jira without --body: piped stdin ignored (Plan empty)" "" "$(plan_body "$FIXTURE_TASKS/proj--body-noflag-jira.md" | tr -d '[:space:]')"
 
 # ...and is left unread for the caller: a `while read` loop calling

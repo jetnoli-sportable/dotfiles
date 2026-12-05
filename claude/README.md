@@ -41,7 +41,7 @@ paths/vocabulary in the invocation prompt instead.
 - `~/.claude/settings.json` — mixes machine-local state (enabled plugins,
   theme, permission allowlists) with portable config; needs its own
   curation + secret audit before it's safe to track (it currently
-  references Sportable-owned plugin marketplaces, which shouldn't land in
+  references work-org plugin marketplaces, which shouldn't land in
   this personal repo without a deliberate call).
 - `~/.claude/projects/`, `todos/`, caches, telemetry — machine state,
   never track.

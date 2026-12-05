@@ -2,7 +2,7 @@
 
 One dated line per entry: what surprised on a run (a mapping the script got
 wrong, a misread comment, a page Jet found unhelpful), the target, and the run
-directory. Sportable runs log in their own dossier instead, and only a
+directory. Work-org runs log in their own dossier instead, and only a
 scrubbed, skill-changing lesson comes here. See `SKILL.md`'s Learnings ledger
 section.
 

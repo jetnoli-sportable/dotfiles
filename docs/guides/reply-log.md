@@ -61,7 +61,7 @@ I created `hello.txt` containing `hi`.
   edited, including those written by a background agent it launched (listed
   on the turn where that agent finished).
 
-**These files hold your work.** Every prompt and reply, Sportable work
+**These files hold your work.** Every prompt and reply, work
 included, ends up here, so the files stay on this machine: under
 `~/.claude/replies/` (mode 0700, files 0600), never in this repo, the task
 store or the generated docs. Claude Code already keeps the full transcript
