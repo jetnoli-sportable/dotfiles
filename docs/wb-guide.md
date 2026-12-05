@@ -596,6 +596,28 @@ close that has no worktree to remove.
 > store on every 3-second refresh). When the task was the last open child of
 > a family, it also prints the command that closes the parent.
 
+### Why `/close-out` works the way it does
+
+`/close-out` is the skill that runs `wb done` from inside a session. These are
+the reasons behind four of its rules. The skill states the rules and not the
+reasons.
+
+- **One command for two asks.** Most sessions used to end with some variant of
+  "anything worth a task here, and can you wb done this", typed as two separate
+  asks. `/close-out` is that pattern as one command. The sweep for loose threads
+  runs first, because `wb done` removes the worktree.
+- **`/park` is the default home for a loose thread.** A parked note is cheaper
+  than a task file, it is reversible, and `/weekly-review` reads it every week.
+  That suits a thread that is more "don't let this slip" than "here's a scoped
+  unit of work". A new task file is for a thread someone would sit down and work
+  as its own unit.
+- **It says what it created or parked, one line each.** `/park` reports its own
+  captures mid-conversation so that none lands unseen. `/close-out` follows the
+  same rule.
+- **With an open PR it offers `wb down`, not `wb done`.** The session has
+  nothing to do until a human reviews the PR. Removing the worktree then would
+  throw away a warm, resumable conversation for no reason.
+
 ### Winding down other sessions
 
 A batch of finished workers, or one session picked from the list, is closed
