@@ -66,7 +66,7 @@ It never overwrites a file that exists and prints the ones it created.
 
 | File | Read by | Holds | If left as the template |
 |---|---|---|---|
-| `~/.gitconfig.local` | `[include]` in `git/.gitconfig` | `[user]` name and email | git refuses to commit — fill this in first |
+| `~/.gitconfig.local` | `[include]` in `git/.gitconfig` | `[user]` name and email | git refuses to commit, or commits under a guessed identity with a warning — fill this in first |
 | `~/.zshrc.local` | last line of `zsh/.zshrc` | host PATH tweaks, work aliases | nothing extra loads |
 | `~/.config/tmux/local.conf` | `source-file -q` in `tmux.conf` | machine-local binds | nothing extra loads |
 | `~/.config/dotfiles/work-format-plugin` | `format-on-edit-hook.sh` | the work plugin key, `<plugin>@<marketplace>`, on its own line | the hook formats Go and Prettier files itself, even where the work plugin does too |

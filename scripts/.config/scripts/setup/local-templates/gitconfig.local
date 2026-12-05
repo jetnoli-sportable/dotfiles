@@ -1,7 +1,8 @@
 # Machine-local git config, pulled in by the [include] in dotfiles'
 # git/.gitconfig. Not tracked: identity and work settings stay off the repo.
 #
-# Until [user] is filled in, git refuses to commit. Uncomment and set both:
+# Until [user] is filled in, git refuses to commit, or commits under a
+# guessed identity with a warning. Uncomment and set both:
 #
 # [user]
 # 	name = your-github-login
