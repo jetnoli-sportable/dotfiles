@@ -5677,33 +5677,46 @@ cmd_done() {
 # tmux_claude_panes emits (needs-input/done/waiting/working/idle). Shared by
 # wb_session_urgency and wb_agent_subrows so this mapping lives in one place.
 wb_status_icon() {
+  local icon label
+  _wb_status_icon_vars "$1"
+  printf '%s\t%s\n' "$icon" "$label"
+}
+
+# _wb_status_icon_vars <status> — the same mapping, set into the caller's own
+# `icon` and `label` locals (no subshell: the picker runs it per pane).
+_wb_status_icon_vars() {
   # Plain ASCII, deliberately: the previous glyphs (◆✔○●·) are Unicode
   # symbol/block characters whose rendered cell width isn't guaranteed
   # across every terminal font (some fall back to a non-monospace symbol
   # font for them), which was throwing off alignment in a way that no
   # amount of correct padding math could fix from this end.
   case "$1" in
-    needs-input) printf '!\tneeds you\n' ;;
-    done)        printf '+\tfinished\n' ;;
-    waiting)     printf 'o\tdone\n' ;;
-    working)     printf '*\tworking\n' ;;
-    *)           printf -- '-\tidle\n' ;;
+    needs-input) icon='!'; label='needs you' ;;
+    done)        icon='+'; label='finished' ;;
+    waiting)     icon='o'; label='done' ;;
+    working)     icon='*'; label='working' ;;
+    *)           icon='-'; label='idle' ;;
   esac
 }
 
 # wb_session_urgency <session> — "<rank>\t<icon_label>\t<target>\t<count>" for
 # the most-urgent claude pane in <session>, or the "no agent" default.
+# Inside a render the answer comes from the prefetch (_wb_with_prefetch).
 wb_session_urgency() {
   local rows count rank target status task
-  rows="$(tmux_claude_panes "$1" | sort -n)"
+  if [ -n "${_WB_PF:-}" ]; then
+    rows="${_WB_PF_URG[$1]-}"; count="${_WB_PF_NPANE[$1]:-0}"
+  else
+    rows="$(tmux_claude_panes "$1" | sort -n)"
+    count="$(printf '%s\n' "$rows" | grep -c . || true)"
+  fi
   if [ -z "$rows" ]; then
     printf '3\t- no agent\t\t0\n'   # ASCII "-", see wb_status_icon
     return
   fi
-  count="$(printf '%s\n' "$rows" | grep -c . || true)"
-  IFS=$'\t' read -r rank target status task <<< "$(head -n1 <<< "$rows")"
+  IFS=$'\t' read -r rank target status task <<< "${rows%%$'\n'*}"
   local icon label
-  IFS=$'\t' read -r icon label < <(wb_status_icon "$status")
+  _wb_status_icon_vars "$status"
   printf '%s\t%s %s\t%s\t%s\n' "$rank" "$icon" "$label" "$target" "$count"
 }
 
@@ -5718,12 +5731,106 @@ wb_session_urgency() {
 # refresh. The highlight and `u` already find the urgent one.
 wb_agent_subrows() {
   local repo="$1" session="$2" ref="$3" branch="$4" visit="${5:-0}"
-  local rank target status task icon label
+  local rank target status task icon label panes
+  if [ -n "${_WB_PF:-}" ]; then
+    panes="${_WB_PF_PANES[$session]-}"
+  else
+    panes="$(tmux_claude_panes "$session" | LC_ALL=C sort -t $'\t' -k2,2V)"
+  fi
+  [ -n "$panes" ] || return 0
   while IFS=$'\t' read -r rank target status task; do
-    IFS=$'\t' read -r icon label < <(wb_status_icon "$status")
+    _wb_status_icon_vars "$status"
     printf '%s\t%s\t%s\t%s\t%s %s\t%s\t%s\t%s\tagent\t1\t\t\t%s\n' \
       "$repo" "$task" "$branch" "$rank" "$icon" "$label" "$target" "$session" "$ref" "$visit"
-  done < <(tmux_claude_panes "$session" | LC_ALL=C sort -t $'\t' -k2,2V)
+  done <<< "${panes%$'\n'}"
+}
+
+# _wb_with_prefetch <cmd> [args]... — run <cmd> with the live tab's render
+# caches filled: ONE pane scan and ONE task-file awk for the whole render,
+# where each row used to ask tmux for its own session's panes and awk its
+# own task file (about 15 processes a row). The caches are locals here, so
+# dynamic scoping hands them to everything <cmd> calls, process
+# substitutions included, and nothing outlives the render. Already inside
+# one (collect_combined_rows calls collect_live_rows), it just runs <cmd>.
+# The row functions fall back to their own calls when _WB_PF is unset, so a
+# direct call (other verbs, tests) is unchanged.
+#   _WB_PF_TABLE     wb_session_table's lines
+#   _WB_PF_URG[s]    session s's most urgent claude pane row
+#   _WB_PF_NPANE[s]  how many claude panes session s has
+#   _WB_PF_PANES[s]  its pane rows in pane order, newline-terminated
+#   _WB_PF_TASK[f]   task file f's "branch<TAB>title<TAB>parent<TAB>created"
+_wb_with_prefetch() {
+  if [ -n "${_WB_PF:-}" ]; then "$@"; return; fi
+  local _WB_PF=1
+  local -a _WB_PF_TABLE=()
+  local -A _WB_PF_URG=() _WB_PF_NPANE=() _WB_PF_PANES=() _WB_PF_TASK=()
+  _wb_render_prefetch
+  "$@"
+}
+
+_wb_render_prefetch() {
+  local line s panes
+  mapfile -t _WB_PF_TABLE < <(wb_session_table)
+
+  # tmux_claude_panes unscoped lists every session's panes in one tmux call.
+  # Each order is one sort over all of them: sorting the whole set orders
+  # any one session's rows exactly as sorting that session alone would.
+  # tmux keeps ':' out of session names, so the target's last ':' ends it.
+  panes="$(tmux_claude_panes)"
+  if [ -n "$panes" ]; then
+    while IFS= read -r line; do
+      [ -n "$line" ] || continue
+      s="${line#*$'\t'}"; s="${s%%$'\t'*}"; s="${s%:*}"
+      [ -n "${_WB_PF_URG[$s]+set}" ] || _WB_PF_URG[$s]="$line"
+      _WB_PF_NPANE[$s]=$(( ${_WB_PF_NPANE[$s]:-0} + 1 ))
+    done < <(printf '%s\n' "$panes" | sort -n)
+    while IFS= read -r line; do
+      [ -n "$line" ] || continue
+      s="${line#*$'\t'}"; s="${s%%$'\t'*}"; s="${s%:*}"
+      _WB_PF_PANES[$s]+="$line"$'\n'
+    done < <(printf '%s\n' "$panes" | LC_ALL=C sort -t $'\t' -k2,2V)
+  fi
+
+  # The task files the rows will read: the same lookup wb_live_session_row
+  # makes, for every session that has @wb_repo and @wb_slug.
+  local -a files=()
+  local -A seen=()
+  local _a session task repo slug f
+  for line in "${_WB_PF_TABLE[@]}"; do
+    IFS='|' read -r _a session task repo slug <<< "$line"
+    [ -n "$repo" ] && [ -n "$slug" ] || continue
+    f="$(wb_session_task_file "$session" "$task" "$repo" "$slug" 2>/dev/null)" || continue
+    [ -f "$f" ] && [ -z "${seen[$f]:-}" ] || continue
+    seen[$f]=1; files+=("$f")
+  done
+  [ "${#files[@]}" -gt 0 ] || return 0
+  while IFS= read -r line; do
+    _WB_PF_TASK[${line%%$'\t'*}]="${line#*$'\t'}"
+  done < <(_wb_task_info_batch "${files[@]}")
+}
+
+# _wb_task_info_batch <file>... — "file<TAB>branch<TAB>title<TAB>parent<TAB>
+# created" for each file, in ONE awk: branch as wb_read_task reads it
+# (clipped, the last line wins), title as wb_task_title (the first "# " line
+# anywhere), parent and created as wb_get_frontmatter (raw, the first line
+# wins). An empty file prints no row.
+_wb_task_info_batch() {
+  awk '
+    function clip(s) { sub(/[ \t]+#.*$/, "", s); sub(/[ \t]+$/, "", s); return s }
+    function emit() { print file "\t" branch "\t" title "\t" parent "\t" created }
+    FNR == 1 {
+      if (NR > 1) emit()
+      file = FILENAME; infm = 0; done = ($0 != "---")
+      branch = ""; title = ""; parent = ""; created = ""; has_t = 0; has_p = 0; has_c = 0
+    }
+    !has_t && /^# / { title = $0; sub(/^# /, "", title); has_t = 1 }
+    done { next }
+    /^---$/ { infm++; if (infm == 2) done = 1; next }
+    infm == 1 && /^branch:/ { v = substr($0, 8); sub(/^[ \t]*/, "", v); branch = clip(v) }
+    infm == 1 && !has_p && /^parent:/ { parent = $0; sub(/^parent:[ \t]*/, "", parent); has_p = 1 }
+    infm == 1 && !has_c && /^created:/ { created = $0; sub(/^created:[ \t]*/, "", created); has_c = 1 }
+    END { if (NR > 0) emit() }
+  ' "$@"
 }
 
 # wb_session_last_attached <session> [--listed] — print the epoch Jet last
@@ -5762,9 +5869,16 @@ wb_live_session_row() {
     # branch/ref changes.
     task_file="$(wb_session_task_file "$session" "$task_ref" "$repo" "$slug")"
     if [ -f "$task_file" ]; then
-      local -a _wt; wb_tsv_split "$(wb_read_task "$task_file")" _wt
-      branch="${_wt[3]}"
-      label="$(wb_task_title "$task_file")"; [ -n "$label" ] || label="$slug"
+      local -a _wt
+      if [ -n "${_WB_PF:-}" ] && [ -n "${_WB_PF_TASK[$task_file]+set}" ]; then
+        wb_tsv_split "${_WB_PF_TASK[$task_file]}" _wt
+        branch="${_wt[0]:-}"; label="${_wt[1]:-}"
+      else
+        wb_tsv_split "$(wb_read_task "$task_file")" _wt
+        branch="${_wt[3]}"
+        label="$(wb_task_title "$task_file")"
+      fi
+      [ -n "$label" ] || label="$slug"
     else
       branch="$slug"; label="$slug"
     fi
@@ -5825,12 +5939,15 @@ wb_live_session_row() {
 }
 
 # collect_live_rows — one row per live tmux session, no sub-row expansion.
-collect_live_rows() {
-  local session attached task repo slug
-  while IFS='|' read -r attached session task repo slug; do
+collect_live_rows() { _wb_with_prefetch _collect_live_rows; }
+
+_collect_live_rows() {
+  local line session attached task repo slug
+  for line in "${_WB_PF_TABLE[@]}"; do
+    IFS='|' read -r attached session task repo slug <<< "$line"
     [ -n "$session" ] || continue
     wb_live_session_row "$session" "$attached" "$task" "$repo" "$slug"
-  done < <(wb_session_table)
+  done
 }
 
 # wb_emit_with_agents <row> [level] — print <row>, then expand its agent
@@ -5971,7 +6088,7 @@ wb_order_blocks() {
 # A row with no live relatives is a block of one. The marks, not a $(...)
 # capture per family, are how blocks reach wb_order_blocks: _wb_emit_family
 # records consumed[] in this scope, which a subshell would lose.
-collect_combined_rows() { _collect_combined_blocks | wb_order_blocks; }
+collect_combined_rows() { _wb_with_prefetch _collect_combined_blocks | wb_order_blocks; }
 
 _collect_combined_blocks() {
   local -a rows=()
@@ -5981,13 +6098,17 @@ _collect_combined_blocks() {
 
   local -A parent_of=() stem_of=() idx_of_stem=()
   local i kind ref stem parent
-  local -a f
+  local -a f fp
   for i in "${!rows[@]}"; do
     wb_tsv_split "${rows[$i]}" f
     kind="${f[8]}"; ref="${f[7]}"; parent=""; stem=""
     if [ "$kind" = task ] && [ -f "$ref" ]; then
-      parent="$(wb_get_frontmatter "$ref" parent)"
-      stem="$(basename "$ref" .md)"
+      if [ -n "${_WB_PF:-}" ] && [ -n "${_WB_PF_TASK[$ref]+set}" ]; then
+        wb_tsv_split "${_WB_PF_TASK[$ref]}" fp; parent="${fp[2]:-}"
+      else
+        parent="$(wb_get_frontmatter "$ref" parent)"
+      fi
+      stem="${ref##*/}"; stem="${stem%.md}"
       wb_task_own_parent "$parent" "$stem" || parent=""
       [ -n "${idx_of_stem[$stem]:-}" ] || idx_of_stem[$stem]="$i"
     fi
@@ -6026,7 +6147,11 @@ _collect_combined_blocks() {
     anchor=""; anchor_created=""
     for j in "${group[@]}"; do
       wb_tsv_split "${rows[$j]}" fj
-      created="$(wb_get_frontmatter "${fj[7]}" created)"
+      if [ -n "${_WB_PF:-}" ] && [ -n "${_WB_PF_TASK[${fj[7]}]+set}" ]; then
+        wb_tsv_split "${_WB_PF_TASK[${fj[7]}]}" fp; created="${fp[3]:-}"
+      else
+        created="$(wb_get_frontmatter "${fj[7]}" created)"
+      fi
       if [ -z "$anchor" ]; then
         anchor="$j"; anchor_created="$created"
       elif [ -n "$created" ] && { [ -z "$anchor_created" ] || [[ "$created" < "$anchor_created" ]]; }; then

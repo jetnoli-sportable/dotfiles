@@ -81,11 +81,18 @@ tmux_code_repos() {
 # always keep `-- INSERT --`. If a future Claude Code changes this modal UI,
 # this pair of greps is the one thing to recalibrate (capture a live prompt
 # with `tmux capture-pane -ep -t <target>` and compare).
+#
+# The last 20 lines are cut and searched with bash builtins, not tail and grep:
+# the wb picker runs this for every waiting pane on each 3-second refresh. No
+# pattern spans a newline, so a substring test on the joined lines matches
+# exactly what a line-by-line grep did.
 tmux_pane_awaiting_input() {
-  local screen
-  screen="$(tmux capture-pane -ep -t "$1" 2>/dev/null | tail -n 20)"
-  ! grep -q -- '-- INSERT --' <<<"$screen" \
-    && grep -qE 'Esc to cancel|Do you want to (proceed|run)' <<<"$screen"
+  local screen; local -a lines
+  mapfile -t lines < <(tmux capture-pane -ep -t "$1" 2>/dev/null)
+  local from=$(( ${#lines[@]} > 20 ? ${#lines[@]} - 20 : 0 ))
+  printf -v screen '%s\n' "${lines[@]:from}"
+  [[ "$screen" != *'-- INSERT --'* ]] && [[ "$screen" == *'Esc to cancel'* \
+    || "$screen" == *'Do you want to proceed'* || "$screen" == *'Do you want to run'* ]]
 }
 
 # tmux_claude_panes [session] — emit one row per running Claude pane, tab-separated:

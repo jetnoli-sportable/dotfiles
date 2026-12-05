@@ -173,7 +173,7 @@ mk_session a alpha child-h
 mk_session b beta  child-i
 
 tmux_claude_panes() {
-  [ "${1:-}" = "${PREFIX}-a" ] || return 0
+  [ -z "${1:-}" ] || [ "$1" = "${PREFIX}-a" ] || return 0   # unscoped: the render prefetch
   printf '2\t%s:1.0\tworking\ttask-one\n' "${PREFIX}-a"
   printf '3\t%s:1.1\tidle\ttask-two\n' "${PREFIX}-a"
 }
@@ -257,7 +257,7 @@ mk_task 'alpha--busy.md'  alpha 'meta--stack' 2026-09-02
 mk_session p meta  stack
 mk_session a alpha busy
 tmux_claude_panes() {
-  [ "${1:-}" = "${PREFIX}-a" ] || return 0
+  [ -z "${1:-}" ] || [ "$1" = "${PREFIX}-a" ] || return 0   # unscoped: the render prefetch
   printf '2\t%s:1.0\tworking\ttask-one\n' "${PREFIX}-a"
   printf '3\t%s:1.1\tidle\ttask-two\n' "${PREFIX}-a"
 }

@@ -242,7 +242,7 @@ fi
 mk_session m
 wb_session_last_attached() { printf '1700000900\n'; }
 tmux_claude_panes() {
-  [ "${1:-}" = "${PREFIX}-m" ] || return 0
+  [ -z "${1:-}" ] || [ "$1" = "${PREFIX}-m" ] || return 0   # unscoped: the render prefetch
   printf '2\t%s:1.0\tworking\ttask-one\n' "${PREFIX}-m"
   printf '3\t%s:1.1\tidle\ttask-two\n' "${PREFIX}-m"
 }
@@ -431,7 +431,7 @@ mk n alpha nn 200
 mk zz alpha zz 150
 mk m alpha mm 100
 tmux_claude_panes() {
-  [ "${1:-}" = "${PREFIX}-m" ] || return 0
+  [ -z "${1:-}" ] || [ "$1" = "${PREFIX}-m" ] || return 0   # unscoped: the render prefetch
   printf '2\t%s:1.0\tworking\ttask-one\n' "${PREFIX}-m"
   printf '3\t%s:1.1\tidle\ttask-two\n' "${PREFIX}-m"
 }
@@ -444,7 +444,7 @@ reset_u3
 # siblings on the next refresh (1.10 after 1.9: the pane number sorts as a
 # number).
 tmux_claude_panes() {
-  [ "${1:-}" = "${PREFIX}-m" ] || return 0
+  [ -z "${1:-}" ] || [ "$1" = "${PREFIX}-m" ] || return 0   # unscoped: the render prefetch
   printf '%s\t%s:1.10\tworking\tc\n' "$R2" "${PREFIX}-m"
   printf '%s\t%s:1.0\tworking\ta\n' "$R0" "${PREFIX}-m"
   printf '%s\t%s:1.9\tidle\tb\n' "$R1" "${PREFIX}-m"
