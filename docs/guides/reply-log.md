@@ -4,7 +4,7 @@ status: current
 tile: Every Claude turn — your prompt, Claude's reply text, the files and pages it produced — in a markdown file per session, with prefix+v to read it live beside the Claude pane, and a context card (prefix+i, the wb picker preview) saying where each session stands.
 group: workflow
 kind: guide
-updated: 2026-10-25
+updated: 2026-12-05
 ---
 
 ## Overview
@@ -93,6 +93,44 @@ claude --plugin-dir ~/code/dotfiles/.worktrees/feat/claude-reply-log/claude/.cla
 
 Its turns land in `/tmp/reply-log-try/<session-id>.md`.
 
+## Moving between answers
+
+When you ask several numbered questions, the reply answers each under its
+own heading, and a refining round or two follows. In the view:
+
+- <kbd>]]</kbd> / <kbd>[[</kbd> jump to the next or previous answer: each
+  turn's `##` heading, and the top-level headings inside its reply
+  (Claude's `##`, shown as `####`). They take a count (`3]]`) and skip
+  headings inside code blocks. <kbd>Ctrl-o</kbd> jumps back.
+- <kbd>K</kbd> toggles a float in the view's top-right corner. It follows
+  the cursor and shows what the answer under it replies to, and what that
+  answer produced:
+
+  ```text
+  ╭ answer context ──────────────────────────╮
+  │ You asked · point 2                      │
+  │ 2. What about floats?                    │
+  │                                          │
+  │ Artifacts                                │
+  │ - https://claude.ai/artifact/…           │
+  ╰──────────────────────────────────────────╯
+  ```
+
+  An answer whose heading starts with a number (`1.`, `2)`, `#3`, `Q4`)
+  gets just that point of your prompt; any other answer gets the whole
+  prompt. **Artifacts** are the links and paths written inside the answer.
+  On the turn's own heading it covers the whole reply plus the turn's
+  `### Artifacts` list.
+
+The headings match your numbering because of a small hook in the same
+plugin (`reply-format-hook.sh`, on UserPromptSubmit). When your prompt has
+two or more lines starting `1.` or `1)`, it adds a note asking Claude for
+one `## N. <title>` heading per point, in your order, each opening with an
+italic restatement of the point and ending with that answer's links. Other
+prompts get nothing, so nothing is added to them. The italic line also
+lets the context card read the reply as answered points rather than
+open questions.
+
 ## Reference
 
 | Piece | What it is |
@@ -106,7 +144,8 @@ Its turns land in `/tmp/reply-log-try/<session-id>.md`.
 | `claude-reply-log.sh view [pane-id]` | What <kbd>prefix</kbd>+<kbd>v</kbd> runs. |
 | `claude-card.sh <pane\|tmux target\|session-id\|task file>` | The context card. Prints nothing when there is no session or history to show. Width from `FZF_PREVIEW_COLUMNS`, then `COLUMNS`. |
 | `~/.cache/claude-status/<session-id>.json` | Model, context %, cost and when they were seen, written by `claude/.claude/statusline.sh` on every refresh (`CLAUDE_STATUS_CACHE_DIR` overrides the directory). |
-| `nvim/.config/nvim/lua/claude-tmux/replies.lua` | The viewer: one read-only markdown buffer, rebuilt when any file in the chain changes (checked every second). |
+| `nvim/.config/nvim/lua/claude-tmux/replies.lua` | The viewer: one read-only markdown buffer, rebuilt when any file in the chain changes (checked every second). <kbd>]]</kbd>/<kbd>[[</kbd> move between answers, <kbd>K</kbd> toggles the answer-context float. |
+| `reply-format-hook.sh` | The UserPromptSubmit hook: on a prompt with 2+ numbered points, asks for one numbered heading per point. Prints nothing otherwise; always exits 0. |
 | `~/.claude/replies/.disabled` | Kill switch: while this file exists, the hook writes nothing. |
 | `REPLY_LOG_DIR` | Overrides `~/.claude/replies` (tests, a sandbox). |
 | `REPLY_LOG_LOCK_WAIT` | Seconds a Stop waits for the session's lock before giving up quietly (default 4; tests). |
@@ -234,6 +273,12 @@ It runs on every invocation now.
    The picker's card preview and the status-line cache need nothing more
    than the fast-forward.
 3. Restart Claude Code sessions: hooks load at session start.
+
+**Going live with answer navigation**: fast-forward the
+main checkout (the viewer and `hooks.json` change in place), run
+`stow -t "$HOME" scripts` to link the new `reply-format-hook.sh`, then
+restart Claude Code sessions so the plugin's new UserPromptSubmit hook
+loads. Views already open pick up `]]`/`[[`/`K` once reopened.
 
 **Turning it off:** `touch ~/.claude/replies/.disabled` stops all writing
 at once (remove the file to resume). To remove it entirely, unstow the
