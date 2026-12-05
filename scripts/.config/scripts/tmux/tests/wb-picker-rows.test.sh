@@ -447,7 +447,6 @@ crf="$(cr_row)"
 assert "continue row: failed with a command is rank 1, labelled restart failed" '^1	> restart failed$' "$(row_field "$crf" 4)	$(row_field "$crf" 5)"
 assert "continue row: ... the preview says why and that c tries again" 'tries again' "$(cr_preview)"
 
-# an armed request older than the age limit shows as ready even with no turn end since (R6)
 cr_set armed "a code review, requested by the session" "/ce-code-review"
 sed -i "s/^created=.*/created=$((EPOCHSECONDS - 31 * 60))/" "$CR_DIR/request"
 cra="$(cr_row)"

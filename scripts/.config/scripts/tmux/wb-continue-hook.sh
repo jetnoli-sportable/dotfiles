@@ -190,7 +190,6 @@ wbch_stop() {
     mapfile -t running < <(jq -r '(.background_tasks // [])[] | select((.status // "running") == "running" and (.type // "") != "monitor") | .id // ""' <<<"$WBCH_INPUT" 2>/dev/null)
     mapfile -t blocking < <(wbch_blocking_ids "$tpath" "${running[@]}")
     nblock="${#blocking[@]}"
-    # What a release names: each blocking task's description, else its command.
     if [ "$nblock" -gt 0 ]; then
       names="$(jq -r --args '[(.background_tasks // [])[] | select(.id as $i | $ARGS.positional | index($i))
         | (.description // .command // .id // "") | strings | select(. != "")] | join("; ")' "${blocking[@]}" <<<"$WBCH_INPUT" 2>/dev/null)"

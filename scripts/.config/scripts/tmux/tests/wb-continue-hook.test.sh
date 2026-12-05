@@ -1403,7 +1403,6 @@ end_case
 echo "# follow-ups: a release refuses when Jet typed a prompt after the save"
 # =============================================================================
 
-# the save's own turn end: a release goes
 new_case
 stage_req
 stop_clean
@@ -1414,7 +1413,6 @@ wait_gone "$STEM" 15
 assert_eq "... and picked up" 0 "$?"
 end_case
 
-# three turns opened by messages from other sessions: a release still goes (5 Dec)
 new_case
 stage_req
 for i in 1 2 3; do said peer "$i"; stop_clean; done
@@ -1424,7 +1422,6 @@ assert "three cross-session turns after the save: released" "$STEM: released" "$
 wait_gone "$STEM" 15
 end_case
 
-# one typed turn: refused, and the pane says so
 new_case
 stage_req
 age_req 60
@@ -1446,7 +1443,6 @@ assert "a fresh save after the typed turn releases" "$STEM: released" "$(wbc_rel
 wait_gone "$STEM" 15
 end_case
 
-# a typed turn, then a cross-session message as the last opener: refused
 new_case
 stage_req
 said human 5
@@ -1455,14 +1451,12 @@ stop_clean
 assert "a typed turn hidden behind a later cross-session message: refused" "refused: $KEPT" "$(wbc_release "$(tf "$STEM")" 2>&1)"
 end_case
 
-# a prompt queued while the save turn still ran, stamped after the save: refused
 new_case
 stage_req
 queued_human 1
 assert "a queued prompt after the save: refused" "refused: $KEPT" "$(wbc_release "$(tf "$STEM")" 2>&1)"
 end_case
 
-# the save turn was interrupted (no Stop of its own), then one typed turn: refused
 new_case
 stage_req_nosnap
 said human 5
@@ -1470,7 +1464,6 @@ snap_req
 assert "an interrupted save turn, then a typed turn: refused" "refused: $KEPT" "$(wbc_release "$(tf "$STEM")" 2>&1)"
 end_case
 
-# background work that finished in a notification turn: a release goes with no new save
 new_case
 stage_req
 (_wbc_lock "$STEM"; wbc_set snapshot "$STEM" ready "saved" "last_stop=$(date +%s)" last_busy=1 last_cron=0; _wbc_unlock "$STEM")
@@ -1483,7 +1476,6 @@ assert "after the notification turn: released with no new save" "$STEM: released
 wait_gone "$STEM" 15
 end_case
 
-# a failed request (no respawn) is checked the same way
 new_case
 stage_req
 said human 5
@@ -1491,7 +1483,6 @@ said human 5
 assert "failed (no respawn) with a typed turn since the save: refused" "refused: $KEPT" "$(wbc_release "$(tf "$STEM")" 2>&1)"
 end_case
 
-# a transcript that cannot be read fails closed
 new_case
 stage_req
 chmod 000 "$STR"
@@ -1515,7 +1506,6 @@ assert_eq "the quiet Stop then restarted it" 0 "$?"
 wait_log "event=restarted"
 end_case
 
-# an armed request that went ready (shadow mode) is released after its own waits, and refused after a typed turn
 new_case
 arm_req ""
 stop_clean
@@ -1533,7 +1523,6 @@ stop_clean
 assert "a typed turn after it went ready: the release refuses" "refused: $KEPT" "$(wbc_release "$(tf "$STEM")" 2>&1)"
 end_case
 
-# the helper's final look: a prompt typed after the claim stops the respawn
 new_live_case
 arm_req ""
 said human 5
@@ -1546,7 +1535,6 @@ assert_eq "... and the born marker it made is gone" 0 "$(find "$XDG_STATE_HOME/w
 assert "... log: helper-refused" "event=helper-refused stem=$STEM .*reason=\"$KEPT\"" "$(log_text)"
 end_case
 
-# the helper's final look fails closed on a transcript it cannot read
 new_live_case
 arm_req ""
 chmod 000 "$STR"
@@ -1872,7 +1860,6 @@ assert_eq "A1 --all: the used request stays refused" refused "$(state_of "$A1_US
 tm kill-session -t "wbch-s$(( N - 1 ))" 2>/dev/null
 end_case
 
-# R9: a legacy snapshot (no scheduled-job field) waits without the second-press offer
 new_case
 stage_req
 (_wbc_lock "$STEM"; wbc_set snapshot "$STEM" ready "saved" "last_stop=$(date +%s)" last_busy=1; _wbc_unlock "$STEM")
@@ -1886,7 +1873,6 @@ SERVER='.session_crons = [] | .background_tasks = [{"id":"srv1","type":"shell","
 stop_server() { run_hook hook-stop "$PANE" "$(payload Stop-background-work.json "$SID" "${1:-$SERVER}")"; }
 BGWAIT="not released: background work is still running \\(make run\\); release again within 60 s to restart anyway; the restart stops the running work"
 
-# the Stop hook stores what is running, monitors left out, a task with no description by its command
 new_case
 stage_req
 stop_server '.session_crons = [] | .transcript_path = "'"$FIX"'/monitor-transcript.jsonl"'
@@ -1900,7 +1886,6 @@ stop_server '.background_tasks = [] | .transcript_path = "'"$FIX"'/monitor-trans
 assert_eq "a pending scheduled job is recorded apart" "1 1 " "$(wbc_get "$STEM" last_busy) $(wbc_get "$STEM" last_cron) $(wbc_get "$STEM" bg_tasks)"
 end_case
 
-# the first release names the task and offers the second press; the second goes
 new_case
 stage_req
 stop_server
@@ -1915,7 +1900,6 @@ wait_gone "$STEM" 15
 assert_eq "... and picked up" 0 "$?"
 end_case
 
-# an armed request waiting on the same server is released the same way
 new_live_case
 arm_req ""
 stop_server
@@ -1926,7 +1910,6 @@ assert "... and the second press goes" "$STEM: released" "$(wbc_release "$(tf "$
 wait_gone "$STEM" 15
 end_case
 
-# a second release after 60 s waits again, with a fresh window
 new_case
 stage_req
 stop_server
@@ -1937,7 +1920,6 @@ assert "... with a fresh window" '^[0-9]+$' "$(wbc_get "$STEM" bg_wait)"
 if [ "$(wbc_get "$STEM" bg_wait)" -ge $(($(date +%s) - 5)) ]; then echo "ok   - ... stamped now"; else echo "FAIL - the window was not renewed"; fail=1; fi
 end_case
 
-# within 60 s, text on the input line still waits
 new_case "$SCREEN_TEXT"
 stage_req
 stop_server
@@ -1946,7 +1928,6 @@ assert "a second release with text on the input line: still waits on it" "not re
 refute "... nothing respawned" 'respawn-pane' "$(tlog)"
 end_case
 
-# a pending scheduled job waits on every press
 new_case
 stage_req
 stop_server '.background_tasks = [{"id":"srv1","type":"shell","status":"running","description":"make run","command":"make run"}] | .transcript_path = "'"$FIX"'/monitor-transcript.jsonl"'
@@ -1955,7 +1936,6 @@ assert "... and the second press waits too" "not released: a scheduled job is pe
 assert_eq "... no window was opened" "" "$(wbc_get "$STEM" bg_wait)"
 end_case
 
-# only a monitor running: the first press goes
 new_case
 stage_req
 stop_server "$ONLY_MONITOR"

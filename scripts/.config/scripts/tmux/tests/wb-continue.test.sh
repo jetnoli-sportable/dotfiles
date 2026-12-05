@@ -252,7 +252,6 @@ echo 5 > "$BORN"
 { tr_assistant claude-opus-5-5; tr_user human "$(typed_prompt '/ce-code-review')"; } > "$T"; use_transcript
 assert_eq "past the cap, typed /wb-continue -> armed" armed "$(lane proj--l1 'ignored')"
 no_transcript
-# a prompt Jet typed after the session's own launch resets the chain (R7)
 launch_prompt() { printf '<command-message>wb-resume</command-message>\n<command-name>/wb-resume</command-name>\n<command-args>--continue %s</command-args>' "$1"; }
 LID=proj--prev@abcd1234
 printf '3\n%s\n' "$LID" > "$BORN"
@@ -546,9 +545,8 @@ restarting proj--c11 "$SID_NEW"
 wbc_drop "$(tf proj--c11)" >/dev/null 2>&1
 assert_eq "a drop leaves no picked-up marker" no "$([ -e "$XDG_STATE_HOME/wb/continue/picked-up/$id_c11" ] && echo yes || echo no)"
 
-# _wbc_typed_since: did a person type a prompt after the save's created time?
 at() { date -u -d "@$1" +%Y-%m-%dT%H:%M:%S.123Z; }
-stamped() { jq -c --arg t "$(at "$1")" '.timestamp = $t'; } # <epoch>: stamp the line on stdin
+stamped() { jq -c --arg t "$(at "$1")" '.timestamp = $t'; }
 TS=1700000000
 TT="$FIX/typed.jsonl"
 typed_since() { _wbc_typed_since "$TT" "$TS" && echo 0 || echo $?; }

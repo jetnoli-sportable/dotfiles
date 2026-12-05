@@ -268,7 +268,6 @@ _wbc_typed_since() {
   case "$out" in true) return 0 ;; false) return 1 ;; *) return 2 ;; esac
 }
 
-# _wbc_typed_reason <rc> — what a release or a wait says for _wbc_typed_since's 0 or 2.
 _wbc_typed_reason() {
   if [ "$1" = 2 ]; then echo "the session's transcript could not be read; save again"
   else echo "the session kept working after the save; save again"; fi
