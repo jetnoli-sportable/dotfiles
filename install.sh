@@ -54,7 +54,7 @@ command -v nvim >/dev/null && nvim --headless "+Lazy! restore" +qa || true
 
 # Seed the machine-local files the tracked config reads (git identity, work
 # aliases, work plugin key) from templates; existing files are left alone.
-~/.config/scripts/setup/local-config.sh
+~/.config/scripts/setup/local-config.sh || echo "local config seeding failed — see above" >&2
 
 # GNOME tiling (Forge + Run or Raise + workspaces) — see gnome/README.md.
 # Runs after the stow above: Run or Raise must find shortcuts.conf already linked.

@@ -64,8 +64,9 @@ plugin_formatter() {
 }
 
 # The work plugin's key (<plugin>@<marketplace>) is read from a local file so
-# its name stays out of this repo. First non-comment line; no key, no skip.
-work_plugin="$(grep -vE '^[[:space:]]*(#|$)' "$HOME/.config/dotfiles/work-format-plugin" 2>/dev/null | head -n1)"
+# its name stays out of this repo. First non-comment line, trimmed; no key, no skip.
+work_plugin="$(grep -vE '^[[:space:]]*(#|$)' "$HOME/.config/dotfiles/work-format-plugin" 2>/dev/null |
+  head -n1 | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
 if [ -n "$work_plugin" ] && { [ "$group" = go ] || [ "$group" = prettier ]; }; then
   if [ "$(jq -r --arg k "$work_plugin" '.enabledPlugins[$k] // false' "$HOME/.claude/settings.json" 2>/dev/null)" = true ]; then
     [ "$(plugin_formatter)" = "$group" ] && exit 0

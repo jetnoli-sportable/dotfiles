@@ -309,6 +309,14 @@ check "plugin on, key below comments: .go still skipped" "$(
   log_empty && content_is "$ROOT/gomod/g.go" 'package UNFORMATTED'
   echo $?
 )"
+printf '   work@work-marketplace   \n' >"$KEYFILE"
+echo 'package UNFORMATTED' >"$ROOT/gomod/g.go"
+reset
+run_hook "$(payload_for "$ROOT/gomod/g.go")"
+check "plugin on, key padded with spaces: .go still skipped" "$(
+  log_empty && content_is "$ROOT/gomod/g.go" 'package UNFORMATTED'
+  echo $?
+)"
 cp "$HERE/../../setup/local-templates/work-format-plugin" "$KEYFILE"
 reset
 run_hook "$(payload_for "$ROOT/gomod/g.go")"
