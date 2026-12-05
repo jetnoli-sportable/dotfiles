@@ -4,7 +4,7 @@ status: current
 tile: Before planning, shape with Jet how a task will be proven, then run his walkthrough and record its results, from one verification document per task.
 group: skills
 kind: guide
-updated: 2026-11-15
+updated: 2026-12-05
 ---
 
 ## Overview
@@ -23,12 +23,13 @@ pages:
   and the walkthrough you run after code review.
 
 When you submit the walkthrough, the session records each step's outcome in
-the document, and `/close-out` treats them as claims to prove.
+the document, and `/close-out` treats them as claims to prove. The session
+runs every step it can itself and records those too.
 
 ## When to use it
 
-Before `/ce-plan` on non-trivial work, especially work with something you
-will check by hand. Not for a one-line fix, and not for checking behaviour
+Before `/ce-plan` on work-repo work with something you will check by hand.
+On a personal repo such as dotfiles, only when you type `/verify-plan`. Not for a one-line fix, and not for checking behaviour
 that has already shipped (that is the task's `checks.md` checklist).
 
 ## How a task goes through it
@@ -54,12 +55,14 @@ source. The pages are generated from it and are never edited by hand.
    agreed proof. The skill then offers `/ce-plan` with the document's path.
    Walkthrough needs become planned work, and each agreed test becomes
    proof-first work citing its requirement.
-5. **Run.** After code review the skill marks each test built or planned and
-   publishes the map page. You run the walkthrough, tick the steps, paste
-   output and press Submit. A partial run can be continued later.
-6. **Results.** The skill exports your state into `verify/run-state/`,
-   records it in the document and republishes the page. For each requirement
-   marked lasting it offers a draft live check for the task's `checks.md`.
+5. **Run.** After code review the skill marks each test built or planned,
+   runs every step it can and records each one as run by the agent. It asks
+   you in chat for the steps left, three at most, and records your replies.
+   The map page with Submit is published only if you ask for it. A partial
+   run can be continued later.
+6. **Results.** The skill records the run in the document. For each
+   requirement marked lasting, and each step that can only run after merge
+   and stow, it offers a draft live check for the task's `checks.md`.
 
 ## Commands
 
@@ -75,5 +78,6 @@ python3 $S record-run <dossier>/verify/verify.json <dossier>/verify/run-state
 
 ## The PR's "How to test"
 
-The PR's "How to test" section is taken from the walkthrough, step by step.
+The PR's "How to test" section is taken from the steps left for you, one by
+one. The steps the session ran go in a short "Verification" section.
 This replaces the separate hands-on test guide.

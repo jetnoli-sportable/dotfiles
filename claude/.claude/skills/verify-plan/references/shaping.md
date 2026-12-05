@@ -49,13 +49,17 @@ State the toggled variable in the test's `passing_tells`. Write what a pass tell
 
 One rule is often enforced at several entry points: two endpoints, a list and a detail view, a job and a request. For each gate, list every place it is wired in. Cover each one, or record the ones you do not cover as an accepted gap with a reason. Do not mark a gate verified because one of its wirings is. Do not call a second wiring covered because it looks the same.
 
+## Writing the walkthrough outline
+
+The agent runs every step it can before Jet sees any (`SKILL.md` section 5). So write two kinds of step. Agent steps are the suites, commands, scripts and requests a session can run and judge from the output. Jet's steps are only what needs his eyes, his hands or his access, three at most. Reading the diff is review, so it is never a step. A step that can only run after merge and stow belongs in `checks.md`, not in the walkthrough.
+
 ## Decisions to consider putting to Jet
 
 Put a choice to Jet when it is his: it changes cost, risk or what he has to do. Each decision carries options, a cost and "what this proves" for each option, and a recommendation (R4). Write the cost and the proof honestly. Leave a field out rather than invent one.
 
 Consider these three every time. Drop one only when the answer is obvious, and then state the default in chat.
 
-1. **How Jet sees it working.** Options run from "no hands-on step, tests only" through "one short local walkthrough" to "a walkthrough that touches cloud". Cost is his time and the access it needs. Proof is what he sees that no test shows. Use the result of the identity check to recommend.
+1. **How Jet sees it working.** Options run from "no hands-on step, the agent runs everything" through "up to three short local steps" to "a step that touches cloud". Cost is his time and the access it needs. Proof is what he sees that no test shows. Use the result of the identity check to recommend.
 2. **Where the main automated proof sits.** Options are the seams you found: unit, integration against a real dependency, end to end. Cost is setup and run time. Proof is what that lane shows and what it fakes. Recommend the highest seam whose setup you have confirmed is reachable.
 3. **What to do about an untested requirement.** For each requirement that no test or step covers, the options are: accept the gap with a reason (`accepted_gap`), add a walkthrough step, or add a test. Cost differs, and so does what each proves. Recommend one, and say why.
 
