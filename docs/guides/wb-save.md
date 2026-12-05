@@ -4,7 +4,7 @@ status: current
 tile: Write a structured done/in-flight/next snapshot before a manual /clear.
 group: skills
 kind: guide
-updated: 2026-11-15
+updated: 2026-12-05
 ---
 
 ## Overview
@@ -95,6 +95,16 @@ and restart in one step, use [`/wb-continue`](wb-continue.html).
 - **Shared log.** `## Handoffs` also receives `wb.sh`'s own automatic
   `pause`/`done`/`resume` entries. Seeing a terse automatic entry
   interleaved with a rich `/wb-save` one is expected, not a bug.
+- **The entry format is a shared contract.** `/wb-resume` reads `/wb-save`
+  entries and `wb.sh`'s automatic stamps side by side, so an entry that
+  drifts from `wb_append_handoff`'s section conventions breaks resume
+  without any error. The skill still writes through `wb append`, not
+  `wb_append_handoff`, because that helper hardcodes the `(auto)` suffix and a
+  single-line body for its mechanical callers. `wb append`'s multi-line stdin
+  form exists for the richer entry. Both take the same per-task `flock` lock
+  that `cmd_pause`, `cmd_done`, `cmd_resume` and `handoff.sh` use.
+- **Why `**Received:**` goes last.** It follows any ` ```run ` block so the
+  run directive keeps its place right after `**Next:**`.
 
 ## Next steps / reverting
 
