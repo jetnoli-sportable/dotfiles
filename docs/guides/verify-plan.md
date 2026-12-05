@@ -30,7 +30,8 @@ for the few steps left, and records each step's outcome in the document.
 
 Before `/ce-plan` on work-repo work with something you will check by hand.
 On a personal repo such as dotfiles, only when you type `/verify-plan`.
-Not for a one-line fix, and not for checking behaviour that has already shipped (that is the task's `checks.md` checklist).
+Not for a one-line fix, and not for checking behaviour that has already
+shipped (that is the task's `checks.md` checklist).
 
 ## How a task goes through it
 
