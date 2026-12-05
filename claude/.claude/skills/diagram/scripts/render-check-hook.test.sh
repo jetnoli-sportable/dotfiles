@@ -57,7 +57,6 @@ if command -v qlmanage >/dev/null 2>&1 || ls -d "$pw"/chromium* >/dev/null 2>&1;
     while read -r p; do [ -s "$p" ] && n=$((n + 1)); done < <(pngs "$out")
     [ "$n" -eq "$want" ] && pass "$f: $want PNG(s) rendered" || fail "$f: $want PNG(s) rendered (got $n)"
   done
-  # The page's own CSS rides along, or class-styled boxes render solid black.
   p="$(pngs "$(run "$WORK/styled.html")" | head -1)"
   grep -q '.box{fill:none}' "${p%.check.png}.svg" 2>/dev/null &&
     pass "styled.html: page CSS carried into the SVG" || fail "styled.html: page CSS carried into the SVG"
