@@ -46,6 +46,9 @@ acknowledging it; `/wb-resume` holds a freshly cleared session to the same bar.
 
 ### 0. `--continue <request-id>`: a restart picks up its save
 
+A restart types `/wb-continue-pickup <request-id>` when that skill is installed.
+This step serves a restart made while it was not.
+
 When the arguments are `--continue <request-id>`, this session was started by a
 wb-continue restart (`/wb-continue`, the picker's ready list or the continue
 key), and a script, not this skill, chooses and verifies the save. Do only this:

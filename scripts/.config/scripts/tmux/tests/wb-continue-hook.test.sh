@@ -26,6 +26,10 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 mkdir -p "$HOME" "$XDG_STATE_HOME/wb" "$CODE_DIR" "$TASKS_DIR" "$FIX/bin" "$WB_CONTINUE_SESSIONS_DIR"
 unset TMUX TMUX_PANE CLAUDE_CODE_SESSION_ID CLAUDE_CODE_ENTRYPOINT CLAUDE_CODE_SESSION_ATTENDED WBC_TRANSCRIPT WB_CONTINUE_TEST
+# The pick-up skill is installed by default; one case below removes it.
+PICKUP_SKILL="$HOME/.claude/skills/wb-continue-pickup/SKILL.md"
+mkdir -p "${PICKUP_SKILL%/*}"
+: >"$PICKUP_SKILL"
 
 TMUX_LOG="$FIX/tmux.log"
 : >"$TMUX_LOG"
@@ -71,7 +75,8 @@ case "\$(cat "$FIX/claude-mode" 2>/dev/null)" in
     printf '{"sessionId":"%s","pid":%s}\n' "\$sid" "\$\$" > "\$WB_CONTINUE_SESSIONS_DIR/\$\$.json"
     exec sleep 600 ;;
   pickup)
-    CLAUDE_CODE_SESSION_ID="\$sid" bash "$WB" continue pickup "\${last#/wb-resume --continue }" > "$FIX/claude-pickup-\$n.out" 2>&1
+    id="\${last#/wb-resume --continue }"; id="\${id#/wb-continue-pickup }"
+    CLAUDE_CODE_SESSION_ID="\$sid" bash "$WB" continue pickup "\$id" > "$FIX/claude-pickup-\$n.out" 2>&1
     printf '{"sessionId":"%s","pid":%s}\n' "\$sid" "\$\$" > "\$WB_CONTINUE_SESSIONS_DIR/\$\$.json"
     exec sleep 600 ;;
 esac
@@ -339,9 +344,9 @@ assert_eq "one fresh claude started" 1 "$(cat "$FIX/claude-count" 2>/dev/null)"
 NEW="$(sed -n 2p "$FIX/claude-argv-1")"
 assert "argv: --session-id <uuid>" '^[0-9a-f-]{36}$' "$NEW"
 assert_eq "argv names the model, effort, permission mode and the pick-up prompt" \
-  "--session-id $NEW --model claude-opus-5-5 --effort medium --permission-mode acceptEdits /wb-resume --continue $ID" \
+  "--session-id $NEW --model claude-opus-5-5 --effort medium --permission-mode acceptEdits /wb-continue-pickup $ID" \
   "$(tr '\n' ' ' <"$FIX/claude-argv-1" | sed 's/ $//')"
-assert "the typed line carries the request id" "claude --session-id $NEW --model claude-opus-5-5 --effort medium --permission-mode acceptEdits \"/wb-resume --continue $ID\"" \
+assert "the typed line carries the request id" "claude --session-id $NEW --model claude-opus-5-5 --effort medium --permission-mode acceptEdits \"/wb-continue-pickup $ID\"" \
   "$(tlog | /usr/bin/grep '^send-keys -t .* -l ')"
 refute "the saving session's words never reach a command line" 'pwned|ce-code-review' "$(tlog | /usr/bin/grep -E 'run-shell|send-keys')"
 assert_eq "injected instruction text ran nothing" "none" "$([ -e "$FIX/pwned" ] || [ -e "$FIX/pwned2" ] && echo ran || echo none)"
@@ -358,6 +363,23 @@ wait_log "event=restarted"
 assert "log: restart" "event=restarted stem=$STEM id=$ID" "$(log_text)"
 assert_eq "the helper removed the pick-up marker" no "$([ -e "$XDG_STATE_HOME/wb/continue/picked-up/$ID" ] && echo yes || echo no)"
 assert_eq "no reason left on the pane" "" "$(tm show -pv -t "$PANE" @wb_continue_reason 2>/dev/null)"
+end_case
+
+# =============================================================================
+echo "# the pick-up skill is not installed: the restart types the /wb-resume form"
+# =============================================================================
+new_case
+live_on
+arm_req ""
+ID="$(wbc_get "$STEM" id)"
+echo pickup >"$FIX/claude-mode"
+rm -f "$PICKUP_SKILL"
+stop_clean
+wait_gone "$STEM" 15
+assert_eq "no skill: the pick-up still removed the request" 0 "$?"
+: >"$PICKUP_SKILL"
+assert_eq "no skill: argv ends with the /wb-resume form as one argument" "/wb-resume --continue $ID" "$(tail -n 1 "$FIX/claude-argv-1")"
+assert "no skill: the typed line ends with the quoted /wb-resume form" "\"/wb-resume --continue $ID\"\$" "$(tlog | /usr/bin/grep '^send-keys -t .* -l ')"
 end_case
 
 # =============================================================================
@@ -1769,13 +1791,19 @@ assert "R8: the saving Claude is live and kept working: refused" "refused: the s
 end_case
 
 # A1: a release refuses when the restarted Claude was used
-launch_prompt() { printf '<command-message>wb-resume</command-message>\n<command-name>/wb-resume</command-name>\n<command-args>--continue %s</command-args>' "$1"; }
-fresh_transcript() { # <fresh-id> <request-id> <extra user kind or none> — the launch prompt, then maybe one more opener
+launch_prompt() { # <request-id> [new|old] — the pick-up prompt as the hook types it now, or as it did before the pick-up skill
+  case "${2:-new}" in
+    old) printf '<command-message>wb-resume</command-message>\n<command-name>/wb-resume</command-name>\n<command-args>--continue %s</command-args>' "$1" ;;
+    *) printf '<command-message>wb-continue-pickup</command-message>\n<command-name>/wb-continue-pickup</command-name>\n<command-args>%s</command-args>' "$1" ;;
+  esac
+}
+fresh_transcript() { # <fresh-id> <request-id> <extra user kind or none> [new|old] — the launch prompt, then maybe one more opener
   local f="$HOME/.claude/projects/proj/$1.jsonl"
   mkdir -p "$HOME/.claude/projects/proj"
-  { tr_user human "$(launch_prompt "$2")"
+  { tr_user human "$(launch_prompt "$2" "${4:-new}")"
     case "$3" in
       human) tr_user human "now do something else" ;;
+      typed-continue) tr_user human "$(typed_prompt "carry on with $2")" ;;
       task-notification) tr_user task-notification "<task-notification>done</task-notification>" ;;
       queued-human) jq -nc '{type:"attachment",attachment:{type:"queued_command",commandMode:"prompt",prompt:"and also check this",origin:{kind:"human"}}}' ;;
       queued-peer) jq -nc '{type:"attachment",attachment:{type:"queued_command",commandMode:"prompt",prompt:"a message from another session",origin:{kind:"peer"}}}' ;;
@@ -1801,6 +1829,23 @@ out="$(wbc_release "$(tf "$STEM")" 2>&1)"
 assert "A1: only the launch prompt: released" "$STEM: released" "$out"
 wait_gone "$STEM" 15
 assert_eq "A1: ... and picked up" 0 "$?"
+end_case
+
+fail_after_respawn sit
+fresh_transcript "$FRESH" "$(wbc_get "$STEM" id)" none old
+echo pickup >"$FIX/claude-mode"
+out="$(wbc_release "$(tf "$STEM")" 2>&1)"
+assert "A1: only the launch prompt in the form from before the pick-up skill: released" "$STEM: released" "$out"
+wait_gone "$STEM" 15
+end_case
+
+fail_after_respawn sit
+fresh_transcript "$FRESH" "$(wbc_get "$STEM" id)" typed-continue
+echo pickup >"$FIX/claude-mode"
+: >"$TMUX_LOG"
+out="$(wbc_release "$(tf "$STEM")" 2>&1)"
+assert "A1: a typed /wb-continue that names the request id: refused" "refused: the restarted session was used; save again there" "$out"
+refute "A1: typed /wb-continue: nothing respawned" 'respawn-pane' "$(tlog)"
 end_case
 
 fail_after_respawn sit
