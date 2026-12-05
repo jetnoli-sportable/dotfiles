@@ -280,8 +280,8 @@ Run `wb pr-open` against the closing session first. Its result picks the verb.
      pending-counts nudge. Quote it; do not paraphrase. With `--close`, only a
      stop comes back; relay it the same way.
 
-Steps 2-5 run the same way on either exit. The PR check changes only the
-verb, never whether the record is written first.
+The sweep (steps 2-4 of this skill) and the other-work check (step 5) run the
+same way on either exit. The PR check changes only the verb, never whether the record is written first.
 
 **What `wb done` does.** With no flags it opens no editor. It sorts every
 gitignored entry of the worktree into keep, throwaway or unknown, using

@@ -39,8 +39,7 @@ Look up the next stage in `## Stages`:
   `wb set "$task_file" stage <id>` and carry on with its notes.
 - **Commands** (`- <id> | auto | <command>, ...`): it runs in a fresh session.
   Run `/wb-continue` with its first command. `/track` takes the stage id, as in
-  `/wb-continue /track fix-findings`. Don't set `stage:` yourself, because the
-  pick-up moves it.
+  `/wb-continue /track fix-findings`. The pick-up moves `stage:` itself.
 - **Stop** (`- <id> | stop`): run `wb set "$task_file" stage <id>` and end the
   turn with `**Needs you:**`. Setting a stop stage closes the run.
 
@@ -48,14 +47,14 @@ Look up the next stage in `## Stages`:
 
 Read `references/records.md` before you write any record. It holds the exact
 formats, and the execution summary generator parses them exactly. Write each
-record when its moment comes, never in a batch at the end. Use the verbs it
+one as it happens, never in a batch at the end. Use the verbs it
 shows, and never edit the task file by hand.
 
-| Record | When to write it |
+| Record | What it is, or when it is written |
 |---|---|
-| `## Built` | A unit is committed. One line per unit. |
-| `## Findings` | A finding is fixed or parked. One line per finding. |
-| `## Merge order` | The PR order is set or changes. One whole block per write. |
+| `## Built` | One line per unit. |
+| `## Findings` | One line per finding. |
+| `## Merge order` | One whole block per write. |
 | Defaults | A question comes up that the plan or the decisions already answer. Record the answer instead of asking. |
 | Follow-ups | Something is parked to its own task. On a tracked task, park without asking first. |
 | `summary/prs.json` | The summary stage runs. |
