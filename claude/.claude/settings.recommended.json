@@ -1,7 +1,17 @@
 {
   "permissions": {
+    "additionalDirectories": [
+      "/home/jetnoli/code/tasks"
+    ],
     "allow": [
-      "Read(/home/jetnoli/code/tasks/**)",
+      "Read(~/code/tasks/**)",
+      "Edit(~/code/tasks/dossiers/**)",
+      "Write(~/code/tasks/dossiers/**)",
+      "WebFetch(domain:docs.cloud.google.com)",
+      "WebFetch(domain:cloud.google.com)",
+      "WebFetch(domain:code.claude.com)",
+      "WebFetch(domain:pkg.go.dev)",
+      "WebFetch(domain:registry.terraform.io)",
       "Bash(git status *)",
       "Bash(git diff *)",
       "Bash(git log *)",
@@ -184,6 +194,10 @@
           {
             "type": "command",
             "command": "$HOME/.config/scripts/tmux/tasks-git-hooks/pretooluse-guard.sh"
+          },
+          {
+            "type": "command",
+            "command": "$HOME/.config/scripts/tmux/risky-command-guard.sh"
           }
         ]
       },

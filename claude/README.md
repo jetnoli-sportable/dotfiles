@@ -65,7 +65,12 @@ paths/vocabulary in the invocation prompt instead.
     the list narrow. The first rule pre-authorizes reads under
     `~/code/tasks/`, so spawned agents (`/handoff`, `wb new --agent`) never
     hit the read-outside-cwd prompt for that path
-    (`docs/archive/roadmap-handoff.md`, "Dry-run findings", finding 4).
+    (`docs/archive/roadmap-handoff.md`, "Dry-run findings", finding 4). The
+    next two, with `permissions.additionalDirectories`, let a session in a
+    code worktree edit its task's dossier (`~/code/tasks/dossiers/**`) without
+    a prompt; the top-level task files still ask (see the guard below). The
+    `WebFetch(domain:…)` rules allow five first-party docs hosts, which
+    subagents in don't-ask mode were refused.
   - a `hooks.PreToolUse` block wiring every `Bash`/`Edit`/`Write`/`MultiEdit`
     tool call through `tasks-git-hooks/pretooluse-guard.sh`, which asks
     before a command looks like it would rewind history inside
@@ -84,6 +89,14 @@ paths/vocabulary in the invocation prompt instead.
     (reads included), `terraform test`, `terraform init -migrate-state`,
     `kubectl` writes (`apply`, `delete`, `patch`, `scale`, `exec`, …) and
     force-pushes to a default branch or a branch only known when it runs.
+    It also guards uncommitted work: it asks before a bare `git stash`/`pop`/
+    `drop`, before `reset --hard`, `clean -f`, `checkout --`, `restore`,
+    `switch`, `cherry-pick` or `branch -D` in a main checkout the session
+    didn't start in or a worktree another tmux session is in, and before a
+    path-less discard of a dirty tree. It asks before psql that writes, or
+    that reaches a host other than localhost or a local socket. The same
+    script, on the `Edit|Write|MultiEdit` matcher, asks before an edit of
+    `~/.claude/settings.json` or a top-level task file.
     Added after a subagent's `tmux $S kill-server` (with `$S` empty) killed
     all 21 wb sessions on 2026-10-25; the script header has the full rule
     list and kill-switch.
