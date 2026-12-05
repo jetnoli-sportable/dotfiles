@@ -7,10 +7,6 @@
 # is no SubagentStop hook (a subagent's Stop is not the session's), and the hook is not
 # duplicated into settings.recommended.json (plugin + settings hooks both run,
 # so a copy there would double-fire).
-#
-# Static checks only: no tmux, no claude, no hook is executed.
-#
-# Run: bash scripts/.config/scripts/tmux/tests/context-nudge-hook-plugin.test.sh
 set -uo pipefail
 
 TMUX_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -25,7 +21,6 @@ ok()   { echo "ok   - $1"; }
 bad()  { echo "FAIL - $1${2:+ ($2)}"; fail=1; }
 assert_eq()    { [ "$2" = "$3" ] && ok "$1" || bad "$1" "expected [$2], got [$3]"; }
 
-# --- manifest ---------------------------------------------------------------
 jq -e . "$MANIFEST" >/dev/null 2>&1 && ok "plugin.json parses" || bad "plugin.json parses"
 assert_eq "plugin name" context-nudge-hook "$(jq -r .name "$MANIFEST" 2>/dev/null)"
 assert_eq "manifest keys are name/description/author only" '["author","description","name"]' \
@@ -33,7 +28,6 @@ assert_eq "manifest keys are name/description/author only" '["author","descripti
 [ ! -e "$PLUGIN/SKILL.md" ] && ok "plugin dir carries no SKILL.md (hooks only)" \
   || bad "plugin dir carries no SKILL.md (hooks only)"
 
-# --- hooks.json shape -------------------------------------------------------
 jq -e . "$HOOKS" >/dev/null 2>&1 && ok "hooks.json parses" || bad "hooks.json parses"
 assert_eq "exactly PostToolUse and Stop" '["PostToolUse","Stop"]' "$(jq -c '.hooks | keys' "$HOOKS" 2>/dev/null)"
 assert_eq "no SubagentStop hook" false "$(jq '.hooks | has("SubagentStop")' "$HOOKS" 2>/dev/null)"
@@ -45,7 +39,6 @@ for pair in PostToolUse:post-tool-use Stop:stop; do
   assert_eq "$ev: timeout 5" 5 "$(jq -r ".hooks.${ev}[0].hooks[0].timeout" "$HOOKS" 2>/dev/null)"
   assert_eq "$ev: synchronous" false "$(jq ".hooks.${ev}[0].hooks[0].async == true" "$HOOKS" 2>/dev/null)"
 
-  # --- the command resolves -------------------------------------------------
   cmd="$(jq -r ".hooks.${ev}[0].hooks[0].command" "$HOOKS" 2>/dev/null)"
   case "$cmd" in
     '"${CONTEXT_NUDGE_BIN:-$HOME/.config/scripts/tmux}/context-nudge-hook.sh" '*) ok "$ev: command uses the CONTEXT_NUDGE_BIN form" ;;
@@ -63,7 +56,6 @@ for pair in PostToolUse:post-tool-use Stop:stop; do
     && ok "$ev: context-nudge-hook.sh dispatches $verb" || bad "$ev: context-nudge-hook.sh dispatches $verb"
 done
 
-# --- no duplicate wiring in settings ----------------------------------------
 jq -e . "$SETTINGS" >/dev/null 2>&1 && ok "settings.recommended.json parses" || bad "settings.recommended.json parses"
 assert_eq "no context-nudge-hook hook in settings.recommended.json" 0 \
   "$(jq '[.. | strings | select(test("context-nudge-hook"))] | length' "$SETTINGS")"

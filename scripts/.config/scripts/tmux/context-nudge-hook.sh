@@ -4,8 +4,6 @@
 # (Stop systemMessage), each once per session. Reads the percentage from the
 # statusline cache. Never blocks or forces a turn; anything it can't evaluate
 # passes with no output, exit 0.
-#
-# Usage: context-nudge-hook.sh post-tool-use|stop   (payload JSON on stdin)
 
 exec 2>/dev/null
 command -v jq >/dev/null || exit 0

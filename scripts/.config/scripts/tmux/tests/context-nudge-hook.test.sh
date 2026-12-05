@@ -1,9 +1,5 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2015 # the ok/bad helpers are not if-then-else
-# Tests for context-nudge-hook.sh: the PostToolUse nudge to the model and the
-# Stop notice to the user, each fired once per session from the statusline cache.
-#
-# Run: bash scripts/.config/scripts/tmux/tests/context-nudge-hook.test.sh
 set -uo pipefail
 
 TMUX_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -26,7 +22,6 @@ cache() { printf '{"context_pct":%s,"ts":%s}' "$2" "$(( $(date +%s) - ${3:-0} ))
 # run VERB SID [EXTRA_JSON_FIELDS]; sets out and rc
 run() { out="$(printf '{"session_id":"%s"%s}' "$2" "${3:+,$3}" | bash "$HOOK" "$1" 2>/dev/null)"; rc=$?; }
 
-# --- post-tool-use ----------------------------------------------------------
 cache s1 41
 run post-tool-use s1
 assert_eq "41%: exit 0" 0 "$rc"
@@ -45,7 +40,6 @@ run post-tool-use s3
 assert_eq "39.9 silent" "" "$out"
 [ ! -e "$MARK/s3.model" ] && ok "39.9 writes no marker" || bad "39.9 writes no marker"
 
-# --- threshold override -----------------------------------------------------
 cache s4 35
 CLAUDE_CONTEXT_NUDGE_PCT=30 run post-tool-use s4
 assert_eq "PCT=30, 35 fires" PostToolUse "$(jq -r .hookSpecificOutput.hookEventName <<<"$out" 2>/dev/null)"
@@ -56,7 +50,6 @@ cache s6 45
 CLAUDE_CONTEXT_NUDGE_PCT=abc run post-tool-use s6
 assert_eq "PCT=abc, 45 fires" PostToolUse "$(jq -r .hookSpecificOutput.hookEventName <<<"$out" 2>/dev/null)"
 
-# --- unusable cache ---------------------------------------------------------
 run post-tool-use nocache
 assert_eq "missing cache: no output" "" "$out"; assert_eq "missing cache: exit 0" 0 "$rc"
 echo '{bad' >"$CLAUDE_STATUS_CACHE_DIR/bad.json"
@@ -69,7 +62,6 @@ cache old 90 400
 run post-tool-use old
 assert_eq "400s-old cache: no output" "" "$out"; assert_eq "400s-old cache: exit 0" 0 "$rc"
 
-# --- payload guards ---------------------------------------------------------
 cache sub 90
 run post-tool-use sub '"agent_id":"a1"'
 assert_eq "agent_id: no output" "" "$out"
@@ -78,7 +70,6 @@ run post-tool-use ../x
 assert_eq "session_id ../x: no output" "" "$out"
 assert_eq "session_id ../x: nothing written outside" "" "$(find "$T" \( -name '*.model' -o -name '*.user' \) -not -path "$MARK/*")"
 
-# --- stop -------------------------------------------------------------------
 cache s7 50
 run stop s7
 assert_eq "stop: systemMessage present" true "$(jq 'has("systemMessage")' <<<"$out" 2>/dev/null)"
@@ -86,7 +77,6 @@ assert_eq "stop: systemMessage only" '["systemMessage"]' "$(jq -c keys <<<"$out"
 run stop s7
 assert_eq "second stop: nothing" "" "$out"
 
-# --- markers independent ----------------------------------------------------
 cache s8 50
 run post-tool-use s8
 run stop s8
@@ -96,7 +86,6 @@ run stop s9
 run post-tool-use s9
 assert_eq "post-tool-use fires after stop" PostToolUse "$(jq -r .hookSpecificOutput.hookEventName <<<"$out" 2>/dev/null)"
 
-# --- read-only state dir ----------------------------------------------------
 cache ro 60
 chmod 555 "$MARK"
 run post-tool-use ro
@@ -104,7 +93,6 @@ chmod 755 "$MARK"
 assert_eq "read-only state dir: output printed" PostToolUse "$(jq -r .hookSpecificOutput.hookEventName <<<"$out" 2>/dev/null)"
 assert_eq "read-only state dir: exit 0" 0 "$rc"
 
-# --- unknown verb, empty stdin ---------------------------------------------
 out="$(echo '{"session_id":"s1"}' | bash "$HOOK" bogus 2>/dev/null)"; rc=$?
 assert_eq "unknown verb: no output" "" "$out"; assert_eq "unknown verb: exit 0" 0 "$rc"
 out="$(bash "$HOOK" post-tool-use </dev/null 2>/dev/null)"; rc=$?

@@ -68,7 +68,6 @@ assert "non-numeric resets_at: pct kept" '5h 40%$' "$out"
 out="$(run "{\"five_hour\":{\"used_percentage\":90,\"resets_at\":$((now + 4830))}}")"
 assert "traffic light: >=85% renders in the crit colour" $'\e\\[38;2;210;15;57m90%' "$out"
 
-# context % warns earlier (40) than the usage windows (60); both go red at 85
 ctx() { printf '{"context_window":{"used_percentage":%s},"session_name":"s","model":{"display_name":"Opus"}}' "$1" \
   | COLUMNS=200 bash "$SL"; }
 assert "context 39%: green" $'\e\\[38;2;64;160;43m39%' "$(ctx 39)"
