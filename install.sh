@@ -52,11 +52,15 @@ command -v nvim >/dev/null && nvim --headless "+Lazy! restore" +qa || true
 # nvim step above -- a failure here shouldn't abort the rest of bootstrap.
 ~/.config/scripts/setup/default-browser.sh || echo "default-browser setup failed — see above" >&2
 
+# Seed the machine-local files the tracked config reads (git identity, work
+# aliases, work plugin key) from templates; existing files are left alone.
+~/.config/scripts/setup/local-config.sh || echo "local config seeding failed — see above" >&2
+
 # GNOME tiling (Forge + Run or Raise + workspaces) — see gnome/README.md.
 # Runs after the stow above: Run or Raise must find shortcuts.conf already linked.
 bash gnome/install.sh || echo "gnome/install.sh failed — see above" >&2
 
-echo "Done. Start a new shell. Machine-local extras go in ~/.zshrc.local."
+echo "Done. Start a new shell. Fill in ~/.gitconfig.local before your first commit (see docs/setup.md)."
 echo "Still needed by hand: fdfind, fzf, zoxide, oh-my-posh, lazygit, nvm/pyenv/tfenv as desired,"
 echo "and mermaid-cli once Node is set up (npm i -g @mermaid-js/mermaid-cli) for Mermaid diagrams in nvim."
 echo "Docs auto-regenerate on commit once ~/code/docgen is cloned (see docs/slice-5-recap.html)."

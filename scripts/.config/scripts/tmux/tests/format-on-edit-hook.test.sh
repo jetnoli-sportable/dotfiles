@@ -299,6 +299,32 @@ check "plugin on, ruff repo also holding prettier config: ruff wins, .ts formatt
   echo $?
 )"
 
+# The key file as local-config.sh seeds it: comment lines are not a key.
+KEYFILE="$FIXTURE_HOME/.config/dotfiles/work-format-plugin"
+{ echo '# a comment'; echo; echo 'work@work-marketplace'; } >"$KEYFILE"
+echo 'package UNFORMATTED' >"$ROOT/gomod/g.go"
+reset
+run_hook "$(payload_for "$ROOT/gomod/g.go")"
+check "plugin on, key below comments: .go still skipped" "$(
+  log_empty && content_is "$ROOT/gomod/g.go" 'package UNFORMATTED'
+  echo $?
+)"
+printf '   work@work-marketplace   \n' >"$KEYFILE"
+echo 'package UNFORMATTED' >"$ROOT/gomod/g.go"
+reset
+run_hook "$(payload_for "$ROOT/gomod/g.go")"
+check "plugin on, key padded with spaces: .go still skipped" "$(
+  log_empty && content_is "$ROOT/gomod/g.go" 'package UNFORMATTED'
+  echo $?
+)"
+cp "$HERE/../../setup/local-templates/work-format-plugin" "$KEYFILE"
+reset
+run_hook "$(payload_for "$ROOT/gomod/g.go")"
+check "plugin on, unfilled template (comments only): .go formatted" "$(
+  content_is "$ROOT/gomod/g.go" 'package formatted'
+  echo $?
+)"
+
 plugin off
 echo 'package UNFORMATTED' >"$ROOT/gomod/g.go"
 reset

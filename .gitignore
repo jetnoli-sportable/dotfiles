@@ -1,6 +1,11 @@
 # tpm-managed tmux plugins (reinstalled with prefix+I)
 tmux/.config/tmux/plugins/
 
+# machine-local tmux config, seeded by setup/local-config.sh. On a fresh
+# machine stow folds ~/.config/tmux into a link to this dir, so the seeded
+# file lands here.
+tmux/.config/tmux/local.conf
+
 # absorbed nvim repo's old git history (renamed from .git during migration)
 nvim/.config/nvim/.gitbakup/
 
