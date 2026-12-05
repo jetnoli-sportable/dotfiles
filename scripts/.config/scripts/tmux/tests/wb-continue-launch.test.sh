@@ -204,6 +204,8 @@ for _ in $(seq 40); do
 done
 sleep 0.3
 mkdir -p "$XDG_STATE_HOME/wb/continue/hooked" && : >"$XDG_STATE_HOME/wb/continue/hooked/$SID"
+# the session's transcript, which the helper reads for prompts typed after the save
+mkdir -p "$HOME/.claude/projects/proj" && : >"$HOME/.claude/projects/proj/$SID.jsonl"
 (
   export CLAUDE_CODE_SESSION_ID="$SID" TMUX_PANE="$PL"
   printf '' | wbc_arm "$TASKS_DIR/$STEM.md"

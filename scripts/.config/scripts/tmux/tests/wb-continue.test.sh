@@ -252,6 +252,19 @@ echo 5 > "$BORN"
 { tr_assistant claude-opus-5-5; tr_user human "$(typed_prompt '/ce-code-review')"; } > "$T"; use_transcript
 assert_eq "past the cap, typed /wb-continue -> armed" armed "$(lane proj--l1 'ignored')"
 no_transcript
+launch_prompt() { printf '<command-message>wb-resume</command-message>\n<command-name>/wb-resume</command-name>\n<command-args>--continue %s</command-args>' "$1"; }
+LID=proj--prev@abcd1234
+printf '3\n%s\n' "$LID" > "$BORN"
+{ tr_user human "$(launch_prompt "$LID")"; tr_assistant claude-opus-5-5; } > "$T"; use_transcript
+assert_eq "depth 3, no prompt but its own launch: the cap holds" "ready 3" "$(lane proj--l1 '/ce-code-review') $(wbc_get proj--l1 chain_depth)"
+{ tr_user human "$(launch_prompt "$LID")"; tr_user human "go on with the review"; tr_assistant claude-opus-5-5; } > "$T"
+assert_eq "depth 3 with one typed prompt after its launch: armed at depth 0" "armed 0" "$(lane proj--l1 '/ce-code-review') $(wbc_get proj--l1 chain_depth)"
+{ tr_user human "$(launch_prompt "$LID")"; jq -nc '{type:"user",turnOrigin:"scheduled",wakeupSource:"schedule_wakeup",message:{content:"/ce-code-review"}}'; } > "$T"
+assert_eq "depth 3, a cron prompt after its launch: the cap holds" "ready 3" "$(lane proj--l1 '/ce-code-review') $(wbc_get proj--l1 chain_depth)"
+printf '3\n' > "$BORN"
+{ tr_user human "$(launch_prompt "$LID")"; tr_user human "go on with the review"; } > "$T"
+assert_eq "a marker with no launch id: the cap holds (the launch can't be told apart)" "ready 3" "$(lane proj--l1 '/ce-code-review') $(wbc_get proj--l1 chain_depth)"
+no_transcript
 rm -f "$BORN"
 assert_eq "not restart-born: depth 0, review -> armed" "armed 0" "$(lane proj--l1 '/ce-code-review') $(wbc_get proj--l1 chain_depth)"
 
@@ -532,14 +545,38 @@ restarting proj--c11 "$SID_NEW"
 wbc_drop "$(tf proj--c11)" >/dev/null 2>&1
 assert_eq "a drop leaves no picked-up marker" no "$([ -e "$XDG_STATE_HOME/wb/continue/picked-up/$id_c11" ] && echo yes || echo no)"
 
-# the stop counter starts where the save's own turn end brings it to 0
+at() { date -u -d "@$1" +%Y-%m-%dT%H:%M:%S.123Z; }
+stamped() { jq -c --arg t "$(at "$1")" '.timestamp = $t'; }
+TS=1700000000
+TT="$FIX/typed.jsonl"
+typed_since() { _wbc_typed_since "$TT" "$TS" && echo 0 || echo $?; }
+{ tr_user human "the save's own prompt" | stamped $((TS - 5)); } >"$TT"
+assert_eq "typed since: only the save's own prompt (before created) -> 1" 1 "$(typed_since)"
+{ tr_user human "save" | stamped $((TS - 5)); tr_user human "go on" | stamped $((TS + 5)); } >"$TT"
+assert_eq "typed since: a typed prompt after created -> 0" 0 "$(typed_since)"
+{ tr_user human "save" | stamped $((TS - 5)); for i in 1 2 3; do tr_user peer "a message from another session $i" | stamped $((TS + i)); done; } >"$TT"
+assert_eq "typed since: three cross-session messages -> 1" 1 "$(typed_since)"
+{ tr_user human "go on" | stamped $((TS + 5)); tr_user peer "a message from another session" | stamped $((TS + 9)); } >"$TT"
+assert_eq "typed since: a typed prompt, then a cross-session message as the last opener -> 0" 0 "$(typed_since)"
+{ tr_user task-notification "<task-notification>done</task-notification>" | stamped $((TS + 5)); } >"$TT"
+assert_eq "typed since: a background-task notification -> 1" 1 "$(typed_since)"
+{ jq -nc --arg c "/ce-code-review" '{type:"user",turnOrigin:"scheduled",wakeupSource:"schedule_wakeup",message:{content:$c}}' | stamped $((TS + 5)); } >"$TT"
+assert_eq "typed since: a scheduled prompt -> 1" 1 "$(typed_since)"
+{ jq -nc '{type:"attachment",attachment:{type:"queued_command",commandMode:"prompt",prompt:"and also this",origin:{kind:"human"}}}' | stamped $((TS + 2)); } >"$TT"
+assert_eq "typed since: a prompt queued while the save turn ran, stamped after created -> 0" 0 "$(typed_since)"
+{ jq -nc '{type:"attachment",attachment:{type:"queued_command",commandMode:"prompt",prompt:"and also this",origin:{kind:"human"}}}' | stamped "$TS"; } >"$TT"
+assert_eq "typed since: a queued prompt stamped in created's own second -> 0" 0 "$(typed_since)"
+{ jq -nc '{type:"attachment",attachment:{type:"queued_command",commandMode:"prompt",prompt:"and also this",origin:{kind:"human"}}}' | stamped $((TS - 2)); } >"$TT"
+assert_eq "typed since: a queued prompt stamped before created -> 1" 1 "$(typed_since)"
+{ jq -nc '{type:"attachment",attachment:{type:"queued_command",commandMode:"prompt",prompt:"from a peer",origin:{kind:"peer"}}}' | stamped $((TS + 2)); } >"$TT"
+assert_eq "typed since: a queued cross-session message -> 1" 1 "$(typed_since)"
+: >"$TT"
+assert_eq "typed since: an empty transcript -> 1" 1 "$(typed_since)"
+assert_eq "typed since: no transcript -> 2 (fail closed)" 2 "$(_wbc_typed_since "$FIX/none.jsonl" "$TS" && echo 0 || echo $?)"
+assert_eq "typed since: no epoch -> 2 (fail closed)" 2 "$(_wbc_typed_since "$TT" "" && echo 0 || echo $?)"
 mk_task proj--c12
 wbc_stage "$(tf proj--c12)" >/dev/null 2>&1
-assert_eq "stage (ready): the counter starts at -1" -1 "$(wbc_get proj--c12 stops_since_save)"
-printf '' | wbc_arm "$(tf proj--c12)" >/dev/null 2>&1
-assert_eq "arm that begins armed: the counter starts at 0" "armed 0" "$(state_of proj--c12) $(wbc_get proj--c12 stops_since_save)"
-printf '/ce-code-review' | wbc_arm --decline "$(tf proj--c12)" >/dev/null 2>&1
-assert_eq "arm that begins ready (declined): the counter starts at -1" "ready -1" "$(state_of proj--c12) $(wbc_get proj--c12 stops_since_save)"
+refute "the request no longer carries a stop counter" 'stops_since_save' "$(cat "$(wbc_dir proj--c12)/request")"
 mk_task proj--c9
 wbc_stage "$(tf proj--c9)" >/dev/null 2>&1
 restarting proj--c9 "$SID_NEW"

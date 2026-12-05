@@ -17,7 +17,8 @@
 # needed), appends one line to .../wb/continue.log, and rewrites `row`.
 # wb/continue/born/<session-id> marks a session a restart started and holds its
 # chain depth: how many automatic restarts in a row led to it (1 when Jet typed
-# or released the restart; an empty legacy marker counts as 1). "born" can
+# or released the restart; an empty legacy marker counts as 1), then the request
+# id its launch prompt carries. "born" can
 # never be a task stem, which always contains "--". wb/continue/hooked/<session-id>
 # is written by the hook (SessionStart and Stop): a session without one started before
 # the hook was installed (a /clear does not load plugins), so its Stop hook will
@@ -28,11 +29,13 @@
 # States: armed (the Stop hook may restart the pane), claimed, restarting,
 # ready (waits for a release), refused, failed.
 #
-# stops_since_save counts the Stops that matched the request while it was not
-# armed (the Stops of an armed request are the continue's own waits). It starts
-# at -1 for a request that begins ready, whose own save turn then ends once and
-# brings it to 0, and at 0 for one that begins armed. A release refuses above 0:
-# the session kept working after the save.
+# A save goes stale only when Jet typed a prompt after its `created` time
+# (_wbc_typed_since over the session's transcript); turns other sessions,
+# notifications or crons opened never count.
+# Each Stop records last_busy (anything blocks), last_cron (1 when a scheduled
+# job is pending) and bg_tasks (the running non-monitor tasks, by description or
+# command). bg_wait is when a release last waited only on background work: a
+# second release within 60 s goes past it.
 # wb/continue/picked-up/<id> marks a request the fresh Claude's pick-up removed,
 # so the helper can tell that from a drop; pick-up sweeps markers over a day old.
 # released=1 marks a restart Jet released (picker, prefix+y), for the pick-up text.
@@ -40,8 +43,8 @@
 WBC_FIELDS=(id stem task_file state reason typed declined restart_born command
   session_id pane tmux_session model entry_sha entry_heading tip tree_sha
   worktree created updated new_session_id chain_depth save_tip save_tree
-  last_stop last_busy effort permission_mode model_fallback stops_since_save released no_hook
-  track stage)
+  last_stop last_busy effort permission_mode model_fallback released no_hook
+  track stage last_cron bg_tasks bg_wait)
 
 wbc_dir() { printf '%s/%s\n' "$(wb_continue_state_root)" "$1"; }
 
@@ -246,16 +249,29 @@ _wbc_last_opener() {
     | tail -n 1
 }
 
-# _wbc_human_turn_after <transcript> <epoch> — true when the turn that just
-# ended was opened by a person's prompt stamped later than <epoch>. Any doubt
-# (no transcript, no opener, no readable stamp): false.
-_wbc_human_turn_after() {
-  local last t
-  [ -r "$1" ] || return 1
-  last="$(_wbc_last_opener "$1")"
-  [ -n "$last" ] || return 1
-  t="$(printf '%s' "$last" | jq -r 'if .turnOrigin == "human" and .origin.kind == "human" then ((.timestamp // "") | sub("\\.[0-9]+Z$"; "Z") | try fromdateiso8601 catch empty) else empty end' 2>/dev/null)"
-  [[ "$t" =~ ^[0-9]+$ ]] && [ "$t" -gt "$2" ]
+# _wbc_typed_since <transcript> <epoch> — 0 when a person typed a prompt stamped
+# in <epoch>'s second or later anywhere in the transcript (a queued_command attachment
+# with a human origin is one typed while a turn ran), 1 when not, 2 when the
+# transcript or the epoch cannot be read. Messages from other sessions, task
+# notifications and scheduled prompts never count; neither does a line with no
+# readable stamp. The save's `created` is written during the save turn, at
+# least a model round-trip after its own prompt, so that prompt never counts;
+# a prompt queued in created's own second does.
+_wbc_typed_since() {
+  local out
+  [ -r "$1" ] && [[ "$2" =~ ^[0-9]+$ ]] || return 2
+  out="$(grep -aE '"turnOrigin"|"queued_command"' "$1" 2>/dev/null \
+    | jq -nR --argjson since "$2" 'any(inputs | fromjson? | select(type == "object")
+        | select((.type == "user" and .turnOrigin == "human" and .origin.kind? == "human")
+            or (.type == "attachment" and .attachment.type? == "queued_command" and .attachment.origin.kind? == "human"))
+        | (.timestamp // "") | strings | sub("\\.[0-9]+Z$"; "Z") | try fromdateiso8601 catch empty
+        | select(. >= $since); true)' 2>/dev/null)"
+  case "$out" in true) return 0 ;; false) return 1 ;; *) return 2 ;; esac
+}
+
+_wbc_typed_reason() {
+  if [ "$1" = 2 ]; then echo "the session's transcript could not be read; save again"
+  else echo "the session kept working after the save; save again"; fi
 }
 
 # _wbc_used_beyond_launch <transcript> <request-id> — 0 when a person sent that
@@ -313,12 +329,17 @@ _wbc_model() {
 _wbc_born() { [ -n "${CLAUDE_CODE_SESSION_ID:-}" ] && [ -e "$(wb_continue_state_root)/born/$CLAUDE_CODE_SESSION_ID" ]; }
 
 # _wbc_chain_depth — this session's restart chain depth: 0 when no restart
-# started it, else its born marker's number (1 when the marker is empty).
+# started it, or when Jet typed it a prompt other than its pick-up launch (the
+# marker's second line names the launch's request id; without one the launch
+# can't be told apart, so the depth stands). Else its born marker's number (1
+# when the marker is empty). A cron's prompt is not typed, so it never resets.
 _wbc_chain_depth() {
-  local d=""
+  local d="" lid="" f
   _wbc_born || { echo 0; return 0; }
-  read -r d <"$(wb_continue_state_root)/born/$CLAUDE_CODE_SESSION_ID" 2>/dev/null || true
+  f="$(wb_continue_state_root)/born/$CLAUDE_CODE_SESSION_ID"
+  { read -r d; read -r lid; } <"$f" 2>/dev/null || true
   [[ "$d" =~ ^[0-9]+$ ]] && [ "$d" -ge 1 ] || d=1
+  if [ -n "$lid" ] && _wbc_used_beyond_launch "$(_wbc_transcript)" "$lid"; then d=0; fi
   printf '%s\n' "$d"
 }
 
@@ -716,8 +737,7 @@ _wbc_make() {
     "model=$model" "entry_sha=$entry_sha" "entry_heading=$heading" \
     "tip=$tip" "tree_sha=$tree" \
     "save_tip=$([ "$same_save" = 1 ] && printf '%s' "$save_tip" || printf '%s' "$tip")" \
-    "save_tree=$([ "$same_save" = 1 ] && printf '%s' "$save_tree" || printf '%s' "$tree")" "worktree=$wt" "new_session_id=" "no_hook=$no_hook" "track=$track" "stage=$target_stage" \
-    "stops_since_save=$([ "$state" = armed ] && echo 0 || echo -1)" || rc=$?
+    "save_tree=$([ "$same_save" = 1 ] && printf '%s' "$save_tree" || printf '%s' "$tree")" "worktree=$wt" "new_session_id=" "no_hook=$no_hook" "track=$track" "stage=$target_stage" || rc=$?
   _wbc_unlock "$stem"
   [ "$rc" = 0 ] || return "$rc"
   # A fresh save clears a refusal or failure reason the pane's status shows.

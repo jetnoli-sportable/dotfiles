@@ -525,6 +525,21 @@ wb_continue_unseen_sum() {
   done < "$1"
 }
 
+# wb_continue_armed_aged <stem> — true when the task's continue request was made
+# longer ago than WB_CONTINUE_MAX_AGE (1800 s). The Stop hook ages an armed
+# request out only at a turn end, so the picker shows an old one as ready itself
+# (a release accepts armed requests). Builtins only: called once per row. The
+# 1800 default must match wbch_stop's in wb-continue-hook.sh.
+wb_continue_armed_aged() {
+  local f="${XDG_STATE_HOME:-$HOME/.local/state}/wb/continue/$1/request" line c="" max="${WB_CONTINUE_MAX_AGE:-1800}"
+  [[ "$max" =~ ^[0-9]+$ ]] || max=1800
+  [ -r "$f" ] || return 1
+  while IFS= read -r line || [ -n "$line" ]; do
+    if [[ "$line" == created=* ]]; then c="${line#created=}"; break; fi
+  done < "$f"
+  [[ "$c" =~ ^[0-9]+$ ]] && [ $((EPOCHSECONDS - c)) -gt "$max" ]
+}
+
 # wb_task_files — every real task file in the store: only `<repo>--<slug>.md`
 # stems (a non-empty repo, the `--` delimiter, a non-empty slug), so
 # AGENTS.md, CLAUDE.md, README.md, TEMPLATE.md, RECOVERY-NOTES-*.md and any
@@ -5905,7 +5920,8 @@ wb_live_session_row() {
   # A saved session waiting for Jet to release it into a fresh context (wb
   # continue): its `row` file, one line state<TAB>reason<TAB>done<TAB>command,
   # read with builtins (no fork per row). A ready or failed request that has a
-  # command sorts with the rows that want Jet, below needs-you. A needs-you
+  # command sorts with the rows that want Jet, below needs-you, and so does an
+  # armed one older than the age limit (wb_continue_armed_aged). A needs-you
   # row keeps its rank, and so does a working one (rank 2: the session is busy,
   # "ready" would say it waits); a ready request with no command shows no mark.
   if [ "$kind" = task ] && [ "$urank" != 0 ] && [ "$urank" != 2 ]; then
@@ -5916,6 +5932,7 @@ wb_live_session_row() {
         case "$_cstate" in
           ready)  urank=1; uicon="> ready to continue" ;;
           failed) urank=1; uicon="> restart failed" ;;
+          armed)  if wb_continue_armed_aged "$_nykey"; then urank=1; uicon="> ready to continue"; fi ;;
         esac
       fi
     fi
@@ -6703,6 +6720,7 @@ _preview_continue() {
   reason="${rest%%$'\t'*}"; rest="${rest#*$'\t'}"
   dl="${rest%%$'\t'*}"; cmd="${rest#*$'\t'}"
   case "$st" in
+    armed)   wb_continue_armed_aged "$stem" || return 0 ;&
     ready)   [ -n "$cmd" ] || return 0; printf '\033[1mReady to continue\033[0m  (c releases it)\n' ;;
     failed)  printf '\033[1mRestart failed\033[0m  (c tries again)\n%s\n' "$reason" ;;
     refused) printf '\033[1mContinue refused\033[0m\n%s\n\n' "$reason"; return 0 ;;
@@ -6720,7 +6738,9 @@ _continue_release() {
   if [ "${1:-}" != --all ] && [ ! -f "${1:-}" ]; then return 0; fi
   out="$(wbc_release "$@" 2>&1)" || true
   [ -n "$out" ] || return 0
-  if [ -n "${TMUX:-}" ]; then tmux display-message -d 6000 "$(printf '%s\n' "$out" | head -n 3 | tr '\n' '|')" 2>/dev/null || true
+  # tmux expands #(cmd) and #{..} in display-message text, and a reason can
+  # carry a background task's command: double every # so it is shown, never run.
+  if [ -n "${TMUX:-}" ]; then tmux display-message -d 6000 "$(printf '%s\n' "${out//#/##}" | head -n 3 | tr '\n' '|')" 2>/dev/null || true
   else printf '%s\n' "$out" >&2; fi
 }
 

@@ -158,13 +158,13 @@ wbch_looking() {
   return 1
 }
 
-# wbch_blocking_count <input-json> <transcript-path> <running-ids...> — prints
-# how many of the running ids are not monitors. Monitors show as type "shell"
-# in the payload, so they are told apart through the transcript: a line whose
+# wbch_blocking_ids <transcript-path> <running-ids...> — prints, one per line,
+# the running ids that are not monitors. Monitors show as type "shell" in the
+# payload, so they are told apart through the transcript: a line whose
 # toolUseResult is an object with a `persistent` key names a monitor in its
-# taskId. An unreadable transcript counts every running id (fail closed).
-wbch_blocking_count() {
-  local tpath="$1" id n=0 m
+# taskId. An unreadable transcript keeps every running id (fail closed).
+wbch_blocking_ids() {
+  local tpath="$1" id m
   shift
   local -A mon=()
   if [ "$#" -gt 0 ] && [ -r "$tpath" ]; then
@@ -173,8 +173,7 @@ wbch_blocking_count() {
         jq -rR 'fromjson? | select(type == "object") | .toolUseResult | select(type == "object" and has("persistent")) | .taskId // empty' 2>/dev/null
     )
   fi
-  for id in "$@"; do [ -n "${mon[$id]:-}" ] || n=$((n + 1)); done
-  printf '%s\n' "$n"
+  for id in "$@"; do [ -n "${mon[$id]:-}" ] || printf '%s\n' "$id"; done
 }
 
 # --- hook-stop ----------------------------------------------------------------------------
@@ -184,17 +183,23 @@ wbch_stop() {
   line="$(jq -r '[(.effort.level // ""), (.permission_mode // ""), ((.session_crons // []) | length), (.transcript_path // "")] | join("|")' <<<"$WBCH_INPUT" 2>/dev/null)"
   IFS='|' read -r effort perm ncron tpath <<<"$line"
   [[ "${ncron:-}" =~ ^[0-9]+$ ]] || ncron=1 # unreadable: assume a job is pending
-  local -a running=()
-  local nblock=0 parse_ok=1
+  local -a running=() blocking=()
+  local nblock=0 parse_ok=1 names=""
   jq -e . >/dev/null 2>&1 <<<"$WBCH_INPUT" || parse_ok=0
   if [ "$parse_ok" = 1 ]; then
     mapfile -t running < <(jq -r '(.background_tasks // [])[] | select((.status // "running") == "running" and (.type // "") != "monitor") | .id // ""' <<<"$WBCH_INPUT" 2>/dev/null)
-    nblock="$(wbch_blocking_count "$tpath" "${running[@]}")"
+    mapfile -t blocking < <(wbch_blocking_ids "$tpath" "${running[@]}")
+    nblock="${#blocking[@]}"
+    if [ "$nblock" -gt 0 ]; then
+      names="$(jq -r --args '[(.background_tasks // [])[] | select(.id as $i | $ARGS.positional | index($i))
+        | (.description // .command // .id // "") | strings | select(. != "")] | join("; ")' "${blocking[@]}" <<<"$WBCH_INPUT" 2>/dev/null)"
+    fi
   else
     nblock=1
   fi
-  local busy=0
-  { [ "$nblock" -gt 0 ] || [ "$ncron" -gt 0 ]; } && busy=1
+  local busy=0 cron=0
+  [ "$ncron" -gt 0 ] && cron=1
+  { [ "$nblock" -gt 0 ] || [ "$cron" = 1 ]; } && busy=1
 
   _wbc_lock "$stem" || return 0
   local state now created reason event new_state cur_reason
@@ -205,13 +210,7 @@ wbch_stop() {
   fi
   now="$(date +%s)"
   cur_reason="$(wbc_get "$stem" reason)"
-  local -a snap=("last_stop=$now" "last_busy=$busy" "effort=$effort" "permission_mode=$perm")
-  if [ "$state" != armed ]; then
-    local stops
-    stops="$(wbc_get "$stem" stops_since_save)"
-    [[ "$stops" =~ ^-?[0-9]+$ ]] || stops=0
-    snap+=("stops_since_save=$((stops + 1))")
-  fi
+  local -a snap=("last_stop=$now" "last_busy=$busy" "last_cron=$cron" "bg_tasks=$names" "effort=$effort" "permission_mode=$perm")
   new_state="$state"
   reason="$cur_reason"
   event=snapshot
@@ -223,11 +222,13 @@ wbch_stop() {
     # wait for Jet looking; the helper's input-line check still applies.
     local run_open=0
     _wbc_run_open "$stem" "$(wbc_get "$stem" track)" && run_open=1
+    # A transcript it cannot read is not a refusal here: the waits below still
+    # apply, and the helper's final look reads it again and fails closed.
     local max="${WB_CONTINUE_MAX_AGE:-1800}"
-    if [[ "${created:-}" =~ ^[0-9]+$ ]] && _wbc_human_turn_after "$tpath" "$created"; then
+    if _wbc_typed_since "$tpath" "$created"; then
       new_state=refused
       event=hook-refused
-      reason="the session kept working after the save; save again"
+      reason="$(_wbc_typed_reason 0)"
       refuse=1
     elif [[ "${created:-}" =~ ^[0-9]+$ ]] && [ $((now - created)) -gt "$max" ]; then
       new_state=ready
@@ -625,7 +626,7 @@ wbch_helper() {
   depth="$(wbc_get "$stem" chain_depth)"
   [[ "$depth" =~ ^[0-9]+$ ]] || depth=0
   if [ "$WBCH_RELEASE" = release ] || [ "$(wbc_get "$stem" typed)" = 1 ]; then depth=1; else depth=$((depth + 1)); fi
-  if ! { mkdir -p "$(wb_continue_state_root)/born" && printf '%s\n' "$depth" >"$(wb_continue_state_root)/born/$new"; }; then
+  if ! { mkdir -p "$(wb_continue_state_root)/born" && printf '%s\n%s\n' "$depth" "$id" >"$(wb_continue_state_root)/born/$new"; }; then
     wbch_end helper-failed failed "could not mark the fresh session as restart-born"
   fi
   model="$(wbc_get "$stem" model)"
@@ -640,7 +641,18 @@ wbch_helper() {
   # focus stamp are still there; nothing slow may sit between the final look and
   # the respawn.
   # A re-release of a request that already respawned once has counted them.
-  if [ -z "$prev_new" ] || wbch_pane_claude_is "$pane" "$old"; then wbch_unseen_scan "$pane" "$old"; fi
+  # While the old Claude is still the pane's, a prompt Jet typed since the save
+  # (even one the Stop hook's turn did not see) refuses: the transcript scan
+  # goes here so the fast tmux checks below stay last before the respawn.
+  local typed_rc=1
+  if [ -z "$prev_new" ] || wbch_pane_claude_is "$pane" "$old"; then
+    wbch_unseen_scan "$pane" "$old"
+    _wbc_typed_since "$(_wbc_transcript_of "$old")" "$(wbc_get "$stem" created)" && typed_rc=0 || typed_rc=$?
+  fi
+  if [ "$typed_rc" != 1 ]; then
+    rm -f "$(wb_continue_state_root)/born/$new"
+    wbch_end helper-refused refused "$(_wbc_typed_reason "$typed_rc")" "new_session_id=$prev_new" model_fallback=
+  fi
 
   # 7. The final look, immediately before the respawn.
   local undo=""
@@ -713,13 +725,45 @@ wbch_helper() {
 
 # --- release (Jet's own: the picker keys, the tmux key, `wb continue release`) -----
 
-# wbch_release_check <stem> — the KTD8 checks, in order, before anything is
+# wbch_release_busy <stem> — the last turn end was busy. A pending scheduled job
+# waits on every press. Background work alone waits once: the first press names
+# it and stamps bg_wait, and a press within 60 s of that returns 0 so the other
+# checks decide (the respawn ends the old Claude and its background tasks). A
+# snapshot with no last_cron (written before it existed) just waits. A release
+# of every task (`cmd`: --all, the picker's C) never goes past background work:
+# its message is cut to three lines, so Jet may not have seen the names.
+wbch_release_busy() {
+  local stem="$1" need="${2:-any}" cron at names now id
+  id="$(wbc_get "$stem" id)"
+  cron="$(wbc_get "$stem" last_cron)"
+  if [ "$cron" != 0 ]; then
+    if [ "$cron" = 1 ]; then echo "a scheduled job is pending"
+    else echo "background work or a scheduled job was still running at the last turn end"; fi
+    return 1
+  fi
+  names="$(wbc_get "$stem" bg_tasks)"
+  if [ "$need" = cmd ]; then
+    echo "background work is still running${names:+ ($names)}; release this task on its own to restart anyway"
+    return 1
+  fi
+  now="$EPOCHSECONDS"
+  at="$(wbc_get "$stem" bg_wait)"
+  if [[ "$at" =~ ^[0-9]+$ ]] && [ "$now" -ge "$at" ] && [ $((now - at)) -le 60 ]; then return 0; fi
+  _wbc_lock "$stem" || { echo "the request is locked by another command"; return 1; }
+  [ "$(wbc_get "$stem" id)" != "$id" ] ||
+    wbc_set snapshot "$stem" "$(wbc_get "$stem" state)" "$(wbc_get "$stem" reason)" "bg_wait=$now"
+  _wbc_unlock "$stem"
+  echo "background work is still running${names:+ ($names)}; release again within 60 s to restart anyway; the restart stops the running work"
+  return 1
+}
+
+# wbch_release_check <stem> [any|cmd] — the KTD8 checks, in order, before anything is
 # ended. Prints the reason and returns 1 when the request stays as it is (busy,
 # a turn in progress, text on the input line, a /decide surface, the session is
 # not there), 2 when the save itself no longer holds (drift, or the session kept
 # working after it: the request is refused). Reuses the helper's own input-line, drift and pane-Claude checks.
 wbch_release_check() {
-  local stem="$1" pane tsess tf busy stop nsid="" tsc used=1
+  local stem="$1" need="${2:-any}" pane tsess tf busy stop nsid="" tsc used=1 typed_rc=1
   nsid="$(wbc_get "$stem" new_session_id)"
   pane="$(wbc_get "$stem" pane)"
   tf="$(wbc_get "$stem" task_file)"
@@ -731,10 +775,12 @@ wbch_release_check() {
   fi
   case "$(wbc_get "$stem" state)" in
     ready | failed)
-      if { [ -z "$nsid" ] || wbch_pane_claude_is "$pane" "$(wbc_get "$stem" session_id)"; } \
-        && [ "$(wbc_get "$stem" stops_since_save)" -gt 0 ] 2>/dev/null; then
-        echo "the session kept working after the save; save again"
-        return 2
+      if [ -z "$nsid" ] || wbch_pane_claude_is "$pane" "$(wbc_get "$stem" session_id)"; then
+        _wbc_typed_since "$(_wbc_transcript_of "$(wbc_get "$stem" session_id)")" "$(wbc_get "$stem" created)" && typed_rc=0 || typed_rc=$?
+        if [ "$typed_rc" != 1 ]; then
+          _wbc_typed_reason "$typed_rc"
+          return 2
+        fi
       fi
       if [ -n "$nsid" ] && wbch_pane_claude_is "$pane" "$nsid"; then
         tsc="$(_wbc_transcript_of "$nsid")" && { _wbc_used_beyond_launch "$tsc" "$(wbc_get "$stem" id)" && used=0 || used=$?; }
@@ -754,11 +800,7 @@ wbch_release_check() {
     return 1
   fi
   if [ "$busy" != 0 ]; then
-    case "$(wbc_get "$stem" state)" in
-      armed) echo "background work was still running at the last turn end" ;;
-      *) echo "background work was still running at the last turn end; when it finishes, save again" ;;
-    esac
-    return 1
+    wbch_release_busy "$stem" "$need" || return 1
   fi
   if [ -n "$(tmux show -pv -t "$pane" @claude_working 2>/dev/null)" ]; then
     echo "a turn is in progress"
@@ -810,7 +852,7 @@ wbch_release_one() {
   if [ "$need" = cmd ] && [ -z "$(wbc_get "$stem" command)" ]; then return 2; fi
   id="$(wbc_get "$stem" id)"
   WBCH_PANE="$(wbc_get "$stem" pane)"
-  reason="$(wbch_release_check "$stem")" && rc=0 || rc=$?
+  reason="$(wbch_release_check "$stem" "$need")" && rc=0 || rc=$?
   if [ "$rc" = 1 ]; then
     wb_continue_log release-wait "$stem" "$id" "$state" "not released: $reason"
     # A request whose session is gone is a leftover: its pane id may now be
