@@ -40,6 +40,13 @@ printf -v now '%(%s)T' -1
 [ $((now - ts)) -le "$max_age" ] || exit 0
 [ "$pct" -ge "$threshold" ] || exit 0
 
+# Claim the marker before printing: parallel tool calls run this hook at once,
+# and only the one whose noclobber create wins may print. Unwritable still prints.
+mkdir -p "$marker_dir"
+if ! (set -C; : >"$marker"); then
+  [ ! -e "$marker" ] || exit 0
+fi
+
 msg="Context is past ${threshold}%. Finish the current unit, commit, then run /wb-continue to carry on in a fresh session. The convention is that /ce-work builds hand off at a unit boundary once past the threshold."
 
 case "$verb" in
@@ -48,6 +55,4 @@ post-tool-use)
 stop)
   jq -n --arg m "$msg" '{systemMessage: $m}' ;;
 esac
-
-mkdir -p "$marker_dir" && : >"$marker"
 exit 0

@@ -98,5 +98,17 @@ assert_eq "unknown verb: no output" "" "$out"; assert_eq "unknown verb: exit 0" 
 out="$(bash "$HOOK" post-tool-use </dev/null 2>/dev/null)"; rc=$?
 assert_eq "empty stdin: no output" "" "$out"; assert_eq "empty stdin: exit 0" 0 "$rc"
 
+cache race 50
+for i in 1 2 3 4 5 6; do
+  printf '{"session_id":"race"}' | bash "$HOOK" post-tool-use >"$T/race.$i" 2>/dev/null &
+done
+wait
+assert_eq "six concurrent post-tool-use: one nudge" 1 "$(cat "$T"/race.* | grep -c PostToolUse)"
+
+printf '{"session_id":"sl-1","context_window":{"used_percentage":55},"model":{"display_name":"Opus"}}' \
+  | COLUMNS=200 bash "$TMUX_DIR/../../../../claude/.claude/statusline.sh" >/dev/null 2>&1
+run post-tool-use sl-1
+assert_eq "fires from a cache that statusline.sh wrote" PostToolUse "$(jq -r .hookSpecificOutput.hookEventName <<<"$out" 2>/dev/null)"
+
 if [ "$fail" -eq 0 ]; then echo "ALL PASSED"; else echo "FAILED"; fi
 exit "$fail"
