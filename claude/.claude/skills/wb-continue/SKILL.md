@@ -14,7 +14,7 @@ agent typing `/clear` into its own pane. This skill never tries. It writes the
 save and a restart request; when the turn ends, the wb-continue Stop hook
 checks that nothing is still running and restarts the pane with a fresh
 Claude, which picks up exactly this save through
-`/wb-resume --continue`. The design is in
+`/wb-continue-pickup`. The design is in
 `docs/plans/2026-11-15-1125-feat-wb-continue-plan.md`.
 
 ## Who decides what
