@@ -68,6 +68,16 @@ assert "non-numeric resets_at: pct kept" '5h 40%$' "$out"
 out="$(run "{\"five_hour\":{\"used_percentage\":90,\"resets_at\":$((now + 4830))}}")"
 assert "traffic light: >=85% renders in the crit colour" $'\e\\[38;2;210;15;57m90%' "$out"
 
+ctx() { printf '{"context_window":{"used_percentage":%s},"session_name":"s","model":{"display_name":"Opus"}}' "$1" \
+  | COLUMNS=200 bash "$SL"; }
+assert "context 39%: green" $'\e\\[38;2;64;160;43m39%' "$(ctx 39)"
+assert "context 40%: yellow" $'\e\\[38;2;223;142;29m40%' "$(ctx 40)"
+assert "context 85%: red" $'\e\\[38;2;210;15;57m85%' "$(ctx 85)"
+out="$(run "{\"five_hour\":{\"used_percentage\":45,\"resets_at\":$((now + 4830))}}")"
+assert "5h window 45%: still green" $'\e\\[38;2;64;160;43m45%' "$out"
+out="$(run "{\"five_hour\":{\"used_percentage\":60,\"resets_at\":$((now + 4830))}}")"
+assert "5h window 60%: yellow" $'\e\\[38;2;223;142;29m60%' "$out"
+
 # --- per-session cache for claude-card.sh (CLAUDE_STATUS_CACHE_DIR) ---
 tmp="$(mktemp -d)"
 trap 'chmod -R u+w "$tmp"; rm -rf "$tmp"' EXIT
