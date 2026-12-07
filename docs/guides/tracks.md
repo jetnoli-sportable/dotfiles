@@ -4,7 +4,7 @@ status: current
 tile: Put a task on the Lane or Fix track, so a plan runs to Jet's review with no restart release.
 group: skills
 kind: guide
-updated: 2026-12-02
+updated: 2026-12-05
 ---
 
 ## Overview
@@ -91,8 +91,11 @@ itself with `wb set`. The full flow, including the manual removal of a stale run
 marker, is in [wb-continue](wb-continue.html).
 
 **Records and permissions.** The lane writes its own records with `wb append`
-(`## Built`, `## Findings`, `## Merge order`); the formats are in the `/track`
-skill's `SKILL.md`. The execution summary generator is
+(`## Built`, `## Findings`, `## Merge order`). The formats of every record,
+defaults, follow-ups and `summary/prs.json` included, are in the `/track`
+skill's `references/records.md`. The skill's `SKILL.md` lists each record with
+the moment it is written and points there, so a stage that writes no record
+loads less text. The execution summary generator is
 `claude/.claude/skills/track/scripts/execution-summary.py`. It reads the task file and its dossier,
 makes no network call, and writes `execution-summary.html` into the dossier.
 Claude Code allows plain commit, push and draft PR creation

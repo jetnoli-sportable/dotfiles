@@ -4,7 +4,7 @@ status: current
 tile: Route something being discussed right now to a live session, a fresh one, or a helper agent in this very window — without retyping context by hand.
 group: workflow
 kind: guide
-updated: 2026-07-19
+updated: 2026-12-05
 ---
 
 `/handoff` takes something being discussed in the current conversation and
@@ -61,6 +61,57 @@ dry-run findings for the mechanical reasoning).
 when, not doing, and each claim marked checked or assumed with its date. The
 routed worker's first session confirms the blank or assumed fields one question
 at a time. See [wb-guide](wb-guide.html), "Dossier layout".
+
+## Why the skill works the way it does
+
+**Why `wb new --planned` is safe when a bare `wb new` is not.** The plan's key
+technical decision "Responsibility split"
+(`docs/plans/2026-07-11-001-feat-handoff-v1-plan.md`) explains the hazard. If
+the skill ran a bare `wb new <repo> <slug>` (no `--agent`, no `--planned`) or
+`cmd_new`, the session would already exist by the time `handoff.sh` runs its
+own `wb new --agent` moments later. `cmd_new`'s `is_new` check would see it as
+existing, so the step that types `claude` into the agent pane would never run.
+The boot poller would then wait forever for a process that was never started.
+`--planned` returns before it touches a worktree or a tmux session (see its
+header comment in `wb.sh`), so it cannot trip that hazard. It creates the file
+from `~/code/tasks/TEMPLATE.md`, fills `status: planned` on purpose rather than
+`doing`, and never stamps `worktree:` because no worktree exists yet.
+
+**Why the path comes from the sanitized slug.** Every real consumer of the task
+path (`wb_seed_task`, `cmd_new`, `cmd_pause`, the board) builds it from the
+slug after `wb_sanitize`. Branch-shaped slugs such as `feat/foo-bar` contain a
+`/`, so the raw slug and the sanitized slug name two different files. If the
+skill wrote to the raw path, it would fill one file with context while
+`wb new --agent` seeded a blank one and the worker read that. Nothing would
+report the mismatch. Sourcing `wb.sh` to call its own helpers keeps the path in
+step with them. Sourcing is safe because the CLI dispatch at the end of
+`wb.sh` only fires when the file is executed, the same property
+`scripts/.config/scripts/tmux/tests/wb-resume.test.sh` and `handoff.sh` rely
+on.
+
+**Why context goes through `wb append`.** The verb is append-only by
+construction. It can only add a new record and never changes a byte of
+`## Plan`, the decision files or existing follow-ups, so "never overwrite"
+holds because of the verb rather than because the agent remembers it.
+
+**Why the opening ask defaults to an align check.** A buffer opened before the
+ground is understood comes out mis-shaped. An align check costs the routed
+worker little, and it can skip shapes that don't apply. A session that starts
+asking questions one at a time in chat costs the requester more. The check is
+dropped when nothing is left to decide, because a buffer with no real questions
+is worse than none (`/decide` keeps a single or trivial question in chat).
+
+**Why the skill rarely asks.** It runs in a low-ceremony personal workflow
+biased toward auto mode, so it asks a clarifying question only when the repo or
+the piece being routed is genuinely ambiguous.
+
+**Where the bootstrap-gap follow-up comes from.** `handoff.sh`'s R11 warning
+(`handoff_append_followup`) writes its follow-up as a file in the task's
+`open-items/`, so the warning survives past the scrollback.
+
+**Why `handoff.sh` messages carry source references.** A trailing reference
+such as `(see wb_bootstrap, wb.sh:142-171)` is for whoever debugs
+`handoff.sh`. It is not meant for the user, so the skill may drop it.
 
 ## Pane mode — removed 2026-09-14
 
