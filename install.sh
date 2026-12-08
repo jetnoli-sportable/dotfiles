@@ -7,6 +7,8 @@ cd "$(dirname "$0")"
 command -v stow >/dev/null || sudo apt install -y stow
 # The clipboard for tmux and nvim (scripts/.config/scripts/tmux/clipboard.sh).
 command -v xclip >/dev/null || sudo apt install -y xclip
+# wb-picker-grouping.test.sh checks the picker under both mawk and gawk.
+command -v gawk >/dev/null || sudo apt install -y gawk
 # Inline images in nvim (snacks.nvim): ImageMagick converts, rsvg-convert
 # renders SVG for it (imagemagick/.config/ImageMagick/delegates.xml).
 command -v convert >/dev/null && command -v rsvg-convert >/dev/null || \

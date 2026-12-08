@@ -1,0 +1,26 @@
+# This file replaces stow's built-in ignore list, so the first block copies
+# that list (GNU Stow 2.3.1, the __DATA__ section of Stow.pm).
+
+RCS
+.+,v
+
+CVS
+\.\#.+       # CVS conflict files / emacs lock files
+\.cvsignore
+
+\.svn
+_darcs
+\.hg
+
+\.git
+\.gitignore
+
+.+~          # emacs backup files
+\#.*\#       # emacs autosave files
+
+^/README.*
+^/LICENSE.*
+^/COPYING
+
+# Python bytecode caches: .gitignore skips them, but stow doesn't read it.
+__pycache__

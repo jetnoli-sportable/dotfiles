@@ -18,6 +18,12 @@
 # Run: bash scripts/.config/scripts/tmux/tests/wb-picker-grouping.test.sh
 set -uo pipefail
 
+# The suite compares mawk against gawk and counts characters with gawk.
+if ! command -v gawk >/dev/null; then
+  echo "SKIP - gawk is not installed (sudo apt install gawk; install.sh does it)"
+  exit 0
+fi
+
 WB="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/wb.sh"
 FIXTURE_BIN="$(mktemp -d -t wb-pg-bin.XXXXXX)"
 MAWK_BIN="$(mktemp -d -t wb-pg-mawk.XXXXXX)"
