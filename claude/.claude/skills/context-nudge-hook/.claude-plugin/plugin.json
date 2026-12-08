@@ -1,6 +1,6 @@
 {
   "name": "context-nudge-hook",
-  "description": "Context hand-off nudge: once context passes 40%, a PostToolUse hook tells the model to finish the unit, commit and /wb-continue, and a Stop hook shows Jet the same notice once. Hooks only; logic lives in ~/.config/scripts/tmux/context-nudge-hook.sh.",
+  "description": "Context hand-off nudge: once context passes 300k tokens (CLAUDE_CONTEXT_NUDGE_TOKENS) or 85% of the auto-compact window, a PostToolUse hook tells the model to finish the unit, commit and /wb-continue, and a Stop hook shows Jet the same notice once. Hooks only; logic lives in ~/.config/scripts/tmux/context-nudge-hook.sh.",
   "author": {
     "name": "jetnoli-sportable"
   }
