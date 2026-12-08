@@ -27,6 +27,8 @@ set -euo pipefail
 payload="$(cat)"
 
 pct=$(jq -r '.context_window.used_percentage // 0' <<<"$payload")
+tokens=$(jq -r '.context_window.total_input_tokens // 0 | floor' <<<"$payload" 2>/dev/null) || tokens=0
+[[ "$tokens" =~ ^[0-9]+$ ]] || tokens=0
 session=$(jq -r '.session_name // "session"' <<<"$payload")
 model=$(jq -r '.model.display_name // .model.id // "?"' <<<"$payload")
 effort=$(jq -r '.effort.level // empty' <<<"$payload")
@@ -36,15 +38,21 @@ read -r h5_pct h5_reset < <(jq -r '.rate_limits.five_hour // empty
 read -r wk_pct wk_reset < <(jq -r '.rate_limits.seven_day // empty
   | "\((.used_percentage // empty) + 0.5 | floor) \(.resets_at // "")"' <<<"$payload") || true
 
-# traffic-light thresholds: the plan-usage windows warn at 60%; context warns
-# at 40%, the point to finish the unit and hand off (context-nudge-hook.sh)
+# traffic-light thresholds: the plan-usage windows warn at 60%. Context warns
+# at the hand-off point, a token count (CLAUDE_CONTEXT_NUDGE_TOKENS, default
+# 300000, the same as context-nudge-hook.sh), and goes red at 85% of the
+# auto-compact window that used_percentage counts against since 2.1.336
 traffic() { # <pct 0-100> [warn=60]
   if   [ "$1" -ge 85 ]; then printf '\e[38;2;210;15;57m'   # crit (Catppuccin red)
   elif [ "$1" -ge "${2:-60}" ]; then printf '\e[38;2;223;142;29m'  # warn (Catppuccin yellow)
   else                             printf '\e[38;2;64;160;43m'   # ok   (Catppuccin green)
   fi
 }
-ctx_color=$(traffic "$pct" 40)
+nudge_tokens="${CLAUDE_CONTEXT_NUDGE_TOKENS:-300000}"
+[[ "$nudge_tokens" =~ ^[0-9]+$ ]] || nudge_tokens=300000
+# warn=0 makes anything under 85% yellow; warn=101 keeps it green
+if [ "$tokens" -ge "$nudge_tokens" ]; then ctx_color=$(traffic "$pct" 0)
+else ctx_color=$(traffic "$pct" 101); fi
 reset=$'\e[0m'
 dim=$'\e[2m'
 accent=$'\e[38;2;136;57;239m'  # Catppuccin mauve
@@ -93,7 +101,8 @@ write_cache() {
   # line 1 the session id, line 2 the cache record
   { read -r sid && read -r json; } < <(jq -r --argjson ts "$ts" '(.session_id // ""),
       ({session_id, model: (.model.display_name // .model.id), cost_usd: .cost.total_cost_usd,
-        context_pct: .context_window.used_percentage, ts: $ts} | tojson)' <<<"$payload")
+        context_pct: .context_window.used_percentage,
+        context_tokens: .context_window.total_input_tokens, ts: $ts} | tojson)' <<<"$payload")
   [[ "$sid" =~ ^[A-Za-z0-9-]+$ ]] && [ -n "$json" ] || return 0
   dir="${CLAUDE_STATUS_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/claude-status}"
   [ -d "$dir" ] || mkdir -p "$dir" || return 0
