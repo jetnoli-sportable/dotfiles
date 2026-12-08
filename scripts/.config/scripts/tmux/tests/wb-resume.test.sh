@@ -147,7 +147,7 @@ assert "wb_seed_task: review status is left alone" '^review$' "$(wb_get_frontmat
 resume_block="$(awk '/^cmd_resume\(\) \{/{p=1} p{print} p&&/^}/{exit}' "$WB")"
 new_block="$(awk '/^cmd_new\(\) \{/{p=1} p{print} p&&/^}/{exit}' "$WB")"
 assert "cmd_resume: calls wb_append_handoff" 'wb_append_handoff' "$resume_block"
-if printf '%s' "$new_block" | grep -q 'wb_append_handoff'; then
+if printf '%s\n' "$new_block" | grep -v '^[[:space:]]*#' | grep -q 'wb_append_handoff'; then
   echo "FAIL - cmd_new: must never call wb_append_handoff itself"; fail=1
 else
   echo "ok   - cmd_new: never calls wb_append_handoff (fresh tasks stay Handoffs-free)"

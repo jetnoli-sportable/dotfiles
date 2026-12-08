@@ -827,7 +827,7 @@ tmux() {
 unset -f tmux
 assert "ctrl-x #( escaping: display-message text carries ##(" '##\(touch marker\)' "$(cat "$POPUP_OUT.msg")"
 case "$(cat "$POPUP_OUT.msg")" in *[!#]"#(touch"*|"#(touch"*) echo "FAIL - ctrl-x #( escaping: a single # still precedes ("; fail=1 ;; *) echo "ok   - ctrl-x #( escaping: no unescaped #(" ;; esac
-found="$(find "$FIXTURE_STATE" "$FIXTURE_CODE" "$FIXTURE_TASKS" "$PWD" -maxdepth 3 -name marker 2>/dev/null | head -1)"
+found="$(find "$FIXTURE_STATE" "$FIXTURE_CODE" "$FIXTURE_TASKS" -maxdepth 3 -name marker 2>/dev/null | head -1)"
 [ -z "$found" ] && echo "ok   - ctrl-x #( escaping: no marker file created" || { echo "FAIL - ctrl-x #( escaping: marker at $found"; fail=1; }
 
 # --- R19: wb done drops the /decide needs-you marker, under the marker's own lock

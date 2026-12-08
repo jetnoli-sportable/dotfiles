@@ -86,7 +86,7 @@ if rule_matches 'terraform apply *' 'terraform apply' && rule_matches 'env * ter
 else bad "matcher self-check"; fi
 
 # The rules this file carried before the deny list must survive edits to it.
-if jq -e '.permissions.allow | index("Read(/home/jetnoli/code/tasks/**)")' "$SETTINGS" >/dev/null; then
+if jq -e '.permissions.allow | index("Read(~/code/tasks/**)")' "$SETTINGS" >/dev/null; then
   ok "allow keeps the task-store Read rule"
 else bad "allow lost the task-store Read rule"; fi
 # Every hook registration, old and new: a typo in a matcher or path would
