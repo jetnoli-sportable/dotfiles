@@ -18,12 +18,6 @@
 # Run: bash scripts/.config/scripts/tmux/tests/wb-picker-grouping.test.sh
 set -uo pipefail
 
-# The suite compares mawk against gawk and counts characters with gawk.
-if ! command -v gawk >/dev/null; then
-  echo "SKIP - gawk is not installed (sudo apt install gawk; install.sh does it)"
-  exit 0
-fi
-
 WB="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/wb.sh"
 FIXTURE_BIN="$(mktemp -d -t wb-pg-bin.XXXXXX)"
 MAWK_BIN="$(mktemp -d -t wb-pg-mawk.XXXXXX)"
@@ -41,7 +35,12 @@ chmod +x "$FIXTURE_BIN/tmux"
 # One directory per awk, each holding just an `awk` symlink: prepending it to
 # PATH makes wb.sh's bare `awk` resolve to that implementation.
 ln -s "$(command -v mawk)" "$MAWK_BIN/awk"
-ln -s "$(command -v gawk)" "$GAWK_BIN/awk"
+AWKS=(mawk)
+if command -v gawk >/dev/null; then
+  ln -s "$(command -v gawk)" "$GAWK_BIN/awk"; AWKS+=(gawk)
+else
+  echo "SKIP - gawk is not installed, so gawk cases skip (sudo apt install gawk; install.sh does it)"
+fi
 PATH="$FIXTURE_BIN:$PATH"
 
 cleanup() {
@@ -93,9 +92,8 @@ restore_orig_panes() { eval "$ORIG_PANES"; }
 restore_orig_urgency() { eval "$ORIG_URGENCY"; }
 
 strip_ansi() { sed -E 's/\x1b\[[0-9;]*m//g'; }
-# Character count of each line, measured in a UTF-8 locale by gawk (the only
-# awk here that can count characters) — independent of the code under test.
-char_len() { LC_ALL=en_US.UTF-8 gawk '{ print length($0) }'; }
+# Character count of each line, measured by perl — independent of the awk under test.
+char_len() { perl -CSD -ne 'chomp; print length($_), "\n"'; }
 valid_utf8() { iconv -f UTF-8 -t UTF-8 >/dev/null 2>&1; }
 
 # ============================================================================
@@ -129,7 +127,7 @@ ascii_expected='^[[33malpha           ^[[0m  ^[[33ma short name                 
 ^[[90m                ^[[0m  ^[[90m   > pane task                                   ^[[0m  feat/x            
 ^[[36mbeta            ^[[0m  ^[[36m   |- child name                                 ^[[0m  b             2h  
 ^[[32mgamma           ^[[0m  ^[[32m ~ sibling name                                  ^[[0m  b             -   '
-for awkname in mawk gawk; do
+for awkname in "${AWKS[@]}"; do
   bindir="$MAWK_BIN"; [ "$awkname" = gawk ] && bindir="$GAWK_BIN"
   got="$(printf '%s\n' "${ascii_rows[@]}" | PATH="$bindir:$PATH" wb_format_for_display | cut -f1 | cat -v)"
   assert_eq "U1 ascii rows render byte-identical to the pinned layout ($awkname)" "$ascii_expected" "$got"
@@ -143,7 +141,7 @@ keep=$((NW - 3))
 for glyph in "·" "—" "é"; do
   for p in $((keep - 2)) $((keep - 1)) "$keep" $((keep + 1)) $((keep + 2)); do
     name="$(printf 'a%.0s' $(seq 1 $((p - 1))))${glyph}bbbbbbbbbbbbbbbb"
-    for awkname in mawk gawk; do
+    for awkname in "${AWKS[@]}"; do
       bindir="$MAWK_BIN"; [ "$awkname" = gawk ] && bindir="$GAWK_BIN"
       line="$(fmt_under "$bindir" "$name")"
       if printf '%s\n' "$line" | valid_utf8 && ! printf '%s' "$line" | /usr/bin/grep -q $'\xef\xbf\xbd'; then
@@ -162,7 +160,7 @@ ascii_line="$(fmt_under "$MAWK_BIN" "abcdefghijklmnopqrstuvwxyz0123456789" '[bra
 ascii_w="$(printf '%s\n' "$ascii_line" | char_len)"
 mb_long="/verify-behaviour · checks.md norm and watcher, plus a tail"   # > NAME width, "·" mid-name
 mb_short="caf— au lait"                                      # < NAME width, has "—"
-for awkname in mawk gawk; do
+for awkname in "${AWKS[@]}"; do
   bindir="$MAWK_BIN"; [ "$awkname" = gawk ] && bindir="$GAWK_BIN"
   for n in "$mb_long" "$mb_short" "résumé review"; do
     w="$(fmt_under "$bindir" "$n" '[branch-x]' | strip_ansi | char_len)"
@@ -172,21 +170,23 @@ done
 
 # --- a long name's truncated cell ends in "..." and keeps whole characters --
 # NAME cell = characters WB_COL_REPO+3 .. +NW of the plain line
-cell="$(fmt_under "$MAWK_BIN" "$mb_long" | strip_ansi | LC_ALL=en_US.UTF-8 gawk -v a=$((WB_COL_REPO + 3)) -v w="$NW" '{ print substr($0, a, w) }')"
+cell="$(fmt_under "$MAWK_BIN" "$mb_long" | strip_ansi | perl -CSD -ne 'chomp; print substr($_, '"$((WB_COL_REPO + 2))"', '"$NW"'), "\n"')"
 assert "U1 truncated multi-byte name keeps the ASCII ... suffix" '\.\.\.$' "$cell"
 
 # --- both awks produce identical output on the same multi-byte input --------
 multi_in=$'alpha\t/verify-behaviour · checks.md norm and watcher\t[feat/ünïcode-branch-name]\t2\t* working\ts:0.0\ts\t/r\ttask\t1\t\t\t0\nbeta\tcafé — au lait\t[b]\t1\t+ finished\ts:0.0\ts\t/r\ttask\t1\t\tc1\t0'
 mawk_out="$(printf '%s\n' "$multi_in" | PATH="$MAWK_BIN:$PATH" wb_format_for_display | cat -v)"
-gawk_out="$(printf '%s\n' "$multi_in" | PATH="$GAWK_BIN:$PATH" wb_format_for_display | cat -v)"
-assert_eq "U1 mawk and gawk render multi-byte rows identically" "$gawk_out" "$mawk_out"
-# ... and gawk under a UTF-8 locale must not change anything either (the
-# formatter forces byte semantics itself, KTD10).
-utf_out="$(printf '%s\n' "$multi_in" | PATH="$GAWK_BIN:$PATH" LC_ALL=en_US.UTF-8 wb_format_for_display | cat -v)"
-assert_eq "U1 gawk in a UTF-8 locale renders the same (formatter forces byte mode)" "$gawk_out" "$utf_out"
+if [ "${#AWKS[@]}" -gt 1 ]; then
+  gawk_out="$(printf '%s\n' "$multi_in" | PATH="$GAWK_BIN:$PATH" wb_format_for_display | cat -v)"
+  assert_eq "U1 mawk and gawk render multi-byte rows identically" "$gawk_out" "$mawk_out"
+  # ... and gawk under a UTF-8 locale must not change anything either (the
+  # formatter forces byte semantics itself, KTD10).
+  utf_out="$(printf '%s\n' "$multi_in" | PATH="$GAWK_BIN:$PATH" LC_ALL=en_US.UTF-8 wb_format_for_display | cat -v)"
+  assert_eq "U1 gawk in a UTF-8 locale renders the same (formatter forces byte mode)" "$gawk_out" "$utf_out"
+else echo "SKIP - U1 mawk vs gawk multi-byte comparison (no gawk)"; fi
 
 # --- padtail: "..." + the last (w-3) characters, whole characters only ------
-for awkname in mawk gawk; do
+for awkname in "${AWKS[@]}"; do
   bindir="$MAWK_BIN"; [ "$awkname" = gawk ] && bindir="$GAWK_BIN"
   tails="$(PATH="$bindir:$PATH" LC_ALL=C awk "$_WB_AWK_TEXT"'
     BEGIN { printf "[%s]\n[%s]\n[%s]\n", padtail("feat/a-rather-long-branch", 12), padtail("short", 12), padtail("feat/ünï·codé-long", 12) }')"
@@ -544,7 +544,7 @@ $(u4row alpha 'kid-pane' '[b]' 2 '* working' s2 agent a1)
 $(u4row beta 'next' '[b]' 0 '! needs you' s3)
 $(u4row beta 'after' '[b]' 1 'o done' s4)"
 snap="$FIXTURE/sep.snap"; rm -f "$snap" "$snap".*
-for awkname in mawk gawk; do
+for awkname in "${AWKS[@]}"; do
   bindir="$MAWK_BIN"; [ "$awkname" = gawk ] && bindir="$GAWK_BIN"
   out="$(printf '%s\n' "$rows" | WB_PICKER_SESSION=s2 PATH="$bindir:$PATH" wb_format_for_display "$snap")"
   assert_eq "U4 separator ($awkname): six rows, the line fourth" "mine kid kid-pane sep next after" \
@@ -574,7 +574,7 @@ $(u4row alpha 'a-kid-pane' '[b]' 1 '+ finished' s4 agent a1)
 $(u4row alpha 'a2' '[b]' 1 '+ finished' s5)
 $(u4row beta 'b1' '[b]' 1 '+ finished' s6)
 $(u4row beta 'b2' '[b]' 1 '+ finished' s7)"
-for awkname in mawk gawk; do
+for awkname in "${AWKS[@]}"; do
   bindir="$MAWK_BIN"; [ "$awkname" = gawk ] && bindir="$GAWK_BIN"
   assert_eq "U4 repo once ($awkname): named on a group's first row and on a child in another repo, blank otherwise" \
     "alpha beta - alpha - - beta -" "$(printf '%s\n' "$rows" | PATH="$bindir:$PATH" wb_format_for_display | repos)"
@@ -755,13 +755,15 @@ rm -f "$snap"
 mixed="$rows
 $(u4row 'a-very-long-repo-name' 'caf— · résumé review of a very long task name that is cut somewhere past the width' '[feat/ünï·codé-a-very-long-branch]' 1 'o done' s6 task c1 $((now - 4000)))
 $(u4row alpha 'dn' '[b]' 0 '~ review 3d' '' task '' $((now - 90000)))"
-for awkname in mawk gawk; do
+for awkname in "${AWKS[@]}"; do
   bindir="$MAWK_BIN"; [ "$awkname" = gawk ] && bindir="$GAWK_BIN"
   rm -f "$snap"
   eval "out_$awkname=\"\$(printf '%s\n' \"\$mixed\" | PATH=\"$bindir:\$PATH\" WB_PICKER_SESSION=s1 wb_format_for_display \"\$snap\" | cat -v)\"; snap_$awkname=\"\$(cat \"\$snap\")\""
 done
-assert_eq "U4 mawk and gawk render the display identically" "$out_gawk" "$out_mawk"
-assert_eq "U4 mawk and gawk write the same snapshot" "$snap_gawk" "$snap_mawk"
+if [ "${#AWKS[@]}" -gt 1 ]; then
+  assert_eq "U4 mawk and gawk render the display identically" "$out_gawk" "$out_mawk"
+  assert_eq "U4 mawk and gawk write the same snapshot" "$snap_gawk" "$snap_mawk"
+else echo "SKIP - U4 mawk vs gawk display comparison (no gawk)"; fi
 assert "U4 multi-byte name row is still valid UTF-8 under mawk" '^0$' "$(printf '%s\n' "$mixed" | PATH="$MAWK_BIN:$PATH" wb_format_for_display | cut -f1 | iconv -f UTF-8 -t UTF-8 >/dev/null 2>&1; echo $?)"
 rm -f "$snap"
 
