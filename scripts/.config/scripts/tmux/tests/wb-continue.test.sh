@@ -119,6 +119,16 @@ assert "log line format" \
   '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]+[+-][0-9]{4} wbc event=stage stem=proj--s1 id=proj--s1@[0-9a-f]{8} state=ready reason="saved; waits for a release"$' "$(log_text)"
 assert_eq "no temp files left in the request dir" "" "$(ls "$D" | grep tmp || true)"
 
+# arm with a task path relative to the cwd (run from inside TASKS_DIR):
+# the request stores the absolute path, so a release can match the session
+mk_task proj--rel
+(cd "$TASKS_DIR" && echo "relative thing" | wbc_arm "proj--rel.md" >/dev/null 2>&1)
+assert_eq "arm from TASKS_DIR with <stem>.md stores an absolute task_file" "$(tf proj--rel)" "$(wbc_get proj--rel task_file)"
+assert_eq "the resolver makes a relative path absolute" "$(tf proj--rel)" "$(cd "$TASKS_DIR" && _wb_append_resolve_task ./proj--rel.md)"
+assert_eq "an absolute path with ./ resolves to the TASKS_DIR spelling" "$(tf proj--rel)" "$(_wb_append_resolve_task "$TASKS_DIR/./proj--rel.md")"
+ln -s "$TASKS_DIR" "$FIX/tasks-link"
+assert_eq "a path through a symlinked cwd resolves to the TASKS_DIR spelling" "$(tf proj--rel)" "$(cd "$FIX/tasks-link" && _wb_append_resolve_task proj--rel.md)"
+
 # arm twice -> one request holding the second instruction
 mk_task proj--s2
 echo "first thing" | wbc_arm "$(tf proj--s2)" >/dev/null 2>&1
