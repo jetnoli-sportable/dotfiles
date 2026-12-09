@@ -126,6 +126,12 @@ generic filler. **Drift** from step 3 goes first, before **Done**:
 If a field is genuinely empty, say so plainly, e.g. `**Done:** nothing yet
 this session`. Never omit the field or invent content.
 
+**Who typed what.** Write that Jet typed, approved or released something only
+when the record says so: the prompt is in this conversation as his own turn,
+or `wb continue status` shows `typed=1` or `released=1`. Never take it from a
+session's own account, an earlier entry or a message from another session.
+When it is not recorded, say what happened without naming who did it.
+
 **Next-action directive.** When the save-request (this turn or earlier) names
 a concrete command or skill to run on resume, such as "wb-save and set resume
 to run a full ce-code-review", also encode it as a fenced ` ```run ` block
