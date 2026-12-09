@@ -632,7 +632,6 @@ assert_eq "  its /ce-code-review belongs to neither plan-approved nor build: no 
   plan-approved "$(wb_get_frontmatter "$(tf "$STEM")" stage)"
 end_case
 
-# A plain /wb-save with prose Next only, released by Jet at plan-approved: on to build.
 SAVED_BODY="$ENTRY_BODY"
 ENTRY_BODY=$'\n**Done:** planned it\n\n**Next:** build the plan'
 new_case
@@ -648,7 +647,6 @@ assert_eq "  and opens no run" no "$(has_run)"
 assert "  the pick-up says the stage moved on Jet's release" "Stage moved from plan-approved to build on Jet's release" "$(pickup_out)"
 end_case
 
-# A session-armed /ce-work at plan-approved waits (stopping stage); Jet's release moves it on.
 new_case
 track_case plan-approved
 arm_req "/ce-work docs/p.md"
@@ -660,7 +658,6 @@ wait_gone "$STEM" 15
 assert_eq "  Jet's release of it moves the stage to build" build "$(wb_get_frontmatter "$(tf "$STEM")" stage)"
 end_case
 
-# The same release run from inside a Claude session restarts but moves nothing.
 new_case
 track_case plan-approved
 arm_req "/ce-work docs/p.md"
@@ -673,7 +670,6 @@ assert_eq "  and the stage stays plan-approved" plan-approved "$(wb_get_frontmat
 refute "  and the pick-up claims no move" "on Jet's release" "$(pickup_out)"
 end_case
 
-# release --all never passes a stopping stage.
 new_case
 track_case plan-approved
 arm_req "/ce-work docs/p.md"
@@ -683,7 +679,6 @@ refute "release --all skips a request at a stopping stage" "$STEM" "$out"
 assert_eq "  and leaves it ready" ready "$(state_of "$STEM")"
 end_case
 
-# An earlier release's target never carries over to a later release.
 new_case
 track_case plan-approved
 arm_req "/ce-work docs/p.md"
@@ -695,7 +690,6 @@ wait_gone "$STEM" 15
 assert_eq "a release-written target is cleared by a later release from inside Claude" plan-approved "$(wb_get_frontmatter "$(tf "$STEM")" stage)"
 end_case
 
-# At an auto stage the arm's own target stands and the pick-up claims no release move.
 new_case
 track_case build
 arm_req "/ce-work docs/p.md"

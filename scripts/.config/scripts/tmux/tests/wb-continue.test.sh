@@ -361,10 +361,8 @@ assert_eq "typed /ce-work on a lane at plan-approved: armed, target build" "arme
 { tr_assistant claude-opus-5-5; tr_user human "$(typed_prompt 'go on with the next part')"; } > "$T"
 mk_tracked proj--k16 lane build
 assert_eq "typed free text on a lane at build: armed as before, no target" "armed " "$(lane proj--k16 'ignored') $(wbc_get proj--k16 stage)"
-# stacked <wbc-origin> <typed text> <inner command> <inner args> [promptId of the wbc line] — the
-# shape Claude Code writes for /wb-continue /<skill> …: a /wb-continue line (human origin, no
-# turnOrigin, args without the inner command, the full input in stackedOriginalInput) and the
-# expanded inner command, the turn's opener, sharing its promptId.
+# stacked <wbc-origin> <typed text> <inner command> <inner args> [promptId of the wbc line]:
+# the two lines a typed /wb-continue /<skill> writes (see _wbc_typed_stacked).
 stacked() {
   jq -nc --arg k "$1" --arg in "$2" --arg a "$4" --arg p "${5:-p1}" '{type:"user",promptId:$p,origin:{kind:$k},stackedOriginalInput:$in,
     message:{content:("<command-message>wb-continue</command-message>\n<command-name>/wb-continue</command-name>\n<command-args>" + $a + "</command-args>")}}'
