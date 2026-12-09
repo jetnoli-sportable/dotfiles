@@ -242,11 +242,17 @@ def load_json_record(dossier, rel, unread, check=None):
 def verify_shape_error(v):
     if not isinstance(v, dict):
         return "not an object"
-    steps = (v.get("walkthrough") or {}).get("steps", [])
+    walk, run = v.get("walkthrough") or {}, v.get("run") or {}
+    if not isinstance(walk, dict):
+        return "walkthrough is not an object"
+    if not isinstance(run, dict):
+        return "run is not an object"
+    steps = walk.get("steps", [])
     if not isinstance(steps, list) or not all(isinstance(s, dict) and _str(s.get("id")) for s in steps):
         return "walkthrough.steps must be a list of {id, title}"
-    if not isinstance((v.get("run") or {}).get("steps", {}), dict):
-        return "run.steps is not an object"
+    run_steps = run.get("steps", {})
+    if not (isinstance(run_steps, dict) and all(isinstance(s, dict) for s in run_steps.values())):
+        return "run.steps must be an object of step objects"
     return None
 
 
@@ -364,9 +370,9 @@ let closed;try{closed=localStorage.getItem(KEY)}catch(e){}
 if(closed==='1'||(closed===null&&narrow()))root.classList.add('closed');
 const toggle=()=>{root.classList.toggle('closed');try{localStorage.setItem(KEY,root.classList.contains('closed')?'1':'0')}catch(e){}};
 document.querySelectorAll('.tog').forEach(b=>b.addEventListener('click',toggle));
-document.querySelectorAll('aside a').forEach(a=>a.addEventListener('click',()=>{
+document.querySelectorAll('aside a, a.step').forEach(a=>a.addEventListener('click',()=>{
   const t=document.querySelector(a.getAttribute('href'));if(t&&t.tagName==='DETAILS')t.open=true;
-  if(narrow())root.classList.add('closed');}));
+  if(a.closest('aside')&&narrow())root.classList.add('closed');}));
 const ok=window.marked&&window.DOMPurify;
 document.querySelectorAll('[data-md]').forEach(el=>{
   const src=el.textContent;

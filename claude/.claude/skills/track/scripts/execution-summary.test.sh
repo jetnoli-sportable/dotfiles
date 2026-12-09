@@ -91,6 +91,7 @@ has "two repos in the legend with their bases" "dotfiles" "into development" "wi
 has "repos get distinct colours" 'class="step r0"' 'class="step r1"'
 has "PRs counted across repos" "PRs across 2 repos"
 
+has "merge-order steps open their card" "querySelectorAll('aside a, a.step')"
 has "diagram section" 'id="how"' "How a stage hands off" "Each stage **arms** the next." '<pre class="mermaid">flowchart TB' "mermaid/10.9.1/mermaid.min.js" "if(window.mermaid)" "securityLevel:'strict'"
 before "diagrams follow the merge order" 'id="order"' 'id="how"'
 
@@ -178,6 +179,17 @@ run
 has "malformed line is listed" "Could not read" "this line is not a finding"
 has "other findings still render" "Arm path ignores a missing definition" "Brake counts a typed arm twice"
 before "malformed line sits under Could not read" "Could not read</h2>" "this line is not a finding"
+
+n=0
+for shape in '{"walkthrough": ["x"]}' '{"run": [1]}' '{"run": {"steps": {"S1": "passed"}}}'; do
+  n=$((n + 1))
+  fresh "badverify$n"
+  printf '%s' "$shape" >"$WORK/badverify$n/dossiers/summary-task/verify/verify.json"
+  run
+  [ "$RC" = 0 ] && pass "bad verify.json exits 0 ($shape)" || fail "bad verify.json exits 0 ($shape, rc=$RC)"
+  has "bad verify.json is listed ($shape)" "Could not read" "verify/verify.json"
+  lacks "no checks tile for bad verify.json ($shape)" "checks passed"
+done
 
 fresh noprs
 rm "$WORK/noprs/dossiers/summary-task/summary/prs.json"
