@@ -3465,10 +3465,18 @@ _wb_append_resolve_task() {
   if [ -f "$query" ]; then
     # Always absolute: callers store and compare this path (a `wb continue`
     # request's task_file against wb_session_task_file), and a path relative
-    # to whatever directory the caller ran from never matches.
+    # to whatever directory the caller ran from never matches. A file in
+    # TASKS_DIR comes back as "$TASKS_DIR/<name>", the spelling @task holds,
+    # however the caller reached it (a symlinked cwd, ./, //).
+    local base
+    base="$(basename -- "$query")"
+    if [ "$query" -ef "$TASKS_DIR/$base" ]; then
+      printf '%s/%s\n' "$TASKS_DIR" "$base"
+      return 0
+    fi
     case "$query" in
       /*) printf '%s\n' "$query" ;;
-      *) printf '%s/%s\n' "$(cd -- "$(dirname -- "$query")" && pwd)" "$(basename -- "$query")" ;;
+      *) printf '%s/%s\n' "$(cd -- "$(dirname -- "$query")" && pwd)" "$base" ;;
     esac
     return 0
   fi

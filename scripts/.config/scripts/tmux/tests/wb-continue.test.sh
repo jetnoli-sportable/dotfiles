@@ -125,6 +125,9 @@ mk_task proj--rel
 (cd "$TASKS_DIR" && echo "relative thing" | wbc_arm "proj--rel.md" >/dev/null 2>&1)
 assert_eq "arm from TASKS_DIR with <stem>.md stores an absolute task_file" "$(tf proj--rel)" "$(wbc_get proj--rel task_file)"
 assert_eq "the resolver makes a relative path absolute" "$(tf proj--rel)" "$(cd "$TASKS_DIR" && _wb_append_resolve_task ./proj--rel.md)"
+assert_eq "an absolute path with ./ resolves to the TASKS_DIR spelling" "$(tf proj--rel)" "$(_wb_append_resolve_task "$TASKS_DIR/./proj--rel.md")"
+ln -s "$TASKS_DIR" "$FIX/tasks-link"
+assert_eq "a path through a symlinked cwd resolves to the TASKS_DIR spelling" "$(tf proj--rel)" "$(cd "$FIX/tasks-link" && _wb_append_resolve_task proj--rel.md)"
 
 # arm twice -> one request holding the second instruction
 mk_task proj--s2
