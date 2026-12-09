@@ -667,7 +667,10 @@ echo pickup >"$FIX/claude-mode"
 wait_gone "$STEM" 15
 assert_eq "a release from inside a Claude session restarts it" 0 "$?"
 assert_eq "  and the stage stays plan-approved" plan-approved "$(wb_get_frontmatter "$(tf "$STEM")" stage)"
-refute "  and the pick-up claims no move" "on Jet's release" "$(pickup_out)"
+out="$(pickup_out)"
+assert "  the pick-up ran" "^Picked up the save" "$out"
+refute "  and the pick-up claims no move" "on Jet's release" "$out"
+refute "  nor that Jet released the restart" "Jet released the restart" "$out"
 end_case
 
 new_case
@@ -699,7 +702,9 @@ echo pickup >"$FIX/claude-mode"
 wbc_release "$(tf "$STEM")" >/dev/null 2>&1
 wait_gone "$STEM" 15
 assert_eq "  released by Jet: the stage stays build" build "$(wb_get_frontmatter "$(tf "$STEM")" stage)"
-refute "  and the pick-up claims no release move" "on Jet's release" "$(pickup_out)"
+out="$(pickup_out)"
+assert "  the pick-up ran" "^Picked up the save" "$out"
+refute "  and the pick-up claims no release move" "on Jet's release" "$out"
 end_case
 
 # a staged (ready) request: only the snapshot is recorded

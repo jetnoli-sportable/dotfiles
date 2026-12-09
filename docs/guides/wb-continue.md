@@ -112,7 +112,7 @@ the same command would target, and the pick-up moves `stage:` there and says
 command moves to the next stage. A command that neither the stopping stage nor
 the next one lists, such as a review at `plan-approved`, moves nothing, as for a
 typed arm. Three limits: a release run from inside a Claude session records
-nothing; releasing every task at once (<kbd>C</kbd>, `release --all`) skips a
+no stage and is not marked as yours, so the pick-up never says you released it; releasing every task at once (<kbd>C</kbd>, `release --all`) skips a
 request at a stopping stage; and a target an earlier release recorded is dropped
 before the next release, so a restart that failed never carries the approval
 forward. The release still opens no run. It relies on the tmux key and the

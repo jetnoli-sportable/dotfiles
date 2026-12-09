@@ -890,7 +890,12 @@ wbch_release_one() {
   esac
   local -a target_kv=()
   wbch_release_target "$stem"
-  wbc_set release "$stem" claimed "released by Jet" released=1 "${target_kv[@]}"
+  # Only a release run outside Claude is Jet's; the pick-up and /wb-save read released=1 as his.
+  if [ -z "${CLAUDE_CODE_SESSION_ID:-}" ]; then
+    wbc_set release "$stem" claimed "released by Jet" released=1 "${target_kv[@]}"
+  else
+    wbc_set release "$stem" claimed "released from a Claude session" released= "${target_kv[@]}"
+  fi
   _wbc_unlock "$stem"
   wbch_pane_reason ""
   self="$(readlink -f "$WBCH_SRC" 2>/dev/null)" || self="$WBCH_SRC"
