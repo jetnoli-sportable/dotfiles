@@ -55,7 +55,6 @@ before() {
   if [ -n "$a" ] && [ -n "$b" ] && [ "$a" -lt "$b" ]; then pass "$1"; else fail "$1 ($a, $b)"; fi
 }
 
-# count <substring>: how many times it appears in the page.
 count() { grep -oF -- "$1" "$PAGE" 2>/dev/null | wc -l | tr -d ' '; }
 
 fresh main
@@ -82,23 +81,19 @@ lacks "non-default decision is left out" "Not a default"
 has "page title names the task" "<title>Execution summary: Summary fixture task</title>"
 has "stage chip" '<span class="stage">summary</span>'
 
-# glance.json
 has "glance headline and needs" "Three draft PRs add **tracks**" 'id="needs"' "<b>Review</b>" "<b>Decide</b>" 'href="#needs"'
 has "glance short titles" "Track reader" "Stage fields"
 has "glance check chips" 'class="chip ok"' 'class="chip warn"' 'class="chip bad"' "tip test exit 0"
 has "glance gate on the merge strip" "Merge first; nothing depends on it."
 has "non-ok check notes on the card" "S2 left for Jet"
 
-# repos
 has "two repos in the legend with their bases" "dotfiles" "into development" "widgets" "into main"
 has "repos get distinct colours" 'class="step r0"' 'class="step r1"'
 has "PRs counted across repos" "PRs across 2 repos"
 
-# diagrams
 has "diagram section" 'id="how"' "How a stage hands off" "Each stage **arms** the next." '<pre class="mermaid">flowchart TB' "mermaid/10.9.1/mermaid.min.js" "if(window.mermaid)" "securityLevel:'strict'"
 before "diagrams follow the merge order" 'id="order"' 'id="how"'
 
-# diffs
 has "diff card" 'id="diffs"' "Track reader script" "#201" "+2" "−2" "The new reader, whole." '<span class="h">@@ -1,4 +1,4 @@</span>' '<span class="a">+echo new</span>' '<span class="d">-echo old</span>'
 lacks "diff drops git headers" "diff --git"
 lacks "diff drops index line" "index 1111111"
@@ -106,13 +101,11 @@ has "deleted line starting with -- stays in the diff" '<span class="d">--- a com
 has "diff spans joined without newlines" '</span><span class="a">+echo new</span><span class="a">+echo stage</span>'
 before "diffs follow the PRs" 'id="prs"' 'id="diffs"'
 
-# verification
 has "verification steps" "S1" "Run the track reader tests" "S2" "Open the page and read it" "1/2" "checks passed"
 has "agent ran S1" '<b>S1</b><span>Run the track reader tests</span><span class="who">agent</span>'
 has "Jet runs S2" '<b>S2</b><span>Open the page and read it</span><span class="who">Jet</span>'
 has "outcome chips" "passed" "not run"
 
-# follow-ups and notes
 has "parked follow-up shows its task" "Parked to their own task" "dotfiles--wb-brake-window"
 has "notes carried on the task" "Notes carried on this task" "Docs mention the old flag"
 [ "$(count "Summary page wants a short headline")" = 1 ] && pass "truncated note title shows once" || fail "truncated note title shows once ($(count "Summary page wants a short headline"))"

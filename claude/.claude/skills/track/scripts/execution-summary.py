@@ -493,7 +493,6 @@ def build_page(task_path):
         nav.append((sid, heading))
         return '<h2 id="%s">%s</h2>' % (sid, esc(heading))
 
-    # header and needs
     out.append('<header>%s<h1>%s</h1>%s</header>'
                % ('<span class="stage">%s</span>' % esc(stage.replace("-", " ")) if stage else "", esc(title),
                   md(glance["headline"], "lede") if glance.get("headline") else ""))
@@ -502,7 +501,6 @@ def build_page(task_path):
                         for n in glance["needs"])
         out.append('<section class="needs">%s<ol>%s</ol></section>' % (h2("needs", "Needs you"), items))
 
-    # tiles
     fixed = sum(1 for f in findings if f[0] != "parked")
     parked = sum(1 for f in findings if f[0] == "parked")
     named = [p for p in repos if p]
@@ -514,7 +512,6 @@ def build_page(task_path):
     out.append('<div class="tiles">%s</div>' % "".join(
         '<div class="tile"><b>%s</b><span>%s</span></div>' % (esc(a), esc(b)) for a, b in tiles))
 
-    # merge order
     if rows:
         steps = "".join(
             '<a class="step %s" href="#pr-%s"><span class="n">%d</span> <span class="r">%s #%s</span>'
@@ -538,7 +535,6 @@ def build_page(task_path):
         out.append(h2("order", "Merge order")
                    + none_recorded("no merge order in the task file and no summary/prs.json."))
 
-    # diagrams
     if glance.get("diagrams"):
         figs = "".join(
             '<figure class="dg"><figcaption><b>%s</b>%s</figcaption><pre class="mermaid">%s</pre></figure>'
@@ -546,7 +542,6 @@ def build_page(task_path):
             for dg in glance["diagrams"])
         out.append(h2("how", "How it works") + '<div class="diagrams">%s</div>' % figs)
 
-    # PRs
     if rows:
         cards = [] if prs is not None else ['<p class="muted">No summary/prs.json: state and descriptions unknown.</p>']
         for i, r in enumerate(rows, 1):
@@ -564,7 +559,6 @@ def build_page(task_path):
                    esc(r["title"]), link, esc(r["head"]), md(r["description"]) if r["description"] else ""))
         out.append(h2("prs", "PRs") + "".join(cards))
 
-    # diffs
     if diffs:
         diff_cards = []
         for i, (d, body) in enumerate(diffs):
@@ -576,7 +570,6 @@ def build_page(task_path):
                             '<p class="who">%s</p>' % esc(d["note"]) if d.get("note") else "", render_diff(body)))
         out.append(h2("diffs", "Diffs") + "".join(diff_cards))
 
-    # verification
     if wsteps:
         vs = []
         for s in wsteps:
@@ -587,14 +580,12 @@ def build_page(task_path):
                       % (esc(s["id"]), esc(s.get("title", "")), who, chip(OUTCOME_STATE.get(o, "todo"), o.replace("-", " "))))
         out.append(h2("verify", "Verification") + '<div class="list steps">%s</div>' % "".join(vs))
 
-    # findings
     fr = "".join('<div class="row">%s%s<span class="ref"><code>%s</code></span></div>'
                  % (chip("warn" if oc == "parked" else "ok", oc.replace("-", " ")), md(txt, "md", inline=True), esc(ref))
                  for oc, ref, txt in findings)
     out.append(h2("findings", "Findings")
                + ('<div class="list">%s</div>' % fr if fr else none_recorded("no findings under ## Findings in the task file.")))
 
-    # follow-ups and notes
     linked = [n for n in notes if n[3]]
     plain = [n for n in notes if not n[3]]
     parts = []
@@ -609,7 +600,6 @@ def build_page(task_path):
     out.append(h2("followups", "Follow-ups and notes")
                + ("".join(parts) or none_recorded("no open-items in the dossier.")))
 
-    # built and defaults, folded
     if built:
         bt = "".join("<tr><td>%s</td><td><code>%s</code></td><td>%s</td></tr>" % (esc(u), esc(c), esc(t))
                      for u, c, t in built)
