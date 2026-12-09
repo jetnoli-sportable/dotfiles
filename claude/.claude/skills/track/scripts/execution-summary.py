@@ -106,7 +106,7 @@ def parse_merge_order(lines, unread):
 
 
 def read_records(dirpath):
-    """Yield the body lines (front matter stripped) of each record file in a directory, by file name."""
+    """Yield (file name, body lines with front matter stripped) for each record file in a directory, by name."""
     try:
         names = sorted(n for n in os.listdir(dirpath) if n.endswith(".md"))
     except OSError:
@@ -114,12 +114,12 @@ def read_records(dirpath):
     for n in names:
         text = read_text(os.path.join(dirpath, n))
         if text is not None:
-            yield strip_frontmatter(text)
+            yield n, strip_frontmatter(text)
 
 
 def parse_defaults(dossier):
     out = []
-    for body in read_records(os.path.join(dossier, "decisions")):
+    for _, body in read_records(os.path.join(dossier, "decisions")):
         i = 0
         while i < len(body) and not body[i].strip():
             i += 1
@@ -139,13 +139,7 @@ def read_notes(dossier):
     follow-up parked to that task. The body drops the line that repeats the title; when
     that line runs longer than the title (titles are often cut short), it becomes the title."""
     out = []
-    d = os.path.join(dossier, "open-items")
-    try:
-        names = sorted(n for n in os.listdir(d) if n.endswith(".md"))
-    except OSError:
-        return out
-    for n in names:
-        lines = strip_frontmatter(read_text(os.path.join(d, n)) or "")
+    for n, lines in read_records(os.path.join(dossier, "open-items")):
         while lines and not lines[0].strip():
             lines.pop(0)
         if not lines:
@@ -165,19 +159,6 @@ def read_notes(dossier):
                 keep.append(l)
         out.append((n[:10], title, "\n".join(keep).strip(), task))
     return out
-
-
-def load_prs(dossier):
-    text = read_text(os.path.join(dossier, "summary", "prs.json"))
-    if text is None:
-        return None, None
-    try:
-        data = json.loads(text)
-        if not isinstance(data, list):
-            raise ValueError("not an array")
-        return [p for p in data if isinstance(p, dict)], None
-    except ValueError as e:
-        return None, "summary/prs.json: %s" % e
 
 
 def merge_prs(order, prs):
@@ -422,20 +403,31 @@ def none_recorded(what):
     return '<p class="muted">Nothing recorded: %s</p>' % esc(what)
 
 
+def diff_body(text):
+    """The diff's lines without git's per-file header lines, which come before each file's first hunk."""
+    out, header = [], True
+    for l in text.splitlines():
+        if l.startswith("diff --git"):
+            header = True
+        elif l.startswith("@@"):
+            header = False
+        if not header:
+            out.append(l)
+    return out
+
+
 def render_diff(text):
     out = []
-    for l in text.splitlines():
-        if l.startswith(("diff --git", "index ", "--- ", "+++ ")):
-            continue
+    for l in diff_body(text):
         cls = "h" if l.startswith("@@") else "a" if l.startswith("+") else "d" if l.startswith("-") else "c"
         out.append('<span class="%s">%s</span>' % (cls, esc(l) or " "))
     return '<pre class="diff">%s</pre>' % "".join(out)
 
 
 def diff_counts(text):
-    lines = text.splitlines()
-    adds = sum(1 for l in lines if l.startswith("+") and not l.startswith("+++"))
-    dels = sum(1 for l in lines if l.startswith("-") and not l.startswith("---"))
+    lines = diff_body(text)
+    adds = sum(1 for l in lines if l.startswith("+"))
+    dels = sum(1 for l in lines if l.startswith("-"))
     return adds, dels
 
 
@@ -457,9 +449,10 @@ def build_page(task_path):
     built = parse_rows(secs.get("Built", []), "Built", unread)
     findings = parse_rows(secs.get("Findings", []), "Findings", unread, OUTCOMES)
     order = parse_merge_order(secs.get("Merge order", []), unread)
-    prs, prs_err = load_prs(dossier)
-    if prs_err:
-        unread.append(("Summary", prs_err))
+    prs = load_json_record(dossier, "summary/prs.json", unread,
+                           lambda d: None if isinstance(d, list) else "not an array")
+    if prs is not None:
+        prs = [p for p in prs if isinstance(p, dict)]
     rows = merge_prs(order, prs)
     glance = load_json_record(dossier, "summary/glance.json", unread, glance_shape_error) or {}
     gprs = glance.get("prs", {})
@@ -467,17 +460,21 @@ def build_page(task_path):
     notes = read_notes(dossier)
     defaults = parse_defaults(dossier)
     fm = re.match(r"^---\n(.*?)\n---\n", text, re.S)
-    stage = (re.search(r"^stage:\s*(\S+)", fm.group(1), re.M) if fm else None)
-    stage = stage.group(1) if stage else ""
+    sm = re.search(r"^stage:\s*(\S+)", fm.group(1), re.M) if fm else None
+    stage = sm.group(1) if sm else ""
     m = re.search(r"^# (.+)$", text, re.M)
     title = m.group(1).strip() if m else stem
 
     repos = []
+
+    def colour(repo):
+        return "r%d" % (repos.index(repo) % REPO_COLOURS)
+
     for r in rows:
         r["repo"] = repo_of(r["url"])
         if r["repo"] not in repos:
             repos.append(r["repo"])
-        r["kind"] = "r%d" % (repos.index(r["repo"]) % REPO_COLOURS)
+        r["kind"] = colour(r["repo"])
         r["g"] = gprs.get(str(r["number"]), {})
         r["short"] = r["g"].get("short") or r["title"]
 
@@ -492,9 +489,9 @@ def build_page(task_path):
 
     out, nav = [], []
 
-    def h2(sid, heading, extra=""):
+    def h2(sid, heading):
         nav.append((sid, heading))
-        return '<h2 id="%s"%s>%s</h2>' % (sid, extra, esc(heading))
+        return '<h2 id="%s">%s</h2>' % (sid, esc(heading))
 
     # header and needs
     out.append('<header>%s<h1>%s</h1>%s</header>'
@@ -527,15 +524,15 @@ def build_page(task_path):
             for i, r in enumerate(rows, 1))
         legend = ""
         if named:
-            parts = []
+            legend_items = []
             for repo in named:
                 bases = []
                 for r in rows:
                     if r["repo"] == repo and r["base"] and r["base"] not in bases:
                         bases.append(r["base"])
-                parts.append('<i class="r%d"></i>%s%s' % (repos.index(repo) % REPO_COLOURS, esc(repo),
-                                                          ", into %s" % esc(", ".join(bases)) if bases else ""))
-            legend = '<div class="legend">%s</div>' % "".join(parts)
+                legend_items.append('<i class="%s"></i>%s%s' % (colour(repo), esc(repo),
+                                                               ", into %s" % esc(", ".join(bases)) if bases else ""))
+            legend = '<div class="legend">%s</div>' % "".join(legend_items)
         out.append(h2("order", "Merge order") + '<div class="flow">%s</div>%s' % (steps, legend))
     else:
         out.append(h2("order", "Merge order")
@@ -569,15 +566,15 @@ def build_page(task_path):
 
     # diffs
     if diffs:
-        cards = []
+        diff_cards = []
         for i, (d, body) in enumerate(diffs):
             adds, dels = diff_counts(body)
-            cards.append('<details class="pr"%s><summary><span class="top"><span class="title">%s</span></span>'
+            diff_cards.append('<details class="pr"%s><summary><span class="top"><span class="title">%s</span></span>'
                          '<div class="meta">%s%s%s</div></summary><div class="body">%s%s</div></details>'
                          % (" open" if i == 0 else "", esc(d["title"]), chip("state", "#" + d["pr"]),
                             chip("ok", "+%d" % adds), chip("bad", "−%d" % dels),
                             '<p class="who">%s</p>' % esc(d["note"]) if d.get("note") else "", render_diff(body)))
-        out.append(h2("diffs", "Diffs") + "".join(cards))
+        out.append(h2("diffs", "Diffs") + "".join(diff_cards))
 
     # verification
     if wsteps:

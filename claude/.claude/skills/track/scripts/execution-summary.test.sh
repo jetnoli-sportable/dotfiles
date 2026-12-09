@@ -99,9 +99,10 @@ has "diagram section" 'id="how"' "How a stage hands off" "Each stage **arms** th
 before "diagrams follow the merge order" 'id="order"' 'id="how"'
 
 # diffs
-has "diff card" 'id="diffs"' "Track reader script" "#201" "+2" "−1" "The new reader, whole." '<span class="h">@@ -1,3 +1,4 @@</span>' '<span class="a">+echo new</span>' '<span class="d">-echo old</span>'
+has "diff card" 'id="diffs"' "Track reader script" "#201" "+2" "−2" "The new reader, whole." '<span class="h">@@ -1,4 +1,4 @@</span>' '<span class="a">+echo new</span>' '<span class="d">-echo old</span>'
 lacks "diff drops git headers" "diff --git"
 lacks "diff drops index line" "index 1111111"
+has "deleted line starting with -- stays in the diff" '<span class="d">--- a comment line that starts with two dashes</span>'
 has "diff spans joined without newlines" '</span><span class="a">+echo new</span><span class="a">+echo stage</span>'
 before "diffs follow the PRs" 'id="prs"' 'id="diffs"'
 
