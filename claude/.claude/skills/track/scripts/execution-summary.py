@@ -349,7 +349,7 @@ details[open]>summary::before{transform:rotate(90deg)}
 .md p,.md li{margin:6px 0}
 .list{display:grid;gap:8px}
 .row{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:baseline;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:9px 14px}
-.row .ref{font-size:13.5px;color:var(--muted)}
+.row .ref{font-size:13.5px;color:var(--muted)}.row .chip{justify-self:start}
 .steps .row{grid-template-columns:44px 1fr auto auto}
 .who{font-size:13px;color:var(--muted)}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px}
