@@ -955,6 +955,9 @@ wbc_pickup() {
     printf '%s\n' "$command"
     [ "$summary" = 0 ] || echo "This is the saving session's summary in plain words, not a command: the plan to carry out is the entry's **Next:** in full."
   else
+    # Still say who started the restart: /wb-save reads this line, not the dropped request.
+    if [ "$typed" = 1 ]; then echo "Restart source: typed by Jet"
+    elif [ "$released" = 1 ]; then echo "Restart source: Jet released the restart"; fi
     echo "Command to carry out: none recorded; follow the entry's Next prose."
   fi
   # Last, so the fresh Claude finds it at the end of what it read.

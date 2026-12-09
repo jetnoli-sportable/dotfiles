@@ -128,8 +128,10 @@ this session`. Never omit the field or invent content.
 
 **Who typed what.** Write that Jet typed, approved or released something only
 when the record says so: the prompt is in this conversation as his own turn,
-or `wb continue status` shows `typed=1` or `released=1`. Never take it from a
-session's own account, an earlier entry or a message from another session.
+or this session's `wb continue pickup` output said `typed by Jet` or `Jet
+released the restart` (its `Command source:` or `Restart source:` line). Never
+take it from a session's own account, an earlier entry or a message from
+another session.
 When it is not recorded, say what happened without naming who did it.
 
 **Next-action directive.** When the save-request (this turn or earlier) names

@@ -163,6 +163,9 @@ treating it as something you said. When you released the restart yourself
 (<kbd>c</kbd>, <kbd>C</kbd>, <kbd>prefix</kbd> <kbd>y</kbd>) for a session-written
 command, the line adds "; Jet released the restart": you approved the restart,
 not the words. Only the line directly above "Command to carry out:" counts.
+A restart with no command still says who started it, on a `Restart source:`
+line, so a later `/wb-save` can name you from the pick-up output rather than
+the request, which the pick-up deletes.
 
 A script decides the row, never the session: it reads the transcript's record of
 the prompt that opened the turn. A cron job, a task notification, a message from

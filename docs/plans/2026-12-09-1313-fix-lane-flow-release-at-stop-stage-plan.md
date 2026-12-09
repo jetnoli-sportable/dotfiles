@@ -51,7 +51,7 @@ On 2026-12-08 a work-repo task sat at `plan-approved` on the lane track. Jet typ
 
 **Save honesty**
 
-- R7. `/wb-save` says Jet typed or released something only when `wb continue status` records `typed=1` or `released=1`, never from the session's own account.
+- R7. `/wb-save` says Jet typed or released something only when the session's own pick-up output says so (`typed by Jet` or `Jet released the restart`, printed for a plain save too), never from the session's own account. (Changed in review: the pick-up deletes the request, so `wb continue status` cannot be read after a restart.)
 
 ### Scope Boundaries
 

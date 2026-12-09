@@ -904,6 +904,15 @@ mk_task proj--q3
 printf 'a plan the session wrote' | wbc_arm "$(tf proj--q3)" >/dev/null 2>&1
 restarting proj--q3 "$SID_NEW"
 assert "an unreleased session-written command keeps the old line" '^Command source: written by the saving session, not by Jet$' "$(pickup_as "$SID_NEW" "$(id_of proj--q3)")"
+mk_task proj--q4 "$(printf '### 2026-11-15 10:00 — wb-save\n\n**Done:** x\n\n**Next:** think')"
+wbc_stage "$(tf proj--q4)" >/dev/null 2>&1
+_wbc_lock proj--q4; wbc_set test proj--q4 restarting test "new_session_id=$SID_NEW" released=1; _wbc_unlock proj--q4
+out="$(pickup_as "$SID_NEW" "$(id_of proj--q4)")"
+assert "a released save with no command still says Jet released it" '^Restart source: Jet released the restart$' "$out"
+mk_task proj--q5 "$(printf '### 2026-11-15 10:00 — wb-save\n\n**Done:** x\n\n**Next:** think')"
+wbc_stage "$(tf proj--q5)" >/dev/null 2>&1
+restarting proj--q5 "$SID_NEW"
+refute "an unreleased save with no command names no one" 'Restart source' "$(pickup_as "$SID_NEW" "$(id_of proj--q5)")"
 
 echo "# fix forward: a session without the hook"
 no_transcript
