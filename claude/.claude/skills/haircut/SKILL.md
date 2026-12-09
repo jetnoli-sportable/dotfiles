@@ -8,7 +8,8 @@ description: "Use when Jet types /haircut or says \"comment sweep\", \"trim the 
 Code reviewers read every comment a branch adds. Most of them restate the
 code or narrate the change, and some are accurate but unnecessary. `/haircut`
 is a strict pass: no comment is the default. It keeps a comment only when
-a reader could make a wrong change without it, and flags code that is only
+a reader could make a wrong change without it that nothing else would catch,
+and flags code that is only
 understandable with its comment. Every kept comment is more text each later
 reader and agent has to reason about.
 It is a comment-only sweep. It never edits code, so it is safe to run
@@ -57,11 +58,18 @@ unasked.
 
 Each added or changed comment gets one of three outcomes. Each one faces
 one question: **if this were removed, what would a reader really lose?**
-A comment stays only if, without it, a reader could make a wrong change:
-ordering that matters, a race, a concurrent map write, stored enum names
-that must never change, why tests cannot run in parallel, a database
-behaviour the code relies on. Otherwise it goes, even when it is accurate
-and says something the name does not. No comment is the default.
+A comment stays only if, without it, a reader could make a wrong change
+that the code, types and tests would not catch, and you can name both the
+change and what it breaks: reordering calls that must run in order, a race,
+a concurrent map write, renaming stored enum names, running tests in
+parallel that share state, relying on a database behaviour the code does not
+show. If you cannot name both, remove it. It goes even when it is accurate
+and says something the name does not, unless a caller depends on what it
+says and nothing else shows it. No comment is the default.
+
+A comment on a return value the reader cannot check from the code (what it
+returns in a special state) goes only when a test pins that behaviour.
+Otherwise flag it: the comment stays until the code or a test carries it.
 
 Test code gets the same rules as any other code.
 
@@ -75,12 +83,12 @@ A comment that survives should be cut to 1-2 lines where possible.
 | Doc comment on an unexported helper or test helper that restates its name or signature | `// buildFixture builds a fixture.` above `func buildFixture()` |
 | Test-case narration that repeats the test name or the assertion | `// check that an empty list returns an error` in `TestEmptyListErrors` |
 | Field comment that repeats the struct tag or the field name | `// the user's email` above `Email string` |
-| Doc comment on an exported symbol whose name already says what it does | `// Name returns the name.` above `func (u User) Name()` |
+| Doc comment on an exported symbol, unless the repo's linter requires it (see below) | `// Name returns the name.` above `func (u User) Name()` |
 | Narrates the change | `# now uses the new helper` |
 | Refers to the session, plan or task | `# per the plan, U3` or `# see ABC-1234` |
 | Commented-out code | `# old_call(x)` |
 | Link to anything but reference documentation | a PR link, a Jira link, a chat link |
-| Accurate but unnecessary: true, but no reader would change the code wrongly without it | `// results are sorted by name` above a call to `sortByName` |
+| Accurate but unnecessary: true, but no reader would change the code wrongly without it. Not when a caller depends on it and nothing else shows it (`// returns sorted desc` above `fetch(...)`) | `// results are sorted by name` above a call to `sortByName` |
 | Long API prose: paragraphs on parameters, return values or usage the signature already shows | a 6-line doc listing what each argument is |
 
 ### Keep
@@ -88,13 +96,18 @@ A comment that survives should be cut to 1-2 lines where possible.
 | What | Example |
 |------|---------|
 | Cross-code invariant: one rule kept in step in two places | `# must match the CHECK constraint in schema.sql` |
-| Counter-intuitive behaviour | `# empty means "all", not "none"` |
+| Counter-intuitive behaviour a caller or editor would get wrong, where no name or type could carry it | `# Close is safe to call twice: shutdown and the deferred cleanup both call it` |
 | Security reason | `# compare in constant time: avoids a timing leak` |
-| Ordering or parallelism constraint | `# caller holds the lock`, `# not t.Parallel(): tests share one database` |
+| Ordering or parallelism constraint | `# not t.Parallel(): tests share one database` |
 | Workaround with its cause | `# retry: the API returns 503 during deploys` |
 | Link to reference documentation | `# see https://www.rfc-editor.org/rfc/rfc9110` |
 | License header | `# SPDX-License-Identifier: MIT` |
 | A comment a tool reads | see below |
+| An exported doc the repo's linter requires | see below |
+
+When a rename or a type could carry what the comment says, flag the rename
+instead of keeping it: `# empty means "all"` suggests a flag named
+`allowAll`, and `# caller holds the lock` suggests the suffix `fooLocked`.
 
 **Comments a tool reads** (never remove, never reword):
 
@@ -126,18 +139,19 @@ A comment that survives should be cut to 1-2 lines where possible.
 
 - Directives: `# shellcheck disable=SC2086`, `// eslint-disable-next-line`,
   `//go:build linux`, `# type: ignore`.
-- Doc comments on exported symbols, only when a linter the repo runs
-  requires one (Go revive's `exported` rule), or when the comment states a
-  constraint the signature does not show, such as when to use one enum value
-  over another. Saying something the name does not is not enough. A kept one is one line and starts with the symbol's name
-  (staticcheck ST1020, the Go doc convention): `// Run blocks until ctx is
-  cancelled.` above `func Run()`. A new Go package keeps a one-line package
-  comment.
+
+**Exported docs a linter requires** are not tool-read: they can be cut. Keep
+an exported doc only when the repo's linter config enables the rule that
+requires it (check `.golangci.yml` or `revive.toml` for revive's `exported`;
+don't assume). Keep it as one line starting with the symbol's name
+(staticcheck ST1020, the Go doc convention): `// Run blocks until ctx is
+cancelled.` above `func Run()`. Anything longer must pass the wrong-change
+test on its own. A new Go package keeps a one-line package comment.
 
 ### Flag
 
 A comment that explains what code does, where the code does not read
-clearly without it, stays. The code is reported as a rework or
+clearly without it, stays until the code is reworked. The code is reported as a rework or
 simplification candidate:
 
 ```python
@@ -195,8 +209,7 @@ so still run `/haircut` first.
 
 Give each comment one outcome: remove, keep, or flag. Apply the Rules in
 order: not a comment, tool-read, keep list, remove list, flag. Keep comes
-before remove, so a comment that carries intent, a workaround's cause or an
-invariant is kept whole even when it also cites a ticket or a link. It
+before remove, so a comment that passes the keep test is kept whole even when it also cites a ticket or a link. It
 counts once, as kept, and its reference goes on the report's `References:`
 line so a person can decide whether it still belongs there:
 
@@ -251,12 +264,13 @@ uncommitted and unstaged.
 
 ### 5. Report
 
-Short, grouped by outcome, each with `file:line`:
+Short, grouped by outcome, each with `file:line`. Each keep names its
+wrong change, `file:line (change X breaks Y)`, so it can be audited:
 
 ```
 Haircut: 3 removed, 3 kept, 1 flagged (base: origin/development)
 Removed:    scripts/a.sh:12 (restates), scripts/a.sh:30 (task ref), lib/b.py:8 (commented-out code)
-Kept:       lib/b.py:21 (why), tmux/keys.conf:4 (docgen reads it), lib/d.py:40 (workaround)
+Kept:       lib/b.py:21 (reordering the calls breaks the cache warm-up), tmux/keys.conf:4 (docgen reads it), lib/d.py:40 (removing the retry breaks deploys)
 Flagged:    lib/c.py:15 (dense regex, needs its comment; rework candidate)
 References: lib/d.py:40 cites ABC-1234 (check it still belongs)
 ```
@@ -332,9 +346,9 @@ wb append <task> Follow-ups - "lib/c.py:15: dense date regex needs its comment; 
     rules apply to test code as to other code.
 19. A branch adds `// Name returns the name.` above exported `Name()`:
     removed. `// Run blocks until ctx is cancelled, then drains requests.`
-    above `Run()`: removed unless the repo's linter requires exported docs;
-    saying more than the name is not enough. When the linter requires it,
-    it is kept as one line starting with `Run`.
+    above `Run()`: removed unless the repo's linter config enables revive's
+    `exported` rule; saying more than the name is not enough. When the
+    linter requires it, it is kept as one line starting with `Run`.
 20. A branch adds `// copy the map: callers write to it concurrently` above
     a map copy: kept, since without it a reader could not see the race.
     `// buildFixture builds a fixture.` above an unexported test helper:
@@ -346,7 +360,13 @@ wb append <task> Follow-ups - "lib/c.py:15: dense date regex needs its comment; 
     is kept.
 23. A branch adds `// results are sorted by name` above `sortByName(xs)`,
     or a six-line doc listing each parameter: removed. Accurate but
-    unnecessary is a removal.
+    unnecessary is a removal. `// returns sorted desc` above `fetch(...)`,
+    where callers depend on the order and nothing else shows it: kept.
+24. A branch adds `// an open play gives none` above a return the code does
+    not make obvious: removed if a test pins that behaviour, otherwise
+    flagged and kept until the code or a test carries it.
+25. A branch adds `# empty means "all"` or `# caller holds the lock`:
+    flagged, suggesting `allowAll` or a `Locked` suffix.
 
 ## Notes
 
