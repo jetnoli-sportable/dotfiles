@@ -1,0 +1,28 @@
+{
+  "headline": "Three draft PRs add **tracks**; one check needs Jet.",
+  "needs": [
+    {"label": "Review", "text": "Read PRs #201 and #202 in order."},
+    {"label": "Decide", "text": "Whether `brake` counts typed arms."}
+  ],
+  "prs": {
+    "201": {
+      "short": "Track reader",
+      "gate": "Merge first; nothing depends on it.",
+      "checks": [
+        {"label": "tests", "state": "ok", "note": "tip test exit 0"},
+        {"label": "walkthrough", "state": "warn", "note": "S2 left for Jet"}
+      ]
+    },
+    "202": {"short": "Stage fields", "checks": [{"label": "tests", "state": "bad", "note": "one red test"}]}
+  },
+  "diagrams": [
+    {
+      "title": "How a stage hands off",
+      "caption": "Each stage **arms** the next.",
+      "mermaid": "flowchart TB\n  subgraph A[Build]\n    direction LR\n    a1[plan] --> a2[units]\n  end\n  subgraph B[Review]\n    direction LR\n    b1[review] --> b2[summary]\n  end\n  A --> B"
+    }
+  ],
+  "diffs": [
+    {"title": "Track reader script", "pr": "201", "path": "diffs/track-reader.diff", "note": "The new reader, whole."}
+  ]
+}

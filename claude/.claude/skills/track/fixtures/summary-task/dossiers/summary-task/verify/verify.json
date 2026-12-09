@@ -1,0 +1,15 @@
+{
+  "walkthrough": {
+    "revision": 1,
+    "steps": [
+      {"id": "S1", "title": "Run the track reader tests", "access": ["local"]},
+      {"id": "S2", "title": "Open the page and read it", "access": ["local"]}
+    ]
+  },
+  "run": {
+    "revision": 1,
+    "steps": {
+      "S1": {"outcome": "passed", "skip_reason": "", "output": "ok", "note": "run by the agent", "time": "2026-12-03T10:00:00Z"}
+    }
+  }
+}
