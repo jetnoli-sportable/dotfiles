@@ -128,8 +128,8 @@ A comment that survives should be cut to 1-2 lines where possible.
   `//go:build linux`, `# type: ignore`.
 - Doc comments on exported symbols, only when a linter the repo runs
   requires one (Go revive's `exported` rule), or when the comment states a
-  constraint the signature does not show. Saying something the name does not
-  is not enough. A kept one is one line and starts with the symbol's name
+  constraint the signature does not show, such as when to use one enum value
+  over another. Saying something the name does not is not enough. A kept one is one line and starts with the symbol's name
   (staticcheck ST1020, the Go doc convention): `// Run blocks until ctx is
   cancelled.` above `func Run()`. A new Go package keeps a one-line package
   comment.
