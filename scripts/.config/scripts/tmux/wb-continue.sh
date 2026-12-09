@@ -39,12 +39,14 @@
 # wb/continue/picked-up/<id> marks a request the fresh Claude's pick-up removed,
 # so the helper can tell that from a drop; pick-up sweeps markers over a day old.
 # released=1 marks a restart Jet released (picker, prefix+y), for the pick-up text.
+# stage_by=release marks a target stage Jet's release recorded at a stopping
+# stage (wbch_release_target), not the arm.
 
 WBC_FIELDS=(id stem task_file state reason typed declined restart_born command
   session_id pane tmux_session model entry_sha entry_heading tip tree_sha
   worktree created updated new_session_id chain_depth save_tip save_tree
   last_stop last_busy effort permission_mode model_fallback released no_hook
-  track stage last_cron bg_tasks bg_wait)
+  track stage stage_by last_cron bg_tasks bg_wait)
 
 wbc_dir() { printf '%s/%s\n' "$(wb_continue_state_root)" "$1"; }
 
@@ -918,9 +920,11 @@ wbc_pickup() {
   fi
   # The restart is what moves a tracked task's stage. The target was recorded
   # at the arm; a task whose track changed since then keeps its stage.
-  local target; target="$(wbc_get "$stem" stage)"
+  local target from moved=""; target="$(wbc_get "$stem" stage)"
   if [ -n "$target" ] && [ "$(wbc_get "$stem" track)" = "$(wb_get_frontmatter "$task_file" track)" ]; then
+    from="$(wb_get_frontmatter "$task_file" stage)"
     wb_set_frontmatter "$task_file" stage "$target"
+    [ "$(wbc_get "$stem" stage_by)" != release ] || moved="Stage moved from ${from:-none} to $target on Jet's release."
   fi
   wb_task_lock_release "$task_file"
   local marks; marks="$(wb_continue_state_root)/picked-up"
@@ -937,6 +941,7 @@ wbc_pickup() {
   printf '%s\n' "$entry"
   echo "=== End of frozen save entry ==="
   _wbc_track_block "$task_file"
+  [ -z "$moved" ] || echo "$moved"
   # A session-written command in plain words is the saving session's summary of
   # its plan; the entry's **Next:** holds the whole of it (29 Nov: a one-sentence
   # summary stood in for a multi-step Next).
