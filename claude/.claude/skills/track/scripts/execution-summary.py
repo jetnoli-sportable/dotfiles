@@ -161,25 +161,64 @@ def read_notes(dossier):
     return out
 
 
-def merge_prs(order, prs):
-    """PRs in the task file's current order, joined to prs.json by number."""
-    by_num = {p.get("number"): p for p in (prs or [])}
+def pr_number(v):
+    """A PR number as an int, or None when it is not a whole number."""
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, int):
+        return v
+    if isinstance(v, str) and v.strip().lstrip("#").isdigit():
+        return int(v.strip().lstrip("#"))
+    return None
 
-    def row(number, head, title, p):
-        return dict(number=number, head=head, title=title, base=p.get("base") or "",
-                    state=p.get("state") or "unknown", url=p.get("url") or "",
-                    description=p.get("description") or "")
 
-    rows, seen = [], set()
-    for num, head, title in order:
-        p = by_num.get(num, {})
-        rows.append(row(num, p.get("head") or head, p.get("title") or title, p))
-        seen.add(num)
+def merge_prs(order, prs, unread):
+    """PRs in the task file's current order, joined to prs.json by number and,
+    when two repos share a number, by head branch."""
+    entries = []
     for p in prs or []:
-        if p.get("number") in seen:
+        num = pr_number(p.get("number"))
+        if num is None:
+            unread.append(("Summary", "summary/prs.json: entry without a whole PR number: %s"
+                           % (p.get("title") or p.get("url") or p.get("number"))))
             continue
-        rows.append(row(p.get("number"), p.get("head") or "", p.get("title") or "", p))
+        url = p.get("url") if isinstance(p.get("url"), str) else ""
+        repo = p.get("repo") if isinstance(p.get("repo"), str) and p.get("repo") else repo_of(url)
+        entries.append((num, repo, url, p))
+
+    def row(number, repo, url, head, title, p):
+        return dict(number=number, repo=repo, head=head, title=title, base=p.get("base") or "",
+                    state=p.get("state") or "unknown", url=url, description=p.get("description") or "")
+
+    rows, used = [], set()
+    for num, head, title in order:
+        cands = [i for i, e in enumerate(entries) if e[0] == num and i not in used]
+        pick = next((i for i in cands if entries[i][3].get("head") == head), cands[0] if cands else None)
+        if pick is None:
+            rows.append(row(num, "", "", head, title, {}))
+            continue
+        used.add(pick)
+        _, repo, url, p = entries[pick]
+        rows.append(row(num, repo, url, p.get("head") or head, p.get("title") or title, p))
+    for i, (num, repo, url, p) in enumerate(entries):
+        if i not in used:
+            rows.append(row(num, repo, url, p.get("head") or "", p.get("title") or "", p))
     return rows
+
+
+def pr_anchor(r):
+    """The card's element id: unique per (repo, number)."""
+    repo = re.sub(r"[^A-Za-z0-9_-]", "-", r["repo"])
+    return "pr-%s-%d" % (repo, r["number"]) if repo else "pr-%d" % r["number"]
+
+
+def ran_by_agent(step):
+    """A run step's explicit `by`, else a note starting "run by the agent"."""
+    by = step.get("by")
+    if isinstance(by, str) and by.strip():
+        return by.strip().lower() == "agent"
+    note = step.get("note")
+    return isinstance(note, str) and note.strip().lower().startswith(AGENT_RUN_NOTE)
 
 
 def _str(v):
@@ -373,6 +412,7 @@ document.querySelectorAll('.tog').forEach(b=>b.addEventListener('click',toggle))
 document.querySelectorAll('aside a, a.step').forEach(a=>a.addEventListener('click',()=>{
   const t=document.querySelector(a.getAttribute('href'));if(t&&t.tagName==='DETAILS')t.open=true;
   if(a.closest('aside')&&narrow())root.classList.add('closed');}));
+document.addEventListener('DOMContentLoaded',()=>{
 const ok=window.marked&&window.DOMPurify;
 document.querySelectorAll('[data-md]').forEach(el=>{
   const src=el.textContent;
@@ -386,6 +426,7 @@ if(window.mermaid){
   mermaid.initialize({startOnLoad:false,theme:t==='dark'?'dark':'neutral',securityLevel:'strict',flowchart:{htmlLabels:true,curve:'basis',useMaxWidth:true},themeVariables:{fontSize:'16px'}});
   mermaid.run({querySelector:'pre.mermaid'}).catch(()=>{});
 }
+});
 }
 """
 
@@ -459,7 +500,7 @@ def build_page(task_path):
                            lambda d: None if isinstance(d, list) else "not an array")
     if prs is not None:
         prs = [p for p in prs if isinstance(p, dict)]
-    rows = merge_prs(order, prs)
+    rows = merge_prs(order, prs, unread)
     glance = load_json_record(dossier, "summary/glance.json", unread, glance_shape_error) or {}
     gprs = glance.get("prs", {})
     verify = load_json_record(dossier, "verify/verify.json", unread, verify_shape_error) or {}
@@ -477,11 +518,11 @@ def build_page(task_path):
         return "r%d" % (repos.index(repo) % REPO_COLOURS)
 
     for r in rows:
-        r["repo"] = repo_of(r["url"])
+        r["id"] = pr_anchor(r)
         if r["repo"] not in repos:
             repos.append(r["repo"])
         r["kind"] = colour(r["repo"])
-        r["g"] = gprs.get(str(r["number"]), {})
+        r["g"] = gprs.get("%s#%d" % (r["repo"], r["number"])) or gprs.get(str(r["number"]), {})
         r["short"] = r["g"].get("short") or r["title"]
 
     diffs = []
@@ -520,9 +561,9 @@ def build_page(task_path):
 
     if rows:
         steps = "".join(
-            '<a class="step %s" href="#pr-%s"><span class="n">%d</span> <span class="r">%s #%s</span>'
+            '<a class="step %s" href="#%s"><span class="n">%d</span> <span class="r">%s #%d</span>'
             '<div class="t">%s</div>%s</a>'
-            % (r["kind"], r["number"], i, esc(r["repo"]), r["number"], esc(r["short"]),
+            % (r["kind"], esc(r["id"]), i, esc(r["repo"]), r["number"], esc(r["short"]),
                '<div class="g">%s</div>' % esc(r["g"]["gate"]) if r["g"].get("gate") else "")
             for i, r in enumerate(rows, 1))
         legend = ""
@@ -555,12 +596,15 @@ def build_page(task_path):
             chips = [chip("state", r["state"])] + [chip(c.get("state", "todo"), c["label"], c.get("note", ""))
                                                     for c in checks]
             gate = "; ".join(c["note"] for c in checks if c.get("note") and c.get("state", "todo") != "ok")
-            link = ' · <a href="%s">open on GitHub</a>' % esc(r["url"]) if r["url"] else ""
+            if r["url"].startswith("https://"):
+                link = ' · <a href="%s">open on GitHub</a>' % esc(r["url"])
+            else:
+                link = ' · %s' % esc(r["url"]) if r["url"] else ""
             cards.append(
-                '<details class="pr %s" id="pr-%s"><summary><span class="top"><span class="num">%d · #%s</span>'
+                '<details class="pr %s" id="%s"><summary><span class="top"><span class="num">%d · #%d</span>'
                 '<span class="title">%s</span></span><div class="meta">%s</div>%s</summary>'
                 '<div class="body"><p class="who">%s%s · <code>%s</code></p>%s</div></details>'
-                % (r["kind"], r["number"], i, r["number"], esc(r["short"]), "".join(chips),
+                % (r["kind"], esc(r["id"]), i, r["number"], esc(r["short"]), "".join(chips),
                    '<div class="gate">%s</div>' % esc(gate) if gate else "",
                    esc(r["title"]), link, esc(r["head"]), md(r["description"]) if r["description"] else ""))
         out.append(h2("prs", "PRs") + "".join(cards))
@@ -581,7 +625,7 @@ def build_page(task_path):
         for s in wsteps:
             rs = run_steps.get(s["id"]) or {}
             o = rs.get("outcome") or "not-run"
-            who = "agent" if rs.get("note") == AGENT_RUN_NOTE else "Jet"
+            who = "agent" if ran_by_agent(rs) else "Jet"
             vs.append('<div class="row"><b>%s</b><span>%s</span><span class="who">%s</span>%s</div>'
                       % (esc(s["id"]), esc(s.get("title", "")), who, chip(OUTCOME_STATE.get(o, "todo"), o.replace("-", " "))))
         out.append(h2("verify", "Verification") + '<div class="list steps">%s</div>' % "".join(vs))
@@ -629,8 +673,8 @@ def build_page(task_path):
     side += ['<a href="#%s">%s</a>' % (i, esc(h)) for i, h in nav]
     if rows:
         side.append("<h4>PRs in merge order</h4>")
-        side += ['<a href="#pr-%s"><small>%d</small><span><b class="%s" style="color:var(--c)">#%s</b> %s</span></a>'
-                 % (r["number"], i, r["kind"], r["number"], esc(r["short"])) for i, r in enumerate(rows, 1)]
+        side += ['<a href="#%s"><small>%d</small><span><b class="%s" style="color:var(--c)">#%d</b> %s</span></a>'
+                 % (esc(r["id"]), i, r["kind"], r["number"], esc(r["short"])) for i, r in enumerate(rows, 1)]
 
     scripts = list(SCRIPTS) + ([MERMAID] if glance.get("diagrams") else [])
     page = ('<!doctype html>\n<html lang="en"><head><meta charset="utf-8">'
@@ -642,7 +686,7 @@ def build_page(task_path):
             "<style>%s</style>%s</head><body>\n"
             '<button class="tog tog-out" aria-label="Show sidebar">☰</button>'
             "<aside>%s</aside>\n<main>%s</main>\n<script>%s</script></body></html>\n"
-            % (esc(title), CSS, "".join('<script src="%s"></script>' % s for s in scripts),
+            % (esc(title), CSS, "".join('<script defer src="%s"></script>' % s for s in scripts),
                "".join(side), "".join(out), JS))
     return dossier, page
 

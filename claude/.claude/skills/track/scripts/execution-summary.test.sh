@@ -67,8 +67,12 @@ has "PR state and description" "draft" "open" "Adds the track definitions."
 has "description is escaped into a Markdown slot" 'data-md>Adds the track definitions.' "Second paragraph with &lt;b&gt;markup&lt;/b&gt; &amp; an ampersand."
 lacks "no raw markup from a description" "<b>markup</b>"
 has "Markdown libraries and fallback" "marked/12.0.2/marked.min.js" "dompurify/3.1.6/purify.min.js" "whiteSpace='pre-wrap'"
-before "PRs follow the last merge-order block (201 before 202)" 'id="pr-201"' 'id="pr-202"'
-before "second-repo PR follows (202 before 31)" 'id="pr-202"' 'id="pr-31"'
+before "PRs follow the last merge-order block (201 before 202)" 'id="pr-dotfiles-201"' 'id="pr-dotfiles-202"'
+before "second-repo PR follows (202 before 31)" 'id="pr-dotfiles-202"' 'id="pr-widgets-31"'
+has "CDN scripts are deferred" '<script defer src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js">' '<script defer src="https://cdnjs.cloudflare.com/ajax/libs/mermaid/10.9.1/mermaid.min.js">'
+lacks "no blocking CDN script" '<script src="https://cdnjs'
+has "rendering waits for the deferred scripts" "document.addEventListener('DOMContentLoaded',()=>{"
+has "https url is a link" '<a href="https://github.com/example/dotfiles/pull/201">open on GitHub</a>'
 has "section ids" 'id="order"' 'id="prs"' 'id="verify"' 'id="findings"' 'id="followups"' 'id="built"' 'id="defaults"'
 before "section order: order, prs" 'id="order"' 'id="prs"'
 before "section order: prs, verify" 'id="prs"' 'id="verify"'
@@ -190,6 +194,59 @@ for shape in '{"walkthrough": ["x"]}' '{"run": [1]}' '{"run": {"steps": {"S1": "
   has "bad verify.json is listed ($shape)" "Could not read" "verify/verify.json"
   lacks "no checks tile for bad verify.json ($shape)" "checks passed"
 done
+
+fresh samenum
+sed -i 's/^3\. #31 | widget-colours | .*/&\n4. #201 | widget-twin | Widgets reuse a number/' "$TASK"
+python3 - "$WORK/samenum/dossiers/summary-task/summary" <<'PY2'
+import json, sys
+d = sys.argv[1]
+prs = json.load(open(d + "/prs.json"))
+prs.append({"number": 201, "title": "Widgets reuse a number", "url": "https://github.com/example/widgets/pull/201",
+            "base": "main", "head": "widget-twin", "state": "open", "description": "Twin."})
+json.dump(prs, open(d + "/prs.json", "w"))
+g = json.load(open(d + "/glance.json"))
+g["prs"]["widgets#201"] = {"short": "Widget twin", "checks": [{"label": "lint", "state": "ok"}]}
+json.dump(g, open(d + "/glance.json", "w"))
+PY2
+run
+[ "$RC" = 0 ] && pass "two repos sharing a PR number exit 0" || fail "two repos sharing a PR number exit 0 (rc=$RC)"
+[ "$(count 'id="pr-dotfiles-201"')" = 1 ] && [ "$(count 'id="pr-widgets-201"')" = 1 ] && pass "shared number gets one card per repo" || fail "shared number gets one card per repo"
+has "shared number keeps each repo's glance" "Track reader" "Widget twin" "Twin."
+before "shared-number PR keeps its merge position" 'id="pr-widgets-31"' 'id="pr-widgets-201"'
+lacks "shared number does not join the wrong record" "No summary/prs.json"
+
+fresh oddprs
+python3 - "$WORK/oddprs/dossiers/summary-task/summary/prs.json" <<'PY2'
+import json, sys
+p = sys.argv[1]
+prs = json.load(open(p))
+prs[1]["number"] = "#202"
+prs[1]["url"] = "javascript:alert(1)"
+prs.append({"number": [7], "title": "Listed number", "url": "https://github.com/example/widgets/pull/7"})
+json.dump(prs, open(p, "w"))
+PY2
+run
+[ "$RC" = 0 ] && pass "odd prs.json numbers exit 0" || fail "odd prs.json numbers exit 0 (rc=$RC)"
+has "string number is coerced" 'id="pr-202"' "The track and stage fields"
+has "non-scalar number goes to Could not read" "Could not read" "entry without a whole PR number: Listed number"
+lacks "non-https url is not a link" 'href="javascript:'
+has "non-https url shows as text" "javascript:alert(1)"
+
+fresh who
+python3 - "$WORK/who/dossiers/summary-task/verify/verify.json" <<'PY2'
+import json, sys
+p = sys.argv[1]
+v = json.load(open(p))
+v["walkthrough"]["steps"].append({"id": "S3", "title": "Explicit by field", "access": ["local"]})
+v["run"]["steps"]["S1"]["note"] = "Run by the agent, retried once"
+v["run"]["steps"]["S2"] = {"outcome": "passed", "note": "run by the agent", "by": "jet"}
+v["run"]["steps"]["S3"] = {"outcome": "passed", "note": "", "by": "agent"}
+json.dump(v, open(p, "w"))
+PY2
+run
+has "note starting with the agent phrase counts" '<b>S1</b><span>Run the track reader tests</span><span class="who">agent</span>'
+has "explicit by wins over the note" '<b>S2</b><span>Open the page and read it</span><span class="who">Jet</span>'
+has "explicit by agent" '<b>S3</b><span>Explicit by field</span><span class="who">agent</span>'
 
 fresh noprs
 rm "$WORK/noprs/dossiers/summary-task/summary/prs.json"

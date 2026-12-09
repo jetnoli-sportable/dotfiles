@@ -102,7 +102,12 @@ array with one object per PR, in the current merge order.
 ```
 
 `number` is an integer, and the rest are strings. `state` is one of `draft`,
-`open`, `merged`, `closed`. Build each entry from `gh`, or from `pgh` when the
+`open`, `merged`, `closed`. An optional `repo` names the PR's repository; when
+it is absent the page takes the repository from `url`. The page tells PRs
+apart by repository and number, so two repos in one lane may share a number:
+a merge-order line then joins the entry whose `head` matches its branch. An
+entry whose `number` is not a whole number is listed under "Could not read".
+Only a `url` that starts with `https://` becomes a link. Build each entry from `gh`, or from `pgh` when the
 repo's owner needs it (see the global instructions).
 
 ```bash
@@ -148,8 +153,10 @@ without the file, using PR titles in place of short titles.
 ```
 
 - `headline`, `needs[].text`, `diagrams[].caption`: Markdown.
-- `prs` is keyed by PR number as a string. `short` is a title of a few words,
-  and `gate` is what must be true before that PR merges.
+- `prs` is keyed by PR number as a string, or by `<repo>#<number>` when two
+  repos in the lane share a number; the `<repo>#<number>` key wins. `short` is
+  a title of a few words, and `gate` is what must be true before that PR
+  merges.
 - `checks[].state` is one of `ok`, `warn`, `bad`, `todo`. Each chip comes from
   a result recorded in this run: the tip test's exit code, that PR's
   `verify.json` outcomes, or its `## Findings` lines. Its `note` names that
@@ -165,3 +172,12 @@ without the file, using PR titles in place of short titles.
 A file that is not valid JSON, or not this shape, and a diff path that is
 missing or outside `summary/diffs/`, are listed under "Could not read" on the
 page.
+
+## Who ran a verification step
+
+The page's Verification section reads `verify/verify.json` and marks each
+step as run by the agent or left for Jet. A run step's optional `by` field
+(`agent` or `jet`) decides it. Without `by`, a step counts as the agent's when
+its `note` starts with "run by the agent", in any case, which is the note
+`/verify-plan` writes. Every other step, and every step not yet run, reads as
+Jet's.
