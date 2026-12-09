@@ -856,6 +856,8 @@ wbch_release_one() {
     *) echo "$stem: no saved session to continue"; return 1 ;;
   esac
   if [ "$need" = cmd ] && [ -z "$(wbc_get "$stem" command)" ]; then return 2; fi
+  # Releasing everything at once never passes a stopping stage Jet has not looked at.
+  if [ "$need" = cmd ] && wbch_at_stop "$stem"; then return 2; fi
   id="$(wbc_get "$stem" id)"
   WBCH_PANE="$(wbc_get "$stem" pane)"
   reason="$(wbch_release_check "$stem" "$need")" && rc=0 || rc=$?
@@ -886,7 +888,14 @@ wbch_release_one() {
     ready | failed | armed) ;;
     *) _wbc_unlock "$stem"; echo "$stem: already restarting"; return 1 ;;
   esac
-  wbc_set release "$stem" claimed "released by Jet" released=1
+  local -a target_kv=()
+  wbch_release_target "$stem"
+  # Only a release run outside Claude is Jet's; the pick-up and /wb-save read released=1 as his.
+  if [ -z "${CLAUDE_CODE_SESSION_ID:-}" ]; then
+    wbc_set release "$stem" claimed "released by Jet" released=1 "${target_kv[@]}"
+  else
+    wbc_set release "$stem" claimed "released from a Claude session" released= "${target_kv[@]}"
+  fi
   _wbc_unlock "$stem"
   wbch_pane_reason ""
   self="$(readlink -f "$WBCH_SRC" 2>/dev/null)" || self="$WBCH_SRC"
@@ -902,6 +911,38 @@ wbch_release_one() {
   fi
   echo "$stem: released"
   return 0
+}
+
+# wbch_at_stop <stem> — the request's task sits at a stopping stage of its track
+# and no arm recorded a target (a typed arm at a stop stage records one). Sets
+# WBCH_STOP_TRACK and WBCH_STOP_STAGE to what it read from the task file.
+wbch_at_stop() {
+  local tf track stage
+  WBCH_STOP_TRACK=""; WBCH_STOP_STAGE=""
+  tf="$(wbc_get "$1" task_file)"
+  [ -f "$tf" ] || return 1
+  track="$(wb_get_frontmatter "$tf" track)"; read -r track <<<"$track"
+  stage="$(wb_get_frontmatter "$tf" stage)"; read -r stage <<<"$stage"
+  WBCH_STOP_TRACK="$track"; WBCH_STOP_STAGE="$stage"
+  [ -n "$track" ] && [ -n "$stage" ] || return 1
+  [ "$(wb_track_stage_kind "$track" "$stage" 2>/dev/null)" = stop ] || return 1
+  [ -z "$(wbc_get "$1" stage)" ] || [ "$(wbc_get "$1" stage_by)" = release ]
+}
+
+# wbch_release_target <stem> — CALLER HOLDS continue-<stem> and declares the
+# array target_kv. Jet's release at a stopping stage is his approval: record
+# the stage a typed arm of the request's command would target, read from the
+# task file (a staged /wb-save records no track). An earlier release's target
+# is dropped first, so it never carries over. A release run from inside a
+# Claude session records nothing: only Jet moves a task off a stop stage.
+wbch_release_target() {
+  local stem="$1"
+  if [ "$(wbc_get "$stem" stage_by)" = release ]; then target_kv=(stage= stage_by=); fi
+  [ -z "${CLAUDE_CODE_SESSION_ID:-}" ] || return 0
+  wbch_at_stop "$stem" || return 0
+  _wbc_track_target "$WBCH_STOP_TRACK" "$WBCH_STOP_STAGE" "$(wbc_command_full "$stem")" 0 || return 0
+  [ -n "$WBC_TRACK_TARGET" ] || return 0
+  target_kv=("track=$WBCH_STOP_TRACK" "stage=$WBC_TRACK_TARGET" stage_by=release)
 }
 
 wbch_pane_task_file() {

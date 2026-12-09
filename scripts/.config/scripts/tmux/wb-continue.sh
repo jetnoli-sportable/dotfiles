@@ -39,12 +39,14 @@
 # wb/continue/picked-up/<id> marks a request the fresh Claude's pick-up removed,
 # so the helper can tell that from a drop; pick-up sweeps markers over a day old.
 # released=1 marks a restart Jet released (picker, prefix+y), for the pick-up text.
+# stage_by=release marks a target stage Jet's release recorded at a stopping
+# stage (wbch_release_target), not the arm.
 
 WBC_FIELDS=(id stem task_file state reason typed declined restart_born command
   session_id pane tmux_session model entry_sha entry_heading tip tree_sha
   worktree created updated new_session_id chain_depth save_tip save_tree
   last_stop last_busy effort permission_mode model_fallback released no_hook
-  track stage last_cron bg_tasks bg_wait)
+  track stage stage_by last_cron bg_tasks bg_wait)
 
 wbc_dir() { printf '%s/%s\n' "$(wb_continue_state_root)" "$1"; }
 
@@ -313,7 +315,10 @@ _wbc_typed_info() {
   [ "$turn" = human ] && [ "$kind" = human ] || return 0
   content="$(printf '%s' "$last" | jq -j 'if (.message.content | type) == "string" then .message.content else empty end' 2>/dev/null; printf x)"
   content="${content%x}"
-  case "$content" in *'<command-name>/wb-continue</command-name>'*) ;; *) return 0 ;; esac
+  case "$content" in
+    *'<command-name>/wb-continue</command-name>'*) ;;
+    *) _wbc_typed_stacked "$tr" "$last"; return 0 ;;
+  esac
   WBC_TYPED=1
   local open='<command-args>' close='</command-args>'
   if [[ "$content" == *"$open"* ]]; then
@@ -321,6 +326,27 @@ _wbc_typed_info() {
     WBC_TYPED_ARGS="${rest%"$close"*}"
   fi
   return 0
+}
+
+# _wbc_typed_stacked <transcript> <opener> — Jet's `/wb-continue /<skill> …`:
+# Claude Code records the /wb-continue line (human origin, no turnOrigin, its
+# args stripped of the inner command) and makes the expanded inner command the
+# turn's opener, marked stackedExpansion and sharing the first line's promptId.
+# The full typed text is that line's stackedOriginalInput.
+_wbc_typed_stacked() {
+  local pid input
+  pid="$(printf '%s' "$2" | jq -r 'select(.stackedExpansion == true) | .turnPromptId // .promptId // empty' 2>/dev/null)" || return 0
+  [ -n "$pid" ] || return 0
+  input="$(grep -aF '"stackedOriginalInput"' "$1" 2>/dev/null \
+    | jq -jR --arg p "$pid" 'fromjson? | select(type == "object" and .type == "user" and .promptId == $p
+        and .origin.kind? == "human" and (.message.content | type) == "string"
+        and (.message.content | contains("<command-name>/wb-continue</command-name>")))
+      | .stackedOriginalInput | strings' 2>/dev/null; printf x)"
+  input="${input%x}"
+  [[ "$input" =~ ^/wb-continue([[:space:]]|$) ]] || return 0
+  WBC_TYPED=1
+  input="${input#/wb-continue}"
+  WBC_TYPED_ARGS="${input#"${input%%[![:space:]]*}"}"
 }
 
 _wbc_model() {
@@ -894,9 +920,11 @@ wbc_pickup() {
   fi
   # The restart is what moves a tracked task's stage. The target was recorded
   # at the arm; a task whose track changed since then keeps its stage.
-  local target; target="$(wbc_get "$stem" stage)"
+  local target from moved=""; target="$(wbc_get "$stem" stage)"
   if [ -n "$target" ] && [ "$(wbc_get "$stem" track)" = "$(wb_get_frontmatter "$task_file" track)" ]; then
+    from="$(wb_get_frontmatter "$task_file" stage)"
     wb_set_frontmatter "$task_file" stage "$target"
+    [ "$(wbc_get "$stem" stage_by)" != release ] || moved="Stage moved from ${from:-none} to $target on Jet's release."
   fi
   wb_task_lock_release "$task_file"
   local marks; marks="$(wb_continue_state_root)/picked-up"
@@ -913,6 +941,7 @@ wbc_pickup() {
   printf '%s\n' "$entry"
   echo "=== End of frozen save entry ==="
   _wbc_track_block "$task_file"
+  [ -z "$moved" ] || echo "$moved"
   # A session-written command in plain words is the saving session's summary of
   # its plan; the entry's **Next:** holds the whole of it (29 Nov: a one-sentence
   # summary stood in for a multi-step Next).
@@ -926,6 +955,9 @@ wbc_pickup() {
     printf '%s\n' "$command"
     [ "$summary" = 0 ] || echo "This is the saving session's summary in plain words, not a command: the plan to carry out is the entry's **Next:** in full."
   else
+    # Still say who started the restart: /wb-save reads this line, not the dropped request.
+    if [ "$typed" = 1 ]; then echo "Restart source: typed by Jet"
+    elif [ "$released" = 1 ]; then echo "Restart source: Jet released the restart"; fi
     echo "Command to carry out: none recorded; follow the entry's Next prose."
   fi
   # Last, so the fresh Claude finds it at the end of what it read.

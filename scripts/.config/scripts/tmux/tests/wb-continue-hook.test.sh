@@ -569,6 +569,8 @@ end_case
 echo "# an open run lifts the cap and the looking check, not the input-line check"
 RUN="$XDG_STATE_HOME/wb/continue/run"
 has_run() { [ -e "$RUN/$STEM" ] && echo yes || echo no; }
+# pickup_out — the first fresh Claude's pick-up output, once it has printed its last line
+pickup_out() { local _; for _ in $(seq 50); do /usr/bin/grep -q "^Picked up the save" "$FIX/claude-pickup-1.out" 2>/dev/null && break; sleep 0.1; done; cat "$FIX/claude-pickup-1.out" 2>/dev/null; }
 track_case() { wb_set_frontmatter "$(tf "$STEM")" track lane; wb_set_frontmatter "$(tf "$STEM")" stage "$1"; }
 open_run() {
   track_case plan-approved
@@ -626,6 +628,83 @@ wbc_release "$(tf "$STEM")" >/dev/null 2>&1
 wait_gone "$STEM" 15
 assert_eq "a release of a ready request at plan-approved restarts it" 0 "$?"
 assert_eq "  and opens no run" no "$(has_run)"
+assert_eq "  its /ce-code-review belongs to neither plan-approved nor build: no target, as for a typed arm" \
+  plan-approved "$(wb_get_frontmatter "$(tf "$STEM")" stage)"
+end_case
+
+SAVED_BODY="$ENTRY_BODY"
+ENTRY_BODY=$'\n**Done:** planned it\n\n**Next:** build the plan'
+new_case
+ENTRY_BODY="$SAVED_BODY"
+track_case plan-approved
+stage_req
+echo pickup >"$FIX/claude-mode"
+wbc_release "$(tf "$STEM")" >/dev/null 2>&1
+wait_gone "$STEM" 15
+assert_eq "Jet's release of a plain save at plan-approved restarts it" 0 "$?"
+assert_eq "  and moves the stage on to build" build "$(wb_get_frontmatter "$(tf "$STEM")" stage)"
+assert_eq "  and opens no run" no "$(has_run)"
+assert "  the pick-up says the stage moved on Jet's release" "Stage moved from plan-approved to build on Jet's release" "$(pickup_out)"
+end_case
+
+new_case
+track_case plan-approved
+arm_req "/ce-work docs/p.md"
+snap_req
+assert "a session arm at plan-approved waits for Jet" '^ready .*stopping stage' "$(state_of "$STEM") $(reason_of "$STEM")"
+echo pickup >"$FIX/claude-mode"
+wbc_release "$(tf "$STEM")" >/dev/null 2>&1
+wait_gone "$STEM" 15
+assert_eq "  Jet's release of it moves the stage to build" build "$(wb_get_frontmatter "$(tf "$STEM")" stage)"
+end_case
+
+new_case
+track_case plan-approved
+arm_req "/ce-work docs/p.md"
+snap_req
+echo pickup >"$FIX/claude-mode"
+(export CLAUDE_CODE_SESSION_ID="some-other-id"; wbc_release "$(tf "$STEM")") >/dev/null 2>&1
+wait_gone "$STEM" 15
+assert_eq "a release from inside a Claude session restarts it" 0 "$?"
+assert_eq "  and the stage stays plan-approved" plan-approved "$(wb_get_frontmatter "$(tf "$STEM")" stage)"
+out="$(pickup_out)"
+assert "  the pick-up ran" "^Picked up the save" "$out"
+refute "  and the pick-up claims no move" "on Jet's release" "$out"
+refute "  nor that Jet released the restart" "Jet released the restart" "$out"
+end_case
+
+new_case
+track_case plan-approved
+arm_req "/ce-work docs/p.md"
+snap_req
+out="$(wbc_release --all 2>&1)"
+refute "release --all skips a request at a stopping stage" "$STEM" "$out"
+assert_eq "  and leaves it ready" ready "$(state_of "$STEM")"
+end_case
+
+new_case
+track_case plan-approved
+arm_req "/ce-work docs/p.md"
+(_wbc_lock "$STEM"; wbc_set test "$STEM" ready "tmux could not start the helper; release it again" track=lane stage=build stage_by=release; _wbc_unlock "$STEM") >/dev/null 2>&1
+snap_req
+echo pickup >"$FIX/claude-mode"
+(export CLAUDE_CODE_SESSION_ID="some-other-id"; wbc_release "$(tf "$STEM")") >/dev/null 2>&1
+wait_gone "$STEM" 15
+assert_eq "a release-written target is cleared by a later release from inside Claude" plan-approved "$(wb_get_frontmatter "$(tf "$STEM")" stage)"
+end_case
+
+new_case
+track_case build
+arm_req "/ce-work docs/p.md"
+snap_req
+assert_eq "a session /ce-work at build: armed, target build" "armed build" "$(state_of "$STEM") $(wbc_get "$STEM" stage)"
+echo pickup >"$FIX/claude-mode"
+wbc_release "$(tf "$STEM")" >/dev/null 2>&1
+wait_gone "$STEM" 15
+assert_eq "  released by Jet: the stage stays build" build "$(wb_get_frontmatter "$(tf "$STEM")" stage)"
+out="$(pickup_out)"
+assert "  the pick-up ran" "^Picked up the save" "$out"
+refute "  and the pick-up claims no release move" "on Jet's release" "$out"
 end_case
 
 # a staged (ready) request: only the snapshot is recorded

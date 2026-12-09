@@ -67,8 +67,8 @@ Any plain `/wb-save` can be continued later too:
 | A session started by a restart, by itself | a stage on the automatic list | yes, the same way, until its restart chain depth reaches 3; the next waits in the ready list |
 | A plain `/wb-save` | any or none | no, it's staged for a release |
 | A session, on a task with a `track:` | a command the track's definition lists for the task's current stage or the stage directly after it (`/ce-work`, `/haircut`, a review, or `/track <stage>`), with the usual argument rules | yes, on the same checks as above; the pick-up moves `stage:` to the stage the command belongs to |
-| A session, on a task with a `track:` | a command the definition does not list for those two stages, or any command while the task sits at a stopping stage | no, it waits in the ready list with the reason |
-| You typed `/wb-continue …` on a task with a `track:`, at a stopping stage of the lane | anything | yes, and it opens a run (below) |
+| A session, on a task with a `track:` | a command the definition does not list for those two stages, or any command while the task sits at a stopping stage | no, it waits in the ready list with the reason; at a stopping stage your release moves the lane on (below) |
+| You typed `/wb-continue …` on a task with a `track:`, at a stopping stage of the lane | anything, including another slash command (`/wb-continue /ce-work <plan>`) | yes, and it opens a run (below) |
 
 The read-only arguments are, for `/ce-code-review` and
 `/compound-engineering:ce-code-review`: `plan:<path>`, `base:<ref>`,
@@ -101,7 +101,23 @@ this guide still apply. A task with no track keeps the rules above unchanged.
 **Runs and the brake.** A *run* is a lane that you have started: you type
 `/wb-continue …` while the lane sits at a stopping stage, such as
 `plan-approved`. A session cannot open a run, and releasing a request from the
-picker does not open one. While the run is open, the restart chain cap of 3 does
+picker does not open one.
+
+**Releasing at a stopping stage.** A restart waiting at a stopping stage says it
+"waits for Jet", and your release is that approval. When you release it
+(<kbd>c</kbd>, <kbd>prefix</kbd> <kbd>y</kbd>, or `wb continue release <task>`
+from your own shell), the request records the stage a typed `/wb-continue` of
+the same command would target, and the pick-up moves `stage:` there and says
+"Stage moved from <old> to <new> on Jet's release". A plain `/wb-save` with no
+command moves to the next stage. A command that neither the stopping stage nor
+the next one lists, such as a review at `plan-approved`, moves nothing, as for a
+typed arm. Three limits: a release run from inside a Claude session records
+no stage and is not marked as yours, so the pick-up never says you released it; releasing every task at once (<kbd>C</kbd>, `release --all`) skips a
+request at a stopping stage; and a target an earlier release recorded is dropped
+before the next release, so a restart that failed never carries the approval
+forward. The release still opens no run. It relies on the tmux key and the
+picker running without `CLAUDE_CODE_SESSION_ID`, which holds unless the tmux
+server itself was started from inside a Claude session. While the run is open, the restart chain cap of 3 does
 not apply to the task, and the Stop hook does not wait because you are looking
 at the pane. Text on the input line still holds a restart. Every other wait and
 refusal in this guide still applies.
@@ -147,6 +163,9 @@ treating it as something you said. When you released the restart yourself
 (<kbd>c</kbd>, <kbd>C</kbd>, <kbd>prefix</kbd> <kbd>y</kbd>) for a session-written
 command, the line adds "; Jet released the restart": you approved the restart,
 not the words. Only the line directly above "Command to carry out:" counts.
+A restart with no command still says who started it, on a `Restart source:`
+line, so a later `/wb-save` can name you from the pick-up output rather than
+the request, which the pick-up deletes.
 
 A script decides the row, never the session: it reads the transcript's record of
 the prompt that opened the turn. A cron job, a task notification, a message from
