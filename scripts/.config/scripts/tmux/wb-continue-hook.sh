@@ -889,7 +889,7 @@ wbch_release_one() {
     *) _wbc_unlock "$stem"; echo "$stem: already restarting"; return 1 ;;
   esac
   local -a target_kv=()
-  wbch_release_target "$stem" || true
+  wbch_release_target "$stem"
   wbc_set release "$stem" claimed "released by Jet" released=1 "${target_kv[@]}"
   _wbc_unlock "$stem"
   wbch_pane_reason ""
@@ -909,13 +909,16 @@ wbch_release_one() {
 }
 
 # wbch_at_stop <stem> — the request's task sits at a stopping stage of its track
-# and no arm recorded a target (a typed arm at a stop stage records one).
+# and no arm recorded a target (a typed arm at a stop stage records one). Sets
+# WBCH_STOP_TRACK and WBCH_STOP_STAGE to what it read from the task file.
 wbch_at_stop() {
   local tf track stage
+  WBCH_STOP_TRACK=""; WBCH_STOP_STAGE=""
   tf="$(wbc_get "$1" task_file)"
   [ -f "$tf" ] || return 1
   track="$(wb_get_frontmatter "$tf" track)"; read -r track <<<"$track"
   stage="$(wb_get_frontmatter "$tf" stage)"; read -r stage <<<"$stage"
+  WBCH_STOP_TRACK="$track"; WBCH_STOP_STAGE="$stage"
   [ -n "$track" ] && [ -n "$stage" ] || return 1
   [ "$(wb_track_stage_kind "$track" "$stage" 2>/dev/null)" = stop ] || return 1
   [ -z "$(wbc_get "$1" stage)" ] || [ "$(wbc_get "$1" stage_by)" = release ]
@@ -932,13 +935,9 @@ wbch_release_target() {
   if [ "$(wbc_get "$stem" stage_by)" = release ]; then target_kv=(stage= stage_by=); fi
   [ -z "${CLAUDE_CODE_SESSION_ID:-}" ] || return 0
   wbch_at_stop "$stem" || return 0
-  local tf track stage
-  tf="$(wbc_get "$stem" task_file)"
-  track="$(wb_get_frontmatter "$tf" track)"; read -r track <<<"$track"
-  stage="$(wb_get_frontmatter "$tf" stage)"; read -r stage <<<"$stage"
-  _wbc_track_target "$track" "$stage" "$(wbc_command_full "$stem")" 0 || return 0
+  _wbc_track_target "$WBCH_STOP_TRACK" "$WBCH_STOP_STAGE" "$(wbc_command_full "$stem")" 0 || return 0
   [ -n "$WBC_TRACK_TARGET" ] || return 0
-  target_kv=("track=$track" "stage=$WBC_TRACK_TARGET" stage_by=release)
+  target_kv=("track=$WBCH_STOP_TRACK" "stage=$WBC_TRACK_TARGET" stage_by=release)
 }
 
 wbch_pane_task_file() {
