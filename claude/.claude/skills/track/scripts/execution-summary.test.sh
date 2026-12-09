@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # execution-summary.test.sh — runs execution-summary.py against the summary-task fixture
-# (copied to a temp dir; nothing is written into the repo) and checks the six scenarios.
+# (copied to a temp dir; nothing is written into the repo) and checks each scenario.
 # Run: bash execution-summary.test.sh
 set -uo pipefail
 
@@ -55,36 +55,122 @@ before() {
   if [ -n "$a" ] && [ -n "$b" ] && [ "$a" -lt "$b" ]; then pass "$1"; else fail "$1 ($a, $b)"; fi
 }
 
+count() { grep -oF -- "$1" "$PAGE" 2>/dev/null | wc -l | tr -d ' '; }
+
 fresh main
 run
 [ "$RC" = 0 ] && pass "fixture exits 0" || fail "fixture exits 0 (rc=$RC)"
 has "units with commits" "U1" "1a2b3c4" "U2" "2b3c4d5" "U3" "3c4d5e6" "Track-aware restart classing"
 has "defaults with titles" "Where the run marker lives" "Whether a finding is fixed now" "KTD3 of the plan"
 has "findings of each kind" "Arm path ignores a missing definition" "5d6e7f8" "Stage note names the wrong file" "6e7f809" "Brake counts a typed arm twice"
-has "PR state and description" "draft" "open" "Adds the track definitions." "Second paragraph with &lt;b&gt;markup&lt;/b&gt; &amp; an ampersand."
-before "PRs follow the last merge-order block (201 before 202)" "#201" "#202"
-has "section ids" 'id="prs"' 'id="built"' 'id="defaults"' 'id="findings"' 'id="followups"'
-before "section order: prs, built" 'id="prs"' 'id="built"'
-before "section order: built, defaults" 'id="built"' 'id="defaults"'
-before "section order: defaults, findings" 'id="defaults"' 'id="findings"'
+has "PR state and description" "draft" "open" "Adds the track definitions."
+has "description is escaped into a Markdown slot" 'data-md>Adds the track definitions.' "Second paragraph with &lt;b&gt;markup&lt;/b&gt; &amp; an ampersand."
+lacks "no raw markup from a description" "<b>markup</b>"
+has "Markdown libraries and fallback" "marked/12.0.2/marked.min.js" "dompurify/3.1.6/purify.min.js" "whiteSpace='pre-wrap'"
+before "PRs follow the last merge-order block (201 before 202)" 'id="pr-dotfiles-201"' 'id="pr-dotfiles-202"'
+before "second-repo PR follows (202 before 31)" 'id="pr-dotfiles-202"' 'id="pr-widgets-31"'
+has "CDN scripts are deferred" '<script defer src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js">' '<script defer src="https://cdnjs.cloudflare.com/ajax/libs/mermaid/10.9.1/mermaid.min.js">'
+lacks "no blocking CDN script" '<script src="https://cdnjs'
+has "rendering waits for the deferred scripts" "document.addEventListener('DOMContentLoaded',()=>{"
+has "https url is a link" '<a href="https://github.com/example/dotfiles/pull/201">open on GitHub</a>'
+has "section ids" 'id="order"' 'id="prs"' 'id="verify"' 'id="findings"' 'id="followups"' 'id="built"' 'id="defaults"'
+before "section order: order, prs" 'id="order"' 'id="prs"'
+before "section order: prs, verify" 'id="prs"' 'id="verify"'
+before "section order: verify, findings" 'id="verify"' 'id="findings"'
 before "section order: findings, follow-ups" 'id="findings"' 'id="followups"'
+before "section order: follow-ups, built" 'id="followups"' 'id="built"'
+before "section order: built, defaults" 'id="built"' 'id="defaults"'
 lacks "clean fixture has no Could not read section" "Could not read"
 lacks "non-default decision is left out" "Not a default"
+has "page title names the task" "<title>Execution summary: Summary fixture task</title>"
+has "stage chip" '<span class="stage">summary</span>'
+
+has "glance headline and needs" "Three draft PRs add **tracks**" 'id="needs"' "<b>Review</b>" "<b>Decide</b>" 'href="#needs"'
+has "glance short titles" "Track reader" "Stage fields"
+has "glance check chips" 'class="chip ok"' 'class="chip warn"' 'class="chip bad"' "tip test exit 0"
+has "glance gate on the merge strip" "Merge first; nothing depends on it."
+has "non-ok check notes on the card" "S2 left for Jet"
+
+has "two repos in the legend with their bases" "dotfiles" "into development" "widgets" "into main"
+has "repos get distinct colours" 'class="step r0"' 'class="step r1"'
+has "PRs counted across repos" "PRs across 2 repos"
+
+has "merge-order steps open their card" "querySelectorAll('aside a, a.step')"
+has "diagram section" 'id="how"' "How a stage hands off" "Each stage **arms** the next." '<pre class="mermaid">flowchart TB' "mermaid/10.9.1/mermaid.min.js" "if(window.mermaid)" "securityLevel:'strict'"
+before "diagrams follow the merge order" 'id="order"' 'id="how"'
+
+has "diff card" 'id="diffs"' "Track reader script" "#201" "+2" "−2" "The new reader, whole." '<span class="h">@@ -1,4 +1,4 @@</span>' '<span class="a">+echo new</span>' '<span class="d">-echo old</span>'
+lacks "diff drops git headers" "diff --git"
+lacks "diff drops index line" "index 1111111"
+has "deleted line starting with -- stays in the diff" '<span class="d">--- a comment line that starts with two dashes</span>'
+has "diff spans joined without newlines" '</span><span class="a">+echo new</span><span class="a">+echo stage</span>'
+before "diffs follow the PRs" 'id="prs"' 'id="diffs"'
+
+has "verification steps" "S1" "Run the track reader tests" "S2" "Open the page and read it" "1/2" "checks passed"
+has "agent ran S1" '<b>S1</b><span>Run the track reader tests</span><span class="who">agent</span>'
+has "Jet runs S2" '<b>S2</b><span>Open the page and read it</span><span class="who">Jet</span>'
+has "outcome chips" "passed" "not run"
+
+has "parked follow-up shows its task" "Parked to their own task" "dotfiles--wb-brake-window"
+has "notes carried on the task" "Notes carried on this task" "Docs mention the old flag"
+[ "$(count "Summary page wants a short headline")" = 1 ] && pass "truncated note title shows once" || fail "truncated note title shows once ($(count "Summary page wants a short headline"))"
+has "note takes the full first line as its title" "Summary page wants a short headline for each lane run, so the review opens on the point."
+has "note body keeps the rest" "keep it to **one line**"
 
 cp "$PAGE" "$WORK/first.html"
 run
 cmp -s "$WORK/first.html" "$PAGE" && pass "two runs are byte-identical" || fail "two runs are byte-identical"
 
-has "parked shows its task" "dotfiles--wb-brake-window"
-has "unlinked follow-up" "Docs mention the old flag" "unlinked"
+fresh noglance
+rm "$WORK/noglance/dossiers/summary-task/summary/glance.json"
+rm "$WORK/noglance/dossiers/summary-task/verify/verify.json"
+run
+[ "$RC" = 0 ] && pass "no glance.json exits 0" || fail "no glance.json exits 0 (rc=$RC)"
+lacks "no glance: no Needs panel" 'id="needs"'
+lacks "no glance: no needs link" 'href="#needs"'
+lacks "no verify.json: no verify link" 'href="#verify"'
+lacks "no verify.json: no checks tile" "checks passed"
+lacks "no glance: no diagrams" 'id="how"'
+lacks "no glance: no diffs" 'id="diffs"'
+lacks "no glance: no Mermaid script" "mermaid.min.js"
+has "no glance: PR titles stand in" "Track definitions and their bash reader" "The track and stage fields"
+lacks "no glance: no Could not read" "Could not read"
+
+fresh badglance
+printf '{not json' >"$WORK/badglance/dossiers/summary-task/summary/glance.json"
+run
+[ "$RC" = 0 ] && pass "bad glance.json exits 0" || fail "bad glance.json exits 0 (rc=$RC)"
+has "bad glance.json is listed" "Could not read" "summary/glance.json"
+lacks "bad glance: page as if absent" 'id="needs"'
+
+fresh shapeglance
+printf '{"prs": [1, 2]}' >"$WORK/shapeglance/dossiers/summary-task/summary/glance.json"
+run
+[ "$RC" = 0 ] && pass "wrong-shape glance.json exits 0" || fail "wrong-shape glance.json exits 0 (rc=$RC)"
+has "wrong-shape glance.json is listed" "Could not read" "summary/glance.json"
+
+fresh baddiff
+python3 - "$WORK/baddiff/dossiers/summary-task/summary/glance.json" <<'PY2'
+import json, sys
+p = sys.argv[1]
+g = json.load(open(p))
+g["diffs"] = [{"title": "Escapes", "pr": "201", "path": "../../../summary-task.md"},
+              {"title": "Gone", "pr": "201", "path": "diffs/missing.diff"}]
+json.dump(g, open(p, "w"))
+PY2
+run
+[ "$RC" = 0 ] && pass "bad diff paths exit 0" || fail "bad diff paths exit 0 (rc=$RC)"
+has "bad diff paths are listed" "Could not read" "../../../summary-task.md" "diffs/missing.diff"
+lacks "escaping diff is not drawn" "Summary fixture task</span>"
+lacks "no diff section when no diff is readable" 'id="diffs"'
 
 fresh nobuilt
-python3 - "$TASK" <<'PY'
+python3 - "$TASK" <<'PY2'
 import re, sys
 p = sys.argv[1]
 t = open(p).read()
 open(p, "w").write(re.sub(r"## Built\n\n(- .*\n)+\n", "", t))
-PY
+PY2
 run
 [ "$RC" = 0 ] && pass "no Built exits 0" || fail "no Built exits 0 (rc=$RC)"
 has "no Built says nothing recorded" "Nothing recorded"
@@ -98,12 +184,76 @@ has "malformed line is listed" "Could not read" "this line is not a finding"
 has "other findings still render" "Arm path ignores a missing definition" "Brake counts a typed arm twice"
 before "malformed line sits under Could not read" "Could not read</h2>" "this line is not a finding"
 
+n=0
+for shape in '{"walkthrough": ["x"]}' '{"run": [1]}' '{"run": {"steps": {"S1": "passed"}}}'; do
+  n=$((n + 1))
+  fresh "badverify$n"
+  printf '%s' "$shape" >"$WORK/badverify$n/dossiers/summary-task/verify/verify.json"
+  run
+  [ "$RC" = 0 ] && pass "bad verify.json exits 0 ($shape)" || fail "bad verify.json exits 0 ($shape, rc=$RC)"
+  has "bad verify.json is listed ($shape)" "Could not read" "verify/verify.json"
+  lacks "no checks tile for bad verify.json ($shape)" "checks passed"
+done
+
+fresh samenum
+sed -i 's/^3\. #31 | widget-colours | .*/&\n4. #201 | widget-twin | Widgets reuse a number/' "$TASK"
+python3 - "$WORK/samenum/dossiers/summary-task/summary" <<'PY2'
+import json, sys
+d = sys.argv[1]
+prs = json.load(open(d + "/prs.json"))
+prs.append({"number": 201, "title": "Widgets reuse a number", "url": "https://github.com/example/widgets/pull/201",
+            "base": "main", "head": "widget-twin", "state": "open", "description": "Twin."})
+json.dump(prs, open(d + "/prs.json", "w"))
+g = json.load(open(d + "/glance.json"))
+g["prs"]["widgets#201"] = {"short": "Widget twin", "checks": [{"label": "lint", "state": "ok"}]}
+json.dump(g, open(d + "/glance.json", "w"))
+PY2
+run
+[ "$RC" = 0 ] && pass "two repos sharing a PR number exit 0" || fail "two repos sharing a PR number exit 0 (rc=$RC)"
+[ "$(count 'id="pr-dotfiles-201"')" = 1 ] && [ "$(count 'id="pr-widgets-201"')" = 1 ] && pass "shared number gets one card per repo" || fail "shared number gets one card per repo"
+has "shared number keeps each repo's glance" "Track reader" "Widget twin" "Twin."
+before "shared-number PR keeps its merge position" 'id="pr-widgets-31"' 'id="pr-widgets-201"'
+lacks "shared number does not join the wrong record" "No summary/prs.json"
+
+fresh oddprs
+python3 - "$WORK/oddprs/dossiers/summary-task/summary/prs.json" <<'PY2'
+import json, sys
+p = sys.argv[1]
+prs = json.load(open(p))
+prs[1]["number"] = "#202"
+prs[1]["url"] = "javascript:alert(1)"
+prs.append({"number": [7], "title": "Listed number", "url": "https://github.com/example/widgets/pull/7"})
+json.dump(prs, open(p, "w"))
+PY2
+run
+[ "$RC" = 0 ] && pass "odd prs.json numbers exit 0" || fail "odd prs.json numbers exit 0 (rc=$RC)"
+has "string number is coerced" 'id="pr-202"' "The track and stage fields"
+has "non-scalar number goes to Could not read" "Could not read" "entry without a whole PR number: Listed number"
+lacks "non-https url is not a link" 'href="javascript:'
+has "non-https url shows as text" "javascript:alert(1)"
+
+fresh who
+python3 - "$WORK/who/dossiers/summary-task/verify/verify.json" <<'PY2'
+import json, sys
+p = sys.argv[1]
+v = json.load(open(p))
+v["walkthrough"]["steps"].append({"id": "S3", "title": "Explicit by field", "access": ["local"]})
+v["run"]["steps"]["S1"]["note"] = "Run by the agent, retried once"
+v["run"]["steps"]["S2"] = {"outcome": "passed", "note": "run by the agent", "by": "jet"}
+v["run"]["steps"]["S3"] = {"outcome": "passed", "note": "", "by": "agent"}
+json.dump(v, open(p, "w"))
+PY2
+run
+has "note starting with the agent phrase counts" '<b>S1</b><span>Run the track reader tests</span><span class="who">agent</span>'
+has "explicit by wins over the note" '<b>S2</b><span>Open the page and read it</span><span class="who">Jet</span>'
+has "explicit by agent" '<b>S3</b><span>Explicit by field</span><span class="who">agent</span>'
+
 fresh noprs
 rm "$WORK/noprs/dossiers/summary-task/summary/prs.json"
 run
 [ "$RC" = 0 ] && pass "no prs.json exits 0" || fail "no prs.json exits 0 (rc=$RC)"
 has "merge order from task file, state unknown" "#201" "#202" "unknown" "The track and stage fields"
-before "task-file order kept" "#201" "#202"
+before "task-file order kept" 'id="pr-201"' 'id="pr-202"'
 
 [ "$FAIL" = 0 ] && echo "all passed" || {
   echo "FAILED"

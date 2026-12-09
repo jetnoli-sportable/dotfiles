@@ -92,12 +92,14 @@ marker, is in [wb-continue](wb-continue.html).
 
 **Records and permissions.** The lane writes its own records with `wb append`
 (`## Built`, `## Findings`, `## Merge order`). The formats of every record,
-defaults, follow-ups and `summary/prs.json` included, are in the `/track`
+defaults, follow-ups, `summary/prs.json` and `summary/glance.json` included, are in the `/track`
 skill's `references/records.md`. The skill's `SKILL.md` lists each record with
 the moment it is written and points there, so a stage that writes no record
 loads less text. The execution summary generator is
 `claude/.claude/skills/track/scripts/execution-summary.py`. It reads the task file and its dossier,
-makes no network call, and writes `execution-summary.html` into the dossier.
+makes no network call, and writes `execution-summary.html` into the dossier. The
+page loads marked, DOMPurify and Mermaid from cdnjs to render Markdown and
+diagrams, and shows the plain source text when they don't load.
 Claude Code allows plain commit, push and draft PR creation
 (`claude/.claude/settings.recommended.json`); `risky-command-guard.sh` asks on a
 push to a default branch and on `--force`, `-f` and `+ref` pushes. `--force-with-lease`

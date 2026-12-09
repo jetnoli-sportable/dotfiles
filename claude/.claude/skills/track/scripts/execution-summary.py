@@ -4,12 +4,16 @@
 Usage: execution-summary.py <task-file>
 
 Reads the task file (## Built, ## Findings, ## Merge order), the dossier's
-decisions/ (defaults), open-items/ (follow-ups) and summary/prs.json, and writes
-<dossier>/execution-summary.html. The dossier is <task dir>/dossiers/<task stem>.
-Record formats are in the track skill's SKILL.md.
+decisions/ (defaults), open-items/ (follow-ups and notes), summary/prs.json, the
+optional summary/glance.json (headline, needs, per-PR chips, diagrams, diffs) and
+the optional verify/verify.json, and writes <dossier>/execution-summary.html. The
+dossier is <task dir>/dossiers/<task stem>. Record formats are in the track
+skill's references/records.md.
 
-Python 3, standard library only, no network. The page holds no timestamp of "now",
-so the same records always give the same bytes.
+Python 3, standard library only. The generator makes no network call. The page
+loads marked, DOMPurify and Mermaid from cdnjs to render Markdown and diagrams,
+and shows their source as plain text when they don't load. The page holds no
+timestamp of "now", so the same records always give the same bytes.
 """
 import html
 import json
@@ -18,8 +22,11 @@ import re
 import sys
 
 OUTCOMES = ("fixed", "fixed-now", "parked")
-OUTCOME_LABEL = {"fixed": "Fixed", "fixed-now": "Fixed now", "parked": "Parked"}
-KNOWN_STATES = {"draft", "open", "merged", "closed"}
+CHECK_STATES = ("ok", "warn", "bad", "todo")
+STATE_ICON = {"ok": "✓", "warn": "!", "bad": "×", "todo": "○"}
+OUTCOME_STATE = {"passed": "ok", "failed": "bad", "skipped": "warn", "not-run": "todo"}
+REPO_COLOURS = 6
+AGENT_RUN_NOTE = "run by the agent"
 
 ROW_RE = re.compile(r"^- ([^|]+?) \| ([^|]+?) \| (\S.*)$")
 ORDER_RE = re.compile(r"^\d+\. #(\d+) \| ([^|]+?) \| (\S.*)$")
@@ -99,7 +106,7 @@ def parse_merge_order(lines, unread):
 
 
 def read_records(dirpath):
-    """Yield the body lines (front matter stripped) of each record file in a directory, by file name."""
+    """Yield (file name, body lines with front matter stripped) for each record file in a directory, by name."""
     try:
         names = sorted(n for n in os.listdir(dirpath) if n.endswith(".md"))
     except OSError:
@@ -107,12 +114,12 @@ def read_records(dirpath):
     for n in names:
         text = read_text(os.path.join(dirpath, n))
         if text is not None:
-            yield strip_frontmatter(text)
+            yield n, strip_frontmatter(text)
 
 
 def parse_defaults(dossier):
     out = []
-    for body in read_records(os.path.join(dossier, "decisions")):
+    for _, body in read_records(os.path.join(dossier, "decisions")):
         i = 0
         while i < len(body) and not body[i].strip():
             i += 1
@@ -127,158 +134,354 @@ def parse_defaults(dossier):
     return out
 
 
-def parse_followups(dossier):
+def read_notes(dossier):
+    """Open-items as (date, title, body, task). A `Task: <stem>` line makes the item a
+    follow-up parked to that task. The body drops the line that repeats the title; when
+    that line runs longer than the title (titles are often cut short), it becomes the title."""
     out = []
-    for body in read_records(os.path.join(dossier, "open-items")):
-        lines = list(body)
+    for n, lines in read_records(os.path.join(dossier, "open-items")):
         while lines and not lines[0].strip():
             lines.pop(0)
         if not lines:
             continue
-        title, task = lines[0].strip(), None
-        for l in lines[1:]:
+        title = lines[0].strip()
+        rest = list(lines[1:])
+        while rest and not rest[0].strip():
+            rest.pop(0)
+        if rest and rest[0].strip().startswith(title):
+            title = rest.pop(0).strip()
+        task, keep = None, []
+        for l in rest:
             m = re.match(r"^Task:\s*(\S+)\s*$", l)
             if m:
                 task = m.group(1)
-        out.append((title, task))
+            else:
+                keep.append(l)
+        out.append((n[:10], title, "\n".join(keep).strip(), task))
     return out
 
 
-def load_prs(dossier):
-    text = read_text(os.path.join(dossier, "summary", "prs.json"))
-    if text is None:
-        return None, None
-    try:
-        data = json.loads(text)
-        if not isinstance(data, list):
-            raise ValueError("not an array")
-        return [p for p in data if isinstance(p, dict)], None
-    except ValueError as e:
-        return None, "summary/prs.json: %s" % e
+def pr_number(v):
+    """A PR number as an int, or None when it is not a whole number."""
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, int):
+        return v
+    if isinstance(v, str) and v.strip().lstrip("#").isdigit():
+        return int(v.strip().lstrip("#"))
+    return None
 
 
-def merge_prs(order, prs):
-    """PRs in the task file's current order, joined to prs.json by number."""
-    by_num = {p.get("number"): p for p in (prs or [])}
-
-    def row(number, head, title, p):
-        return dict(number=number, head=head, title=title,
-                    state=p.get("state") or "unknown", url=p.get("url") or "",
-                    description=p.get("description") or "")
-
-    rows, seen = [], set()
-    for num, head, title in order:
-        p = by_num.get(num, {})
-        rows.append(row(num, p.get("head") or head, p.get("title") or title, p))
-        seen.add(num)
+def merge_prs(order, prs, unread):
+    """PRs in the task file's current order, joined to prs.json by number and,
+    when two repos share a number, by head branch."""
+    entries = []
     for p in prs or []:
-        if p.get("number") in seen:
+        num = pr_number(p.get("number"))
+        if num is None:
+            unread.append(("Summary", "summary/prs.json: entry without a whole PR number: %s"
+                           % (p.get("title") or p.get("url") or p.get("number"))))
             continue
-        rows.append(row(p.get("number"), p.get("head") or "", p.get("title") or "", p))
+        url = p.get("url") if isinstance(p.get("url"), str) else ""
+        repo = p.get("repo") if isinstance(p.get("repo"), str) and p.get("repo") else repo_of(url)
+        entries.append((num, repo, url, p))
+
+    def row(number, repo, url, head, title, p):
+        return dict(number=number, repo=repo, head=head, title=title, base=p.get("base") or "",
+                    state=p.get("state") or "unknown", url=url, description=p.get("description") or "")
+
+    rows, used = [], set()
+    for num, head, title in order:
+        cands = [i for i, e in enumerate(entries) if e[0] == num and i not in used]
+        pick = next((i for i in cands if entries[i][3].get("head") == head), cands[0] if cands else None)
+        if pick is None:
+            rows.append(row(num, "", "", head, title, {}))
+            continue
+        used.add(pick)
+        _, repo, url, p = entries[pick]
+        rows.append(row(num, repo, url, p.get("head") or head, p.get("title") or title, p))
+    for i, (num, repo, url, p) in enumerate(entries):
+        if i not in used:
+            rows.append(row(num, repo, url, p.get("head") or "", p.get("title") or "", p))
     return rows
 
 
+def pr_anchor(r):
+    """The card's element id: unique per (repo, number)."""
+    repo = re.sub(r"[^A-Za-z0-9_-]", "-", r["repo"])
+    return "pr-%s-%d" % (repo, r["number"]) if repo else "pr-%d" % r["number"]
+
+
+def ran_by_agent(step):
+    """A run step's explicit `by`, else a note starting "run by the agent"."""
+    by = step.get("by")
+    if isinstance(by, str) and by.strip():
+        return by.strip().lower() == "agent"
+    note = step.get("note")
+    return isinstance(note, str) and note.strip().lower().startswith(AGENT_RUN_NOTE)
+
+
+def _str(v):
+    return isinstance(v, str)
+
+
+def glance_shape_error(g):
+    """Why `g` is not the glance.json shape, or None. Every key is optional."""
+    if not isinstance(g, dict):
+        return "not an object"
+    if "headline" in g and not _str(g["headline"]):
+        return "headline is not a string"
+    needs = g.get("needs", [])
+    if not (isinstance(needs, list) and all(isinstance(n, dict) and _str(n.get("label")) and _str(n.get("text"))
+                                            for n in needs)):
+        return "needs must be a list of {label, text}"
+    prs = g.get("prs", {})
+    if not isinstance(prs, dict):
+        return "prs is not an object keyed by PR number"
+    for num, p in prs.items():
+        if not isinstance(p, dict):
+            return "prs.%s is not an object" % num
+        for k in ("short", "gate"):
+            if k in p and not _str(p[k]):
+                return "prs.%s.%s is not a string" % (num, k)
+        checks = p.get("checks", [])
+        if not isinstance(checks, list):
+            return "prs.%s.checks is not a list" % num
+        for c in checks:
+            if not (isinstance(c, dict) and _str(c.get("label")) and c.get("state", "todo") in CHECK_STATES
+                    and _str(c.get("note", ""))):
+                return "prs.%s.checks needs {label, state: %s, note}" % (num, "|".join(CHECK_STATES))
+    for key, need in (("diagrams", ("title", "mermaid")), ("diffs", ("title", "pr", "path"))):
+        items = g.get(key, [])
+        if not isinstance(items, list):
+            return "%s is not a list" % key
+        for it in items:
+            if not (isinstance(it, dict) and all(_str(it.get(k)) for k in need)):
+                return "%s must be a list of {%s}" % (key, ", ".join(need))
+    return None
+
+
+def load_json_record(dossier, rel, unread, check=None):
+    """A JSON record of the dossier, or None. Missing is silent; unreadable goes to `unread`."""
+    text = read_text(os.path.join(dossier, rel))
+    if text is None:
+        return None
+    try:
+        data = json.loads(text)
+    except ValueError as e:
+        unread.append(("Summary", "%s: %s" % (rel, e)))
+        return None
+    err = check(data) if check else None
+    if err:
+        unread.append(("Summary", "%s: %s" % (rel, err)))
+        return None
+    return data
+
+
+def verify_shape_error(v):
+    if not isinstance(v, dict):
+        return "not an object"
+    walk, run = v.get("walkthrough") or {}, v.get("run") or {}
+    if not isinstance(walk, dict):
+        return "walkthrough is not an object"
+    if not isinstance(run, dict):
+        return "run is not an object"
+    steps = walk.get("steps", [])
+    if not isinstance(steps, list) or not all(isinstance(s, dict) and _str(s.get("id")) for s in steps):
+        return "walkthrough.steps must be a list of {id, title}"
+    run_steps = run.get("steps", {})
+    if not (isinstance(run_steps, dict) and all(isinstance(s, dict) for s in run_steps.values())):
+        return "run.steps must be an object of step objects"
+    return None
+
+
+def read_diff(dossier, rel, unread):
+    """The diff text at summary/<rel>, which must resolve inside summary/diffs/."""
+    root = os.path.realpath(os.path.join(dossier, "summary", "diffs"))
+    path = os.path.realpath(os.path.join(dossier, "summary", rel))
+    if not path.startswith(root + os.sep):
+        unread.append(("Summary", "glance.json diff path outside summary/diffs/: %s" % rel))
+        return None
+    text = read_text(path)
+    if text is None:
+        unread.append(("Summary", "glance.json diff not found: %s" % rel))
+    return text
+
+
+def repo_of(url):
+    m = re.search(r"github\.com/[^/]+/([^/]+)/pull/", url or "")
+    return m.group(1) if m else ""
+
+
 CSS = """
-:root{--bg:#14161a;--panel:#1c1f25;--text:#e6e8eb;--muted:#9aa3ad;--line:#2d323a;--accent:#7cb7ff;
---ok:#5fcf8a;--warn:#e6b450;--bad:#ef7b7b}
-:root[data-theme="light"]{--bg:#fafbfc;--panel:#fff;--text:#1d2329;--muted:#5d6872;--line:#d8dde3;--accent:#0b62c4;
---ok:#1a7f45;--warn:#8a5a00;--bad:#b3261e}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,sans-serif}
-nav{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px solid var(--line);
-display:flex;flex-wrap:wrap;gap:6px 18px;padding:10px 24px}
-nav a{color:var(--accent);text-decoration:none}
-nav a:hover{text-decoration:underline}
-main{max-width:1400px;margin:0 auto;padding:8px 24px 64px}
-h1{font-size:24px;margin:20px 0 2px}
-h2{font-size:18px;margin:32px 0 12px;padding-top:56px;margin-top:-24px;border-bottom:1px solid var(--line)}
-.sub,.muted{color:var(--muted)}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 16px;margin:10px 0}
-.card h3{margin:0 0 6px;font-size:15px}
-table{border-collapse:collapse;width:100%}
-th,td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--line);vertical-align:top}
-th{color:var(--muted);font-weight:600}
-code{font:13px ui-monospace,monospace;background:var(--bg);padding:1px 5px;border-radius:4px}
-.badge{display:inline-block;padding:1px 9px;border-radius:10px;font-size:12px;border:1px solid var(--line)}
-.draft{color:var(--warn)}.open{color:var(--accent)}.merged{color:var(--ok)}.closed{color:var(--bad)}.unknown{color:var(--muted)}
-.fixed,.fixed-now{color:var(--ok)}.parked{color:var(--warn)}
-.desc{white-space:pre-wrap;margin:8px 0 0;padding:8px 12px;background:var(--bg);border-radius:6px;overflow-wrap:anywhere}
+:root{color-scheme:light dark;--bg:light-dark(#f6f7f9,#121418);--panel:light-dark(#fff,#1a1d23);--ink:light-dark(#1b2128,#e4e7eb);
+--muted:light-dark(#5f6b77,#97a1ab);--line:light-dark(#dde2e8,#2b3039);--accent:light-dark(#0b5fc0,#7fb6ff);
+--ok:light-dark(#17703d,#62d08f);--warn:light-dark(#8a5600,#e7b553);--bad:light-dark(#b0261d,#f08078);--todo:var(--muted);
+--r0c:light-dark(#6b3fd1,#b59cff);--r1c:light-dark(#0b7a75,#5fd3cb);--r2c:light-dark(#b4530b,#f5a05a);
+--r3c:light-dark(#0b5fc0,#7fb6ff);--r4c:light-dark(#a3196b,#f27fbf);--r5c:light-dark(#4d6b12,#a9d26a);--side:250px}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
 a{color:var(--accent)}
+code{font:13.5px ui-monospace,SFMono-Regular,Menlo,monospace;background:color-mix(in srgb,var(--line) 55%,transparent);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+pre{overflow-x:auto;background:var(--bg);padding:10px;border-radius:6px}pre code{background:none;padding:0}
+aside{position:fixed;inset:0 auto 0 0;width:var(--side);background:var(--panel);border-right:1px solid var(--line);
+padding:14px 12px;overflow-y:auto;transition:transform .2s;z-index:10}
+aside h4{margin:16px 8px 6px;font-size:13px;color:var(--muted);font-weight:600}
+aside a{display:flex;gap:8px;align-items:baseline;padding:5px 8px;border-radius:6px;text-decoration:none;color:var(--ink);font-size:15px}
+aside a:hover{background:var(--bg)}aside a small{color:var(--muted)}
+.tog{position:fixed;top:10px;left:10px;z-index:11;width:40px;height:40px;border-radius:8px;border:1px solid var(--line);
+background:var(--panel);color:var(--ink);font-size:18px;cursor:pointer}
+.tog:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+main{margin-left:var(--side);padding:20px clamp(16px,4vw,48px) 80px;max-width:none;transition:margin .2s}
+html.closed aside{transform:translateX(-100%)}html.closed main{margin-left:0}
+aside .tog-in{margin:0 0 6px auto;display:block;position:static}
+html:not(.closed) .tog-out{display:none}
+@media(max-width:900px){main{margin-left:0}aside{box-shadow:0 0 40px #0006}html.closed aside{transform:translateX(-100%)}}
+@media(prefers-reduced-motion:reduce){aside,main{transition:none}}
+header{padding-left:48px}
+h1{font-size:clamp(24px,3vw,34px);line-height:1.15;margin:4px 0 6px;text-wrap:balance}
+.lede{color:var(--muted);max-width:90ch;margin:0}
+h2{font-size:20px;margin:40px 0 12px;scroll-margin-top:16px}
+.stage{display:inline-block;font-size:12px;padding:2px 10px;border-radius:99px;background:var(--accent);color:var(--panel);font-weight:600}
+.needs{border:1px solid var(--warn);background:color-mix(in srgb,var(--warn) 9%,var(--panel));border-radius:10px;padding:14px 18px;margin-top:20px}
+.needs h2{margin:0 0 8px;color:var(--warn)}
+.needs ol{margin:0;padding-left:22px}.needs li{margin:6px 0}.needs li b{margin-right:6px}
+.flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.step{background:var(--panel);border:1px solid var(--line);border-top:4px solid var(--c);border-radius:8px;padding:10px 12px;text-decoration:none;color:var(--ink);display:block}
+.step:hover{border-color:var(--c)}
+.step .n{font-weight:700;font-size:20px;color:var(--c)}.step .r{font-size:13px;color:var(--muted)}
+.step .t{font-size:14.5px;line-height:1.35;margin-top:2px}.step .g{font-size:13px;color:var(--muted);margin-top:6px;border-top:1px dashed var(--line);padding-top:6px}
+.r0{--c:var(--r0c)}.r1{--c:var(--r1c)}.r2{--c:var(--r2c)}.r3{--c:var(--r3c)}.r4{--c:var(--r4c)}.r5{--c:var(--r5c)}
+.legend{font-size:13px;color:var(--muted);margin-top:8px}.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 4px 0 10px;background:var(--c)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-top:22px}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 14px}
+.tile b{display:block;font-size:28px;line-height:1.1}.tile span{font-size:14px;color:var(--muted)}
+details.pr,details.note{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--c,var(--line));border-radius:8px;margin:10px 0}
+details>summary{cursor:pointer;list-style:none;padding:12px 16px}
+details>summary::-webkit-details-marker{display:none}
+details>summary::before{content:"▸";display:inline-block;width:16px;color:var(--muted);transition:transform .15s}
+details[open]>summary::before{transform:rotate(90deg)}
+.pr .top{display:inline-flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;width:calc(100% - 20px)}
+.pr .num{font-weight:700;color:var(--c)}.pr .title{font-weight:600}
+.pr .meta{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0 16px}
+.pr .gate{font-size:14px;color:var(--muted);margin:6px 0 0 16px}
+.pr .body{padding:0 20px 16px 36px;border-top:1px solid var(--line)}
+.chip{display:inline-flex;gap:5px;align-items:center;font-size:13.5px;padding:2px 10px;border-radius:99px;border:1px solid currentColor;white-space:nowrap}
+.chip b{font-size:13px}.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}.todo{color:var(--todo)}
+.chip.state{color:var(--muted)}
+.md{max-width:96ch}.md h2{font-size:15px;margin:18px 0 6px}.md h3{font-size:14px}.md table{border-collapse:collapse;font-size:14px;display:block;overflow-x:auto}
+.md th,.md td{border:1px solid var(--line);padding:4px 8px;text-align:left;vertical-align:top}
+.md p,.md li{margin:6px 0}
+.list{display:grid;gap:8px}
+.row{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:baseline;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:9px 14px}
+.row .ref{font-size:13.5px;color:var(--muted)}.row .chip{justify-self:start}
+.steps .row{grid-template-columns:44px 1fr auto auto}
+.who{font-size:13px;color:var(--muted)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 14px}
+.card h3{margin:0 0 6px;font-size:15.5px}.card p{margin:4px 0;font-size:15px}
+.card .task{font-size:13.5px;color:var(--accent)}
+details.note>summary{display:flex;gap:10px;align-items:baseline;padding:10px 14px}
+details.note>summary .date{font-size:13px;color:var(--muted);white-space:nowrap}
+details.note .md{padding:0 16px 12px 40px;font-size:15px}
+details.fold{margin-top:8px}details.fold>summary{padding:6px 0;color:var(--muted);font-size:15px}
+table.slim{border-collapse:collapse;width:100%;font-size:15px}table.slim td,table.slim th{padding:5px 8px;border-bottom:1px solid var(--line);vertical-align:top;text-align:left}
+.diagrams{display:grid;gap:14px}
+figure.dg{margin:0;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+figure.dg figcaption b{display:block;font-size:16px;margin-bottom:2px}figure.dg .cap{color:var(--muted);font-size:14.5px;max-width:none}
+pre.mermaid{background:none;text-align:center;overflow-x:auto;margin:10px 0 0;font-size:14px}
+pre.diff{font:13.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--bg);border:1px solid var(--line);padding:10px 0;overflow-x:auto}
+pre.diff span{display:block;padding:0 14px;white-space:pre}
+pre.diff .a{background:color-mix(in srgb,var(--ok) 14%,transparent)}pre.diff .d{background:color-mix(in srgb,var(--bad) 14%,transparent)}
+pre.diff .h{color:var(--accent);background:color-mix(in srgb,var(--accent) 8%,transparent);margin:6px 0}
+.muted{color:var(--muted)}
+@media(max-width:600px){header{padding-left:48px}.row,.steps .row{grid-template-columns:1fr}.pr .body{padding:0 14px 14px}}
+main>*{max-width:1480px;margin-inline:auto!important}
+html:not(.closed) header{padding-left:0}
 """
 
+JS = r"""
+{
+const root=document.documentElement,KEY='es-side-closed';
+const narrow=()=>matchMedia('(max-width:900px)').matches;
+let closed;try{closed=localStorage.getItem(KEY)}catch(e){}
+if(closed==='1'||(closed===null&&narrow()))root.classList.add('closed');
+const toggle=()=>{root.classList.toggle('closed');try{localStorage.setItem(KEY,root.classList.contains('closed')?'1':'0')}catch(e){}};
+document.querySelectorAll('.tog').forEach(b=>b.addEventListener('click',toggle));
+document.querySelectorAll('aside a, a.step').forEach(a=>a.addEventListener('click',()=>{
+  const t=document.querySelector(a.getAttribute('href'));if(t&&t.tagName==='DETAILS')t.open=true;
+  if(a.closest('aside')&&narrow())root.classList.add('closed');}));
+document.addEventListener('DOMContentLoaded',()=>{
+const ok=window.marked&&window.DOMPurify;
+document.querySelectorAll('[data-md]').forEach(el=>{
+  const src=el.textContent;
+  if(!ok){el.style.whiteSpace='pre-wrap';return}
+  const out=el.hasAttribute('data-inline')?marked.parseInline(src):marked.parse(src);
+  el.innerHTML=DOMPurify.sanitize(out);
+  el.querySelectorAll('a[href^="http"]').forEach(a=>{a.target='_blank';a.rel='noopener'});
+});
+if(window.mermaid){
+  const t=root.dataset.theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');
+  mermaid.initialize({startOnLoad:false,theme:t==='dark'?'dark':'neutral',securityLevel:'strict',flowchart:{htmlLabels:true,curve:'basis',useMaxWidth:true},themeVariables:{fontSize:'16px'}});
+  mermaid.run({querySelector:'pre.mermaid'}).catch(()=>{});
+}
+});
+}
+"""
 
-def section(sid, heading, body):
-    return '<section><h2 id="%s">%s</h2>\n%s</section>\n' % (sid, esc(heading), body)
+CDN = "https://cdnjs.cloudflare.com/ajax/libs/"
+SCRIPTS = (CDN + "marked/12.0.2/marked.min.js", CDN + "dompurify/3.1.6/purify.min.js")
+MERMAID = CDN + "mermaid/10.9.1/mermaid.min.js"
+
+
+def chip(state, label, note=""):
+    t = ' title="%s"' % esc(note) if note else ""
+    return '<span class="chip %s"%s><b>%s</b>%s</span>' % (state, t, STATE_ICON.get(state, "·"), esc(label))
+
+
+def md(text, cls="md", inline=False):
+    """A slot the page script fills by rendering `text` as Markdown."""
+    tag = "span" if inline else "div"
+    return '<%s class="%s" data-md%s>%s</%s>' % (tag, cls, " data-inline" if inline else "", esc(text), tag)
 
 
 def none_recorded(what):
-    return '<p class="muted">Nothing recorded: %s</p>\n' % esc(what)
+    return '<p class="muted">Nothing recorded: %s</p>' % esc(what)
 
 
-def render_prs(rows, note):
-    if not rows:
-        return none_recorded("no merge order in the task file and no summary/prs.json.")
-    out = [note] if note else []
-    for r in rows:
-        state = r["state"]
-        cls = state if state in KNOWN_STATES else "unknown"
-        num = "#%s" % r["number"]
-        link = '<a href="%s">%s</a>' % (esc(r["url"]), esc(num)) if r["url"] else esc(num)
-        desc = '<div class="desc">%s</div>' % esc(r["description"]) if r["description"] else ""
-        out.append('<div class="card"><h3>%s %s <span class="badge %s">%s</span></h3>'
-                   '<div class="muted">head <code>%s</code></div>%s</div>\n'
-                   % (link, esc(r["title"]), cls, esc(state), esc(r["head"]), desc))
-    return "".join(out)
+def diff_body(text):
+    """The diff's lines without git's per-file header lines, which come before each file's first hunk."""
+    out, header = [], True
+    for l in text.splitlines():
+        if l.startswith("diff --git"):
+            header = True
+        elif l.startswith("@@"):
+            header = False
+        if not header:
+            out.append(l)
+    return out
 
 
-def render_built(rows):
-    if not rows:
-        return none_recorded("no units under ## Built in the task file.")
-    body = "".join("<tr><td>%s</td><td><code>%s</code></td><td>%s</td></tr>\n"
-                   % (esc(u), esc(c), esc(t)) for u, c, t in rows)
-    return "<table><tr><th>Unit</th><th>Commit</th><th>Title</th></tr>\n%s</table>\n" % body
-
-
-def render_defaults(rows):
-    if not rows:
-        return none_recorded("no default decisions in the dossier.")
+def render_diff(text):
     out = []
-    for title, lines in rows:
-        out.append('<div class="card"><h3>%s</h3>%s</div>\n'
-                   % (esc(title), "".join("<div>%s</div>" % esc(l) for l in lines)))
-    return "".join(out)
+    for l in diff_body(text):
+        cls = "h" if l.startswith("@@") else "a" if l.startswith("+") else "d" if l.startswith("-") else "c"
+        out.append('<span class="%s">%s</span>' % (cls, esc(l) or " "))
+    return '<pre class="diff">%s</pre>' % "".join(out)
 
 
-def render_findings(rows):
-    if not rows:
-        return none_recorded("no findings under ## Findings in the task file.")
-    out = []
-    for oc in OUTCOMES:
-        group = [r for r in rows if r[0] == oc]
-        if not group:
-            continue
-        body = []
-        for _, ref, text in group:
-            what = "parked to task <code>%s</code>" % esc(ref) if oc == "parked" else "commit <code>%s</code>" % esc(ref)
-            body.append("<tr><td>%s</td><td>%s</td></tr>\n" % (esc(text), what))
-        out.append('<h3 class="%s">%s (%d)</h3><table>%s</table>\n' % (oc, esc(OUTCOME_LABEL[oc]), len(group), "".join(body)))
-    return "".join(out)
-
-
-def render_followups(rows):
-    if not rows:
-        return none_recorded("no open follow-ups in the dossier.")
-    body = []
-    for title, task in rows:
-        link = "<code>%s</code>" % esc(task) if task else '<span class="muted">unlinked</span>'
-        body.append("<tr><td>%s</td><td>%s</td></tr>\n" % (esc(title), link))
-    return "<table><tr><th>Follow-up</th><th>Task</th></tr>\n%s</table>\n" % "".join(body)
+def diff_counts(text):
+    lines = diff_body(text)
+    adds = sum(1 for l in lines if l.startswith("+"))
+    dels = sum(1 for l in lines if l.startswith("-"))
+    return adds, dels
 
 
 def render_unread(rows):
-    body = "".join("<tr><td>%s</td><td><code>%s</code></td></tr>\n" % (esc(w), esc(l)) for w, l in rows)
+    body = "".join("<tr><td>%s</td><td><code>%s</code></td></tr>" % (esc(w), esc(l)) for w, l in rows)
     return ('<p class="muted">These lines did not match their record format and were skipped.</p>'
-            "<table><tr><th>Where</th><th>Line</th></tr>\n%s</table>\n" % body)
+            '<table class="slim"><tr><th>Where</th><th>Line</th></tr>%s</table>' % body)
 
 
 def build_page(task_path):
@@ -293,31 +496,199 @@ def build_page(task_path):
     built = parse_rows(secs.get("Built", []), "Built", unread)
     findings = parse_rows(secs.get("Findings", []), "Findings", unread, OUTCOMES)
     order = parse_merge_order(secs.get("Merge order", []), unread)
-    prs, prs_err = load_prs(dossier)
-    if prs_err:
-        unread.append(("Summary", prs_err))
-    note = ""
-    if prs is None:
-        note = '<p class="muted">No summary/prs.json: state and descriptions unknown.</p>\n'
+    prs = load_json_record(dossier, "summary/prs.json", unread,
+                           lambda d: None if isinstance(d, list) else "not an array")
+    if prs is not None:
+        prs = [p for p in prs if isinstance(p, dict)]
+    rows = merge_prs(order, prs, unread)
+    glance = load_json_record(dossier, "summary/glance.json", unread, glance_shape_error) or {}
+    gprs = glance.get("prs", {})
+    verify = load_json_record(dossier, "verify/verify.json", unread, verify_shape_error) or {}
+    notes = read_notes(dossier)
+    defaults = parse_defaults(dossier)
+    fm = re.match(r"^---\n(.*?)\n---\n", text, re.S)
+    sm = re.search(r"^stage:\s*(\S+)", fm.group(1), re.M) if fm else None
+    stage = sm.group(1) if sm else ""
     m = re.search(r"^# (.+)$", text, re.M)
     title = m.group(1).strip() if m else stem
 
-    parts = [
-        ("prs", "PRs in merge order", render_prs(merge_prs(order, prs), note)),
-        ("built", "Built per unit", render_built(built)),
-        ("defaults", "Defaults applied", render_defaults(parse_defaults(dossier))),
-        ("findings", "Findings", render_findings(findings)),
-        ("followups", "Follow-ups parked", render_followups(parse_followups(dossier))),
-    ]
+    repos = []
+
+    def colour(repo):
+        return "r%d" % (repos.index(repo) % REPO_COLOURS)
+
+    for r in rows:
+        r["id"] = pr_anchor(r)
+        if r["repo"] not in repos:
+            repos.append(r["repo"])
+        r["kind"] = colour(r["repo"])
+        r["g"] = gprs.get("%s#%d" % (r["repo"], r["number"])) or gprs.get(str(r["number"]), {})
+        r["short"] = r["g"].get("short") or r["title"]
+
+    diffs = []
+    for d in glance.get("diffs", []):
+        body = read_diff(dossier, d["path"], unread)
+        if body is not None:
+            diffs.append((d, body))
+
+    wsteps = (verify.get("walkthrough") or {}).get("steps", [])
+    run_steps = (verify.get("run") or {}).get("steps", {})
+
+    out, nav = [], []
+
+    def h2(sid, heading):
+        nav.append((sid, heading))
+        return '<h2 id="%s">%s</h2>' % (sid, esc(heading))
+
+    out.append('<header>%s<h1>%s</h1>%s</header>'
+               % ('<span class="stage">%s</span>' % esc(stage.replace("-", " ")) if stage else "", esc(title),
+                  md(glance["headline"], "lede") if glance.get("headline") else ""))
+    if glance.get("needs"):
+        items = "".join("<li><b>%s</b>%s</li>" % (esc(n["label"]), md(n["text"], "md", inline=True))
+                        for n in glance["needs"])
+        out.append('<section class="needs">%s<ol>%s</ol></section>' % (h2("needs", "Needs you"), items))
+
+    fixed = sum(1 for f in findings if f[0] != "parked")
+    parked = sum(1 for f in findings if f[0] == "parked")
+    named = [p for p in repos if p]
+    tiles = [(len(rows), "PRs across %d repos" % len(named) if len(named) > 1 else "PRs"),
+             (len(built), "units built"), (fixed, "findings fixed"), (parked, "findings parked")]
+    if wsteps:
+        passed = sum(1 for s in wsteps if (run_steps.get(s["id"]) or {}).get("outcome") == "passed")
+        tiles.append(("%d/%d" % (passed, len(wsteps)), "checks passed"))
+    out.append('<div class="tiles">%s</div>' % "".join(
+        '<div class="tile"><b>%s</b><span>%s</span></div>' % (esc(a), esc(b)) for a, b in tiles))
+
+    if rows:
+        steps = "".join(
+            '<a class="step %s" href="#%s"><span class="n">%d</span> <span class="r">%s #%d</span>'
+            '<div class="t">%s</div>%s</a>'
+            % (r["kind"], esc(r["id"]), i, esc(r["repo"]), r["number"], esc(r["short"]),
+               '<div class="g">%s</div>' % esc(r["g"]["gate"]) if r["g"].get("gate") else "")
+            for i, r in enumerate(rows, 1))
+        legend = ""
+        if named:
+            legend_items = []
+            for repo in named:
+                bases = []
+                for r in rows:
+                    if r["repo"] == repo and r["base"] and r["base"] not in bases:
+                        bases.append(r["base"])
+                legend_items.append('<i class="%s"></i>%s%s' % (colour(repo), esc(repo),
+                                                               ", into %s" % esc(", ".join(bases)) if bases else ""))
+            legend = '<div class="legend">%s</div>' % "".join(legend_items)
+        out.append(h2("order", "Merge order") + '<div class="flow">%s</div>%s' % (steps, legend))
+    else:
+        out.append(h2("order", "Merge order")
+                   + none_recorded("no merge order in the task file and no summary/prs.json."))
+
+    if glance.get("diagrams"):
+        figs = "".join(
+            '<figure class="dg"><figcaption><b>%s</b>%s</figcaption><pre class="mermaid">%s</pre></figure>'
+            % (esc(dg["title"]), md(dg["caption"], "md cap") if dg.get("caption") else "", esc(dg["mermaid"]))
+            for dg in glance["diagrams"])
+        out.append(h2("how", "How it works") + '<div class="diagrams">%s</div>' % figs)
+
+    if rows:
+        cards = [] if prs is not None else ['<p class="muted">No summary/prs.json: state and descriptions unknown.</p>']
+        for i, r in enumerate(rows, 1):
+            checks = r["g"].get("checks", [])
+            chips = [chip("state", r["state"])] + [chip(c.get("state", "todo"), c["label"], c.get("note", ""))
+                                                    for c in checks]
+            gate = "; ".join(c["note"] for c in checks if c.get("note") and c.get("state", "todo") != "ok")
+            if r["url"].startswith("https://"):
+                link = ' · <a href="%s">open on GitHub</a>' % esc(r["url"])
+            else:
+                link = ' · %s' % esc(r["url"]) if r["url"] else ""
+            cards.append(
+                '<details class="pr %s" id="%s"><summary><span class="top"><span class="num">%d · #%d</span>'
+                '<span class="title">%s</span></span><div class="meta">%s</div>%s</summary>'
+                '<div class="body"><p class="who">%s%s · <code>%s</code></p>%s</div></details>'
+                % (r["kind"], esc(r["id"]), i, r["number"], esc(r["short"]), "".join(chips),
+                   '<div class="gate">%s</div>' % esc(gate) if gate else "",
+                   esc(r["title"]), link, esc(r["head"]), md(r["description"]) if r["description"] else ""))
+        out.append(h2("prs", "PRs") + "".join(cards))
+
+    if diffs:
+        diff_cards = []
+        for i, (d, body) in enumerate(diffs):
+            adds, dels = diff_counts(body)
+            diff_cards.append('<details class="pr"%s><summary><span class="top"><span class="title">%s</span></span>'
+                         '<div class="meta">%s%s%s</div></summary><div class="body">%s%s</div></details>'
+                         % (" open" if i == 0 else "", esc(d["title"]), chip("state", "#" + d["pr"]),
+                            chip("ok", "+%d" % adds), chip("bad", "−%d" % dels),
+                            '<p class="who">%s</p>' % esc(d["note"]) if d.get("note") else "", render_diff(body)))
+        out.append(h2("diffs", "Diffs") + "".join(diff_cards))
+
+    if wsteps:
+        vs = []
+        for s in wsteps:
+            rs = run_steps.get(s["id"]) or {}
+            o = rs.get("outcome") or "not-run"
+            who = "agent" if ran_by_agent(rs) else "Jet"
+            vs.append('<div class="row"><b>%s</b><span>%s</span><span class="who">%s</span>%s</div>'
+                      % (esc(s["id"]), esc(s.get("title", "")), who, chip(OUTCOME_STATE.get(o, "todo"), o.replace("-", " "))))
+        out.append(h2("verify", "Verification") + '<div class="list steps">%s</div>' % "".join(vs))
+
+    fr = "".join('<div class="row">%s%s<span class="ref"><code>%s</code></span></div>'
+                 % (chip("warn" if oc == "parked" else "ok", oc.replace("-", " ")), md(txt, "md", inline=True), esc(ref))
+                 for oc, ref, txt in findings)
+    out.append(h2("findings", "Findings")
+               + ('<div class="list">%s</div>' % fr if fr else none_recorded("no findings under ## Findings in the task file.")))
+
+    linked = [n for n in notes if n[3]]
+    plain = [n for n in notes if not n[3]]
+    parts = []
+    if linked:
+        parts.append('<h3>Parked to their own task</h3><div class="cards">%s</div>' % "".join(
+            '<div class="card"><h3>%s</h3><div class="task">→ <code>%s</code></div>%s</div>'
+            % (md(t, "md", inline=True), esc(task), md(b) if b else "") for _, t, b, task in linked))
+    if plain:
+        parts.append('<h3>Notes carried on this task <small class="who">(%d, click to read)</small></h3>' % len(plain))
+        parts += ['<details class="note"><summary><span class="date">%s</span>%s</summary>%s</details>'
+                  % (esc(date), md(t, "md", inline=True), md(b) if b else "") for date, t, b, _ in plain]
+    out.append(h2("followups", "Follow-ups and notes")
+               + ("".join(parts) or none_recorded("no open-items in the dossier.")))
+
+    if built:
+        bt = "".join("<tr><td>%s</td><td><code>%s</code></td><td>%s</td></tr>" % (esc(u), esc(c), esc(t))
+                     for u, c, t in built)
+        built_html = ('<details class="fold"><summary>%d units built, one commit each</summary>'
+                      '<table class="slim">%s</table></details>' % (len(built), bt))
+    else:
+        built_html = none_recorded("no units under ## Built in the task file.")
+    if defaults:
+        df = "".join('<div class="card"><h3>%s</h3>%s</div>' % (esc(t), "".join("<p>%s</p>" % esc(l) for l in ls))
+                     for t, ls in defaults)
+        defaults_html = ('<details class="fold" id="defaults"><summary>%d defaults taken without asking</summary>'
+                         '<div class="cards">%s</div></details>' % (len(defaults), df))
+    else:
+        defaults_html = '<div id="defaults">%s</div>' % none_recorded("no default decisions in the dossier.")
+    out.append(h2("built", "Built and defaults") + built_html + defaults_html)
+
     if unread:
-        parts.append(("unread", "Could not read", render_unread(unread)))
-    nav = "".join('<a href="#%s">%s</a>' % (i, esc(h)) for i, h, _ in parts)
-    main = "".join(section(i, h, b) for i, h, b in parts)
-    return dossier, ('<!doctype html>\n<html lang="en"><head><meta charset="utf-8">'
-                     '<meta name="viewport" content="width=device-width,initial-scale=1">'
-                     "<title>Execution summary</title><style>%s</style></head><body>\n"
-                     "<nav>%s</nav>\n<main><h1>%s</h1><div class=\"sub\"><code>%s</code></div>\n%s</main>\n"
-                     "</body></html>\n" % (CSS, nav, esc(title), esc(stem), main))
+        out.append(h2("unread", "Could not read") + render_unread(unread))
+
+    side = ['<button class="tog tog-in" aria-label="Hide sidebar">⟨</button>', "<h4>On this page</h4>"]
+    side += ['<a href="#%s">%s</a>' % (i, esc(h)) for i, h in nav]
+    if rows:
+        side.append("<h4>PRs in merge order</h4>")
+        side += ['<a href="#%s"><small>%d</small><span><b class="%s" style="color:var(--c)">#%d</b> %s</span></a>'
+                 % (esc(r["id"]), i, r["kind"], r["number"], esc(r["short"])) for i, r in enumerate(rows, 1)]
+
+    scripts = list(SCRIPTS) + ([MERMAID] if glance.get("diagrams") else [])
+    page = ('<!doctype html>\n<html lang="en"><head><meta charset="utf-8">'
+            '<meta name="viewport" content="width=device-width,initial-scale=1">'
+            "<title>Execution summary: %s</title>"
+            '<meta name="claude:search" content="The execution summary of one lane run: what needs a decision, '
+            "the merge order with its gates, each PR as a collapsible card with check chips and its rendered "
+            'description, diagrams, diffs, the verification steps, findings and follow-ups.">'
+            "<style>%s</style>%s</head><body>\n"
+            '<button class="tog tog-out" aria-label="Show sidebar">☰</button>'
+            "<aside>%s</aside>\n<main>%s</main>\n<script>%s</script></body></html>\n"
+            % (esc(title), CSS, "".join('<script defer src="%s"></script>' % s for s in scripts),
+               "".join(side), "".join(out), JS))
+    return dossier, page
 
 
 def main(argv=None):

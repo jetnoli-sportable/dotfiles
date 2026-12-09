@@ -16,5 +16,14 @@
     "head": "lane-flow-u2",
     "state": "open",
     "description": "Adds the fields.\n- one\n- two"
+  },
+  {
+    "number": 31,
+    "title": "Widget colours follow the theme",
+    "url": "https://github.com/example/widgets/pull/31",
+    "base": "main",
+    "head": "widget-colours",
+    "state": "draft",
+    "description": "## What\n\nWidgets read the theme.\n\n| a | b |\n|---|---|\n| 1 | 2 |"
   }
 ]

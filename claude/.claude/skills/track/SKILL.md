@@ -1,6 +1,6 @@
 ---
 name: track
-description: "Use when Jet or a pick-up types /track <stage>, or when a session on a task with a track: field needs its stage's instructions, its permissions, or the formats of the records the lane writes (Built, Findings, Merge order, defaults, summary/prs.json)."
+description: "Use when Jet or a pick-up types /track <stage>, or when a session on a task with a track: field needs its stage's instructions, its permissions, or the formats of the records the lane writes (Built, Findings, Merge order, defaults, summary/prs.json, summary/glance.json)."
 ---
 
 # track
@@ -60,6 +60,7 @@ shows, and never edit the task file by hand.
 | Defaults | A question comes up that the plan or the decisions already answer. Record the answer instead of asking. |
 | Follow-ups | Something is parked to its own task. On a tracked task, park without asking first. |
 | `summary/prs.json` | The summary stage runs. |
+| `summary/glance.json` | The summary stage runs, after `prs.json`. |
 
 ## Rules
 

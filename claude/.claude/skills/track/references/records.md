@@ -78,7 +78,9 @@ wb append "$task_file" Follow-ups $'Brake counts a typed arm twice\n\nTask: dotf
 ```
 
 The open-items record's first line is the title. A body line
-`Task: <repo>--<slug>` links the task. Without it the follow-up is unlinked.
+`Task: <repo>--<slug>` links the task. The summary page shows open-items with
+that line as follow-ups parked to their own task, and the rest as notes carried
+on this task.
 
 ## `summary/prs.json`
 
@@ -100,7 +102,12 @@ array with one object per PR, in the current merge order.
 ```
 
 `number` is an integer, and the rest are strings. `state` is one of `draft`,
-`open`, `merged`, `closed`. Build each entry from `gh`, or from `pgh` when the
+`open`, `merged`, `closed`. An optional `repo` names the PR's repository; when
+it is absent the page takes the repository from `url`. The page tells PRs
+apart by repository and number, so two repos in one lane may share a number:
+a merge-order line then joins the entry whose `head` matches its branch. An
+entry whose `number` is not a whole number is listed under "Could not read".
+Only a `url` that starts with `https://` becomes a link. Build each entry from `gh`, or from `pgh` when the
 repo's owner needs it (see the global instructions).
 
 ```bash
@@ -111,3 +118,66 @@ gh pr view 201 --json number,title,url,baseRefName,headRefName,state,isDraft,bod
 ```
 
 Collect the entries with `jq -s .` in merge order and write the file.
+
+## `summary/glance.json`
+
+The summary stage writes it into `$dossier/summary/glance.json`, after
+`prs.json`. It is what keeps the summary page short: a headline, what needs
+Jet, and a few facts per PR. Every key is optional, and the page builds
+without the file, using PR titles in place of short titles.
+
+```json
+{
+  "headline": "Three draft PRs add **tracks**; one check needs Jet.",
+  "needs": [
+    {"label": "Review", "text": "Read PRs #201 and #202 in order."}
+  ],
+  "prs": {
+    "201": {
+      "short": "Track reader",
+      "gate": "Merge first; nothing depends on it.",
+      "checks": [
+        {"label": "tests", "state": "ok", "note": "tip test exit 0"},
+        {"label": "walkthrough", "state": "warn", "note": "S2 left for Jet"}
+      ]
+    }
+  },
+  "diagrams": [
+    {"title": "How a stage hands off", "caption": "Each stage **arms** the next.",
+     "mermaid": "flowchart TB\n  subgraph A[Build]\n    direction LR\n    a1[plan] --> a2[units]\n  end\n  subgraph B[Review]\n    direction LR\n    b1[review] --> b2[summary]\n  end\n  A --> B"}
+  ],
+  "diffs": [
+    {"title": "Track reader script", "pr": "201", "path": "diffs/track-reader.diff", "note": "The new reader, whole."}
+  ]
+}
+```
+
+- `headline`, `needs[].text`, `diagrams[].caption`: Markdown.
+- `prs` is keyed by PR number as a string, or by `<repo>#<number>` when two
+  repos in the lane share a number; the `<repo>#<number>` key wins. `short` is
+  a title of a few words, and `gate` is what must be true before that PR
+  merges.
+- `checks[].state` is one of `ok`, `warn`, `bad`, `todo`. Each chip comes from
+  a result recorded in this run: the tip test's exit code, that PR's
+  `verify.json` outcomes, or its `## Findings` lines. Its `note` names that
+  source. Never set a state you did not observe.
+- `diagrams[].mermaid` is Mermaid source, written by hand. Draw horizontal
+  lanes: `flowchart TB` with `direction LR` subgraphs, linked subgraph to
+  subgraph. Mermaid ignores a subgraph's direction once one of its nodes links
+  outside it, and a tall top-down diagram shrinks until its text can't be read.
+- `diffs[].path` is relative to `summary/` and must sit under
+  `summary/diffs/`. Write each diff with
+  `git diff origin/<base>...HEAD -- <file> > "$dossier/summary/diffs/<name>.diff"`.
+
+A file that is not valid JSON, or not this shape, and a diff path that is
+missing or outside `summary/diffs/`, are listed under "Could not read" on the
+page.
+
+## Who ran a verification step
+
+The page's Verification section reads `verify/verify.json` and marks each
+step as run by the agent or left for Jet. A run step's optional `by` field
+(`agent` or `jet`) decides it. Without `by`, a step counts as the agent's when
+its `note` starts with "run by the agent", in any case, which is the note
+`/verify-plan` writes. Every other step, and every step not yet run, reads as
+Jet's.

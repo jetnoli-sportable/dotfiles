@@ -32,6 +32,7 @@ Fixture for the execution summary generator.
 ### 2026-12-03 14:10
 1. #201 | lane-flow-u1 | Track definitions and their bash reader
 2. #202 | lane-flow-u2 | The track and stage fields
+3. #31 | widget-colours | Widget colours follow the theme
 
 ## Handoffs
 

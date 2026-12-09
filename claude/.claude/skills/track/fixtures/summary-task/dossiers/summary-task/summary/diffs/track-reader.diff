@@ -1,0 +1,11 @@
+diff --git a/bin/track b/bin/track
+index 1111111..2222222 100755
+--- a/bin/track
++++ b/bin/track
+@@ -1,4 +1,4 @@
+ #!/usr/bin/env bash
+--- a comment line that starts with two dashes
+-echo old
++echo new
++echo stage
+ exit 0
