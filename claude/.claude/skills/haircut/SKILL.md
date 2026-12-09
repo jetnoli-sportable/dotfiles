@@ -362,7 +362,7 @@ wb append <task> Follow-ups - "lib/c.py:15: dense date regex needs its comment; 
     or a six-line doc listing each parameter: removed. Accurate but
     unnecessary is a removal. `// returns sorted desc` above `fetch(...)`,
     where callers depend on the order and nothing else shows it: kept.
-24. A branch adds `// an open play gives none` above a return the code does
+24. A branch adds `// an unfinished job gives none` above a return the code does
     not make obvious: removed if a test pins that behaviour, otherwise
     flagged and kept until the code or a test carries it.
 25. A branch adds `# empty means "all"` or `# caller holds the lock`:
