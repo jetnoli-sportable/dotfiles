@@ -361,6 +361,33 @@ assert_eq "typed /ce-work on a lane at plan-approved: armed, target build" "arme
 { tr_assistant claude-opus-5-5; tr_user human "$(typed_prompt 'go on with the next part')"; } > "$T"
 mk_tracked proj--k16 lane build
 assert_eq "typed free text on a lane at build: armed as before, no target" "armed " "$(lane proj--k16 'ignored') $(wbc_get proj--k16 stage)"
+# stacked <wbc-origin> <typed text> <inner command> <inner args> [promptId of the wbc line] — the
+# shape Claude Code writes for /wb-continue /<skill> …: a /wb-continue line (human origin, no
+# turnOrigin, args without the inner command, the full input in stackedOriginalInput) and the
+# expanded inner command, the turn's opener, sharing its promptId.
+stacked() {
+  jq -nc --arg k "$1" --arg in "$2" --arg a "$4" --arg p "${5:-p1}" '{type:"user",promptId:$p,origin:{kind:$k},stackedOriginalInput:$in,
+    message:{content:("<command-message>wb-continue</command-message>\n<command-name>/wb-continue</command-name>\n<command-args>" + $a + "</command-args>")}}'
+  jq -nc --arg c "$3" --arg a "$4" '{type:"user",promptId:"p1",origin:{kind:"human"},stackedExpansion:true,turnOrigin:"human",turnPromptId:"p1",
+    message:{content:("<command-message>" + ($c | ltrimstr("/")) + "</command-message>\n<command-name>" + $c + "</command-name>\n<command-args>" + $a + "</command-args>")}}'
+}
+{ tr_assistant claude-opus-5-5; stacked human '/wb-continue /ce-work docs/plans/p.md' /compound-engineering:ce-work docs/plans/p.md; } > "$T"; use_transcript
+mk_tracked proj--k18 lane plan-approved
+assert_eq "stacked /wb-continue /ce-work at plan-approved: armed, typed, target build" "armed 1 build" \
+  "$(lane proj--k18 'ignored') $(wbc_get proj--k18 typed) $(wbc_get proj--k18 stage)"
+assert_eq "  the instruction keeps the inner command" "/ce-work docs/plans/p.md" "$(wbc_get proj--k18 command)"
+{ tr_assistant claude-opus-5-5; stacked human '/wb-continue /ce-work docs/plans/p.md' /compound-engineering:ce-work docs/plans/p.md other; } > "$T"
+mk_tracked proj--k19 lane plan-approved
+assert_eq "a stacked expansion with no /wb-continue line of its promptId: not typed, refused at the stop" "ready 0" \
+  "$(lane proj--k19 '/ce-work docs/p.md') $(wbc_get proj--k19 typed)"
+{ tr_assistant claude-opus-5-5; stacked peer '/wb-continue /ce-work docs/plans/p.md' /compound-engineering:ce-work docs/plans/p.md; } > "$T"
+mk_tracked proj--k20 lane plan-approved
+assert_eq "a stacked /wb-continue line not of human origin: not typed" "ready 0" \
+  "$(lane proj--k20 '/ce-work docs/p.md') $(wbc_get proj--k20 typed)"
+{ tr_assistant claude-opus-5-5; stacked human '/wb-continue-pickup x@1' /compound-engineering:ce-work docs/plans/p.md; } > "$T"
+mk_tracked proj--k21 lane plan-approved
+assert_eq "stackedOriginalInput naming another command is not /wb-continue: not typed" "ready 0" \
+  "$(lane proj--k21 '/ce-work docs/p.md') $(wbc_get proj--k21 typed)"
 no_transcript
 mk_task proj--k17
 assert_eq "an untracked task keeps the fixed list" "ready armed" "$(lane proj--k17 '/ce-plan') $(lane proj--k17 '/haircut')"

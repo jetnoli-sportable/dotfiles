@@ -313,7 +313,10 @@ _wbc_typed_info() {
   [ "$turn" = human ] && [ "$kind" = human ] || return 0
   content="$(printf '%s' "$last" | jq -j 'if (.message.content | type) == "string" then .message.content else empty end' 2>/dev/null; printf x)"
   content="${content%x}"
-  case "$content" in *'<command-name>/wb-continue</command-name>'*) ;; *) return 0 ;; esac
+  case "$content" in
+    *'<command-name>/wb-continue</command-name>'*) ;;
+    *) _wbc_typed_stacked "$tr" "$last"; return 0 ;;
+  esac
   WBC_TYPED=1
   local open='<command-args>' close='</command-args>'
   if [[ "$content" == *"$open"* ]]; then
@@ -321,6 +324,27 @@ _wbc_typed_info() {
     WBC_TYPED_ARGS="${rest%"$close"*}"
   fi
   return 0
+}
+
+# _wbc_typed_stacked <transcript> <opener> — Jet's `/wb-continue /<skill> …`:
+# Claude Code records the /wb-continue line (human origin, no turnOrigin, its
+# args stripped of the inner command) and makes the expanded inner command the
+# turn's opener, marked stackedExpansion and sharing the first line's promptId.
+# The full typed text is that line's stackedOriginalInput.
+_wbc_typed_stacked() {
+  local pid input
+  pid="$(printf '%s' "$2" | jq -r 'select(.stackedExpansion == true) | .turnPromptId // .promptId // empty' 2>/dev/null)" || return 0
+  [ -n "$pid" ] || return 0
+  input="$(grep -aF '"stackedOriginalInput"' "$1" 2>/dev/null \
+    | jq -jR --arg p "$pid" 'fromjson? | select(type == "object" and .type == "user" and .promptId == $p
+        and .origin.kind? == "human" and (.message.content | type) == "string"
+        and (.message.content | contains("<command-name>/wb-continue</command-name>")))
+      | .stackedOriginalInput | strings' 2>/dev/null; printf x)"
+  input="${input%x}"
+  [[ "$input" =~ ^/wb-continue([[:space:]]|$) ]] || return 0
+  WBC_TYPED=1
+  input="${input#/wb-continue}"
+  WBC_TYPED_ARGS="${input#"${input%%[![:space:]]*}"}"
 }
 
 _wbc_model() {
