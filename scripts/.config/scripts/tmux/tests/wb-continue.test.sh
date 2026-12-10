@@ -262,7 +262,7 @@ echo 5 > "$BORN"
 { tr_assistant claude-opus-5-5; tr_user human "$(typed_prompt '/ce-code-review')"; } > "$T"; use_transcript
 assert_eq "past the cap, typed /wb-continue -> armed" armed "$(lane proj--l1 'ignored')"
 no_transcript
-launch_prompt() { printf '<command-message>wb-resume</command-message>\n<command-name>/wb-resume</command-name>\n<command-args>--continue %s</command-args>' "$1"; }
+launch_prompt() { printf '<command-message>wb-continue-pickup</command-message>\n<command-name>/wb-continue-pickup</command-name>\n<command-args>%s</command-args>' "$1"; }
 LID=proj--prev@abcd1234
 printf '3\n%s\n' "$LID" > "$BORN"
 { tr_user human "$(launch_prompt "$LID")"; tr_assistant claude-opus-5-5; } > "$T"; use_transcript

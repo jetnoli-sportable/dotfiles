@@ -53,15 +53,6 @@ This only happens on the no-gap path. If a `wb pause`/`wb done`/`wb
 resume` cycle landed after the save, the directive is quoted as part of
 "the recorded plan" being confirmed — it is never auto-run across a gap.
 
-## `--continue`: a restart from before the pick-up skill
-
-A session started by a [`/wb-continue`](wb-continue.html) restart opens with
-`/wb-continue-pickup <request-id>`, a separate skill. The wb-continue guide
-describes it under "How the fresh Claude picks up the save". When that skill is
-not installed, the restart types `/wb-resume --continue <request-id>`, and step
-0 of this skill runs the same pick-up. Plain `/wb-resume` with no arguments is
-unchanged.
-
 ## Reference
 
 | Situation | Behavior |
