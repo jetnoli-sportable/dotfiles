@@ -100,8 +100,12 @@ this guide still apply. A task with no track keeps the rules above unchanged.
 
 **Runs and the brake.** A *run* is a lane that you have started: you type
 `/wb-continue …` while the lane sits at a stopping stage, such as
-`plan-approved`. A session cannot open a run, and releasing a request from the
-picker does not open one.
+`plan-approved`, or you release a restart waiting there (below). A session
+cannot open a run, and neither can a release run from inside a Claude session.
+That check reads `CLAUDE_CODE_SESSION_ID`, so a session that strips the
+variable (`env -u`, or a release sent through `tmux run-shell`) passes as you
+and opens a run too. Nothing blocks that yet; the planned self-release guard
+will.
 
 **Releasing at a stopping stage.** A restart waiting at a stopping stage says it
 "waits for Jet", and your release is that approval. When you release it
@@ -115,7 +119,9 @@ typed arm. Three limits: a release run from inside a Claude session records
 no stage and is not marked as yours, so the pick-up never says you released it; releasing every task at once (<kbd>C</kbd>, `release --all`) skips a
 request at a stopping stage; and a target an earlier release recorded is dropped
 before the next release, so a restart that failed never carries the approval
-forward. The release still opens no run. It relies on the tmux key and the
+forward. When your release moves the stage on, it also opens a run, as a typed
+arm does, so the chain cap stops applying. A release that moves nothing opens
+none. All of this relies on the tmux key and the
 picker running without `CLAUDE_CODE_SESSION_ID`, which holds unless the tmux
 server itself was started from inside a Claude session. While the run is open, the restart chain cap of 3 does
 not apply to the task, and the Stop hook does not wait because you are looking

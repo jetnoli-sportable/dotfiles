@@ -48,7 +48,8 @@ When you approve the plan, type the command yourself:
 /wb-continue /ce-work docs/plans/<plan>.md
 ```
 
-That opens a run. The session saves and restarts into `build`, and each later
+That opens a run. Releasing the waiting restart from the picker, or with
+<kbd>prefix</kbd> <kbd>y</kbd>, opens one too. The session saves and restarts into `build`, and each later
 stage restarts into the next one until the lane reaches `jet-review`. There it
 publishes the execution summary page (what was built per unit, each default
 taken, each finding and its outcome, every PR in merge order) and stops for you.

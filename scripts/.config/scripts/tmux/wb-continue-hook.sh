@@ -927,16 +927,21 @@ wbch_at_stop() {
 # array target_kv. Jet's release at a stopping stage is his approval: record
 # the stage a typed arm of the request's command would target, read from the
 # task file (a staged /wb-save records no track). An earlier release's target
-# is dropped first, so it never carries over. A release run from inside a
-# Claude session records nothing: only Jet moves a task off a stop stage.
+# is dropped first, so it never carries over. On a cap-none track the release
+# also opens a run, as his typed arm does, so the chain cap stops applying. A
+# release run from inside a Claude session records nothing and opens no run:
+# only Jet moves a task off a stop stage.
 wbch_release_target() {
-  local stem="$1"
+  local stem="$1" tf
   if [ "$(wbc_get "$stem" stage_by)" = release ]; then target_kv=(stage= stage_by=); fi
   [ -z "${CLAUDE_CODE_SESSION_ID:-}" ] || return 0
   wbch_at_stop "$stem" || return 0
   _wbc_track_target "$WBCH_STOP_TRACK" "$WBCH_STOP_STAGE" "$(wbc_command_full "$stem")" 0 || return 0
   [ -n "$WBC_TRACK_TARGET" ] || return 0
   target_kv=("track=$WBCH_STOP_TRACK" "stage=$WBC_TRACK_TARGET" stage_by=release)
+  tf="$(wbc_get "$stem" task_file)"
+  _wbc_jet_opens_run "$stem" "" "$WBCH_STOP_TRACK" "$WBCH_STOP_STAGE" \
+    "$(_wbc_progress "$tf" "$WBC_TRACK_TARGET" "$(wbc_get "$stem" tip)")" || true
 }
 
 wbch_pane_task_file() {
