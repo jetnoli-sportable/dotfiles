@@ -25,9 +25,9 @@ fresh() {
   PAGE="$WORK/$1/dossiers/summary-task/execution-summary.html"
 }
 
-# run: generates the page; sets RC.
+# run [<stderr file>]: generates the page; sets RC.
 run() {
-  python3 "$TOOL" "$TASK" >/dev/null 2>&1
+  python3 "$TOOL" "$TASK" >/dev/null 2>"${1:-/dev/null}"
   RC=$?
 }
 
@@ -251,8 +251,7 @@ for bad in \
   fresh "hostile$n"
   printf '%s' "$bad" >"$WORK/hostile$n/dossiers/summary-task/summary/diagrams/h.svg"
   glance "hostile$n" '[{"title": "Hostile drawing", "svg": "diagrams/h.svg"}]'
-  python3 "$TOOL" "$TASK" >/dev/null 2>"$WORK/hostile$n.err"
-  RC=$?
+  run "$WORK/hostile$n.err"
   [ "$RC" = 0 ] && pass "hostile svg $n exits 0" || fail "hostile svg $n exits 0 (rc=$RC)"
   has "hostile svg $n is refused and listed" "Could not read" "diagrams/h.svg"
   lacks "hostile svg $n leaves no trace on the page" "PWNED"
@@ -267,12 +266,13 @@ run
 has "plain svg is drawn" "Plain boxes"
 lacks "no key without new, removed or unchanged boxes" "new in this change"
 
+n=0
 for both in '[{"title": "Both", "svg": "diagrams/lane-handoff.svg", "mermaid": "flowchart LR\n a-->b"}]' '[{"title": "Neither"}]'; do
-  fresh oneof
-  glance oneof "$both"
+  n=$((n + 1))
+  fresh "oneof$n"
+  glance "oneof$n" "$both"
   run
   has "a diagram needs exactly one of svg or mermaid ($both)" "Could not read" "summary/glance.json"
-  rm -rf "$WORK/oneof"
 done
 
 fresh tiles

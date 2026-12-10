@@ -37,14 +37,14 @@ class Svg:
     def add(self, s):
         self.parts.append(s)
 
-    def text(self, x, y, lines, cls="", anchor="middle"):
+    def text(self, x, y, lines, cls=""):
         """One or more lines centred vertically on y."""
         lines = [lines] if isinstance(lines, str) else lines
         y0 = y - (len(lines) - 1) * LINE / 2
         attr = ' class="%s"' % cls if cls else ""
         for i, ln in enumerate(lines):
-            self.add('<text%s x="%s" y="%s" text-anchor="%s" dominant-baseline="central">%s</text>'
-                     % (attr, _num(x), _num(y0 + i * LINE), anchor, escape(ln)))
+            self.add('<text%s x="%s" y="%s" text-anchor="middle" dominant-baseline="central">%s</text>'
+                     % (attr, _num(x), _num(y0 + i * LINE), escape(ln)))
 
     def box(self, x, y, w, h, lines, cls="", pill=False):
         self.add('<rect class="%s" x="%s" y="%s" width="%s" height="%s" rx="%s"/>'

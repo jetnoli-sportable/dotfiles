@@ -21,6 +21,7 @@ import html
 import json
 import os
 import re
+from collections import Counter
 import sys
 import xml.etree.ElementTree as ET
 
@@ -238,6 +239,14 @@ def _str(v):
     return isinstance(v, str)
 
 
+def _diagram_ok(d):
+    """A title and exactly one of svg or mermaid, as a string."""
+    if not (isinstance(d, dict) and _str(d.get("title"))):
+        return False
+    has_svg, has_mermaid = "svg" in d, "mermaid" in d
+    return has_svg != has_mermaid and _str(d["svg" if has_svg else "mermaid"])
+
+
 def glance_shape_error(g):
     """Why `g` is not the glance.json shape, or None. Every key is optional."""
     if not isinstance(g, dict):
@@ -265,9 +274,7 @@ def glance_shape_error(g):
                     and _str(c.get("note", ""))):
                 return "prs.%s.checks needs {label, state: %s, note}" % (num, "|".join(CHECK_STATES))
     diagrams = g.get("diagrams", [])
-    if not (isinstance(diagrams, list)
-            and all(isinstance(d, dict) and _str(d.get("title")) and [_str(d.get("svg")), _str(d.get("mermaid"))]
-                    .count(True) == 1 and not ("svg" in d and "mermaid" in d) for d in diagrams)):
+    if not (isinstance(diagrams, list) and all(_diagram_ok(d) for d in diagrams)):
         return "diagrams must be a list of {title, and one of svg or mermaid}"
     diffs = g.get("diffs", [])
     if not (isinstance(diffs, list) and all(isinstance(d, dict) and all(_str(d.get(k)) for k in ("title", "pr", "path"))
@@ -310,40 +317,44 @@ def verify_shape_error(v):
     return None
 
 
-def read_diff(dossier, rel, unread):
-    """The diff text at summary/<rel>, which must resolve inside summary/diffs/."""
-    root = os.path.realpath(os.path.join(dossier, "summary", "diffs"))
+def read_under(dossier, folder, rel, noun, unread):
+    """The text at summary/<rel>, which must resolve inside summary/<folder>/, or None."""
+    root = os.path.realpath(os.path.join(dossier, "summary", folder))
     path = os.path.realpath(os.path.join(dossier, "summary", rel))
     if not path.startswith(root + os.sep):
-        unread.append(("Summary", "glance.json diff path outside summary/diffs/: %s" % rel))
+        unread.append(("Summary", "glance.json %s path outside summary/%s/: %s" % (noun, folder, rel)))
         return None
     text = read_text(path)
     if text is None:
-        unread.append(("Summary", "glance.json diff not found: %s" % rel))
+        unread.append(("Summary", "glance.json %s not found: %s" % (noun, rel)))
     return text
 
 
-def svg_refusal(text):
-    """(inlinable SVG, its class names) when `text` passes the allowlist, else (None, reason)."""
+def read_diff(dossier, rel, unread):
+    return read_under(dossier, "diffs", rel, "diff", unread)
+
+
+def checked_svg(text):
+    """(inlinable SVG, its class names); raises ValueError(reason) when `text` is off the allowlist."""
     # ElementTree drops a DOCTYPE and expands its entities without a trace, so look at the raw text.
     if re.search(r"<!(DOCTYPE|ENTITY)", text, re.I):
-        return None, "has a DOCTYPE or ENTITY declaration"
+        raise ValueError("has a DOCTYPE or ENTITY declaration")
     try:
         root = ET.fromstring(text)
     except ET.ParseError as e:
-        return None, "not well-formed XML (%s)" % e
+        raise ValueError("not well-formed XML (%s)" % e)
     if root.tag != "{%s}svg" % SVG_NS:
-        return None, "root is not an SVG <svg> element"
+        raise ValueError("root is not an SVG <svg> element")
     classes = set()
     for el in root.iter():
         tag = el.tag.split("}", 1)[-1] if el.tag.startswith("{%s}" % SVG_NS) else None
         if tag not in SVG_TAGS:
-            return None, "element %s is not allowed" % (tag or el.tag)
+            raise ValueError("element %s is not allowed" % (tag or el.tag))
         for k, v in el.attrib.items():
             if k not in SVG_ATTRS:
-                return None, "attribute %s on <%s> is not allowed" % (k, tag)
+                raise ValueError("attribute %s on <%s> is not allowed" % (k, tag))
             if "url(" in re.sub(r"url\(#[\w.-]+\)", "", v):
-                return None, "attribute %s on <%s> points outside the drawing" % (k, tag)
+                raise ValueError("attribute %s on <%s> points outside the drawing" % (k, tag))
             if k == "class":
                 classes.update(v.split())
     return ET.tostring(root, encoding="unicode"), classes
@@ -351,20 +362,14 @@ def svg_refusal(text):
 
 def read_svg(dossier, rel, unread):
     """(SVG markup, class names) for summary/<rel>, which must resolve inside summary/diagrams/, or None."""
-    root = os.path.realpath(os.path.join(dossier, "summary", "diagrams"))
-    path = os.path.realpath(os.path.join(dossier, "summary", rel))
-    if not path.startswith(root + os.sep):
-        unread.append(("Summary", "glance.json diagram path outside summary/diagrams/: %s" % rel))
-        return None
-    text = read_text(path)
+    text = read_under(dossier, "diagrams", rel, "diagram", unread)
     if text is None:
-        unread.append(("Summary", "glance.json diagram not found: %s" % rel))
         return None
-    svg, why = svg_refusal(text)
-    if svg is None:
-        unread.append(("Summary", "glance.json diagram %s refused: %s" % (rel, why)))
+    try:
+        return checked_svg(text)
+    except ValueError as e:
+        unread.append(("Summary", "glance.json diagram %s refused: %s" % (rel, e)))
         return None
-    return svg, why
 
 
 def repo_of(url):
@@ -610,8 +615,9 @@ def build_page(task_path):
             got = read_svg(dossier, dg["svg"], unread)
             if got is None:
                 continue
-            body = '<div class="svg">%s</div>' % got[0]
-            key_classes |= got[1]
+            svg, classes = got
+            body = '<div class="svg">%s</div>' % svg
+            key_classes |= classes
         else:
             body = '<pre class="mermaid">%s</pre>' % esc(dg["mermaid"])
             mermaid = True
@@ -638,18 +644,14 @@ def build_page(task_path):
     fixed = sum(1 for f in findings if f[0] != "parked")
     parked = sum(1 for f in findings if f[0] == "parked")
     named = [p for p in repos if p]
-    tiles = [(len(rows), "PRs across %d repos" % len(named) if len(named) > 1 else "PRs"),
-             (len(built), "units built"), (fixed, "findings fixed"), (parked, "findings parked")]
-    tiles = [(a, b, "") for a, b in tiles]
+    tiles = [(len(rows), "PRs across %d repos" % len(named) if len(named) > 1 else "PRs", ""),
+             (len(built), "units built", ""), (fixed, "findings fixed", ""), (parked, "findings parked", "")]
     if wsteps:
-        counts = {}
-        for s in wsteps:
-            o = (run_steps.get(s["id"]) or {}).get("outcome") or "not-run"
-            counts[o] = counts.get(o, 0) + 1
-        rest = [("%d failed" % counts["failed"], "bad")] if counts.get("failed") else []
-        rest += [("%d %s" % (counts[o], word), "") for o, word in (("skipped", "skipped"), ("not-run", "not run yet"))
-                 if counts.get(o)]
-        detail = " · ".join('<em class="%s">%s</em>' % (c, t) if c else t for t, c in rest)
+        counts = Counter((run_steps.get(s["id"]) or {}).get("outcome") or "not-run" for s in wsteps)
+        rest = ['<em class="bad">%d failed</em>' % counts["failed"]] if counts["failed"] else []
+        rest += ["%d %s" % (counts[o], word) for o, word in (("skipped", "skipped"), ("not-run", "not run yet"))
+                 if counts[o]]
+        detail = " · ".join(rest)
         tiles.append(("%d/%d" % (counts.get("passed", 0), len(wsteps)), "walkthrough steps passed",
                       "<small>%s</small>" % detail if detail else ""))
     out.append('<div class="tiles">%s</div>' % "".join(
