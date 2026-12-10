@@ -69,8 +69,9 @@ but were deliberately not acted on:
 - a decision with a real tradeoff worth recording.
 
 When the session was a straight-line execution with no such asides, say
-"nothing came up worth flagging", skip steps 3-4 and go straight to the
-wind-down. Do not manufacture findings.
+"nothing came up worth flagging" and skip step 3. Still run step 4: its
+empty-`decisions/` check is what keeps a quiet session from reading as
+"nobody checked". Do not manufacture findings.
 
 Before creating anything, grep the task's `open-items/`, the weekly-capture
 doc (`wb week path`) and `~/code/tasks/*.md` for the topic. Skip a thread
