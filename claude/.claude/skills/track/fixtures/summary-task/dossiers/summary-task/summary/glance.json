@@ -16,6 +16,7 @@
     "202": {"short": "Stage fields", "checks": [{"label": "tests", "state": "bad", "note": "one red test"}]}
   },
   "diagrams": [
+    {"title": "Stages of a lane", "caption": "Drawn with `diagram.py --example`.", "svg": "diagrams/lane-handoff.svg"},
     {
       "title": "How a stage hands off",
       "caption": "Each stage **arms** the next.",

@@ -8,18 +8,22 @@ decisions/ (defaults), open-items/ (follow-ups and notes), summary/prs.json, the
 optional summary/glance.json (headline, needs, per-PR chips, diagrams, diffs) and
 the optional verify/verify.json, and writes <dossier>/execution-summary.html. The
 dossier is <task dir>/dossiers/<task stem>. Record formats are in the track
-skill's references/records.md.
+skill's references/records.md. Every record it could not read is listed on the
+page under "Could not read" and printed to stderr; the exit code stays 0.
 
-Python 3, standard library only. The generator makes no network call. The page
-loads marked, DOMPurify and Mermaid from cdnjs to render Markdown and diagrams,
-and shows their source as plain text when they don't load. The page holds no
-timestamp of "now", so the same records always give the same bytes.
+Python 3, standard library only. The generator makes no network call. SVG
+diagrams (drawn with diagram.py) are checked against an allowlist and inlined.
+The page loads marked, DOMPurify and, only for Mermaid diagrams, Mermaid from
+cdnjs, and shows their source as plain text when they don't load. The page holds
+no timestamp of "now", so the same records always give the same bytes.
 """
 import html
 import json
 import os
 import re
+from collections import Counter
 import sys
+import xml.etree.ElementTree as ET
 
 OUTCOMES = ("fixed", "fixed-now", "parked")
 CHECK_STATES = ("ok", "warn", "bad", "todo")
@@ -27,6 +31,15 @@ STATE_ICON = {"ok": "✓", "warn": "!", "bad": "×", "todo": "○"}
 OUTCOME_STATE = {"passed": "ok", "failed": "bad", "skipped": "warn", "not-run": "todo"}
 REPO_COLOURS = 6
 AGENT_RUN_NOTE = "run by the agent"
+
+SVG_NS = "http://www.w3.org/2000/svg"
+SVG_TAGS = {"svg", "g", "defs", "marker", "path", "rect", "circle", "ellipse", "line", "polyline", "polygon",
+            "text", "tspan", "title", "desc"}
+SVG_ATTRS = {"x", "y", "x1", "y1", "x2", "y2", "cx", "cy", "r", "rx", "ry", "width", "height", "d", "points",
+             "viewBox", "text-anchor", "dominant-baseline", "class", "id", "role", "aria-label", "aria-hidden",
+             "marker-start", "marker-end", "markerWidth", "markerHeight", "refX", "refY", "orient"}
+KEY_CLASSES = {"new", "gone", "dim"}
+ET.register_namespace("", SVG_NS)
 
 ROW_RE = re.compile(r"^- ([^|]+?) \| ([^|]+?) \| (\S.*)$")
 ORDER_RE = re.compile(r"^\d+\. #(\d+) \| ([^|]+?) \| (\S.*)$")
@@ -225,6 +238,13 @@ def _str(v):
     return isinstance(v, str)
 
 
+def _diagram_ok(d):
+    if not (isinstance(d, dict) and _str(d.get("title"))):
+        return False
+    has_svg, has_mermaid = "svg" in d, "mermaid" in d
+    return has_svg != has_mermaid and _str(d["svg" if has_svg else "mermaid"])
+
+
 def glance_shape_error(g):
     """Why `g` is not the glance.json shape, or None. Every key is optional."""
     if not isinstance(g, dict):
@@ -251,13 +271,13 @@ def glance_shape_error(g):
             if not (isinstance(c, dict) and _str(c.get("label")) and c.get("state", "todo") in CHECK_STATES
                     and _str(c.get("note", ""))):
                 return "prs.%s.checks needs {label, state: %s, note}" % (num, "|".join(CHECK_STATES))
-    for key, need in (("diagrams", ("title", "mermaid")), ("diffs", ("title", "pr", "path"))):
-        items = g.get(key, [])
-        if not isinstance(items, list):
-            return "%s is not a list" % key
-        for it in items:
-            if not (isinstance(it, dict) and all(_str(it.get(k)) for k in need)):
-                return "%s must be a list of {%s}" % (key, ", ".join(need))
+    diagrams = g.get("diagrams", [])
+    if not (isinstance(diagrams, list) and all(_diagram_ok(d) for d in diagrams)):
+        return "diagrams must be a list of {title, and one of svg or mermaid}"
+    diffs = g.get("diffs", [])
+    if not (isinstance(diffs, list) and all(isinstance(d, dict) and all(_str(d.get(k)) for k in ("title", "pr", "path"))
+                                            for d in diffs)):
+        return "diffs must be a list of {title, pr, path}"
     return None
 
 
@@ -295,17 +315,58 @@ def verify_shape_error(v):
     return None
 
 
-def read_diff(dossier, rel, unread):
-    """The diff text at summary/<rel>, which must resolve inside summary/diffs/."""
-    root = os.path.realpath(os.path.join(dossier, "summary", "diffs"))
+def read_under(dossier, folder, rel, noun, unread):
+    """The text at summary/<rel>, which must resolve inside summary/<folder>/, or None."""
+    root = os.path.realpath(os.path.join(dossier, "summary", folder))
     path = os.path.realpath(os.path.join(dossier, "summary", rel))
     if not path.startswith(root + os.sep):
-        unread.append(("Summary", "glance.json diff path outside summary/diffs/: %s" % rel))
+        unread.append(("Summary", "glance.json %s path outside summary/%s/: %s" % (noun, folder, rel)))
         return None
     text = read_text(path)
     if text is None:
-        unread.append(("Summary", "glance.json diff not found: %s" % rel))
+        unread.append(("Summary", "glance.json %s not found: %s" % (noun, rel)))
     return text
+
+
+def read_diff(dossier, rel, unread):
+    return read_under(dossier, "diffs", rel, "diff", unread)
+
+
+def checked_svg(text):
+    """(inlinable SVG, its class names); raises ValueError(reason) when `text` is off the allowlist."""
+    if re.search(r"<!(DOCTYPE|ENTITY)", text, re.I):
+        raise ValueError("has a DOCTYPE or ENTITY declaration")
+    try:
+        root = ET.fromstring(text)
+    except ET.ParseError as e:
+        raise ValueError("not well-formed XML (%s)" % e)
+    if root.tag != "{%s}svg" % SVG_NS:
+        raise ValueError("root is not an SVG <svg> element")
+    classes = set()
+    for el in root.iter():
+        tag = el.tag.split("}", 1)[-1] if el.tag.startswith("{%s}" % SVG_NS) else None
+        if tag not in SVG_TAGS:
+            raise ValueError("element %s is not allowed" % (tag or el.tag))
+        for k, v in el.attrib.items():
+            if k not in SVG_ATTRS:
+                raise ValueError("attribute %s on <%s> is not allowed" % (k, tag))
+            if re.search(r"[(\\]", re.sub(r"url\(#[\w.-]+\)", "", v, flags=re.I)):
+                raise ValueError("attribute %s on <%s> points outside the drawing" % (k, tag))
+            if k == "class":
+                classes.update(v.split())
+    return ET.tostring(root, encoding="unicode"), classes
+
+
+def read_svg(dossier, rel, unread):
+    """(SVG markup, class names) for summary/<rel>, which must resolve inside summary/diagrams/, or None."""
+    text = read_under(dossier, "diagrams", rel, "diagram", unread)
+    if text is None:
+        return None
+    try:
+        return checked_svg(text)
+    except ValueError as e:
+        unread.append(("Summary", "glance.json diagram %s refused: %s" % (rel, e)))
+        return None
 
 
 def repo_of(url):
@@ -391,6 +452,20 @@ table.slim{border-collapse:collapse;width:100%;font-size:15px}table.slim td,tabl
 figure.dg{margin:0;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
 figure.dg figcaption b{display:block;font-size:16px;margin-bottom:2px}figure.dg .cap{color:var(--muted);font-size:14.5px;max-width:none}
 pre.mermaid{background:none;text-align:center;overflow-x:auto;margin:10px 0 0;font-size:14px}
+.dg .svg{overflow-x:auto;margin-top:12px}.dg .svg svg{display:block;width:100%;min-width:760px;height:auto;color:var(--ink)}
+.dg .svg .box{fill:var(--bg);stroke:currentColor;stroke-width:1.4}.dg .svg .box.dim{stroke:var(--muted)}
+.dg .svg .box.new{fill:color-mix(in srgb,var(--accent) 16%,var(--bg));stroke:var(--accent);stroke-width:2}
+.dg .svg .box.gone{fill:color-mix(in srgb,var(--bad) 10%,var(--bg));stroke:var(--bad);stroke-dasharray:5 4}
+.dg .svg .frame{fill:none;stroke:var(--line);stroke-width:1.5}.dg .svg .fl{font-size:14px;fill:var(--muted);font-weight:600}
+.dg .svg text{fill:currentColor;font-size:15px}.dg .svg text.dim{fill:var(--muted)}.dg .svg .ah{fill:currentColor}
+.dg .svg .edge{fill:none;stroke:currentColor;stroke-width:1.5}.dg .svg .edge.dash{stroke-dasharray:6 5}
+.dg .svg .edge.new{stroke:var(--accent);stroke-width:2}.dg .svg .edge.bad,.dg .svg .edge.gone{stroke:var(--bad)}
+.dg .svg .el{font-size:13.5px;fill:var(--muted);paint-order:stroke;stroke:var(--panel);stroke-width:6px;stroke-linejoin:round}
+.diagrams>.key{font-size:13.5px;color:var(--muted)}
+.key i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin:0 5px 0 12px;border:2px solid}
+.key i:first-child{margin-left:0}.key .k-new{color:var(--accent);background:color-mix(in srgb,var(--accent) 16%,transparent)}
+.key .k-gone{color:var(--bad);border-style:dashed}.key .k-dim{color:var(--muted)}
+.tile small{display:block;font-size:13px;color:var(--muted);margin-top:2px}.tile small em{font-style:normal}
 pre.diff{font:13.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--bg);border:1px solid var(--line);padding:10px 0;overflow-x:auto}
 pre.diff span{display:block;padding:0 14px;white-space:pre}
 pre.diff .a{background:color-mix(in srgb,var(--ok) 14%,transparent)}pre.diff .d{background:color-mix(in srgb,var(--bad) 14%,transparent)}
@@ -531,6 +606,21 @@ def build_page(task_path):
         if body is not None:
             diffs.append((d, body))
 
+    figures, key_classes, mermaid = [], set(), False
+    for dg in glance.get("diagrams", []):
+        if "svg" in dg:
+            got = read_svg(dossier, dg["svg"], unread)
+            if got is None:
+                continue
+            svg, classes = got
+            body = '<div class="svg">%s</div>' % svg
+            key_classes |= classes
+        else:
+            body = '<pre class="mermaid">%s</pre>' % esc(dg["mermaid"])
+            mermaid = True
+        figures.append('<figure class="dg"><figcaption><b>%s</b>%s</figcaption>%s</figure>'
+                       % (esc(dg["title"]), md(dg["caption"], "md cap") if dg.get("caption") else "", body))
+
     wsteps = (verify.get("walkthrough") or {}).get("steps", [])
     run_steps = (verify.get("run") or {}).get("steps", {})
 
@@ -551,13 +641,18 @@ def build_page(task_path):
     fixed = sum(1 for f in findings if f[0] != "parked")
     parked = sum(1 for f in findings if f[0] == "parked")
     named = [p for p in repos if p]
-    tiles = [(len(rows), "PRs across %d repos" % len(named) if len(named) > 1 else "PRs"),
-             (len(built), "units built"), (fixed, "findings fixed"), (parked, "findings parked")]
+    tiles = [(len(rows), "PRs across %d repos" % len(named) if len(named) > 1 else "PRs", ""),
+             (len(built), "units built", ""), (fixed, "findings fixed", ""), (parked, "findings parked", "")]
     if wsteps:
-        passed = sum(1 for s in wsteps if (run_steps.get(s["id"]) or {}).get("outcome") == "passed")
-        tiles.append(("%d/%d" % (passed, len(wsteps)), "checks passed"))
+        counts = Counter((run_steps.get(s["id"]) or {}).get("outcome") or "not-run" for s in wsteps)
+        rest = ['<em class="bad">%d failed</em>' % counts["failed"]] if counts["failed"] else []
+        rest += ["%d %s" % (counts[o], word) for o, word in (("skipped", "skipped"), ("not-run", "not run yet"))
+                 if counts[o]]
+        detail = " · ".join(rest)
+        tiles.append(("%d/%d" % (counts.get("passed", 0), len(wsteps)), "walkthrough steps passed",
+                      "<small>%s</small>" % detail if detail else ""))
     out.append('<div class="tiles">%s</div>' % "".join(
-        '<div class="tile"><b>%s</b><span>%s</span></div>' % (esc(a), esc(b)) for a, b in tiles))
+        '<div class="tile"><b>%s</b><span>%s</span>%s</div>' % (esc(a), esc(b), c) for a, b, c in tiles))
 
     if rows:
         steps = "".join(
@@ -582,12 +677,10 @@ def build_page(task_path):
         out.append(h2("order", "Merge order")
                    + none_recorded("no merge order in the task file and no summary/prs.json."))
 
-    if glance.get("diagrams"):
-        figs = "".join(
-            '<figure class="dg"><figcaption><b>%s</b>%s</figcaption><pre class="mermaid">%s</pre></figure>'
-            % (esc(dg["title"]), md(dg["caption"], "md cap") if dg.get("caption") else "", esc(dg["mermaid"]))
-            for dg in glance["diagrams"])
-        out.append(h2("how", "How it works") + '<div class="diagrams">%s</div>' % figs)
+    if figures:
+        key = ('<div class="key"><i class="k-new"></i>new in this change<i class="k-gone"></i>removed'
+               '<i class="k-dim"></i>unchanged</div>' if key_classes & KEY_CLASSES else "")
+        out.append(h2("how", "How it works") + '<div class="diagrams">%s%s</div>' % ("".join(figures), key))
 
     if rows:
         cards = [] if prs is not None else ['<p class="muted">No summary/prs.json: state and descriptions unknown.</p>']
@@ -676,7 +769,7 @@ def build_page(task_path):
         side += ['<a href="#%s"><small>%d</small><span><b class="%s" style="color:var(--c)">#%d</b> %s</span></a>'
                  % (esc(r["id"]), i, r["kind"], r["number"], esc(r["short"])) for i, r in enumerate(rows, 1)]
 
-    scripts = list(SCRIPTS) + ([MERMAID] if glance.get("diagrams") else [])
+    scripts = list(SCRIPTS) + ([MERMAID] if mermaid else [])
     page = ('<!doctype html>\n<html lang="en"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
             "<title>Execution summary: %s</title>"
@@ -688,7 +781,7 @@ def build_page(task_path):
             "<aside>%s</aside>\n<main>%s</main>\n<script>%s</script></body></html>\n"
             % (esc(title), CSS, "".join('<script defer src="%s"></script>' % s for s in scripts),
                "".join(side), "".join(out), JS))
-    return dossier, page
+    return dossier, page, unread
 
 
 def main(argv=None):
@@ -696,7 +789,9 @@ def main(argv=None):
     if len(argv) != 1:
         print("usage: execution-summary.py <task-file>", file=sys.stderr)
         return 2
-    dossier, page = build_page(argv[0])
+    dossier, page, unread = build_page(argv[0])
+    for label, line in unread:
+        print("execution-summary.py: could not read (%s): %s" % (label, line), file=sys.stderr)
     os.makedirs(dossier, exist_ok=True)
     out = os.path.join(dossier, "execution-summary.html")
     with open(out, "w", encoding="utf-8") as f:
