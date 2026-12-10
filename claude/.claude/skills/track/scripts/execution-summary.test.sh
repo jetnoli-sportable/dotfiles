@@ -98,6 +98,14 @@ has "PRs counted across repos" "PRs across 2 repos"
 has "merge-order steps open their card" "querySelectorAll('aside a, a.step')"
 has "diagram section" 'id="how"' "How a stage hands off" "Each stage **arms** the next." '<pre class="mermaid">flowchart TB' "mermaid/10.9.1/mermaid.min.js" "if(window.mermaid)" "securityLevel:'strict'"
 before "diagrams follow the merge order" 'id="order"' 'id="how"'
+has "svg diagram is inlined" "Stages of a lane" '<div class="svg"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 300"' 'class="box new"' 'marker-end="url(#lane-ah)"'
+lacks "inlined svg has no namespace prefix" "ns0:"
+before "diagrams keep their order" "Stages of a lane" "How a stage hands off"
+has "diagram key" 'class="key"' "new in this change" "removed" "unchanged"
+lacks "diagram CSS does not restyle Mermaid svg" ".dg svg"
+lacks "diagram CSS does not restyle Mermaid text" ".dg text"
+python3 "$SCRIPT_DIR/diagram.py" --example "$WORK/example.svg"
+cmp -s "$WORK/example.svg" "$FIXTURE/dossiers/summary-task/summary/diagrams/lane-handoff.svg" && pass "fixture svg matches diagram.py --example" || fail "fixture svg matches diagram.py --example"
 
 has "diff card" 'id="diffs"' "Track reader script" "#201" "+2" "−2" "The new reader, whole." '<span class="h">@@ -1,4 +1,4 @@</span>' '<span class="a">+echo new</span>' '<span class="d">-echo old</span>'
 lacks "diff drops git headers" "diff --git"
@@ -106,7 +114,9 @@ has "deleted line starting with -- stays in the diff" '<span class="d">--- a com
 has "diff spans joined without newlines" '</span><span class="a">+echo new</span><span class="a">+echo stage</span>'
 before "diffs follow the PRs" 'id="prs"' 'id="diffs"'
 
-has "verification steps" "S1" "Run the track reader tests" "S2" "Open the page and read it" "1/2" "checks passed"
+has "verification steps" "S1" "Run the track reader tests" "S2" "Open the page and read it"
+has "checks tile counts a pending step apart" "<b>1/2</b><span>walkthrough steps passed</span><small>1 not run yet</small>"
+lacks "checks tile: nothing failed" "failed</small>"
 has "agent ran S1" '<b>S1</b><span>Run the track reader tests</span><span class="who">agent</span>'
 has "Jet runs S2" '<b>S2</b><span>Open the page and read it</span><span class="who">Jet</span>'
 has "outcome chips" "passed" "not run"
@@ -129,7 +139,7 @@ run
 lacks "no glance: no Needs panel" 'id="needs"'
 lacks "no glance: no needs link" 'href="#needs"'
 lacks "no verify.json: no verify link" 'href="#verify"'
-lacks "no verify.json: no checks tile" "checks passed"
+lacks "no verify.json: no checks tile" "walkthrough steps passed"
 lacks "no glance: no diagrams" 'id="how"'
 lacks "no glance: no diffs" 'id="diffs"'
 lacks "no glance: no Mermaid script" "mermaid.min.js"
@@ -192,8 +202,102 @@ for shape in '{"walkthrough": ["x"]}' '{"run": [1]}' '{"run": {"steps": {"S1": "
   run
   [ "$RC" = 0 ] && pass "bad verify.json exits 0 ($shape)" || fail "bad verify.json exits 0 ($shape, rc=$RC)"
   has "bad verify.json is listed ($shape)" "Could not read" "verify/verify.json"
-  lacks "no checks tile for bad verify.json ($shape)" "checks passed"
+  lacks "no checks tile for bad verify.json ($shape)" "walkthrough steps passed"
 done
+
+# glance <name> <python dict literal for diagrams>: rewrites the fixture glance's diagrams.
+glance() {
+  python3 - "$WORK/$1/dossiers/summary-task/summary/glance.json" "$2" <<'PY2'
+import ast, json, sys
+p = sys.argv[1]
+g = json.load(open(p))
+g["diagrams"] = ast.literal_eval(sys.argv[2])
+json.dump(g, open(p, "w"))
+PY2
+}
+
+fresh svgonly
+glance svgonly '[{"title": "Only SVG", "svg": "diagrams/lane-handoff.svg"}]'
+run
+has "svg-only page draws the diagram" "Only SVG" '<div class="svg"><svg'
+lacks "svg-only page loads no Mermaid" "mermaid.min.js"
+
+fresh svgmissing
+glance svgmissing '[{"title": "Missing drawing", "svg": "diagrams/missing.svg"}]'
+run
+[ "$RC" = 0 ] && pass "missing svg exits 0" || fail "missing svg exits 0 (rc=$RC)"
+has "missing svg is listed" "Could not read" "diagrams/missing.svg"
+lacks "missing svg draws no figure" "Missing drawing"
+
+fresh svgoutside
+glance svgoutside '[{"title": "Outside", "svg": "../summary-task.md"}, {"title": "Sibling", "svg": "prs.json"}]'
+run
+has "svg paths outside summary/diagrams/ are listed" "Could not read" "outside summary/diagrams/: ../summary-task.md" "outside summary/diagrams/: prs.json"
+lacks "outside svg draws no figure" "<b>Outside</b>"
+
+NS='xmlns="http://www.w3.org/2000/svg"'
+n=0
+for bad in \
+  "<svg $NS><script>PWNED()</script></svg>" \
+  "<svg $NS onload=\"PWNED()\"><rect x=\"1\"/></svg>" \
+  "<svg $NS><foreignObject><div>PWNED</div></foreignObject></svg>" \
+  "<svg $NS><rect href=\"javascript:PWNED()\"/></svg>" \
+  "<svg $NS><rect class=\"box\" style=\"fill:url(http://x/PWNED)\"/></svg>" \
+  "<svg $NS><path class=\"edge\" d=\"M0 0\" marker-end=\"url(http://x/PWNED)\"/></svg>" \
+  "<svg $NS><rect fill=\"#000\"/><text>PWNED</text></svg>" \
+  "<!DOCTYPE svg [<!ENTITY e \"PWNED\">]><svg $NS><text>&e;</text></svg>" \
+  "<svg $NS><text>PWNED</svg>"; do
+  n=$((n + 1))
+  fresh "hostile$n"
+  printf '%s' "$bad" >"$WORK/hostile$n/dossiers/summary-task/summary/diagrams/h.svg"
+  glance "hostile$n" '[{"title": "Hostile drawing", "svg": "diagrams/h.svg"}]'
+  python3 "$TOOL" "$TASK" >/dev/null 2>"$WORK/hostile$n.err"
+  RC=$?
+  [ "$RC" = 0 ] && pass "hostile svg $n exits 0" || fail "hostile svg $n exits 0 (rc=$RC)"
+  has "hostile svg $n is refused and listed" "Could not read" "diagrams/h.svg"
+  lacks "hostile svg $n leaves no trace on the page" "PWNED"
+  lacks "hostile svg $n draws no figure" "Hostile drawing"
+  grep -qF "diagrams/h.svg" "$WORK/hostile$n.err" && pass "hostile svg $n is reported on stderr" || fail "hostile svg $n is reported on stderr"
+done
+
+fresh svgplain
+printf '<svg %s viewBox="0 0 10 10"><rect class="box" x="1" y="1" width="8" height="8"/></svg>' "$NS" >"$WORK/svgplain/dossiers/summary-task/summary/diagrams/plain.svg"
+glance svgplain '[{"title": "Plain boxes", "svg": "diagrams/plain.svg"}]'
+run
+has "plain svg is drawn" "Plain boxes"
+lacks "no key without new, removed or unchanged boxes" "new in this change"
+
+for both in '[{"title": "Both", "svg": "diagrams/lane-handoff.svg", "mermaid": "flowchart LR\n a-->b"}]' '[{"title": "Neither"}]'; do
+  fresh oneof
+  glance oneof "$both"
+  run
+  has "a diagram needs exactly one of svg or mermaid ($both)" "Could not read" "summary/glance.json"
+  rm -rf "$WORK/oneof"
+done
+
+fresh tiles
+python3 - "$WORK/tiles/dossiers/summary-task/verify/verify.json" <<'PY2'
+import json, sys
+p = sys.argv[1]
+v = json.load(open(p))
+v["walkthrough"]["steps"] = [{"id": "S%d" % i, "title": "Step %d" % i} for i in range(1, 6)]
+v["run"]["steps"] = {"S1": {"outcome": "passed"}, "S2": {"outcome": "failed"}, "S3": {"outcome": "skipped"},
+                     "S4": {"outcome": "not-run"}}
+json.dump(v, open(p, "w"))
+PY2
+run
+has "checks tile lists each outcome" '<b>1/5</b><span>walkthrough steps passed</span><small><em class="bad">1 failed</em> · 1 skipped · 2 not run yet</small>'
+
+fresh allpassed
+python3 - "$WORK/allpassed/dossiers/summary-task/verify/verify.json" <<'PY2'
+import json, sys
+p = sys.argv[1]
+v = json.load(open(p))
+v["run"]["steps"]["S2"] = {"outcome": "passed"}
+json.dump(v, open(p, "w"))
+PY2
+run
+has "all passed: tile without a second line" '<b>2/2</b><span>walkthrough steps passed</span></div>'
 
 fresh samenum
 sed -i 's/^3\. #31 | widget-colours | .*/&\n4. #201 | widget-twin | Widgets reuse a number/' "$TASK"
