@@ -97,6 +97,8 @@ has "PRs counted across repos" "PRs across 2 repos"
 
 has "merge-order steps open their card" "querySelectorAll('aside a, a.step')"
 has "diagram section" 'id="how"' "How a stage hands off" "Each stage **arms** the next." '<pre class="mermaid">flowchart TB' "mermaid/10.9.1/mermaid.min.js" "if(window.mermaid)" "securityLevel:'strict'"
+has "mermaid source is escaped" 'a1[plan] --&gt; a2[units]'
+has "client-side Markdown goes through DOMPurify" "const ok=window.marked&&window.DOMPurify" "el.innerHTML=DOMPurify.sanitize(out)"
 before "diagrams follow the merge order" 'id="order"' 'id="how"'
 has "svg diagram is inlined" "Stages of a lane" '<div class="svg"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 300"' 'class="box new"' 'marker-end="url(#lane-ah)"'
 lacks "inlined svg has no namespace prefix" "ns0:"
@@ -173,6 +175,59 @@ run
 has "bad diff paths are listed" "Could not read" "../../../summary-task.md" "diffs/missing.diff"
 lacks "escaping diff is not drawn" "Summary fixture task</span>"
 lacks "no diff section when no diff is readable" 'id="diffs"'
+
+fresh symdiff
+ln -s ../../../../summary-task.md "$WORK/symdiff/dossiers/summary-task/summary/diffs/link.diff"
+python3 - "$WORK/symdiff/dossiers/summary-task/summary/glance.json" <<'PY2'
+import json, sys
+p = sys.argv[1]
+g = json.load(open(p))
+g["diffs"] = [{"title": "Linked", "pr": "201", "path": "diffs/link.diff"}]
+json.dump(g, open(p, "w"))
+PY2
+run
+[ "$RC" = 0 ] && pass "symlinked diff exits 0" || fail "symlinked diff exits 0 (rc=$RC)"
+has "symlink out of summary/diffs/ is refused" "Could not read" "path outside summary/diffs/: diffs/link.diff"
+lacks "symlinked diff draws no diff section" 'id="diffs"'
+
+HOSTILE='<script>PWNED()</script> <img src=x onerror=PWNED()>'
+HOSTILE_ESC='&lt;script&gt;PWNED()&lt;/script&gt; &lt;img src=x onerror=PWNED()&gt;'
+
+fresh mermaidesc
+glance_set() {
+  python3 - "$WORK/$1/dossiers/summary-task/summary/glance.json" "$2" "$3" <<'PY2'
+import json, sys
+p = sys.argv[1]
+g = json.load(open(p))
+g[sys.argv[2]] = json.loads(sys.argv[3])
+json.dump(g, open(p, "w"))
+PY2
+}
+glance_set mermaidesc diagrams '[{"title": "Breakout", "mermaid": "flowchart LR\n a</pre><script>PWNED()</script>"}]'
+run
+has "mermaid source breakout is escaped" '<pre class="mermaid">flowchart LR' "a&lt;/pre&gt;&lt;script&gt;PWNED()&lt;/script&gt;"
+lacks "mermaid source breakout leaves no raw script" "<script>PWNED"
+
+fresh hostile
+python3 - "$WORK/hostile/dossiers/summary-task" "$HOSTILE" <<'PY2'
+import json, sys
+d, bad = sys.argv[1], sys.argv[2]
+p = d + "/summary/prs.json"
+prs = json.load(open(p))
+prs[0]["description"] = "Desc " + bad
+json.dump(prs, open(p, "w"))
+p = d + "/summary/glance.json"
+g = json.load(open(p))
+g["needs"][0]["text"] = "Need " + bad
+json.dump(g, open(p, "w"))
+p = d + "/open-items/2026-12-03-docs-mention-the-old-flag.md"
+open(p, "a").write("\nNote " + bad + "\n")
+PY2
+run
+[ "$RC" = 0 ] && pass "hostile markup exits 0" || fail "hostile markup exits 0 (rc=$RC)"
+has "hostile markup is escaped in each slot" "Desc $HOSTILE_ESC" "Need $HOSTILE_ESC" "Note $HOSTILE_ESC"
+lacks "no raw hostile script" "<script>PWNED"
+lacks "no raw hostile img" "<img src=x"
 
 fresh nobuilt
 python3 - "$TASK" <<'PY2'
