@@ -26,8 +26,7 @@ with a next command. See [wb-continue](guides/wb-continue.html).
 ## Restart-born session
 
 A Claude session that a `/wb-continue` restart (or a release) started. Its first
-prompt is `/wb-continue-pickup <request-id>` (`/wb-resume --continue
-<request-id>` while the pick-up skill is not installed), and it is recorded in
+prompt is `/wb-continue-pickup <request-id>`, and it is recorded in
 `~/.local/state/wb/continue/born/<session-id>`, which holds its restart chain
 depth. A restart-born session may restart itself again by its own choice until
 its restart chain depth reaches 3; a `/wb-continue` Jet types there

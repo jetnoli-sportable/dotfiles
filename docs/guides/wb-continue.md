@@ -274,12 +274,9 @@ haven't moved. It writes one `wb continue (auto)` line to Handoffs naming the
 old session. The skill relays a refusal in one line, and a plain `/wb-resume`
 then reads the task file as usual.
 
-**The fallback.** The hook script is live as soon as its change merges, and the
-skill directory appears only when stow next runs. So the hook types the new
-prompt only when `~/.claude/skills/wb-continue-pickup/SKILL.md` exists.
-Otherwise it types `/wb-resume --continue <request-id>`, and step 0 of
-`/wb-resume` runs the same pick-up. A release accepts either prompt as the
-launch prompt when it checks whether you used the restarted session.
+When a release checks whether you used the restarted session, only that exact
+launch prompt (the `/wb-continue-pickup` command with the request id as its
+whole argument) does not count as use.
 
 ## Output you missed
 

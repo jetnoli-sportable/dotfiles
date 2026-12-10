@@ -36,8 +36,6 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 mkdir -p "$HOME" "$XDG_STATE_HOME/wb" "$CODE_DIR" "$TASKS_DIR" "$FIX/bin" "$FIX/zdot" "$WB_CONTINUE_SESSIONS_DIR"
 unset TMUX TMUX_PANE CLAUDE_CODE_SESSION_ID CLAUDE_CODE_ENTRYPOINT CLAUDE_CODE_SESSION_ATTENDED WBC_TRANSCRIPT
-mkdir -p "$HOME/.claude/skills/wb-continue-pickup"
-: >"$HOME/.claude/skills/wb-continue-pickup/SKILL.md"
 
 TMUX_LOG="$FIX/tmux.log"
 : >"$TMUX_LOG"
@@ -71,7 +69,7 @@ sid=""; prev=""; last=""
 for a in "\$@"; do [ "\$prev" = --session-id ] && sid="\$a"; prev="\$a"; last="\$a"; done
 case "\$(cat "$FIX/claude-mode" 2>/dev/null)" in
   pickup)
-    id="\${last#/wb-resume --continue }"; id="\${id#/wb-continue-pickup }"
+    id="\${last#/wb-continue-pickup }"
     CLAUDE_CODE_SESSION_ID="\$sid" bash "$WB" continue pickup "\$id" > "$FIX/claude-pickup-\$n.out" 2>&1
     printf '{"sessionId":"%s","pid":%s}\n' "\$sid" "\$\$" > "\$WB_CONTINUE_SESSIONS_DIR/\$\$.json"
     exec sleep 600 ;;

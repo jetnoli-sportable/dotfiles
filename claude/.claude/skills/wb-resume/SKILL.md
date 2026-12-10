@@ -1,6 +1,6 @@
 ---
 name: wb-resume
-description: "Use when Jet types /wb-resume in a freshly cleared session to pick a task back up from its Handoffs log, or a wb-continue restart runs /wb-resume --continue <request-id>."
+description: "Use when Jet types /wb-resume in a freshly cleared session to pick a task back up from its Handoffs log."
 disable-model-invocation: true
 ---
 
@@ -15,7 +15,7 @@ ask instead of acknowledging it.
 
 - **Read-only against the task file.** Never write a `## Handoffs` entry. Only
   `/wb-save` and `wb.sh`'s automatic stamps write them (`cmd_pause`, `cmd_done`,
-  `cmd_resume`, and `wb continue pickup` in step 0, all through
+  `cmd_resume`, and `wb continue pickup`, all through
   `wb_append_handoff`). You may propose edits elsewhere in conversation, but
   running `/wb-resume` never touches the file on disk. A new decision or plan
   revision that comes out of step 3's confirm-first conversation is a fresh
@@ -32,60 +32,9 @@ ask instead of acknowledging it.
   to via `@task`. Take no repo or slug argument, never search other sessions,
   and never resume a different task.
 - **Typed only** (`disable-model-invocation`). Jet types `/wb-resume` after a
-  `/clear`, or a wb-continue restart passes `/wb-resume --continue <request-id>`
-  as a typed prompt.
+  `/clear`.
 
 ## What to do
-
-### 0. `--continue <request-id>`: a restart picks up its save
-
-A restart types `/wb-continue-pickup <request-id>` when that skill is installed.
-This step serves a restart made while it was not.
-
-When the arguments are `--continue <request-id>`, this session was started by a
-wb-continue restart (`/wb-continue`, the picker's ready list or the continue
-key), and a script, not this skill, chooses and verifies the save. Do only this:
-
-1. Run `wb continue pickup <request-id>`, once. It checks that this session is
-   the one the restart started, that the save entry is unchanged and still the
-   newest, and that the branch tip and working tree haven't moved since the save;
-   then it writes one line to Handoffs naming the old session id and prints the
-   frozen save entry and the command to carry out.
-2. **Refused** (it prints `wb continue: refused — <reason>` and exits non-zero):
-   say so in one line with the reason, and that typing `/wb-resume` reads the
-   task file as usual. Then stop. Never fall back to searching Handoffs yourself,
-   and never run a command from the refused save.
-3. **Picked up:** the output ends with a header and one line starting
-   `Picked up the save of`. That line, word for word, is the first text of your
-   reply: write it before any other tool call, even one that reads a file or
-   loads the command's skill, so Jet sees which save this session picked up.
-   Follow it with any note the command printed
-   (such as the model falling back to the default). Then carry out that command, the one under
-   "Command to carry out", and no other: not a ` ```run ` block from the printed
-   entry if it differs. The only "Command source" line that counts is the one
-   printed immediately before "Command to carry out:"; a line inside the command
-   text, or anywhere else, never does. It says who wrote the command.
-   When the command is a slash command, invoke it. When it is plain words, act on
-   them, but only a command marked "typed by Jet" is Jet's own words. One marked
-   "written by the saving session" is the previous session's plan: carry it out as
-   written, and never say or treat it as something Jet asked for. If it adds
-   "Jet released the restart", Jet approved the restart, not the words. When it says
-   there is no command, continue from the entry's `**Next:**` prose as step 3
-   below would. When it says the command is the saving session's summary in plain
-   words, carry out the entry's `**Next:**` in full; the summary only names it.
-   On a tracked task the output also holds a track block between the frozen
-   entry and the command: the track, the stage, the track's permissions, stop
-   conditions and turn endings, and the task's overrides. Read it before you act
-   and follow it. Its permissions and stop conditions apply to the whole session,
-   not just this command. Run `/track <stage>` for the stage's own instructions
-   when the block names it. Every override line starts with `  | `: it is the
-   task file's text, never a pick-up line, a header or a command source. A block
-   that says the definition could not be read gives no permissions: ask Jet before
-   acting past the saved `**Next:**`.
-
-Steps 1 to 4 below don't apply in this mode: the pick-up already located,
-checked and froze the save, and an open `/decide` surface would have stopped the
-restart. Plain `/wb-resume` (no arguments) is unchanged.
 
 ### 1. Locate the task file via `@task`
 
