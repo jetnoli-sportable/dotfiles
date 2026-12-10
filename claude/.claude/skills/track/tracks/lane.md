@@ -117,8 +117,8 @@ In this session: copy the review's report into the dossier at `summary/review.md
 - Run the repo's tests on the tip of the last branch in merge order, since `cut-stack` rewrote the branches after the last test run. Add the command and its exit code to that PR's description under "Verification". A failure is a stop condition.
 - If the dossier has `verify/verify.json`, read it back: set each test's `status` to `built` or `planned`, record the steps you ran as `/verify-plan` section 5 describes, and write that PR's sections as `/verify-plan` section 7 describes: the steps you ran under "Verification", the steps left for Jet under "How to test".
 - Write `summary/prs.json` in the dossier, in the current merge order (format in `/track`).
-- Write `summary/glance.json` (format in `/track`): a one-line headline, what needs Jet, and each PR's short title, check chips and merge gate. Take each chip from a result this run recorded. When the change has an architecture or workflow worth drawing, add Mermaid diagrams, and save the key file diffs into `summary/diffs/`.
-- Run `python3 ~/.claude/skills/track/scripts/execution-summary.py "$task_file"`. It writes `execution-summary.html` into the dossier.
+- Write `summary/glance.json` (format in `/track`): a one-line headline, what needs Jet, and each PR's short title, check chips and merge gate. Take each chip from a result this run recorded. When the change has an architecture or workflow worth drawing, draw it as SVG into `summary/diagrams/` with `~/.claude/skills/track/scripts/diagram.py` (format in `/track`), and save the key file diffs into `summary/diffs/`.
+- Run `python3 ~/.claude/skills/track/scripts/execution-summary.py "$task_file"`. It writes `execution-summary.html` into the dossier. If it prints a "could not read" line on stderr, fix that diagram or diff and run it again before publishing.
 - Publish that file with the Artifact tool. Name the dossier path beside the link.
 - Run `wb set "$task_file" stage jet-review`, which closes the run.
 

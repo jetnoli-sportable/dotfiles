@@ -143,8 +143,7 @@ without the file, using PR titles in place of short titles.
     }
   },
   "diagrams": [
-    {"title": "How a stage hands off", "caption": "Each stage **arms** the next.",
-     "mermaid": "flowchart TB\n  subgraph A[Build]\n    direction LR\n    a1[plan] --> a2[units]\n  end\n  subgraph B[Review]\n    direction LR\n    b1[review] --> b2[summary]\n  end\n  A --> B"}
+    {"title": "Stages of a lane", "caption": "Each stage **arms** the next.", "svg": "diagrams/lane.svg"}
   ],
   "diffs": [
     {"title": "Track reader script", "pr": "201", "path": "diffs/track-reader.diff", "note": "The new reader, whole."}
@@ -161,6 +160,22 @@ without the file, using PR titles in place of short titles.
   a result recorded in this run: the tip test's exit code, that PR's
   `verify.json` outcomes, or its `## Findings` lines. Its `note` names that
   source. Never set a state you did not observe.
+- Each diagram has a `title`, an optional `caption`, and exactly one of `svg`
+  or `mermaid`. Prefer `svg`.
+- `diagrams[].svg` is a path relative to `summary/` that must sit under
+  `summary/diagrams/`. Draw it with `scripts/diagram.py`. Its `Svg` class
+  draws boxes, pills, cylinders, diamonds, labelled frames and labelled edges,
+  and `python3 diagram.py --example <out.svg>` draws a worked example. Give
+  each diagram its own `uid`, so arrowheads don't clash on the page.
+- The page colours the SVG through classes, in both themes. A `box` takes
+  `new`, `dim` for unchanged, or `gone` for removed, and a key under the
+  diagrams names the three. A `frame` has its label in `fl`. An `edge` takes
+  `dash`, `new` or `bad`, and its label is `el`.
+- The generator refuses a whole SVG when it has a DOCTYPE, an element other
+  than shapes, text, `g`, `defs` and `marker`, or an attribute off its list.
+  The list leaves out `style`, `href`, every `on*` attribute and colour
+  attributes such as `fill`. It also refuses a `url()` that points outside the
+  drawing.
 - `diagrams[].mermaid` is Mermaid source, written by hand. Draw horizontal
   lanes: `flowchart TB` with `direction LR` subgraphs, linked subgraph to
   subgraph. Mermaid ignores a subgraph's direction once one of its nodes links
@@ -169,9 +184,10 @@ without the file, using PR titles in place of short titles.
   `summary/diffs/`. Write each diff with
   `git diff origin/<base>...HEAD -- <file> > "$dossier/summary/diffs/<name>.diff"`.
 
-A file that is not valid JSON, or not this shape, and a diff path that is
-missing or outside `summary/diffs/`, are listed under "Could not read" on the
-page.
+A file that is not valid JSON, or not this shape, a diff or diagram path that
+is missing or outside its folder, and a refused SVG are listed under "Could
+not read" on the page and printed to stderr. The page still builds without
+them.
 
 ## Who ran a verification step
 
