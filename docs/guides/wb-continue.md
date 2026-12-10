@@ -102,6 +102,10 @@ this guide still apply. A task with no track keeps the rules above unchanged.
 `/wb-continue …` while the lane sits at a stopping stage, such as
 `plan-approved`, or you release a restart waiting there (below). A session
 cannot open a run, and neither can a release run from inside a Claude session.
+That check reads `CLAUDE_CODE_SESSION_ID`, so a session that strips the
+variable (`env -u`, or a release sent through `tmux run-shell`) passes as you
+and opens a run too. Nothing blocks that yet; the planned self-release guard
+will.
 
 **Releasing at a stopping stage.** A restart waiting at a stopping stage says it
 "waits for Jet", and your release is that approval. When you release it

@@ -381,9 +381,11 @@ _wbc_chain_cap() {
 }
 
 # --- runs ------------------------------------------------------------------------
-# A run is what Jet opens on a lane by typing /wb-continue at a stopping stage:
+# A run is what Jet opens on a lane at a stopping stage, by typing /wb-continue
+# or by releasing a restart waiting there:
 # wb/continue/run/<stem> holds `session=` (the last session that armed),
-# `progress=` (see _wbc_progress) and `stalls=`. Only _wbc_make writes it;
+# `progress=` (see _wbc_progress) and `stalls=`. _wbc_make and
+# wbch_release_target (wb-continue-hook.sh, through _wbc_jet_opens_run) write it;
 # wb set and wb done remove it (wb_run_marker_remove). Every read and write
 # happens under continue-<stem>.
 
