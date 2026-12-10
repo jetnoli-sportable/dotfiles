@@ -291,28 +291,31 @@ has "svg paths outside summary/diagrams/ are listed" "Could not read" "outside s
 lacks "outside svg draws no figure" "<b>Outside</b>"
 
 NS='xmlns="http://www.w3.org/2000/svg"'
+# Each case is "<payload>|<the reason checked_svg gives, as escaped on the page>".
 n=0
-for bad in \
-  "<svg $NS><script>PWNED()</script></svg>" \
-  "<svg $NS onload=\"PWNED()\"><rect x=\"1\"/></svg>" \
-  "<svg $NS><foreignObject><div>PWNED</div></foreignObject></svg>" \
-  "<svg $NS><rect href=\"javascript:PWNED()\"/></svg>" \
-  "<svg $NS><rect class=\"box\" style=\"fill:url(http://x/PWNED)\"/></svg>" \
-  "<svg $NS><path class=\"edge\" d=\"M0 0\" marker-end=\"url(http://x/PWNED)\"/></svg>" \
-  "<svg $NS><rect fill=\"#000\"/><text>PWNED</text></svg>" \
-  "<!DOCTYPE svg [<!ENTITY e \"PWNED\">]><svg $NS><text>&e;</text></svg>" \
-  "<svg $NS><text>PWNED</svg>" \
-  "<svg $NS><path class=\"edge\" d=\"M0 0\" marker-end=\"URL(http://x/PWNED)\"/></svg>" \
-  "<svg $NS><path class=\"edge\" d=\"M0 0\" marker-end=\"u\\72l(http://x/PWNED)\"/></svg>" \
-  "<svg xmlns=\"http://www.w3.org/1999/xhtml\"><b>PWNED</b></svg>" \
-  "<svg $NS><x:rect xmlns:x=\"http://x/foreign\"/><text>PWNED</text></svg>"; do
+for pair in \
+  "<svg $NS><script>PWNED()</script></svg>|element script is not allowed" \
+  "<svg $NS onload=\"PWNED()\"><rect x=\"1\"/></svg>|attribute onload on &lt;svg&gt; is not allowed" \
+  "<svg $NS><foreignObject><div>PWNED</div></foreignObject></svg>|element foreignObject is not allowed" \
+  "<svg $NS><rect href=\"javascript:PWNED()\"/></svg>|attribute href on &lt;rect&gt; is not allowed" \
+  "<svg $NS><rect class=\"box\" style=\"fill:url(http://x/PWNED)\"/></svg>|attribute style on &lt;rect&gt; is not allowed" \
+  "<svg $NS><path class=\"edge\" d=\"M0 0\" marker-end=\"url(http://x/PWNED)\"/></svg>|attribute marker-end on &lt;path&gt; points outside the drawing" \
+  "<svg $NS><rect fill=\"#000\"/><text>PWNED</text></svg>|attribute fill on &lt;rect&gt; is not allowed" \
+  "<!DOCTYPE svg [<!ENTITY e \"PWNED\">]><svg $NS><text>&e;</text></svg>|has a DOCTYPE or ENTITY declaration" \
+  "<svg $NS><text>PWNED</svg>|not well-formed XML" \
+  "<svg $NS><path class=\"edge\" d=\"M0 0\" marker-end=\"URL(http://x/PWNED)\"/></svg>|attribute marker-end on &lt;path&gt; points outside the drawing" \
+  "<svg $NS><path class=\"edge\" d=\"M0 0\" marker-end=\"u\\72l(http://x/PWNED)\"/></svg>|attribute marker-end on &lt;path&gt; points outside the drawing" \
+  "<svg xmlns=\"http://www.w3.org/1999/xhtml\"><b>PWNED</b></svg>|root is not an SVG &lt;svg&gt; element" \
+  "<svg $NS><x:rect xmlns:x=\"http://x/foreign\"/><text>PWNED</text></svg>|element {http://x/foreign}rect is not allowed"; do
   n=$((n + 1))
+  bad="${pair%%|*}"
+  reason="${pair#*|}"
   fresh "hostile$n"
   printf '%s' "$bad" >"$WORK/hostile$n/dossiers/summary-task/summary/diagrams/h.svg"
   glance "hostile$n" '[{"title": "Hostile drawing", "svg": "diagrams/h.svg"}]'
   run "$WORK/hostile$n.err"
   [ "$RC" = 0 ] && pass "hostile svg $n exits 0" || fail "hostile svg $n exits 0 (rc=$RC)"
-  has "hostile svg $n is refused and listed" "Could not read" "diagrams/h.svg"
+  has "hostile svg $n is refused for its own reason" "Could not read" "diagrams/h.svg refused: $reason"
   lacks "hostile svg $n leaves no trace on the page" "PWNED"
   lacks "hostile svg $n draws no figure" "Hostile drawing"
   grep -qF "diagrams/h.svg" "$WORK/hostile$n.err" && pass "hostile svg $n is reported on stderr" || fail "hostile svg $n is reported on stderr"
@@ -353,6 +356,8 @@ json.dump(v, open(p, "w"))
 PY2
 run
 has "checks tile lists each outcome" '<b>1/5</b><span>walkthrough steps passed</span><small><em class="bad">1 failed</em> · 1 skipped · 2 not run yet</small>'
+has "failed step gets a bad chip" '<b>S2</b><span>Step 2</span><span class="who">Jet</span><span class="chip bad"><b>×</b>failed</span>'
+has "skipped step gets a warn chip" '<b>S3</b><span>Step 3</span><span class="who">Jet</span><span class="chip warn"><b>!</b>skipped</span>'
 
 fresh allpassed
 python3 - "$WORK/allpassed/dossiers/summary-task/verify/verify.json" <<'PY2'
@@ -364,6 +369,24 @@ json.dump(v, open(p, "w"))
 PY2
 run
 has "all passed: tile without a second line" '<b>2/2</b><span>walkthrough steps passed</span></div>'
+
+fresh unread
+python3 - "$TASK" <<'PY2'
+import sys
+p = sys.argv[1]
+t = open(p).read()
+t = t.replace("3. #31 | widget-colours | Widget colours follow the theme\n",
+              "3. #31 | widget-colours | Widget colours follow the theme\nnot a merge-order line\n")
+t = t.replace("- parked | dotfiles--wb-brake-window | Brake counts a typed arm twice\n",
+              "- parked | dotfiles--wb-brake-window | Brake counts a typed arm twice\n- blocked | abc1234 | Something\n")
+open(p, "w").write(t)
+PY2
+run
+[ "$RC" = 0 ] && pass "unread lines exit 0" || fail "unread lines exit 0 (rc=$RC)"
+before "bad merge-order line sits under Could not read" "Could not read</h2>" "not a merge-order line"
+before "unknown finding outcome sits under Could not read" "Could not read</h2>" "- blocked | abc1234 | Something"
+has "known findings still render beside an unknown outcome" "Arm path ignores a missing definition" "Brake counts a typed arm twice"
+has "merge order still renders beside a bad line" 'id="pr-widgets-31"'
 
 fresh samenum
 sed -i 's/^3\. #31 | widget-colours | .*/&\n4. #201 | widget-twin | Widgets reuse a number/' "$TASK"
