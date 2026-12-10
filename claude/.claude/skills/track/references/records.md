@@ -199,6 +199,9 @@ its `note` starts with "run by the agent", in any case, which is the note
 Jet's.
 
 When `run.revision` and `walkthrough.revision` are both whole numbers and
-differ, the checks tile adds a warning line, such as "run is for revision 1;
-walkthrough is now at revision 2", because its passed count belongs to an older
-walkthrough. A missing or non-integer revision on either side adds nothing.
+differ, the run is stale: its results belong to an older walkthrough and prove
+nothing about the current one. The checks tile then reads "0/2 (stale)" with
+the line "run is for revision 1; walkthrough is now at revision 2", and each
+step the old run recorded shows a "stale" chip whose tooltip keeps the old
+outcome ("passed in revision 1"). A step it never reached still reads "not
+run". A missing or non-integer revision on either side counts as not stale.

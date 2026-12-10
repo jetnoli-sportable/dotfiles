@@ -400,7 +400,10 @@ PY2
 fresh stale
 verify_rev stale 1 2
 run
-has "stale run is named on the checks tile" '<small>1 not run yet · <em class="warn">run is for revision 1; walkthrough is now at revision 2</em></small>'
+has "stale run reads 0 passed on the checks tile" '<b>0/2 (stale)</b><span>walkthrough steps passed</span><small><em class="warn">run is for revision 1; walkthrough is now at revision 2</em></small>'
+has "stale passed step gets a stale chip with its old outcome" '<b>S1</b><span>Run the track reader tests</span><span class="who">agent</span><span class="chip warn" title="passed in revision 1"><b>!</b>stale</span>'
+has "step the stale run never reached stays not run" '<b>S2</b><span>Open the page and read it</span><span class="who">Jet</span><span class="chip todo"><b>○</b>not run</span>'
+lacks "stale run shows no green passed chip" '<span class="chip ok"><b>✓</b>passed</span>'
 
 fresh stalenorev
 verify_rev stalenorev None 2
@@ -422,7 +425,8 @@ lacks "boolean revision: no stale line" "walkthrough is now at"
 fresh staleall
 verify_rev staleall 1 2 all
 run
-has "all passed but stale: the tile keeps a stale line" '<b>2/2</b><span>walkthrough steps passed</span><small><em class="warn">run is for revision 1; walkthrough is now at revision 2</em></small>'
+has "all passed but stale: the tile reads 0 with the stale line" '<b>0/2 (stale)</b><span>walkthrough steps passed</span><small><em class="warn">run is for revision 1; walkthrough is now at revision 2</em></small>'
+[ "$(count '<b>!</b>stale</span>')" = 2 ] && pass "all passed but stale: both steps show stale" || fail "all passed but stale: both steps show stale ($(count '<b>!</b>stale</span>'))"
 
 fresh samenum
 sed -i 's/^3\. #31 | widget-colours | .*/&\n4. #201 | widget-twin | Widgets reuse a number/' "$TASK"

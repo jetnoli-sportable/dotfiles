@@ -643,18 +643,20 @@ def build_page(task_path):
     named = [p for p in repos if p]
     tiles = [(len(rows), "PRs across %d repos" % len(named) if len(named) > 1 else "PRs", ""),
              (len(built), "units built", ""), (fixed, "findings fixed", ""), (parked, "findings parked", "")]
+    run_rev, walk_rev = (verify.get("run") or {}).get("revision"), (verify.get("walkthrough") or {}).get("revision")
+    stale = (all(isinstance(r, int) and not isinstance(r, bool) for r in (run_rev, walk_rev)) and run_rev != walk_rev)
     if wsteps:
-        counts = Counter((run_steps.get(s["id"]) or {}).get("outcome") or "not-run" for s in wsteps)
-        rest = ['<em class="bad">%d failed</em>' % counts["failed"]] if counts["failed"] else []
-        rest += ["%d %s" % (counts[o], word) for o, word in (("skipped", "skipped"), ("not-run", "not run yet"))
-                 if counts[o]]
-        run_rev, walk_rev = (verify.get("run") or {}).get("revision"), (verify.get("walkthrough") or {}).get("revision")
-        if all(isinstance(r, int) and not isinstance(r, bool) for r in (run_rev, walk_rev)) and run_rev != walk_rev:
-            rest.append('<em class="warn">run is for revision %d; walkthrough is now at revision %d</em>'
-                        % (run_rev, walk_rev))
+        if stale:
+            rest = ['<em class="warn">run is for revision %d; walkthrough is now at revision %d</em>' % (run_rev, walk_rev)]
+            passed = "0/%d (stale)" % len(wsteps)
+        else:
+            counts = Counter((run_steps.get(s["id"]) or {}).get("outcome") or "not-run" for s in wsteps)
+            rest = ['<em class="bad">%d failed</em>' % counts["failed"]] if counts["failed"] else []
+            rest += ["%d %s" % (counts[o], word) for o, word in (("skipped", "skipped"), ("not-run", "not run yet"))
+                     if counts[o]]
+            passed = "%d/%d" % (counts.get("passed", 0), len(wsteps))
         detail = " · ".join(rest)
-        tiles.append(("%d/%d" % (counts.get("passed", 0), len(wsteps)), "walkthrough steps passed",
-                      "<small>%s</small>" % detail if detail else ""))
+        tiles.append((passed, "walkthrough steps passed", "<small>%s</small>" % detail if detail else ""))
     out.append('<div class="tiles">%s</div>' % "".join(
         '<div class="tile"><b>%s</b><span>%s</span>%s</div>' % (esc(a), esc(b), c) for a, b, c in tiles))
 
@@ -723,8 +725,12 @@ def build_page(task_path):
             rs = run_steps.get(s["id"]) or {}
             o = rs.get("outcome") or "not-run"
             who = "agent" if ran_by_agent(rs) else "Jet"
+            if stale and o != "not-run":
+                oc = chip("warn", "stale", "%s in revision %d" % (o.replace("-", " "), run_rev))
+            else:
+                oc = chip(OUTCOME_STATE.get(o, "todo"), o.replace("-", " "))
             vs.append('<div class="row"><b>%s</b><span>%s</span><span class="who">%s</span>%s</div>'
-                      % (esc(s["id"]), esc(s.get("title", "")), who, chip(OUTCOME_STATE.get(o, "todo"), o.replace("-", " "))))
+                      % (esc(s["id"]), esc(s.get("title", "")), who, oc))
         out.append(h2("verify", "Verification") + '<div class="list steps">%s</div>' % "".join(vs))
 
     fr = "".join('<div class="row">%s%s<span class="ref"><code>%s</code></span></div>'
