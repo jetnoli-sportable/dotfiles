@@ -283,7 +283,6 @@ has "svg paths outside summary/diagrams/ are listed" "Could not read" "outside s
 lacks "outside svg draws no figure" "<b>Outside</b>"
 
 NS='xmlns="http://www.w3.org/2000/svg"'
-# Each case is "<payload>|<the reason checked_svg gives, as escaped on the page>".
 n=0
 for pair in \
   "<svg $NS><script>PWNED()</script></svg>|element script is not allowed" \
@@ -380,7 +379,6 @@ before "unknown finding outcome sits under Could not read" "Could not read</h2>"
 has "known findings still render beside an unknown outcome" "Arm path ignores a missing definition" "Brake counts a typed arm twice"
 has "merge order still renders beside a bad line" 'id="pr-widgets-31"'
 
-# verify_rev <name> <run revision> <walkthrough revision> [all-passed]: python literals; None drops the field.
 verify_rev() {
   python3 - "$WORK/$1/dossiers/summary-task/verify/verify.json" "$2" "$3" "${4:-}" <<'PY2'
 import ast, json, sys
@@ -485,7 +483,7 @@ run
 has "merge order from task file, state unknown" "#201" "#202" "unknown" "The track and stage fields"
 before "task-file order kept" 'id="pr-201"' 'id="pr-202"'
 
-# slice <file> <out> <from> <to>: writes the text from the first <from> to the next <to>, or nothing.
+# A missing <from> writes an empty slice, so a lacks check on it passes without testing anything.
 slice() {
   python3 - "$@" <<'PY2'
 import sys
@@ -496,9 +494,8 @@ open(sys.argv[2], "w").write(d[i:j] if j >= 0 else "")
 PY2
 }
 
-# browser: loads the hostile page in headless Chromium and checks what its JS did. Offline by
-# default (cdnjs resolves to a closed port); SUMMARY_BROWSER_NET=1 lets the CDN scripts load.
-# SUMMARY_CHROME names the binary; else the newest Playwright Chromium. No binary: a SKIP line.
+# Offline by default, so real Markdown and Mermaid rendering is only checked with SUMMARY_BROWSER_NET=1
+# (needs cdnjs). Run that after any change to the page JS. SUMMARY_CHROME names the binary.
 browser() {
   local chrome="${SUMMARY_CHROME:-}" pw="$HOME/.cache/ms-playwright" dom="$WORK/dom.html" rc
   if [ -z "$chrome" ]; then
@@ -509,7 +506,6 @@ browser() {
     echo "SKIP: browser check (no Chromium at ${chrome:-$pw/chromium-*/chrome-linux64/chrome})"
     return
   fi
-  # The probe clicks the sidebar toggle and the second merge-order step, then records what changed.
   python3 - "$WORK/hostile/dossiers/summary-task/execution-summary.html" "$WORK/probe.html" <<'PY2'
 import sys
 page = open(sys.argv[1]).read()
