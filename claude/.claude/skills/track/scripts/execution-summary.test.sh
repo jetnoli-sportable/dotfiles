@@ -194,21 +194,6 @@ lacks "symlinked diff draws no diff section" 'id="diffs"'
 HOSTILE='<script>PWNED()</script> <img src=x onerror=PWNED()>'
 HOSTILE_ESC='&lt;script&gt;PWNED()&lt;/script&gt; &lt;img src=x onerror=PWNED()&gt;'
 
-fresh mermaidesc
-glance_set() {
-  python3 - "$WORK/$1/dossiers/summary-task/summary/glance.json" "$2" "$3" <<'PY2'
-import json, sys
-p = sys.argv[1]
-g = json.load(open(p))
-g[sys.argv[2]] = json.loads(sys.argv[3])
-json.dump(g, open(p, "w"))
-PY2
-}
-glance_set mermaidesc diagrams '[{"title": "Breakout", "mermaid": "flowchart LR\n a</pre><script>PWNED()</script>"}]'
-run
-has "mermaid source breakout is escaped" '<pre class="mermaid">flowchart LR' "a&lt;/pre&gt;&lt;script&gt;PWNED()&lt;/script&gt;"
-lacks "mermaid source breakout leaves no raw script" "<script>PWNED"
-
 fresh hostile
 python3 - "$WORK/hostile/dossiers/summary-task" "$HOSTILE" <<'PY2'
 import json, sys
@@ -271,6 +256,12 @@ g["diagrams"] = ast.literal_eval(sys.argv[2])
 json.dump(g, open(p, "w"))
 PY2
 }
+
+fresh mermaidesc
+glance mermaidesc '[{"title": "Breakout", "mermaid": "flowchart LR\n a</pre><script>PWNED()</script>"}]'
+run
+has "mermaid source breakout is escaped" '<pre class="mermaid">flowchart LR' "a&lt;/pre&gt;&lt;script&gt;PWNED()&lt;/script&gt;"
+lacks "mermaid source breakout leaves no raw script" "<script>PWNED"
 
 fresh svgonly
 glance svgonly '[{"title": "Only SVG", "svg": "diagrams/lane-handoff.svg"}]'
