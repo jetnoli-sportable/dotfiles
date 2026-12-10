@@ -22,7 +22,7 @@ viewBox's units; the page scales the drawing to its column.
 import sys
 from html import escape
 
-LINE = 18  # spacing between lines of one label
+LINE = 18
 
 
 def _num(v):
@@ -38,7 +38,6 @@ class Svg:
         self.parts.append(s)
 
     def text(self, x, y, lines, cls=""):
-        """One or more lines centred vertically on y."""
         lines = [lines] if isinstance(lines, str) else lines
         y0 = y - (len(lines) - 1) * LINE / 2
         attr = ' class="%s"' % cls if cls else ""
@@ -52,7 +51,6 @@ class Svg:
         self.text(x + w / 2, y + h / 2, lines, cls)
 
     def cyl(self, x, y, w, h, lines, cls=""):
-        """A cylinder (a store): body plus the front lip of its top."""
         r = 8
         self.add('<path class="%s" d="M%s %s a%s %s 0 0 1 %s 0 v%s a%s %s 0 0 1 %s 0 z M%s %s a%s %s 0 0 0 %s 0"/>'
                  % (("box " + cls).strip(), _num(x), _num(y + r), _num(w / 2), r, _num(w), _num(h - 2 * r),
@@ -67,14 +65,12 @@ class Svg:
         self.text(cx, cy, lines, cls)
 
     def frame(self, x, y, w, h, label, right=False):
-        """A labelled group around other shapes; the label sits in its top corner."""
         self.add('<rect class="frame" x="%s" y="%s" width="%s" height="%s" rx="10"/>'
                  % (_num(x), _num(y), _num(w), _num(h)))
         self.add('<text class="fl" x="%s" y="%s" text-anchor="%s">%s</text>'
                  % (_num(x + w - 14 if right else x + 14), _num(y + 22), "end" if right else "start", escape(label)))
 
     def edge(self, d, label=None, at=None, cls=""):
-        """An arrow along SVG path data `d`, with an optional label centred at `at`."""
         self.add('<path class="%s" d="%s" marker-end="url(#%s-ah)"/>' % (("edge " + cls).strip(), d, self.uid))
         if label:
             self.text(at[0], at[1], label, "el")

@@ -35,7 +35,6 @@ AGENT_RUN_NOTE = "run by the agent"
 SVG_NS = "http://www.w3.org/2000/svg"
 SVG_TAGS = {"svg", "g", "defs", "marker", "path", "rect", "circle", "ellipse", "line", "polyline", "polygon",
             "text", "tspan", "title", "desc"}
-# No paint attributes (fill, stroke, color): the page's CSS colours the drawing for each theme.
 SVG_ATTRS = {"x", "y", "x1", "y1", "x2", "y2", "cx", "cy", "r", "rx", "ry", "width", "height", "d", "points",
              "viewBox", "text-anchor", "dominant-baseline", "class", "id", "role", "aria-label", "aria-hidden",
              "marker-start", "marker-end", "markerWidth", "markerHeight", "refX", "refY", "orient"}
@@ -240,7 +239,6 @@ def _str(v):
 
 
 def _diagram_ok(d):
-    """A title and exactly one of svg or mermaid, as a string."""
     if not (isinstance(d, dict) and _str(d.get("title"))):
         return False
     has_svg, has_mermaid = "svg" in d, "mermaid" in d
@@ -336,7 +334,6 @@ def read_diff(dossier, rel, unread):
 
 def checked_svg(text):
     """(inlinable SVG, its class names); raises ValueError(reason) when `text` is off the allowlist."""
-    # ElementTree drops a DOCTYPE and expands its entities without a trace, so look at the raw text.
     if re.search(r"<!(DOCTYPE|ENTITY)", text, re.I):
         raise ValueError("has a DOCTYPE or ENTITY declaration")
     try:
