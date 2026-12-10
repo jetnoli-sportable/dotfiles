@@ -97,6 +97,8 @@ has "PRs counted across repos" "PRs across 2 repos"
 
 has "merge-order steps open their card" "querySelectorAll('aside a, a.step')"
 has "diagram section" 'id="how"' "How a stage hands off" "Each stage **arms** the next." '<pre class="mermaid">flowchart TB' "mermaid/10.9.1/mermaid.min.js" "if(window.mermaid)" "securityLevel:'strict'"
+has "mermaid source is escaped" 'a1[plan] --&gt; a2[units]'
+has "client-side Markdown goes through DOMPurify" "const ok=window.marked&&window.DOMPurify" "el.innerHTML=DOMPurify.sanitize(out)"
 before "diagrams follow the merge order" 'id="order"' 'id="how"'
 has "svg diagram is inlined" "Stages of a lane" '<div class="svg"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 300"' 'class="box new"' 'marker-end="url(#lane-ah)"'
 lacks "inlined svg has no namespace prefix" "ns0:"
@@ -117,9 +119,11 @@ before "diffs follow the PRs" 'id="prs"' 'id="diffs"'
 has "verification steps" "S1" "Run the track reader tests" "S2" "Open the page and read it"
 has "checks tile counts a pending step apart" "<b>1/2</b><span>walkthrough steps passed</span><small>1 not run yet</small>"
 lacks "checks tile: nothing failed" "failed</small>"
+lacks "current run has no stale line" "walkthrough is now at"
 has "agent ran S1" '<b>S1</b><span>Run the track reader tests</span><span class="who">agent</span>'
 has "Jet runs S2" '<b>S2</b><span>Open the page and read it</span><span class="who">Jet</span>'
-has "outcome chips" "passed" "not run"
+has "passed step gets an ok chip" '<b>S1</b><span>Run the track reader tests</span><span class="who">agent</span><span class="chip ok"><b>✓</b>passed</span>'
+has "pending step gets a todo chip" '<b>S2</b><span>Open the page and read it</span><span class="who">Jet</span><span class="chip todo"><b>○</b>not run</span>'
 
 has "parked follow-up shows its task" "Parked to their own task" "dotfiles--wb-brake-window"
 has "notes carried on the task" "Notes carried on this task" "Docs mention the old flag"
@@ -174,6 +178,44 @@ has "bad diff paths are listed" "Could not read" "../../../summary-task.md" "dif
 lacks "escaping diff is not drawn" "Summary fixture task</span>"
 lacks "no diff section when no diff is readable" 'id="diffs"'
 
+fresh symdiff
+ln -s ../../../../summary-task.md "$WORK/symdiff/dossiers/summary-task/summary/diffs/link.diff"
+python3 - "$WORK/symdiff/dossiers/summary-task/summary/glance.json" <<'PY2'
+import json, sys
+p = sys.argv[1]
+g = json.load(open(p))
+g["diffs"] = [{"title": "Linked", "pr": "201", "path": "diffs/link.diff"}]
+json.dump(g, open(p, "w"))
+PY2
+run
+[ "$RC" = 0 ] && pass "symlinked diff exits 0" || fail "symlinked diff exits 0 (rc=$RC)"
+has "symlink out of summary/diffs/ is refused" "Could not read" "path outside summary/diffs/: diffs/link.diff"
+lacks "symlinked diff draws no diff section" 'id="diffs"'
+
+HOSTILE='<script>PWNED()</script> <img src=x onerror=PWNED()>'
+HOSTILE_ESC='&lt;script&gt;PWNED()&lt;/script&gt; &lt;img src=x onerror=PWNED()&gt;'
+
+fresh hostile
+python3 - "$WORK/hostile/dossiers/summary-task" "$HOSTILE" <<'PY2'
+import json, sys
+d, bad = sys.argv[1], sys.argv[2]
+p = d + "/summary/prs.json"
+prs = json.load(open(p))
+prs[0]["description"] = "Desc " + bad
+json.dump(prs, open(p, "w"))
+p = d + "/summary/glance.json"
+g = json.load(open(p))
+g["needs"][0]["text"] = "Need " + bad
+json.dump(g, open(p, "w"))
+p = d + "/open-items/2026-12-03-docs-mention-the-old-flag.md"
+open(p, "a").write("\nNote " + bad + "\n")
+PY2
+run
+[ "$RC" = 0 ] && pass "hostile markup exits 0" || fail "hostile markup exits 0 (rc=$RC)"
+has "hostile markup is escaped in each slot" "Desc $HOSTILE_ESC" "Need $HOSTILE_ESC" "Note $HOSTILE_ESC"
+lacks "no raw hostile script" "<script>PWNED"
+lacks "no raw hostile img" "<img src=x"
+
 fresh nobuilt
 python3 - "$TASK" <<'PY2'
 import re, sys
@@ -216,6 +258,12 @@ json.dump(g, open(p, "w"))
 PY2
 }
 
+fresh mermaidesc
+glance mermaidesc '[{"title": "Breakout", "mermaid": "flowchart LR\n a</pre><script>PWNED()</script>"}]'
+run
+has "mermaid source breakout is escaped" '<pre class="mermaid">flowchart LR' "a&lt;/pre&gt;&lt;script&gt;PWNED()&lt;/script&gt;"
+lacks "mermaid source breakout leaves no raw script" "<script>PWNED"
+
 fresh svgonly
 glance svgonly '[{"title": "Only SVG", "svg": "diagrams/lane-handoff.svg"}]'
 run
@@ -237,27 +285,29 @@ lacks "outside svg draws no figure" "<b>Outside</b>"
 
 NS='xmlns="http://www.w3.org/2000/svg"'
 n=0
-for bad in \
-  "<svg $NS><script>PWNED()</script></svg>" \
-  "<svg $NS onload=\"PWNED()\"><rect x=\"1\"/></svg>" \
-  "<svg $NS><foreignObject><div>PWNED</div></foreignObject></svg>" \
-  "<svg $NS><rect href=\"javascript:PWNED()\"/></svg>" \
-  "<svg $NS><rect class=\"box\" style=\"fill:url(http://x/PWNED)\"/></svg>" \
-  "<svg $NS><path class=\"edge\" d=\"M0 0\" marker-end=\"url(http://x/PWNED)\"/></svg>" \
-  "<svg $NS><rect fill=\"#000\"/><text>PWNED</text></svg>" \
-  "<!DOCTYPE svg [<!ENTITY e \"PWNED\">]><svg $NS><text>&e;</text></svg>" \
-  "<svg $NS><text>PWNED</svg>" \
-  "<svg $NS><path class=\"edge\" d=\"M0 0\" marker-end=\"URL(http://x/PWNED)\"/></svg>" \
-  "<svg $NS><path class=\"edge\" d=\"M0 0\" marker-end=\"u\\72l(http://x/PWNED)\"/></svg>" \
-  "<svg xmlns=\"http://www.w3.org/1999/xhtml\"><b>PWNED</b></svg>" \
-  "<svg $NS><x:rect xmlns:x=\"http://x/foreign\"/><text>PWNED</text></svg>"; do
+for pair in \
+  "<svg $NS><script>PWNED()</script></svg>|element script is not allowed" \
+  "<svg $NS onload=\"PWNED()\"><rect x=\"1\"/></svg>|attribute onload on &lt;svg&gt; is not allowed" \
+  "<svg $NS><foreignObject><div>PWNED</div></foreignObject></svg>|element foreignObject is not allowed" \
+  "<svg $NS><rect href=\"javascript:PWNED()\"/></svg>|attribute href on &lt;rect&gt; is not allowed" \
+  "<svg $NS><rect class=\"box\" style=\"fill:url(http://x/PWNED)\"/></svg>|attribute style on &lt;rect&gt; is not allowed" \
+  "<svg $NS><path class=\"edge\" d=\"M0 0\" marker-end=\"url(http://x/PWNED)\"/></svg>|attribute marker-end on &lt;path&gt; points outside the drawing" \
+  "<svg $NS><rect fill=\"#000\"/><text>PWNED</text></svg>|attribute fill on &lt;rect&gt; is not allowed" \
+  "<!DOCTYPE svg [<!ENTITY e \"PWNED\">]><svg $NS><text>&e;</text></svg>|has a DOCTYPE or ENTITY declaration" \
+  "<svg $NS><text>PWNED</svg>|not well-formed XML" \
+  "<svg $NS><path class=\"edge\" d=\"M0 0\" marker-end=\"URL(http://x/PWNED)\"/></svg>|attribute marker-end on &lt;path&gt; points outside the drawing" \
+  "<svg $NS><path class=\"edge\" d=\"M0 0\" marker-end=\"u\\72l(http://x/PWNED)\"/></svg>|attribute marker-end on &lt;path&gt; points outside the drawing" \
+  "<svg xmlns=\"http://www.w3.org/1999/xhtml\"><b>PWNED</b></svg>|root is not an SVG &lt;svg&gt; element" \
+  "<svg $NS><x:rect xmlns:x=\"http://x/foreign\"/><text>PWNED</text></svg>|element {http://x/foreign}rect is not allowed"; do
   n=$((n + 1))
+  bad="${pair%%|*}"
+  reason="${pair#*|}"
   fresh "hostile$n"
   printf '%s' "$bad" >"$WORK/hostile$n/dossiers/summary-task/summary/diagrams/h.svg"
   glance "hostile$n" '[{"title": "Hostile drawing", "svg": "diagrams/h.svg"}]'
   run "$WORK/hostile$n.err"
   [ "$RC" = 0 ] && pass "hostile svg $n exits 0" || fail "hostile svg $n exits 0 (rc=$RC)"
-  has "hostile svg $n is refused and listed" "Could not read" "diagrams/h.svg"
+  has "hostile svg $n is refused for its own reason" "Could not read" "diagrams/h.svg refused: $reason"
   lacks "hostile svg $n leaves no trace on the page" "PWNED"
   lacks "hostile svg $n draws no figure" "Hostile drawing"
   grep -qF "diagrams/h.svg" "$WORK/hostile$n.err" && pass "hostile svg $n is reported on stderr" || fail "hostile svg $n is reported on stderr"
@@ -298,6 +348,8 @@ json.dump(v, open(p, "w"))
 PY2
 run
 has "checks tile lists each outcome" '<b>1/5</b><span>walkthrough steps passed</span><small><em class="bad">1 failed</em> · 1 skipped · 2 not run yet</small>'
+has "failed step gets a bad chip" '<b>S2</b><span>Step 2</span><span class="who">Jet</span><span class="chip bad"><b>×</b>failed</span>'
+has "skipped step gets a warn chip" '<b>S3</b><span>Step 3</span><span class="who">Jet</span><span class="chip warn"><b>!</b>skipped</span>'
 
 fresh allpassed
 python3 - "$WORK/allpassed/dossiers/summary-task/verify/verify.json" <<'PY2'
@@ -309,6 +361,72 @@ json.dump(v, open(p, "w"))
 PY2
 run
 has "all passed: tile without a second line" '<b>2/2</b><span>walkthrough steps passed</span></div>'
+
+fresh unread
+python3 - "$TASK" <<'PY2'
+import sys
+p = sys.argv[1]
+t = open(p).read()
+t = t.replace("3. #31 | widget-colours | Widget colours follow the theme\n",
+              "3. #31 | widget-colours | Widget colours follow the theme\nnot a merge-order line\n")
+t = t.replace("- parked | dotfiles--wb-brake-window | Brake counts a typed arm twice\n",
+              "- parked | dotfiles--wb-brake-window | Brake counts a typed arm twice\n- blocked | abc1234 | Something\n")
+open(p, "w").write(t)
+PY2
+run
+[ "$RC" = 0 ] && pass "unread lines exit 0" || fail "unread lines exit 0 (rc=$RC)"
+before "bad merge-order line sits under Could not read" "Could not read</h2>" "not a merge-order line"
+before "unknown finding outcome sits under Could not read" "Could not read</h2>" "- blocked | abc1234 | Something"
+has "known findings still render beside an unknown outcome" "Arm path ignores a missing definition" "Brake counts a typed arm twice"
+has "merge order still renders beside a bad line" 'id="pr-widgets-31"'
+
+verify_rev() {
+  python3 - "$WORK/$1/dossiers/summary-task/verify/verify.json" "$2" "$3" "${4:-}" <<'PY2'
+import ast, json, sys
+p = sys.argv[1]
+v = json.load(open(p))
+for part, val in (("run", sys.argv[2]), ("walkthrough", sys.argv[3])):
+    val = ast.literal_eval(val)
+    if val is None:
+        v[part].pop("revision", None)
+    else:
+        v[part]["revision"] = val
+if sys.argv[4]:
+    v["run"]["steps"]["S2"] = {"outcome": "passed"}
+json.dump(v, open(p, "w"))
+PY2
+}
+
+fresh stale
+verify_rev stale 1 2
+run
+has "stale run reads 0 passed on the checks tile" '<b>0/2 (stale)</b><span>walkthrough steps passed</span><small><em class="warn">run is for revision 1; walkthrough is now at revision 2</em></small>'
+has "stale passed step gets a stale chip with its old outcome" '<b>S1</b><span>Run the track reader tests</span><span class="who">agent</span><span class="chip warn" title="passed in revision 1"><b>!</b>stale</span>'
+has "step the stale run never reached stays not run" '<b>S2</b><span>Open the page and read it</span><span class="who">Jet</span><span class="chip todo"><b>○</b>not run</span>'
+lacks "stale run shows no green passed chip" '<span class="chip ok"><b>✓</b>passed</span>'
+
+fresh stalenorev
+verify_rev stalenorev None 2
+run
+[ "$RC" = 0 ] && pass "run without a revision exits 0" || fail "run without a revision exits 0 (rc=$RC)"
+lacks "run without a revision: no stale line" "walkthrough is now at"
+
+fresh stalestr
+verify_rev stalestr '"2"' 1
+run
+[ "$RC" = 0 ] && pass "string revision exits 0" || fail "string revision exits 0 (rc=$RC)"
+lacks "string revision: no stale line" "walkthrough is now at"
+
+fresh stalebool
+verify_rev stalebool True 2
+run
+lacks "boolean revision: no stale line" "walkthrough is now at"
+
+fresh staleall
+verify_rev staleall 1 2 all
+run
+has "all passed but stale: the tile reads 0 with the stale line" '<b>0/2 (stale)</b><span>walkthrough steps passed</span><small><em class="warn">run is for revision 1; walkthrough is now at revision 2</em></small>'
+[ "$(count '<b>!</b>stale</span>')" = 2 ] && pass "all passed but stale: both steps show stale" || fail "all passed but stale: both steps show stale ($(count '<b>!</b>stale</span>'))"
 
 fresh samenum
 sed -i 's/^3\. #31 | widget-colours | .*/&\n4. #201 | widget-twin | Widgets reuse a number/' "$TASK"
@@ -369,6 +487,80 @@ run
 [ "$RC" = 0 ] && pass "no prs.json exits 0" || fail "no prs.json exits 0 (rc=$RC)"
 has "merge order from task file, state unknown" "#201" "#202" "unknown" "The track and stage fields"
 before "task-file order kept" 'id="pr-201"' 'id="pr-202"'
+
+# A missing <from> writes an empty slice, so a lacks check on it passes without testing anything.
+slice() {
+  python3 - "$@" <<'PY2'
+import sys
+d, start, end = open(sys.argv[1]).read(), sys.argv[3], sys.argv[4]
+i = d.find(start)
+j = d.find(end, i) if i >= 0 else -1
+open(sys.argv[2], "w").write(d[i:j] if j >= 0 else "")
+PY2
+}
+
+# Offline by default, so real Markdown and Mermaid rendering is only checked with SUMMARY_BROWSER_NET=1
+# (needs cdnjs). Run that after any change to the page JS. SUMMARY_CHROME names the binary.
+browser() {
+  local chrome="${SUMMARY_CHROME:-}" pw="$HOME/.cache/ms-playwright" dom="$WORK/dom.html" rc
+  if [ -z "$chrome" ]; then
+    chrome="$(ls -d "$pw"/chromium-*/chrome-linux64/chrome 2>/dev/null | sort -V | tail -n1)"
+    [ -n "$chrome" ] || chrome="$(ls -d "$pw"/chromium-*/chrome-linux/chrome 2>/dev/null | sort -V | tail -n1)"
+  fi
+  if [ ! -x "$chrome" ]; then
+    echo "SKIP: browser check (no Chromium at ${chrome:-$pw/chromium-*/chrome-linux64/chrome})"
+    return
+  fi
+  python3 - "$WORK/hostile/dossiers/summary-task/execution-summary.html" "$WORK/probe.html" <<'PY2'
+import sys
+page = open(sys.argv[1]).read()
+probe = """<script>
+document.addEventListener('DOMContentLoaded',()=>{
+  const b=document.body,r=document.documentElement;
+  document.querySelector('.tog').click();
+  b.dataset.closed=r.classList.contains('closed')?'1':'0';
+  const s=document.querySelectorAll('a.step')[1],t=document.querySelector(s.getAttribute('href'));
+  b.dataset.before=t.open?'open':'closed';
+  s.click();
+  b.dataset.opened=t.open?t.id:'';
+});
+</script>"""
+i = page.rindex("</body>")
+open(sys.argv[2], "w").write(page[:i] + probe + page[i:])
+PY2
+  local offline=(--host-resolver-rules="MAP cdnjs.cloudflare.com 127.0.0.1:9")
+  [ "${SUMMARY_BROWSER_NET:-}" = 1 ] && offline=()
+  timeout 60 "$chrome" --headless=new --no-sandbox --disable-gpu --window-size=1400,900 "${offline[@]}" \
+    --virtual-time-budget=20000 --dump-dom "file://$WORK/probe.html" >"$dom" 2>"$WORK/chrome.err"
+  rc=$?
+  [ "$rc" = 0 ] && [ -s "$dom" ] && pass "browser: Chromium dumped the page" || {
+    fail "browser: Chromium dumped the page (rc=$rc, $chrome)"
+    return
+  }
+  PAGE="$dom"
+  has "browser: sidebar toggle closes the sidebar" 'data-closed="1"' '<html lang="en" class="closed">'
+  has "browser: merge-order step opens its PR card" 'data-before="closed"' 'data-opened="pr-dotfiles-202"'
+  slice "$dom" "$WORK/desc.html" 'id="pr-dotfiles-201"' '</details>'
+  slice "$dom" "$WORK/mermaid.html" '<pre class="mermaid"' '</pre>'
+  if [ "${SUMMARY_BROWSER_NET:-}" = 1 ]; then
+    PAGE="$WORK/desc.html"
+    has "browser: description renders as Markdown" "<p>Desc"
+    lacks "browser: DOMPurify drops the hostile script" "<script"
+    lacks "browser: DOMPurify drops the onerror attribute" "onerror"
+    PAGE="$WORK/mermaid.html"
+    has "browser: Mermaid draws an svg" "<svg"
+  else
+    python3 - "$dom" <<'PY2' && pass "browser: every Markdown slot falls back to pre-wrap" || fail "browser: every Markdown slot falls back to pre-wrap"
+import re, sys
+d = open(sys.argv[1]).read()
+slots = re.findall(r'<[^>]* data-md=""[^>]*>', d)
+sys.exit(0 if slots and all('style="white-space: pre-wrap;"' in s for s in slots) else 1)
+PY2
+    PAGE="$WORK/desc.html"
+    has "browser: fallback keeps hostile markup as text" "Desc $HOSTILE_ESC"
+  fi
+}
+browser
 
 [ "$FAIL" = 0 ] && echo "all passed" || {
   echo "FAILED"
