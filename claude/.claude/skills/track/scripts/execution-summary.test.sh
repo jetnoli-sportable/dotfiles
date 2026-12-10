@@ -246,7 +246,11 @@ for bad in \
   "<svg $NS><path class=\"edge\" d=\"M0 0\" marker-end=\"url(http://x/PWNED)\"/></svg>" \
   "<svg $NS><rect fill=\"#000\"/><text>PWNED</text></svg>" \
   "<!DOCTYPE svg [<!ENTITY e \"PWNED\">]><svg $NS><text>&e;</text></svg>" \
-  "<svg $NS><text>PWNED</svg>"; do
+  "<svg $NS><text>PWNED</svg>" \
+  "<svg $NS><path class=\"edge\" d=\"M0 0\" marker-end=\"URL(http://x/PWNED)\"/></svg>" \
+  "<svg $NS><path class=\"edge\" d=\"M0 0\" marker-end=\"u\\72l(http://x/PWNED)\"/></svg>" \
+  "<svg xmlns=\"http://www.w3.org/1999/xhtml\"><b>PWNED</b></svg>" \
+  "<svg $NS><x:rect xmlns:x=\"http://x/foreign\"/><text>PWNED</text></svg>"; do
   n=$((n + 1))
   fresh "hostile$n"
   printf '%s' "$bad" >"$WORK/hostile$n/dossiers/summary-task/summary/diagrams/h.svg"
@@ -265,6 +269,13 @@ glance svgplain '[{"title": "Plain boxes", "svg": "diagrams/plain.svg"}]'
 run
 has "plain svg is drawn" "Plain boxes"
 lacks "no key without new, removed or unchanged boxes" "new in this change"
+
+fresh svgempty
+glance svgempty '[{"title": "Empty path", "svg": ""}]'
+run
+[ "$RC" = 0 ] && pass "empty svg path exits 0" || fail "empty svg path exits 0 (rc=$RC)"
+has "empty svg path is listed" "Could not read" "outside summary/diagrams/"
+lacks "empty svg path draws no figure" "<b>Empty path</b>"
 
 n=0
 for both in '[{"title": "Both", "svg": "diagrams/lane-handoff.svg", "mermaid": "flowchart LR\n a-->b"}]' '[{"title": "Neither"}]'; do

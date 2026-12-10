@@ -350,7 +350,7 @@ def checked_svg(text):
         for k, v in el.attrib.items():
             if k not in SVG_ATTRS:
                 raise ValueError("attribute %s on <%s> is not allowed" % (k, tag))
-            if "url(" in re.sub(r"url\(#[\w.-]+\)", "", v):
+            if re.search(r"[(\\]", re.sub(r"url\(#[\w.-]+\)", "", v, flags=re.I)):
                 raise ValueError("attribute %s on <%s> points outside the drawing" % (k, tag))
             if k == "class":
                 classes.update(v.split())
@@ -608,7 +608,7 @@ def build_page(task_path):
 
     figures, key_classes, mermaid = [], set(), False
     for dg in glance.get("diagrams", []):
-        if dg.get("svg"):
+        if "svg" in dg:
             got = read_svg(dossier, dg["svg"], unread)
             if got is None:
                 continue
