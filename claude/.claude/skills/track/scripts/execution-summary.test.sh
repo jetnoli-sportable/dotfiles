@@ -122,7 +122,8 @@ lacks "checks tile: nothing failed" "failed</small>"
 lacks "current run has no stale line" "walkthrough is now at"
 has "agent ran S1" '<b>S1</b><span>Run the track reader tests</span><span class="who">agent</span>'
 has "Jet runs S2" '<b>S2</b><span>Open the page and read it</span><span class="who">Jet</span>'
-has "outcome chips" "passed" "not run"
+has "passed step gets an ok chip" '<b>S1</b><span>Run the track reader tests</span><span class="who">agent</span><span class="chip ok"><b>✓</b>passed</span>'
+has "pending step gets a todo chip" '<b>S2</b><span>Open the page and read it</span><span class="who">Jet</span><span class="chip todo"><b>○</b>not run</span>'
 
 has "parked follow-up shows its task" "Parked to their own task" "dotfiles--wb-brake-window"
 has "notes carried on the task" "Notes carried on this task" "Docs mention the old flag"
