@@ -494,6 +494,82 @@ run
 has "merge order from task file, state unknown" "#201" "#202" "unknown" "The track and stage fields"
 before "task-file order kept" 'id="pr-201"' 'id="pr-202"'
 
+# slice <file> <out> <from> <to>: writes the text from the first <from> to the next <to>, or nothing.
+slice() {
+  python3 - "$@" <<'PY2'
+import sys
+d, start, end = open(sys.argv[1]).read(), sys.argv[3], sys.argv[4]
+i = d.find(start)
+j = d.find(end, i) if i >= 0 else -1
+open(sys.argv[2], "w").write(d[i:j] if j >= 0 else "")
+PY2
+}
+
+# browser: loads the hostile page in headless Chromium and checks what its JS did. Offline by
+# default (cdnjs resolves to a closed port); SUMMARY_BROWSER_NET=1 lets the CDN scripts load.
+# SUMMARY_CHROME names the binary; else the newest Playwright Chromium. No binary: a SKIP line.
+browser() {
+  local chrome="${SUMMARY_CHROME:-}" pw="$HOME/.cache/ms-playwright" dom="$WORK/dom.html" rc
+  if [ -z "$chrome" ]; then
+    chrome="$(ls -d "$pw"/chromium-*/chrome-linux64/chrome 2>/dev/null | sort -V | tail -n1)"
+    [ -n "$chrome" ] || chrome="$(ls -d "$pw"/chromium-*/chrome-linux/chrome 2>/dev/null | sort -V | tail -n1)"
+  fi
+  if [ ! -x "$chrome" ]; then
+    echo "SKIP: browser check (no Chromium at ${chrome:-$pw/chromium-*/chrome-linux64/chrome})"
+    return
+  fi
+  # The probe clicks the sidebar toggle and the second merge-order step, then records what changed.
+  python3 - "$WORK/hostile/dossiers/summary-task/execution-summary.html" "$WORK/probe.html" <<'PY2'
+import sys
+page = open(sys.argv[1]).read()
+probe = """<script>
+document.addEventListener('DOMContentLoaded',()=>{
+  const b=document.body,r=document.documentElement;
+  document.querySelector('.tog').click();
+  b.dataset.closed=r.classList.contains('closed')?'1':'0';
+  const s=document.querySelectorAll('a.step')[1],t=document.querySelector(s.getAttribute('href'));
+  b.dataset.before=t.open?'open':'closed';
+  s.click();
+  b.dataset.opened=t.open?t.id:'';
+});
+</script>"""
+i = page.rindex("</body>")
+open(sys.argv[2], "w").write(page[:i] + probe + page[i:])
+PY2
+  local offline=(--host-resolver-rules="MAP cdnjs.cloudflare.com 127.0.0.1:9")
+  [ "${SUMMARY_BROWSER_NET:-}" = 1 ] && offline=()
+  timeout 60 "$chrome" --headless=new --no-sandbox --disable-gpu --window-size=1400,900 "${offline[@]}" \
+    --virtual-time-budget=20000 --dump-dom "file://$WORK/probe.html" >"$dom" 2>"$WORK/chrome.err"
+  rc=$?
+  [ "$rc" = 0 ] && [ -s "$dom" ] && pass "browser: Chromium dumped the page" || {
+    fail "browser: Chromium dumped the page (rc=$rc, $chrome)"
+    return
+  }
+  PAGE="$dom"
+  has "browser: sidebar toggle closes the sidebar" 'data-closed="1"' '<html lang="en" class="closed">'
+  has "browser: merge-order step opens its PR card" 'data-before="closed"' 'data-opened="pr-dotfiles-202"'
+  slice "$dom" "$WORK/desc.html" 'id="pr-dotfiles-201"' '</details>'
+  slice "$dom" "$WORK/mermaid.html" '<pre class="mermaid"' '</pre>'
+  if [ "${SUMMARY_BROWSER_NET:-}" = 1 ]; then
+    PAGE="$WORK/desc.html"
+    has "browser: description renders as Markdown" "<p>Desc"
+    lacks "browser: DOMPurify drops the hostile script" "<script"
+    lacks "browser: DOMPurify drops the onerror attribute" "onerror"
+    PAGE="$WORK/mermaid.html"
+    has "browser: Mermaid draws an svg" "<svg"
+  else
+    python3 - "$dom" <<'PY2' && pass "browser: every Markdown slot falls back to pre-wrap" || fail "browser: every Markdown slot falls back to pre-wrap"
+import re, sys
+d = open(sys.argv[1]).read()
+slots = re.findall(r'<[^>]* data-md=""[^>]*>', d)
+sys.exit(0 if slots and all('style="white-space: pre-wrap;"' in s for s in slots) else 1)
+PY2
+    PAGE="$WORK/desc.html"
+    has "browser: fallback keeps hostile markup as text" "Desc $HOSTILE_ESC"
+  fi
+}
+browser
+
 [ "$FAIL" = 0 ] && echo "all passed" || {
   echo "FAILED"
   exit 1
