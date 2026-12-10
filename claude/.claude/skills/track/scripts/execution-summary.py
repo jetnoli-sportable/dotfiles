@@ -648,6 +648,10 @@ def build_page(task_path):
         rest = ['<em class="bad">%d failed</em>' % counts["failed"]] if counts["failed"] else []
         rest += ["%d %s" % (counts[o], word) for o, word in (("skipped", "skipped"), ("not-run", "not run yet"))
                  if counts[o]]
+        run_rev, walk_rev = (verify.get("run") or {}).get("revision"), (verify.get("walkthrough") or {}).get("revision")
+        if all(isinstance(r, int) and not isinstance(r, bool) for r in (run_rev, walk_rev)) and run_rev != walk_rev:
+            rest.append('<em class="warn">run is for revision %d; walkthrough is now at revision %d</em>'
+                        % (run_rev, walk_rev))
         detail = " · ".join(rest)
         tiles.append(("%d/%d" % (counts.get("passed", 0), len(wsteps)), "walkthrough steps passed",
                       "<small>%s</small>" % detail if detail else ""))

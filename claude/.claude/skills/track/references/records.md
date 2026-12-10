@@ -197,3 +197,8 @@ step as run by the agent or left for Jet. A run step's optional `by` field
 its `note` starts with "run by the agent", in any case, which is the note
 `/verify-plan` writes. Every other step, and every step not yet run, reads as
 Jet's.
+
+When `run.revision` and `walkthrough.revision` are both whole numbers and
+differ, the checks tile adds a warning line, such as "run is for revision 1;
+walkthrough is now at revision 2", because its passed count belongs to an older
+walkthrough. A missing or non-integer revision on either side adds nothing.

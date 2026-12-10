@@ -119,6 +119,7 @@ before "diffs follow the PRs" 'id="prs"' 'id="diffs"'
 has "verification steps" "S1" "Run the track reader tests" "S2" "Open the page and read it"
 has "checks tile counts a pending step apart" "<b>1/2</b><span>walkthrough steps passed</span><small>1 not run yet</small>"
 lacks "checks tile: nothing failed" "failed</small>"
+lacks "current run has no stale line" "walkthrough is now at"
 has "agent ran S1" '<b>S1</b><span>Run the track reader tests</span><span class="who">agent</span>'
 has "Jet runs S2" '<b>S2</b><span>Open the page and read it</span><span class="who">Jet</span>'
 has "outcome chips" "passed" "not run"
@@ -387,6 +388,51 @@ before "bad merge-order line sits under Could not read" "Could not read</h2>" "n
 before "unknown finding outcome sits under Could not read" "Could not read</h2>" "- blocked | abc1234 | Something"
 has "known findings still render beside an unknown outcome" "Arm path ignores a missing definition" "Brake counts a typed arm twice"
 has "merge order still renders beside a bad line" 'id="pr-widgets-31"'
+
+# verify_rev <name> <run revision> <walkthrough revision> [all-passed]: python literals; None drops the field.
+verify_rev() {
+  python3 - "$WORK/$1/dossiers/summary-task/verify/verify.json" "$2" "$3" "${4:-}" <<'PY2'
+import ast, json, sys
+p = sys.argv[1]
+v = json.load(open(p))
+for part, val in (("run", sys.argv[2]), ("walkthrough", sys.argv[3])):
+    val = ast.literal_eval(val)
+    if val is None:
+        v[part].pop("revision", None)
+    else:
+        v[part]["revision"] = val
+if sys.argv[4]:
+    v["run"]["steps"]["S2"] = {"outcome": "passed"}
+json.dump(v, open(p, "w"))
+PY2
+}
+
+fresh stale
+verify_rev stale 1 2
+run
+has "stale run is named on the checks tile" '<small>1 not run yet · <em class="warn">run is for revision 1; walkthrough is now at revision 2</em></small>'
+
+fresh stalenorev
+verify_rev stalenorev None 2
+run
+[ "$RC" = 0 ] && pass "run without a revision exits 0" || fail "run without a revision exits 0 (rc=$RC)"
+lacks "run without a revision: no stale line" "walkthrough is now at"
+
+fresh stalestr
+verify_rev stalestr '"2"' 1
+run
+[ "$RC" = 0 ] && pass "string revision exits 0" || fail "string revision exits 0 (rc=$RC)"
+lacks "string revision: no stale line" "walkthrough is now at"
+
+fresh stalebool
+verify_rev stalebool True 2
+run
+lacks "boolean revision: no stale line" "walkthrough is now at"
+
+fresh staleall
+verify_rev staleall 1 2 all
+run
+has "all passed but stale: the tile keeps a stale line" '<b>2/2</b><span>walkthrough steps passed</span><small><em class="warn">run is for revision 1; walkthrough is now at revision 2</em></small>'
 
 fresh samenum
 sed -i 's/^3\. #31 | widget-colours | .*/&\n4. #201 | widget-twin | Widgets reuse a number/' "$TASK"
