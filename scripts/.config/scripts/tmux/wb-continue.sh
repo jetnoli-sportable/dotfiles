@@ -418,11 +418,15 @@ _wbc_progress() {
   printf '%s\n' "$out"
 }
 
-# _wbc_typed_arm_opens_run <track> <stage> — a typed arm opens a run only at a
-# stop stage of a cap-none track; an unreadable definition opens none.
-_wbc_typed_arm_opens_run() {
-  [ "$(wb_track_cap "$1" 2>/dev/null)" = none ] \
-    && [ "$(wb_track_stage_kind "$1" "$2" 2>/dev/null)" = stop ]
+# _wbc_jet_opens_run <stem> <session> <track> <stage> <progress> — Jet's approval at a
+# stop stage of a cap-none track (his typed arm, or his release) opens a run:
+# writes the marker, so the chain cap stops applying. Any other stage, a capped
+# track or an unreadable definition opens none. Never call it for a session's
+# own arm or release. CALLER HOLDS continue-<stem>.
+_wbc_jet_opens_run() {
+  [ "$(wb_track_cap "$3" 2>/dev/null)" = none ] \
+    && [ "$(wb_track_stage_kind "$3" "$4" 2>/dev/null)" = stop ] \
+    && _wbc_run_write "$1" "$2" "$5" 0
 }
 
 # _wbc_run_brake <stem> <progress> — a session-written arm on an open run. A
@@ -730,14 +734,17 @@ _wbc_make() {
     fi
   fi
 
-  # Runs: Jet's typed arm opens one (_wbc_typed_arm_opens_run), and on an
-  # open run it resets the stall count.
+  # Runs: Jet's typed arm at a stop stage opens one (_wbc_jet_opens_run), and
+  # on an open run it resets the stall count. His release opens one too
+  # (wbch_release_target in wb-continue-hook.sh).
   local run_open=0 progress=""
   if [ "$verb" = arm ] && [ -n "$track" ]; then
     progress="$(_wbc_progress "$task_file" "$target_stage" "$tip")"
     _wbc_run_open "$stem" "$track" && run_open=1
-    if [ "$typed" = 1 ] && { [ "$run_open" = 1 ] || _wbc_typed_arm_opens_run "$track" "$cur_stage"; }; then
-      _wbc_run_write "$stem" "${CLAUDE_CODE_SESSION_ID:-}" "$progress" 0 && run_open=1
+    if [ "$typed" = 1 ] && [ "$run_open" = 1 ]; then
+      _wbc_run_write "$stem" "${CLAUDE_CODE_SESSION_ID:-}" "$progress" 0
+    elif [ "$typed" = 1 ] && _wbc_jet_opens_run "$stem" "${CLAUDE_CODE_SESSION_ID:-}" "$track" "$cur_stage" "$progress"; then
+      run_open=1
     fi
   fi
 

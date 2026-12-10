@@ -622,7 +622,7 @@ wbc_release "$(tf "$STEM")" >/dev/null 2>&1
 wait_gone "$STEM" 15
 assert_eq "Jet's release of a plain save at plan-approved restarts it" 0 "$?"
 assert_eq "  and moves the stage on to build" build "$(wb_get_frontmatter "$(tf "$STEM")" stage)"
-assert_eq "  and opens no run" no "$(has_run)"
+assert_eq "  and opens the run, as a typed arm does" yes "$(has_run)"
 assert "  the pick-up says the stage moved on Jet's release" "Stage moved from plan-approved to build on Jet's release" "$(pickup_out)"
 end_case
 
@@ -635,6 +635,7 @@ echo pickup >"$FIX/claude-mode"
 wbc_release "$(tf "$STEM")" >/dev/null 2>&1
 wait_gone "$STEM" 15
 assert_eq "  Jet's release of it moves the stage to build" build "$(wb_get_frontmatter "$(tf "$STEM")" stage)"
+assert_eq "  and opens the run, so the chain cap stops applying" yes "$(has_run)"
 end_case
 
 new_case
@@ -646,6 +647,7 @@ echo pickup >"$FIX/claude-mode"
 wait_gone "$STEM" 15
 assert_eq "a release from inside a Claude session restarts it" 0 "$?"
 assert_eq "  and the stage stays plan-approved" plan-approved "$(wb_get_frontmatter "$(tf "$STEM")" stage)"
+assert_eq "  and opens no run: only Jet's release lifts the chain cap" no "$(has_run)"
 out="$(pickup_out)"
 assert "  the pick-up ran" "^Picked up the save" "$out"
 refute "  and the pick-up claims no move" "on Jet's release" "$out"
