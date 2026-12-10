@@ -32,3 +32,5 @@ throwaway:.terraform.lock.hcl
 throwaway:.dvc/cache/
 throwaway:.dvc/site-cache/
 throwaway:.dvc/tmp/
+# Claude Code's lock for a session's scheduled wakeups; stale once the session ends.
+throwaway:.claude/scheduled_tasks.lock
