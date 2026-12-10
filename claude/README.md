@@ -26,7 +26,8 @@ directory instead of replacing it.
   [`reply-log.md`](../docs/guides/reply-log.html).
 - `skills/context-nudge-hook/` — a hooks-only plugin behind the context hand-off nudge: once
   the status line's cached context passes 300k tokens (`CLAUDE_CONTEXT_NUDGE_TOKENS`), or
-  85% of the auto-compact window as a backstop (`CLAUDE_CONTEXT_NUDGE_BACKSTOP_PCT`), a
+  85% of the auto-compact window as a backstop (`CLAUDE_CONTEXT_NUDGE_BACKSTOP_PCT`, which also
+  sets where the status line turns red), a
   PostToolUse hook tells the model once per session to finish the unit, commit and run
   `/wb-continue`, and a Stop hook shows Jet the same notice once. Logic lives in
   `scripts/.config/scripts/tmux/context-nudge-hook.sh`. Do NOT copy the hook into

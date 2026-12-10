@@ -38,21 +38,33 @@ read -r h5_pct h5_reset < <(jq -r '.rate_limits.five_hour // empty
 read -r wk_pct wk_reset < <(jq -r '.rate_limits.seven_day // empty
   | "\((.used_percentage // empty) + 0.5 | floor) \(.resets_at // "")"' <<<"$payload") || true
 
-# traffic-light thresholds: the plan-usage windows warn at 60%. Context warns
-# at the hand-off point, a token count (CLAUDE_CONTEXT_NUDGE_TOKENS, default
-# 300000, the same as context-nudge-hook.sh), and goes red at 85% of the
-# auto-compact window that used_percentage counts against since 2.1.336
-traffic() { # <pct 0-100> [warn=60]
-  if   [ "$1" -ge 85 ]; then printf '\e[38;2;210;15;57m'   # crit (Catppuccin red)
-  elif [ "$1" -ge "${2:-60}" ]; then printf '\e[38;2;223;142;29m'  # warn (Catppuccin yellow)
-  else                             printf '\e[38;2;64;160;43m'   # ok   (Catppuccin green)
+red=$'\e[38;2;210;15;57m'     # Catppuccin red
+yellow=$'\e[38;2;223;142;29m' # Catppuccin yellow
+green=$'\e[38;2;64;160;43m'   # Catppuccin green
+# plan-usage windows: yellow from 60%, red from 85%
+traffic() { # <pct 0-100>
+  if   [ "$1" -ge 85 ]; then printf %s "$red"
+  elif [ "$1" -ge 60 ]; then printf %s "$yellow"
+  else                       printf %s "$green"
   fi
 }
+# Context matches context-nudge-hook.sh: yellow once past the hand-off token
+# count (CLAUDE_CONTEXT_NUDGE_TOKENS, default 300000), red at the backstop
+# percentage of the auto-compact window (CLAUDE_CONTEXT_NUDGE_BACKSTOP_PCT,
+# default 85) that used_percentage counts against since 2.1.336
 nudge_tokens="${CLAUDE_CONTEXT_NUDGE_TOKENS:-300000}"
 [[ "$nudge_tokens" =~ ^[0-9]+$ ]] || nudge_tokens=300000
-# warn=0 makes anything under 85% yellow; warn=101 keeps it green
-if [ "$tokens" -ge "$nudge_tokens" ]; then ctx_color=$(traffic "$pct" 0)
-else ctx_color=$(traffic "$pct" 101); fi
+backstop="${CLAUDE_CONTEXT_NUDGE_BACKSTOP_PCT:-85}"
+[[ "$backstop" =~ ^[0-9]+$ ]] || backstop=85
+ctx_traffic() { # <pct 0-100> <past the token threshold: 0|1>
+  if   [ "$1" -ge "$backstop" ]; then printf %s "$red"
+  elif [ "$2" = 1 ];               then printf %s "$yellow"
+  else                                  printf %s "$green"
+  fi
+}
+past_nudge=0
+[ "$tokens" -lt "$nudge_tokens" ] || past_nudge=1
+ctx_color=$(ctx_traffic "${pct%%.*}" "$past_nudge")
 reset=$'\e[0m'
 dim=$'\e[2m'
 accent=$'\e[38;2;136;57;239m'  # Catppuccin mauve

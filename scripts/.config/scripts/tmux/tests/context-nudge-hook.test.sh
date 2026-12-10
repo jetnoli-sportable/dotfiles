@@ -65,6 +65,19 @@ assert_eq "backstop: 84.9% silent" "" "$out"
 cache bs3 200000 0 70
 CLAUDE_CONTEXT_NUDGE_BACKSTOP_PCT=70 run post-tool-use bs3
 assert_eq "BACKSTOP_PCT=70, 70% fires" PostToolUse "$(event)"
+cache bs4 200000 0 84
+CLAUDE_CONTEXT_NUDGE_BACKSTOP_PCT=abc run post-tool-use bs4
+assert_eq "BACKSTOP_PCT=abc: falls back to 85, 84% silent" "" "$out"
+cache bs5 200000 0 86
+CLAUDE_CONTEXT_NUDGE_BACKSTOP_PCT=abc run post-tool-use bs5
+assert_eq "BACKSTOP_PCT=abc: falls back to 85, 86% fires" PostToolUse "$(event)"
+cache bs6 200000 0 90
+run stop bs6
+msg="$(jq -r .systemMessage <<<"$out" 2>/dev/null)"
+case "$msg" in "Context is at 90% of the auto-compact window."*) ok "stop on the backstop alone: message names the percentage";; *) bad "stop on the backstop alone: message names the percentage" "$msg";; esac
+printf '{"context_tokens":200000,"context_pct":"high","ts":%s}' "$(date +%s)" >"$CLAUDE_STATUS_CACHE_DIR/nanpct.json"
+run post-tool-use nanpct
+assert_eq "tokens under threshold, non-numeric pct: no output" "" "$out"; assert_eq "tokens under threshold, non-numeric pct: exit 0" 0 "$rc"
 printf '{"context_pct":90,"ts":%s}' "$(date +%s)" >"$CLAUDE_STATUS_CACHE_DIR/oldfmt.json"
 run post-tool-use oldfmt
 assert_eq "cache with no context_tokens: backstop still fires" PostToolUse "$(event)"
