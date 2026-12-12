@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # Tests for handoff.sh's spawn-path building blocks (U2): the anchor poller
 # (handoff_wait_for_pane_pattern), the bootstrap-gap check
-# (handoff_bootstrap_gap), the Follow-ups insertion (handoff_append_followup),
-# and the permission co-occurrence gate (handoff_permission_prompt_matches).
+# (handoff_bootstrap_gap) and the permission co-occurrence gate (handoff_permission_prompt_matches).
 #
 # Deliberately does NOT call the real `wb new --agent` spawn path — that
 # creates a real git worktree, a real tmux session, and boots a real `claude`
@@ -52,6 +51,16 @@ assert() { # <desc> <expected-regex> <actual>
     echo "       expected match: $2"
     echo "       got: $(printf '%s' "$3" | head -5)"
     fail=1
+  fi
+}
+
+assert_not() { # <desc> <forbidden-regex> <actual>
+  if printf '%s' "$3" | grep -qE "$2"; then
+    echo "FAIL - $1"
+    echo "       unexpected match: $2"
+    fail=1
+  else
+    echo "ok   - $1"
   fi
 }
 
@@ -250,22 +259,13 @@ assert_eq "bootstrap gap: root .env present -> no gap" "1" "$?"
 handoff_bootstrap_gap "$FIXTURE/repo-envfile-variant"
 assert_eq "bootstrap gap: root .env.local (glob match) present -> no gap" "1" "$?"
 
-# --- handoff_append_followup: writes an open-items record in the dossier --
-# The task file keeps no Follow-ups section any more; each follow-up is a file
-# in dossiers/<stem>/open-items/ (wb_record_write).
-TASK_FIXTURE="$FIXTURE/tasks/fixture-repo--task.md"
-mkdir -p "$FIXTURE/tasks"; TASKS_DIR="$FIXTURE/tasks"
-printf -- '---\nstatus: doing\nrepo: fixture-repo\n---\n# Title\n\n## Plan\n\nsome plan text\n' > "$TASK_FIXTURE"
-OPEN_DIR="$FIXTURE/tasks/dossiers/fixture-repo--task/open-items"
-
-handoff_append_followup "$TASK_FIXTURE" "bootstrap gap: fixture-repo has neither manifest nor .env*"
-assert_eq "append_followup: one open-items record written" 1 "$(ls "$OPEN_DIR"/*.md 2>/dev/null | wc -l | tr -d ' ')"
-assert "append_followup: the record holds the line" \
-  "bootstrap gap: fixture-repo has neither manifest nor .env*" "$(cat "$OPEN_DIR"/*.md 2>/dev/null)"
-assert_eq "append_followup: the task file is left as it was" \
-  "$(printf -- '---\nstatus: doing\nrepo: fixture-repo\n---\n# Title\n\n## Plan\n\nsome plan text\n')" "$(cat "$TASK_FIXTURE")"
-handoff_append_followup "$TASK_FIXTURE" "a second gap"
-assert_eq "append_followup: a second call adds a second record" 2 "$(ls "$OPEN_DIR"/*.md 2>/dev/null | wc -l | tr -d ' ')"
+# --- R11 spawn path: the gap is a stderr warning only ----------------------
+# The spawn path can't run here (real worktree/tmux/claude), so assert on the
+# source: the gap block warns on stderr and files nothing on the task.
+r11_block="$(sed -n '/^if handoff_bootstrap_gap "\$repo_dir"; then$/,/^fi$/p' "$HANDOFF")"
+assert "R11: the bootstrap-gap block prints the warning on stderr" 'echo "handoff: warning: \$gap_msg" >&2' "$r11_block"
+assert_not "R11: the bootstrap-gap block files no follow-up or open-items record" 'followup|wb_record_write|open-items|wb_task_lock' "$r11_block"
+assert_not "R11: handoff.sh no longer defines a follow-up writer" 'handoff_append_followup' "$(cat "$HANDOFF")"
 
 # --- injection shape: pointer via one send-keys -l, Enter via a SEPARATE ---
 # call — never combined, never an embedded newline. Fixed-string (-F)

@@ -196,7 +196,7 @@ printf -- '---\nstatus: doing\nrepo: proj\nbranch: incident4\nworktree: .worktre
 
 # sim_append_followup <file> <line> — the `wb append`-shaped write: read the
 # whole file, splice a line under "## Follow-ups" via awk, write back via
-# tmp+mv (the exact shape handoff_append_followup/wb_append_handoff already
+# tmp+mv (the exact shape wb_append_handoff already
 # use elsewhere in this codebase).
 sim_append_followup() {
   local file="$1" line="$2"

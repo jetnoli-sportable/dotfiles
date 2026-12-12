@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Tests for U12 (script half, part A): wb.sh / handoff.sh readers of the
 # dossier — _wb_concepts_paths, `wb new`'s seed (+ brief.md), `wb notes`, the
-# follow-up count, the picker preview and handoff.sh's follow-up writer — and
+# follow-up count and the picker preview — and
 # the prefix+T notes key. Every task is on the dossier layout.
 #
 # Run in the Docker sandbox (see tests/Dockerfile):
@@ -192,15 +192,5 @@ printf -- '---\nsource: wb-save\nauto: false\n---\n### 2026-07-04 09:00 — wb-s
 out="$(_preview "" "$TASKS_DIR/proj--pv-lay2.md" task 2>&1 | sed 's/\x1b\[[0-9;]*m//g')"
 assert "preview task-file rich entry shown" 'the current entry' "$out"
 assert_not "preview handoffs/ not consulted when the file has a rich one" 'an older entry' "$out"
-# --- handoff.sh: follow-up writer -----------------------------------------------------------
-mk_task proj--ho-lay
-wb_task_lock_acquire_guarded "$TASKS_DIR/proj--ho-lay.md"
-handoff_append_followup "$TASKS_DIR/proj--ho-lay.md" "repo has no bootstrap manifest — worktree likely incomplete"; rc=$?
-wb_task_lock_release "$TASKS_DIR/proj--ho-lay.md"
-assert_eq "handoff follow-up exit 0" 0 "$rc"
-HI="$(ls "$TASKS_DIR/dossiers/proj--ho-lay/open-items/" 2>/dev/null)"
-assert "handoff follow-up wrote an open-items/ record" 'repo-has-no-bootstrap' "$HI"
-assert "handoff follow-up record is status: open" '^status: open$' "$(cat "$TASKS_DIR/dossiers/proj--ho-lay/open-items/"*.md 2>/dev/null)"
-assert_not "handoff follow-up no ## Follow-ups heading added to the task file" '^## Follow-ups' "$(cat "$TASKS_DIR/proj--ho-lay.md")"
 echo
 if [ "$fail" -eq 0 ]; then echo "ALL PASS"; else echo "SOME FAILED"; exit 1; fi
