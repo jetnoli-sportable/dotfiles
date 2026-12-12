@@ -284,6 +284,14 @@ slug="${args[1]}"
 case "$repo" in
   *[!A-Za-z0-9_.-]*|*..*) echo "handoff: invalid repo: $repo" >&2; exit 1 ;;
 esac
+
+# A slug that already carries the repo prefix (<repo>--<slug>) is stripped
+# once, the same way `wb new` strips it: otherwise this script would wait on
+# a <repo>--<repo>--<slug> session that wb new never creates.
+if [ "${slug#"${repo}--"}" != "$slug" ]; then
+  slug="${slug#"${repo}--"}"
+  [ -n "$slug" ] || { echo "handoff: slug is empty once the \"${repo}--\" prefix is removed" >&2; exit 1; }
+fi
 case "$slug" in
   /*|*..*|*:*|*[!A-Za-z0-9/_.-]*) echo "handoff: invalid slug: $slug" >&2; exit 1 ;;
 esac
