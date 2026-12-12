@@ -750,7 +750,6 @@ _wbc_make() {
     fi
   fi
 
-  # The stage-transition checks run once the target is known (wb_stage_move_check).
   local move_refusal=""
   if [ -n "$target_stage" ] && [ "$target_stage" != "$cur_stage" ]; then
     move_refusal="$(wb_stage_move_check "$task_file" "$track" "$cur_stage" "$target_stage")" || true

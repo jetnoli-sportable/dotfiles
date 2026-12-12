@@ -480,8 +480,6 @@ wb_needs_you_file() { printf '%s/wb/needs-you/%s' "${XDG_STATE_HOME:-$HOME/.loca
 # that file, so the lifecycle verbs can drop a request before it is stowed.
 wb_continue_state_root() { printf '%s/wb/continue' "${XDG_STATE_HOME:-$HOME/.local/state}"; }
 # wb_continue_log <event> <stem> <id> <state> <reason> — one line in wb/continue.log.
-# A task on a track gets its track= and stage=, read from the task file when
-# the line is written, after reason=; other lines end at reason=.
 wb_continue_log() {
   local reason="${5//\"/\'}" tracked="" tfile track stage
   mkdir -p "${XDG_STATE_HOME:-$HOME/.local/state}/wb" 2>/dev/null || return 0
@@ -2076,8 +2074,6 @@ cmd_new() {
     _wb_die "wb new: --body-file '$body_file' is not a readable file"
   fi
 
-  # --track: a known track, checked before anything is written. The task
-  # starts at intake (_wb_new_track).
   if [ -n "$track_name" ] && ! _wb_track_parse "$track_name" >/dev/null 2>&1; then
     local _wb_new_known; _wb_new_known="$(wb_track_list | tr '\n' ' ')"
     _wb_die "wb new: track '$track_name' has no definition (known tracks: ${_wb_new_known% })"
@@ -3124,10 +3120,6 @@ cmd_reviewed() {
   echo "wb reviewed: $session marked reviewed ($task_file)"
 }
 
-# cmd_review_fresh <dir> <session-id> — what the haircut gate asks before a
-# review starts: exit 1 with the reason when the task owning <dir>'s worktree
-# records <session-id> entering a code-writing stage. A directory no task owns
-# passes.
 cmd_review_fresh() {
   [ $# -eq 2 ] || _wb_die "usage: wb review-fresh <dir> <session-id>"
   local top rel repo task why
@@ -3324,9 +3316,6 @@ wb_jet_shell() {
 # those files; every function returns non-zero for an undefined or unreadable
 # track and prints nothing then, so a caller never acts on a shorter track.
 
-# _wb_track_skill_path <rel> — <rel> inside the track skill: the stowed
-# ~/.claude/skills/track copy when it exists, else the checkout this wb.sh
-# resolves to (scripts/.config/scripts/tmux/ -> four levels up is the repo root).
 _wb_track_skill_path() {
   local p="$HOME/.claude/skills/track/$1"
   [ -e "$p" ] || p="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../../../../claude/.claude/skills/track/$1"
@@ -4292,8 +4281,6 @@ _wb_tags_merge() {
 declare -ga WB_STAGE_CHECKS
 WB_STAGE_CHECKS=("${WB_STAGE_CHECKS[@]}")
 
-# wb_stage_move_check <task-file> <track> <from> <to> — run every check; on the
-# first refusal print its reason (one line) and return 1.
 wb_stage_move_check() {
   local c out
   for c in "${WB_STAGE_CHECKS[@]}"; do
@@ -4306,9 +4293,6 @@ wb_stage_move_check() {
   return 0
 }
 
-# wb_stage_log_append <task-file> <track> <from> <to> <session-id> — one line in
-# the dossier's summary/stages.log: time, track, from, to and the session that
-# entered <to> (blank for Jet's shell), tab-separated. Never fails the move.
 wb_stage_log_append() {
   local dir; dir="$(_wb_dossier_dir "$1")/summary"
   mkdir -p "$dir" 2>/dev/null || return 0
@@ -4316,39 +4300,26 @@ wb_stage_log_append() {
     >> "$dir/stages.log" 2>/dev/null || true
 }
 
-# The live page (KTD3). The execution summary is published at every stage
-# exit; `wb summary-published` records each publish in the dossier's
-# summary/page.json (link, slug, and the hash of the page as rebuilt then),
-# and wb_stage_check_page refuses a move while the page rebuilt from the
-# records differs from that publish. Only Lane keeps a live page.
 _wb_track_has_live_page() { [ "$1" = lane ]; }
 
-# _wb_track_script <name> — a script of the track skill.
 _wb_track_script() { _wb_track_skill_path "scripts/$1"; }
 
-# _wb_page_build <task-file> — rebuild the dossier's execution-summary.html and
-# print its path; non-zero when the page could not be built.
 _wb_page_build() {
   local page
   page="$(python3 "$(_wb_track_script execution-summary.py)" "$1" 2>/dev/null)" && [ -f "$page" ] || return 1
   printf '%s\n' "$page"
 }
 
-# _wb_page_rebuild <task-file> — rebuild the page and print its sha256, leaving
-# out the <!-- wb:volatile --> span (the "Waiting on" state that saves and
-# restarts rewrite); non-zero when the page could not be built.
 _wb_page_rebuild() {
   local page
   page="$(_wb_page_build "$1")" || return 1
   sed 's/<!-- wb:volatile -->.*<!-- \/wb:volatile -->//' "$page" | sha256sum | cut -d' ' -f1
 }
 
-# _wb_page_record_get <page.json> <key> — one field of the publish record.
 _wb_page_record_get() {
   python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get(sys.argv[2],""))' "$1" "$2" 2>/dev/null
 }
 
-# wb_stage_check_page <task-file> <track> <from> <to> — the live-page gate.
 wb_stage_check_page() {
   _wb_track_has_live_page "$2" || return 0
   local dossier rec stem now recorded changed
@@ -4370,13 +4341,7 @@ wb_stage_check_page() {
   return 1
 }
 
-# The ID chain (KTD5). On Lane, every move out of `plan` or a later stage runs
-# id-chain.py --check and is refused while it finds a broken link; Jet's move
-# off `plan-approved` stamps the approved plan (id-chain.py --stamp) so later
-# edits to it without a `### Plan changes` line are warned about.
 
-# _wb_stage_at_or_after <track> <marker> <stage> — whether <stage> is <marker>
-# or a later stage of <track>.
 _wb_stage_at_or_after() {
   local s reached=0
   while IFS= read -r s; do
@@ -4386,7 +4351,6 @@ _wb_stage_at_or_after() {
   return 1
 }
 
-# wb_stage_check_id_chain <task-file> <track> <from> <to> — the ID-chain gate.
 wb_stage_check_id_chain() {
   [ "$2" = lane ] || return 0
   _wb_stage_at_or_after "$2" plan "$3" || return 0
@@ -4400,9 +4364,6 @@ wb_stage_check_id_chain() {
   return 1
 }
 
-# wb_stage_record_move <task-file> <track> <from> <to> <session-id> — what every
-# written stage move records: the stage-log line, and on Lane the plan stamp
-# when the move leaves `plan-approved`. Never fails the move.
 wb_stage_record_move() {
   wb_stage_log_append "$@"
   if [ "$2" = lane ] && [ "$3" = plan-approved ] && [ "$4" != plan-approved ]; then
@@ -4412,9 +4373,6 @@ wb_stage_record_move() {
   return 0
 }
 
-# Fresh-context review (KTD8). A review must not run in a session that wrote
-# the code: the stage log names the session that entered each stage, and the
-# stages below are the ones that write code.
 _wb_code_writing_stage() {
   case "$1:$2" in
     lane:build | lane:fix | lane:fix-rebase | fix:build) return 0 ;;
@@ -4422,8 +4380,6 @@ _wb_code_writing_stage() {
   return 1
 }
 
-# wb_review_writer_stage <task-file> <session-id> — print the last code-writing
-# stage <session-id> entered on this task; false when it entered none.
 wb_review_writer_stage() {
   [ -n "$2" ] || return 1
   local log hit="" t to sid
@@ -4435,8 +4391,6 @@ wb_review_writer_stage() {
   [ -n "$hit" ] && printf '%s\n' "$hit"
 }
 
-# wb_review_fresh_reason <task-file> <session-id> — print why a review from
-# <session-id> is refused; false when it may run.
 wb_review_fresh_reason() {
   local stage
   stage="$(wb_review_writer_stage "$1" "$2")" || return 1
@@ -4445,17 +4399,12 @@ wb_review_fresh_reason() {
 
 WB_STAGE_CHECKS+=(wb_stage_check_page wb_stage_check_id_chain)
 
-# wb_stage_after_move <task-file> <track> — after a move on a track with a live
-# page: rebuild it and say it must be republished before the next move.
 wb_stage_after_move() {
   _wb_track_has_live_page "$2" || return 0
   _wb_page_build "$1" >/dev/null || true
   echo "republish the execution summary ($(_wb_dossier_dir "$1")/execution-summary.html), then record it: wb summary-published $(basename -- "$1" .md) <link> <slug>"
 }
 
-# cmd_summary_published <task-ref> <link> <slug> — record a publish of the
-# task's execution summary: rebuild the page and write summary/page.json with
-# the link, the slug, the page's hash and the time.
 cmd_summary_published() {
   local query="${1:-}" link="${2:-}" slug="${3:-}"
   [ -n "$query" ] && [ -n "$link" ] && [ -n "$slug" ] \
@@ -4475,12 +4424,6 @@ cmd_summary_published() {
   echo "wb summary-published: $(basename -- "$file") page.json records $slug"
 }
 
-# cmd_friction <task-ref> <kind> <note> — log a friction note (KTD12): one file
-# under the dossier's friction/, named <date>-<HHMM>-<slug>.md, with the time,
-# the task's stage and the kind. The summary page and retro.py read the folder.
-# Kinds: unneeded (a step that wasn't needed), misled (a note or doc pointed
-# the wrong way), spun (effort went round in circles), slowed (Jet's part
-# slowed the run). Never an ask: the run carries on.
 WB_FRICTION_KINDS="unneeded misled spun slowed"
 cmd_friction() {
   local query="${1:-}" kind="${2:-}" note="${3:-}"
@@ -4502,9 +4445,6 @@ cmd_friction() {
   echo "wb friction: wrote friction/$id.md in $(basename -- "$file")"
 }
 
-# cmd_summary_check <task-ref> — the live-page gate on its own, for steps that
-# are not stage moves (a verification step's start): exit 1 with the reason
-# while the task's execution summary has an unpublished change.
 cmd_summary_check() {
   [ -n "${1:-}" ] || _wb_die "usage: wb summary-check <task-ref>"
   local file track stage reason
@@ -4548,11 +4488,6 @@ _wb_set_track_stage() {
   [ "$(wb_get_frontmatter "$1" stage)" = "$3" ] || wb_set_frontmatter "$1" stage "$3"
 }
 
-# _wb_track_switch_stage <old-track> <stage> <new-track> — the stage a task at
-# <stage> on <old-track> takes on <new-track>: the same stage when <new-track>
-# has it; Lane's research, design, plan or plan-approved become Fix's
-# design-plan (the plan is reused), and Fix's design-plan becomes Lane's
-# design. Prints nothing when none applies (the task starts with no stage).
 _wb_track_switch_stage() {
   local old="$1" stage="$2" new="$3" stages
   [ -n "$stage" ] || return 0
@@ -4568,7 +4503,6 @@ _wb_track_switch_stage() {
   ! _wb_stage_in_list "$stages" "$want" || printf '%s\n' "$want"
 }
 
-# _wb_stage_in_list <stages> <stage> — whether <stage> is a line of <stages>.
 _wb_stage_in_list() { [[ $'\n'"$1"$'\n' == *$'\n'"$2"$'\n'* ]]; }
 
 # _wb_set_skipped_stop <track> <stages> <old> <new> — print the first stop stage
@@ -4849,8 +4783,6 @@ cmd_set() {
       _wb_set_log_move=1
     fi
   fi
-  # track: a switch keeps the task's place (_wb_track_switch_stage), and is
-  # refused once the old track's build has started.
   local _wb_set_new_stage="" _wb_set_sw_old_stage="" _wb_set_sw_log=0
   if [ "$field" = "track" ] && [ "$unset_req" -eq 0 ]; then
     local _wb_set_old_track; read -r _wb_set_old_track <<< "$old"
@@ -7223,12 +7155,6 @@ _preview_continue() {
   printf '\n'
 }
 
-# _track_line <ref> — the picker preview's first line for a task on a track
-# (R33), shown for live and dormant rows alike: track · stage · what the run
-# waits on · the execution summary's link (from summary/page.json). At
-# intake, the reason the brief gives for its proposed track (a
-# "**Track:** <track> — <reason>" line) stands in for the wait. Prints nothing
-# for any other row.
 _track_line() {
   local ref="${1:-}" track stage stem dossier wait="" line row st link="" reason=""
   [ -f "$ref" ] || return 0

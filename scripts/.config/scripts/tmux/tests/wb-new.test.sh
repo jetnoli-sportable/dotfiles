@@ -554,7 +554,6 @@ else
   echo "skip - no script(1) available for the tty-stdin check"
 fi
 
-# --- --track: a task starts on a track at intake (U2) --
 TRACKS_NEW="$(mktemp -d -t wb-new-tracks.XXXXXX)"
 for t in lane fix; do
   printf '# %s\n\n## Settings\n\ncap: none\n\n## Stages\n\n- intake | auto | /track\n- build | auto | /ce-work\n- merge | stop\n\n## Permissions\n\n- x\n\n## Stop conditions\n\n- x\n\n## Turn endings\n\n- x\n\n## Stage notes\n\n### build\n\nx\n' "$t" > "$TRACKS_NEW/$t.md"

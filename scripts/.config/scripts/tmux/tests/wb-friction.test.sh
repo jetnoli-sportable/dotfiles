@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Tests for `wb friction <task> <kind> "<note>"`: one file per note under the
 # dossier's friction/, with the task's stage, the time and the kind.
-# Run: bash scripts/.config/scripts/tmux/tests/wb-friction.test.sh
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -14,7 +13,7 @@ unset TMUX TMUX_PANE CLAUDE_CODE_SESSION_ID
 trap 'rm -rf "${FIX:?}"' EXIT
 
 fail=0
-assert() { # <desc> <regex> <actual>
+assert() {
   if printf '%s' "$3" | grep -qE -- "$2"; then
     echo "ok   - $1"
   else
@@ -24,7 +23,7 @@ assert() { # <desc> <regex> <actual>
     fail=1
   fi
 }
-assert_eq() { # <desc> <expected> <actual>
+assert_eq() {
   if [ "$2" = "$3" ]; then echo "ok   - $1"; else
     echo "FAIL - $1"
     echo "       expected: $2"

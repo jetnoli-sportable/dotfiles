@@ -5,7 +5,6 @@
 # summary/stages.log, and a registered check that fails refuses the move. The
 # release path is covered in wb-continue-hook.test.sh. Also the track= and
 # stage= fields on the restart log's lines for tracked tasks.
-# Run: bash scripts/.config/scripts/tmux/tests/wb-stage-transition.test.sh
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -20,7 +19,7 @@ unset TMUX TMUX_PANE CLAUDE_CODE_SESSION_ID WBC_TRANSCRIPT WB_CONTINUE_TEST
 trap 'rm -rf "${FIX:?}"' EXIT
 
 fail=0
-assert() { # <desc> <regex> <actual>
+assert() {
   if printf '%s' "$3" | grep -qE -- "$2"; then
     echo "ok   - $1"
   else
@@ -30,14 +29,14 @@ assert() { # <desc> <regex> <actual>
     fail=1
   fi
 }
-refute() { # <desc> <regex that must NOT match> <actual>
+refute() {
   if printf '%s' "$3" | grep -qE -- "$2"; then
     echo "FAIL - $1"
     echo "       unexpected match: $2"
     fail=1
   else echo "ok   - $1"; fi
 }
-assert_eq() { # <desc> <expected> <actual>
+assert_eq() {
   if [ "$2" = "$3" ]; then echo "ok   - $1"; else
     echo "FAIL - $1"
     echo "       expected: $2"
@@ -46,7 +45,6 @@ assert_eq() { # <desc> <expected> <actual>
   fi
 }
 
-# A fixture track, never the shipped definitions.
 export WB_TRACKS_DIR="$FIX/tracks"
 mkdir -p "$WB_TRACKS_DIR"
 cat >"$WB_TRACKS_DIR/lane.md" <<'EOF'
@@ -88,7 +86,6 @@ source "$WB"
 # shellcheck disable=SC1091
 source "$SELF_DIR/wb-continue.sh"
 set +e
-# Lane's default gates have their own suites (wb-page-gate, wb-id-chain-gate).
 WB_STAGE_CHECKS=()
 
 WT="$CODE_DIR/proj/.worktrees/x"
@@ -98,7 +95,7 @@ printf 'one\n' >"$WT/a.txt"
 git -C "$WT" add a.txt && git -C "$WT" commit -q -m init
 
 ENTRY=$'### 2026-12-12 10:00 — wb-save\n\n**Done:** x\n\n**Next:** go on'
-mk_task() { # <stem> [<track> [<stage>]]
+mk_task() {
   printf -- '---\nstatus: doing\nrepo: proj\nbranch: x\nworktree: .worktrees/x\ntags: []\ncreated: 2026-12-01\nclosed:\n' >"$TASKS_DIR/$1.md"
   [ -z "${2:-}" ] || printf 'track: %s\nstage: %s\n' "$2" "${3:-}" >>"$TASKS_DIR/$1.md"
   printf -- '---\n# Title\n\n## Plan\n\nplan\n\n## Handoffs\n\n%s\n' "$ENTRY" >>"$TASKS_DIR/$1.md"
@@ -110,9 +107,7 @@ slog_lines() { slog "$1" | grep -c .; }
 
 TS_RE='[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]+[+-][0-9]{4}'
 
-# =============================================================================
 echo "# wb set stage: the stage log"
-# =============================================================================
 mk_task proj--a lane research
 out="$(CLAUDE_CODE_SESSION_ID=sess-a cmd_set proj--a stage plan 2>&1)"
 rc=$?
@@ -133,9 +128,7 @@ mk_task proj--u
 assert_eq "an untracked task's wb set writes no stage log" no \
   "$([ -e "$TASKS_DIR/dossiers/proj--u/summary/stages.log" ] && echo yes || echo no)"
 
-# =============================================================================
 echo "# a registered check that fails refuses the move"
-# =============================================================================
 fail_check() {
   echo "the chain is broken at R4"
   return 1
@@ -155,7 +148,6 @@ assert_eq "  the task lock is released" 0 "$(
   echo $?
 )"
 
-# the check sees the task file, track, from and to
 seen_check() {
   printf '%s|%s|%s|%s\n' "$(basename "$1")" "$2" "$3" "$4" >"$FIX/seen"
   return 0
@@ -165,13 +157,11 @@ WB_STAGE_CHECKS=(seen_check)
 assert_eq "a check is called with the task file, track, from and to" "proj--b.md|lane|research|plan" "$(cat "$FIX/seen")"
 WB_STAGE_CHECKS=()
 
-# =============================================================================
 echo "# arm and pick-up"
-# =============================================================================
 SID_OLD=sess-old-1
 SID_NEW=sess-new-2
 mkdir -p "$XDG_STATE_HOME/wb/continue/hooked" && : >"$XDG_STATE_HOME/wb/continue/hooked/$SID_OLD"
-arm_as_session() { # <stem> <command>
+arm_as_session() {
   (
     export CLAUDE_CODE_SESSION_ID="$SID_OLD"
     printf '%s' "$2" | wbc_arm "$(tf "$1")"
@@ -208,9 +198,7 @@ assert_eq "  the stage stays research" research "$(stage_of proj--d)"
 assert_eq "  no stage-log line" 0 "$(slog_lines proj--d)"
 WB_STAGE_CHECKS=()
 
-# =============================================================================
 echo "# the restart log names the track and stage of tracked tasks"
-# =============================================================================
 LOG="$XDG_STATE_HOME/wb/continue.log"
 assert "a tracked task's line ends in track= and stage=" \
   'stem=proj--d id=proj--d@[0-9a-f]{8} state=ready reason="[^"]*" track=lane stage=research$' "$(grep 'stem=proj--d ' "$LOG" | tail -1)"

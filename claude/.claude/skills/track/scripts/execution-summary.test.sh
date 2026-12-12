@@ -18,8 +18,6 @@ fail() {
   FAIL=1
 }
 
-# fresh <name> [<fixture stem>]: copies a fixture (summary-task by default) to $WORK/<name>;
-# sets TASK, PAGE, DOSSIER and STATE (the wb state dir the page reads, empty unless a test fills it).
 fresh() {
   local stem="${2:-summary-task}"
   cp -R "$SKILL_DIR/fixtures/$stem" "$WORK/$1"
@@ -30,7 +28,6 @@ fresh() {
   CODE="$WORK/$1/code"
 }
 
-# run [<stderr file>]: generates the page; sets RC. The plan resolves under the fixture's code/.
 run() {
   CODE_DIR="$CODE" XDG_STATE_HOME="$STATE" python3 "$TOOL" "$TASK" >/dev/null 2>"${1:-/dev/null}"
   RC=$?
@@ -136,8 +133,6 @@ has "notes carried on the task" "Notes carried on this task" "Docs mention the o
 has "note takes the full first line as its title" "Summary page wants a short headline for each lane run, so the review opens on the point."
 has "note body keeps the rest" "keep it to **one line**"
 
-# Live summary (Lane v2): timeline, waiting on, ID table, friction, R10 items, plan changes,
-# step detail and the R28 outcomes, all on the v2 records the fixture adds beside its v1 lines.
 has "timeline rows with times from the log" 'id="timeline"' \
   '<tr><td><time title="2026-12-01T09:00:00+0200">2026-12-01 09:00</time></td><td><b>intake</b></td><td class="who">start</td><td class="who">lane</td><td><code>1111aaaa</code></td></tr>' \
   '<tr><td><time title="2026-12-02T11:05:00+0200">2026-12-02 11:05</time></td><td><b>plan</b></td><td class="who">from design</td><td class="who">lane</td><td></td></tr>'

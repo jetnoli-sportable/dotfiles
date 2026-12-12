@@ -25,9 +25,6 @@ export GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 g() { git -c core.hooksPath=/dev/null -c commit.gpgsign=false "$@"; }
 
-# A fake wb.sh: `wb review-fresh <dir> <session>` refuses the session named
-# "writer", as the real one does for a session that entered a code-writing
-# stage (tests/wb-review-fresh.test.sh covers that check itself).
 export WB_SH="$ROOT/wb-stub.sh"
 cat >"$WB_SH" <<'SH'
 #!/usr/bin/env bash
@@ -221,7 +218,6 @@ check "args: PR URL after a context line" allow "$(skill_payload $CR $'review th
 check "prose mentioning code review" allow "$(prompt_payload UserPromptSubmit-ce-code-review.json "$r" "please do a ce-code-review later")"
 check "longer command name is not a match" allow "$(prompt_payload UserPromptSubmit-ce-code-review.json "$r" "/ce-code-review-extra")"
 
-# --- fresh-context review (KTD8) -------------------------------------
 r="$(new_repo fresh)"
 commit "$r" src/app.sh "add app"
 commit "$r" src/app.sh "$HC"

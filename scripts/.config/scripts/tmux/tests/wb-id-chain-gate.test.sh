@@ -4,7 +4,6 @@
 # Jet's move off `plan-approved` stamps the plan (id-chain.py --stamp). Also
 # that sourcing wb.sh registers both Lane gates. Built on the track skill's
 # chain-task fixture, copied into a temp store.
-# Run: bash scripts/.config/scripts/tmux/tests/wb-id-chain-gate.test.sh
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -18,7 +17,7 @@ unset TMUX TMUX_PANE CLAUDE_CODE_SESSION_ID
 trap 'rm -rf "${FIX:?}"' EXIT
 
 fail=0
-assert() { # <desc> <regex> <actual>
+assert() {
   if printf '%s' "$3" | grep -qE -- "$2"; then
     echo "ok   - $1"
   else
@@ -28,7 +27,7 @@ assert() { # <desc> <regex> <actual>
     fail=1
   fi
 }
-assert_eq() { # <desc> <expected> <actual>
+assert_eq() {
   if [ "$2" = "$3" ]; then echo "ok   - $1"; else
     echo "FAIL - $1"
     echo "       expected: $2"
@@ -37,7 +36,6 @@ assert_eq() { # <desc> <expected> <actual>
   fi
 }
 
-# Fixture tracks: lane, and the same stages under another name.
 export WB_TRACKS_DIR="$FIX/tracks"
 mkdir -p "$WB_TRACKS_DIR"
 for t in lane stack; do
@@ -52,16 +50,13 @@ source "$SELF_DIR/tests/as-jet.sh"
 # shellcheck disable=SC2034 # read by as_jet
 AS_JET_DIR="$FIX"
 
-# =============================================================================
 echo "# sourcing wb.sh registers both Lane gates"
-# =============================================================================
 assert "the live-page gate is registered" "(^| )wb_stage_check_page( |$)" "${WB_STAGE_CHECKS[*]}"
 assert "the ID-chain gate is registered" "(^| )wb_stage_check_id_chain( |$)" "${WB_STAGE_CHECKS[*]}"
 WB_STAGE_CHECKS=(wb_stage_check_id_chain)
 
 cp -R "$CHAIN/repo" "$CODE_DIR/chain-repo"
 PLAN="$CODE_DIR/chain-repo/docs/plans/2026-12-01-0900-feat-shelf-labels-plan.md"
-# mk_task <stem> <track> <stage> [no-plan]: the chain fixture's task under a new stem.
 mk_task() {
   sed -e "s/^track: .*/track: $2/" -e "s/^stage: .*/stage: $3/" "$CHAIN/chain-task.md" >"$TASKS_DIR/$1.md"
   [ -z "${4:-}" ] || sed -i '/^plan: /d' "$TASKS_DIR/$1.md"
@@ -73,17 +68,13 @@ stage_of() { wb_get_frontmatter "$TASKS_DIR/$1.md" stage; }
 break_chain() { sed -i 's/^- R1\. \(.*\) (DD1)$/- R1. \1/' "$PLAN"; }
 mend_chain() { rm -rf "$CODE_DIR/chain-repo" && cp -R "$CHAIN/repo" "$CODE_DIR/chain-repo"; }
 
-# =============================================================================
 echo "# before plan: no chain to check"
-# =============================================================================
 mk_task proj--a lane research no-plan
 out="$( (move proj--a design) )"
 rc=$?
 assert_eq "Lane research -> design with no plan: passes" 0 "$rc"
 
-# =============================================================================
 echo "# from plan on: a broken chain refuses the move on Lane only"
-# =============================================================================
 break_chain
 mk_task proj--b lane plan
 out="$( (move proj--b plan-approved) )"
@@ -114,9 +105,7 @@ rc=$?
 assert_eq "Lane plan exit with no plan: field: refused" 1 "$rc"
 assert "  saying the chain can't be read" "plan" "$out"
 
-# =============================================================================
 echo "# leaving plan-approved stamps the plan"
-# =============================================================================
 STAMP="$TASKS_DIR/dossiers/proj--e/plan-approved.json"
 assert_eq "no stamp before the approval" no "$([ -f "$STAMP" ] && echo yes || echo no)"
 (as_jet cmd_set proj--e stage build) >/dev/null 2>&1

@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # retro.test.sh — runs retro.py against a task built in a temp dir (stage log,
 # restart log, findings, friction notes) and checks the numbers it reports.
-# Run: bash retro.test.sh
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -15,22 +14,20 @@ fail() {
   echo "FAIL: $1"
   FAIL=1
 }
-has() { # <desc> <regex> <text>
+has() {
   if printf '%s\n' "$3" | grep -qE -- "$2"; then pass "$1"; else
     fail "$1"
     echo "  expected: $2"
     printf '%s\n' "$3" | sed 's/^/  got: /' | head -30
   fi
 }
-hasnt() { # <desc> <regex> <text>
+hasnt() {
   if printf '%s\n' "$3" | grep -qE -- "$2"; then
     fail "$1"
     echo "  unexpected: $2"
   else pass "$1"; fi
 }
 
-# task <name>: a Lane task at $WORK/<name>/tasks/proj--t.md with a stage log of
-# three moves, the second made from Jet's shell, and an XDG state dir.
 task() {
   T="$WORK/$1/tasks/proj--t.md"
   D="$WORK/$1/tasks/dossiers/proj--t"

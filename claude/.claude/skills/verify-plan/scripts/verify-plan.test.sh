@@ -311,11 +311,9 @@ cp -r "$STATE" "$WORK/meh-state"; echo '{"outcome":"meh","rev":"1","updatedAt":"
 build_copy r5; BEFORE="$(sum_of "$WORK/r5/verify.json")"; record "$WORK/r5/verify.json" "$WORK/meh-state"
 if [ "$RC" != 0 ] && [[ "$OUT" == *meh* ]] && [ "$BEFORE" = "$(sum_of "$WORK/r5/verify.json")" ]; then pass "record-run refuses a bad outcome and leaves the source unchanged"; else fail "bad outcome (rc=$RC out=$OUT)"; fi
 
-# render: the plan's Verification section, between markers, from verify.json.
 render() { OUT="$(python3 "$TOOL" render "$1" "$2" 2>&1)"; RC=$?; }
 check_plan() { OUT="$(python3 "$TOOL" check "$1" --plan "$2" 2>&1)"; RC=$?; }
 BEGIN_M='<!-- verify-plan:begin -->'; END_M='<!-- verify-plan:end -->'
-# outside <plan>: everything but the text from the begin marker to the end marker
 outside() { python3 - "$1" <<'PYEOF'
 import re, sys
 t = open(sys.argv[1], encoding="utf-8", newline="").read()
@@ -334,20 +332,16 @@ if [ "$RC" = 0 ] \
   && [ "$(outside "$PLAN" | tr -d '\n')" = "$(tr -d '\n' < "$WORK/rn/plan.orig")" ]; then
   pass "render inserts the section once, before Definition of Done, leaving the rest as it was"; else fail "render insert (rc=$RC out=$OUT)"; fi
 
-# Tests and steps show the requirements they cite.
 if grep -E 'A new hold goes to the back of the queue' "$PLAN" | grep -q 'R1' \
   && grep -E 'Start the app with sample data' "$PLAN" | grep -q 'R1'; then
   pass "render shows the requirement ids each test and step cites"; else fail "render cites R-ids"; fi
 
-# Rendering again with nothing changed leaves the plan byte-identical.
 BEFORE="$(sum_of "$PLAN")"; render "$WORK/rn/verify.json" "$PLAN"
 if [ "$RC" = 0 ] && [ "$BEFORE" = "$(sum_of "$PLAN")" ]; then pass "render twice leaves the plan byte-identical"; else fail "render idempotent (rc=$RC)"; fi
 
-# check --plan passes when the section matches.
 check_plan "$WORK/rn/verify.json" "$PLAN"
 if [ "$RC" = 0 ] && [ -z "$OUT" ]; then pass "check --plan is silent when the section matches"; else fail "check --plan match (rc=$RC out=$OUT)"; fi
 
-# A new test changes only the text between the markers; check --plan flags the stale section first.
 python3 - "$WORK/rn/verify.json" <<'PYEOF'
 import json, sys
 d = json.load(open(sys.argv[1]))
@@ -362,16 +356,13 @@ if [ "$STALE_RC" != 0 ] && [[ "$STALE_OUT" == *"differs"* ]] && [ "$RC" = 0 ] \
   && [ "$(grep -cF "$BEGIN_M" "$PLAN")" = 1 ]; then
   pass "re-render after adding a test changes only the text between the markers"; else fail "re-render (rc=$RC stale=$STALE_RC out=$STALE_OUT)"; fi
 
-# check --plan flags a hand-edited section.
 sed -i 's/Start the app with sample data/Start the app (hand edited)/' "$PLAN"
 check_plan "$WORK/rn/verify.json" "$PLAN"
 if [ "$RC" != 0 ] && [[ "$OUT" == *"differs"* ]]; then pass "check --plan flags a hand-edited section"; else fail "check --plan hand edit (rc=$RC out=$OUT)"; fi
 
-# check --plan flags a plan with no section at all.
 check_plan "$WORK/rn/verify.json" "$WORK/rn/plan.orig"
 if [ "$RC" != 0 ] && [[ "$OUT" == *"no verification section"* ]]; then pass "check --plan flags a plan with no markers"; else fail "check --plan no markers (rc=$RC out=$OUT)"; fi
 
-# No Definition of Done: the section goes at the end, the rest untouched.
 printf '# Plan\n\nJust text, no done heading.\n' > "$WORK/rn/nodod.md"; cp "$WORK/rn/nodod.md" "$WORK/rn/nodod.orig"
 render "$FIXTURE" "$WORK/rn/nodod.md"
 if [ "$RC" = 0 ] && [ "$(tail -n 1 "$WORK/rn/nodod.md")" = "$END_M" ] \
@@ -379,13 +370,10 @@ if [ "$RC" = 0 ] && [ "$(tail -n 1 "$WORK/rn/nodod.md")" = "$END_M" ] \
   && [ "$(outside "$WORK/rn/nodod.md" | tr -d '\n')" = "$(tr -d '\n' < "$WORK/rn/nodod.orig")" ]; then
   pass "render appends the section at the end when there is no Definition of Done"; else fail "render append (rc=$RC out=$OUT)"; fi
 
-# An invalid verify.json is not rendered, and the plan is untouched.
 mutate badrender 's["tests"][0]["requirements"].append("R99")'
 BEFORE="$(sum_of "$WORK/rn/nodod.orig")"; render "$WORK/badrender.json" "$WORK/rn/nodod.orig"
 if [ "$RC" != 0 ] && [[ "$OUT" == *R99* ]] && [ "$BEFORE" = "$(sum_of "$WORK/rn/nodod.orig")" ]; then pass "render refuses an invalid document and leaves the plan alone"; else fail "render invalid (rc=$RC out=$OUT)"; fi
 
-# ---- step recorder: step-start / step-finish / step-handover against a Lane task's live page ----
-# The page is the task's execution summary; the gate is `wb summary-check`.
 REPO_ROOT="$(cd "$SKILL_DIR/../../../.." && pwd)"
 SUMMARY_TOOL="$REPO_ROOT/claude/.claude/skills/track/scripts/execution-summary.py"
 WB_SH="$REPO_ROOT/scripts/.config/scripts/tmux/wb.sh"
@@ -397,7 +385,6 @@ printf -- '---\nstatus: doing\nrepo: proj\nbranch: x\nworktree: .worktrees/x\nta
 VJ="$TASKS_DIR/dossiers/$STEM/verify/verify.json"
 cp "$FIXTURE" "$VJ"
 PAGE="$TASKS_DIR/dossiers/$STEM/execution-summary.html"
-# wbx <args>: wb.sh in the fixture's world; page(): rebuild the execution summary.
 wbx() { HOME="$SW/home" XDG_STATE_HOME="$SW/state" CODE_DIR="$SW/code" bash "$WB_SH" "$@" 2>&1; }
 page() { HOME="$SW/home" XDG_STATE_HOME="$SW/state" CODE_DIR="$SW/code" python3 "$SUMMARY_TOOL" "$TASKS_DIR/$STEM.md" >/dev/null 2>&1; }
 publish() { wbx summary-published "$STEM" "https://example.invalid/p" "slug" >/dev/null; }
@@ -430,7 +417,6 @@ runs step-finish "$VJ" S2 --outcome failed --output-file "$WORK/s1.out"
 [ "$RC" = 0 ] && [[ "$(step_json S2)" == *failed* ]] && pass "step-finish records a failure" || fail "step-finish failed (rc=$RC out=$OUT)"
 publish
 
-# S3 is cloud-read: never started, only handed over, with a command card and no output.
 runs step-start "$VJ" S3
 if [ "$RC" != 0 ] && [[ "$OUT" == *step-handover* ]] && [ "$(step_json S3)" = "{}" ]; then pass "step-start refuses a cloud step and points to step-handover"; else fail "start cloud (rc=$RC out=$OUT)"; fi
 runs step-handover "$VJ" S3

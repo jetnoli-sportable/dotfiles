@@ -558,9 +558,6 @@ RUN="$XDG_STATE_HOME/wb/continue/run"
 has_run() { [ -e "$RUN/$STEM" ] && echo yes || echo no; }
 # pickup_out — the first fresh Claude's pick-up output, once it has printed its last line
 pickup_out() { local _; for _ in $(seq 50); do /usr/bin/grep -q "^Picked up the save" "$FIX/claude-pickup-1.out" 2>/dev/null && break; sleep 0.1; done; cat "$FIX/claude-pickup-1.out" 2>/dev/null; }
-# Tracked cases run on "stack", a fixture copy of Lane v1
-# (tests/fixtures/tracks/stack.md), beside the shipped lane and fix: Lane's
-# gates (the live page, the ID chain) key on the name lane.
 TRACKS="$FIX/tracks-v1"
 mkdir -p "$TRACKS"
 cp "$SELF_DIR/tests/fixtures/tracks/stack.md" "$SELF_DIR/../../../../claude/.claude/skills/track/tracks/"{lane,fix}.md "$TRACKS/"
@@ -741,9 +738,6 @@ assert_eq "  Jet's release of it moves the stage to build" build "$(wb_get_front
 assert_eq "  and opens the run, so the chain cap stops applying" yes "$(has_run)"
 end_case
 
-# Lane v2's design stop (R4, R36), on the shipped definition: the design session
-# arms /track plan, which waits for Jet; his release opens the leg into plan.
-# The live-page gate needs a recorded publish first.
 new_case
 track_case design lane
 (cmd_summary_published "$STEM" "https://claude.ai/artifact/abc" abc-slug) >/dev/null 2>&1

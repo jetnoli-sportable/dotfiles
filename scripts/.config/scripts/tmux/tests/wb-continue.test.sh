@@ -282,9 +282,6 @@ no_transcript
 rm -f "$BORN"
 assert_eq "not restart-born: depth 0, review -> armed" "armed 0" "$(lane proj--l1 '/ce-code-review') $(wbc_get proj--l1 chain_depth)"
 
-# Tracked cases run on "stack", a fixture copy of Lane v1
-# (tests/fixtures/tracks/stack.md): the shipped Lane changes as data, and its
-# gates (the live page, the ID chain) key on the name lane.
 V1_TRACKS="$FIX/v1-tracks"
 mkdir -p "$V1_TRACKS"
 cp "$SELF_DIR/tests/fixtures/tracks/stack.md" "$SELF_DIR/../../../../claude/.claude/skills/track/tracks/fix.md" "$V1_TRACKS/"
@@ -344,8 +341,6 @@ assert_eq "a stack task at depth 3 is capped too (an open run lifts it)" ready "
 wbc_drop "$(tf proj--k6)" >/dev/null 2>&1
 assert_eq "a capped request that is dropped leaves stage unchanged" build "$(stage_of proj--k6)"
 rm -f "$BORN"
-# Fix's front (R5, AE2): intake and design-plan share the first session, so the
-# chain reaches review at depth 3 without waiting.
 mk_tracked proj--fx fix intake
 (CLAUDE_CODE_SESSION_ID="$SID_OLD" cmd_set proj--fx stage design-plan) >/dev/null 2>&1
 assert_eq "fix intake -> design-plan in the same session" design-plan "$(stage_of proj--fx)"
@@ -1110,7 +1105,6 @@ assert "unreadable definition: still ends on the Picked up line" '^Picked up the
 export WB_TRACKS_DIR="$V1_TRACKS"
 
 echo "# opening a run, the cap and the brake"
-# The stack fixture (Lane v1: cap none, plan-approved and jet-review stop) and the shipped fix (cap default).
 git -C "$WT" checkout -q -- . 2>/dev/null; rm -f "$WT/untracked.txt"
 RUN="$XDG_STATE_HOME/wb/continue/run"
 has_run() { [ -e "$RUN/$1" ] && echo yes || echo no; }
@@ -1120,7 +1114,6 @@ typed_arm() { # <stem> <typed args> — Jet types /wb-continue <args> in SID_OLD
   { tr_assistant claude-opus-5-5; tr_user human "$(typed_prompt "$2")"; } > "$T"; use_transcript
   lane "$1" 'ignored' >/dev/null; no_transcript
 }
-# open_at <stem> <stage> — a stack task whose run Jet opened at plan-approved, now at <stage>
 open_at() {
   mk_tracked "$1" stack plan-approved
   typed_arm "$1" '/ce-work docs/plans/x-plan.md'

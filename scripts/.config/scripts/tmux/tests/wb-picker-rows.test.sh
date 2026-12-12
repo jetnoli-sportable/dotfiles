@@ -356,9 +356,8 @@ if command -v zsh >/dev/null 2>&1; then
   assert "preview under zsh (fzf runs \$SHELL): live row" '^CARD %5$' "$(preview %5 "$PV/x.md" zsh)"
   assert "preview under zsh: dormant fallback" '^TASK-FILE-BODY$' "$(preview '' "$PV/silent-task.md" zsh)"
 fi
-# --- the track line (R33): track, stage, what it waits on, the summary link --
 TL_STATE="$PV/state"
-mk_tl() { # <stem> <track> <stage>
+mk_tl() {
   printf -- '---\nstatus: doing\ntrack: %s\nstage: %s\n---\n# %s\n' "$2" "$3" "$1" > "$FIXTURE_TASKS/$1.md"
 }
 mk_tl proj--tl-lane lane build

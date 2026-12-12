@@ -4,7 +4,6 @@
 # line showing that session entering a code-writing stage, and `wb reviewed`
 # refuses to stamp on the same condition. The hooks that call it are covered
 # in haircut-gate-hook.test.sh and review-stamp-hook.test.sh.
-# Run: bash scripts/.config/scripts/tmux/tests/wb-review-fresh.test.sh
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -19,7 +18,7 @@ unset TMUX TMUX_PANE CLAUDE_CODE_SESSION_ID
 trap 'rm -rf "${FIX:?}"' EXIT
 
 fail=0
-assert() { # <desc> <regex> <actual>
+assert() {
   if printf '%s' "$3" | grep -qE -- "$2"; then
     echo "ok   - $1"
   else
@@ -29,7 +28,7 @@ assert() { # <desc> <regex> <actual>
     fail=1
   fi
 }
-assert_eq() { # <desc> <expected> <actual>
+assert_eq() {
   if [ "$2" = "$3" ]; then echo "ok   - $1"; else
     echo "FAIL - $1"
     echo "       expected: $2"
@@ -38,30 +37,28 @@ assert_eq() { # <desc> <expected> <actual>
   fi
 }
 
-mk_wt() { # <name>: a git worktree dir at $CODE_DIR/proj/.worktrees/<name>
+mk_wt() {
   local d="$CODE_DIR/proj/.worktrees/$1"
   mkdir -p "$d"
   git -C "$d" init -q 2>/dev/null
   git -C "$d" commit -q --allow-empty -m init
   mkdir -p "$d/sub"
 }
-mk_task() { # <stem> <worktree-name> [<track> <stage>]
+mk_task() {
   printf -- '---\nstatus: doing\nrepo: proj\nbranch: %s\nworktree: .worktrees/%s\ntags: []\ncreated: 2026-12-01\nclosed:\n' "$2" "$2" >"$TASKS_DIR/$1.md"
   [ -z "${3:-}" ] || printf 'track: %s\nstage: %s\n' "$3" "$4" >>"$TASKS_DIR/$1.md"
   printf -- '---\n# Title\n\n## Plan\n\nplan\n' >>"$TASKS_DIR/$1.md"
 }
-log_move() { # <stem> <track> <from> <to> <session>
+log_move() {
   mkdir -p "$TASKS_DIR/dossiers/$1/summary"
   printf '2026-12-12T10:00:00+0000\t%s\t%s\t%s\t%s\n' "$2" "$3" "$4" "$5" >>"$TASKS_DIR/dossiers/$1/summary/stages.log"
 }
-fresh() { # <dir> <session>: sets OUT and RC
+fresh() {
   OUT="$(bash "$WB" review-fresh "$1" "$2" 2>&1)"
   RC=$?
 }
 
-# =============================================================================
 echo "# wb review-fresh"
-# =============================================================================
 mk_wt a
 mk_task proj--a a lane review
 log_move proj--a lane plan-approved build sess-build
@@ -116,10 +113,8 @@ assert_eq "a worktree no task owns passes" 0 "$RC"
 fresh "$FIX" sess-build
 assert_eq "a directory outside any repo passes" 0 "$RC"
 
-# =============================================================================
 echo "# wb reviewed"
-# =============================================================================
-reviewed() { # <session-id>: sets OUT and RC; stamps proj--a
+reviewed() {
   OUT="$(
     # shellcheck disable=SC1090
     source "$WB"

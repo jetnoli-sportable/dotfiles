@@ -76,7 +76,6 @@ assert_eq "fix design-plan has no command (runs in the intake session)" "" "$(wb
 assert_eq "lane build commands" "/ce-work /track" "$(wb_track_stage_commands lane build | tr '\n' ' ' | sed 's/ $//')"
 assert_eq "lane haircut commands" "/haircut" "$(wb_track_stage_commands lane haircut)"
 assert_eq "lane review restarts into fix" "/track" "$(wb_track_stage_commands lane fix)"
-# R6: fix, cut-stack and summary share one session; research shares intake's.
 for s in research cut-stack summary; do
   out="$(wb_track_stage_commands lane "$s")"; rc=$?
   assert_eq "lane $s: exit 0, no command (runs in the session before it)" "0 " "$rc $out"

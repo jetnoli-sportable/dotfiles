@@ -43,7 +43,6 @@ for f in items verdicts triage; do
 done
 assert "items fixture count is the real item count" "^ok: $(jq '.items|length' "$FIXD/items.json") items\$" "$(check "$FIXD/items.json")"
 
-# Rounds and answer kinds.
 out="$(check "$FIXD/rounds.json")"; rc=$?
 assert_eq "fixture rounds: exit 0" 0 "$rc"
 assert "fixture rounds: prints ok with a count" '^ok: 4 items$' "$out"

@@ -283,7 +283,6 @@ check "failing wb.sh: message says so, hook exits 0" 1 "failed"
 WB_FAIL="no task file for sess" run_hook "$(stop_payload "$ROOT/t12.jsonl")"
 check "failed stamp is reported once: next Stop makes no call, no output" 0
 
-# --- fresh-context review (KTD8) -------------------------------------------
 newid
 id="$NID"
 mkrun "$id" feat-x

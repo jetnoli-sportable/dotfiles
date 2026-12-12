@@ -61,7 +61,6 @@ make_fakeclaude "$FIXTURE/bin"
 # shellcheck disable=SC1090
 source "$WB"
 set +e   # wb.sh sets -e; this suite intentionally captures non-zero exits
-# Lane's default gates have their own suites (wb-page-gate, wb-id-chain-gate).
 WB_STAGE_CHECKS=()
 
 mk_task() { # <file> <branch> [extra frontmatter lines...]
@@ -805,10 +804,9 @@ assert "path: still listed in the store rows" "proj--set-path.md" "$(_wb_store_r
 unset WB_TRACKS_DIR
 
 
-# --- track switch keeps a matching stage (U2, KTD9) --
 TRACKS_V2="$FIXTURE/tracks-v2"
 mkdir -p "$TRACKS_V2"
-mk_track_def() { # <name> <stage lines...>
+mk_track_def() {
   local n="$1"; shift
   { printf '# %s\n\n## Settings\n\ncap: none\n\n## Stages\n\n' "$n"; printf -- '- %s\n' "$@"
     printf '\n## Permissions\n\n- x\n\n## Stop conditions\n\n- x\n\n## Turn endings\n\n- x\n\n## Stage notes\n\n### intake\n\nx\n'; } > "$TRACKS_V2/$n.md"

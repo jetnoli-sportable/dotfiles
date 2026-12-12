@@ -257,8 +257,6 @@ const DC = (() => {
     };
   }
 
-  // Settled rounds, oldest first, shown open above the questions; decided
-  // entries with no round stay in the closed panel. current is the open round.
   function rounds(spec) {
     const map = new Map();
     const closed = [];
@@ -271,7 +269,6 @@ const DC = (() => {
     return { groups, closed, current: groups.length ? groups[groups.length - 1].round + 1 : null };
   }
 
-  // The lines of a previous-round callout, page-wide or on one item.
   function priorLines(p) {
     if (!p || !(p.note || p.reply)) return [];
     return [p.round ? "Previous round (" + p.round + ")" : "Previous round"]

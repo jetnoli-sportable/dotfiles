@@ -33,8 +33,6 @@ from collections import Counter
 import sys
 import xml.etree.ElementTree as ET
 
-# Findings outcomes in page order, with their heading and chip state. The R10 outcomes
-# (flagged-*) carry the alternative they rejected and get their own blocks instead.
 OUTCOME_GROUPS = (("fixed", "Fixed", "ok"), ("fixed-now", "Fixed now", "ok"), ("hardened", "Hardened", "ok"),
                   ("follow-up", "Follow-ups filed", "warn"), ("parked", "Parked", "warn"),
                   ("known-gap", "Known gaps", "warn"))

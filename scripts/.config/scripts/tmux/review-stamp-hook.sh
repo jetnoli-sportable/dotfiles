@@ -70,8 +70,6 @@ while IFS=$'\t' read -r line folder; do
 done <<<"$found"
 [ "${#eligible[@]}" -gt 0 ] || exit 0
 
-# wb reviewed refuses a review from a session that wrote the task's code; it
-# is told the reviewing session's id, not whatever this process inherited.
 wb="${WB_SH:-$HOME/.config/scripts/tmux/wb.sh}"
 sid="$(jq -r '.session_id // empty' <<<"$payload")"
 if err="$(CLAUDE_CODE_SESSION_ID="$sid" "$wb" reviewed "$session" 2>&1 >/dev/null)"; then

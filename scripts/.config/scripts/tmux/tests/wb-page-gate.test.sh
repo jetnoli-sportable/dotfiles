@@ -5,7 +5,6 @@
 # while the page rebuilt from the records differs from the last recorded
 # publish. The check is registered by hand here; wb.sh switches it on for
 # Lane.
-# Run: bash scripts/.config/scripts/tmux/tests/wb-page-gate.test.sh
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -18,7 +17,7 @@ unset TMUX TMUX_PANE CLAUDE_CODE_SESSION_ID
 trap 'rm -rf "${FIX:?}"' EXIT
 
 fail=0
-assert() { # <desc> <regex> <actual>
+assert() {
   if printf '%s' "$3" | grep -qE -- "$2"; then
     echo "ok   - $1"
   else
@@ -28,7 +27,7 @@ assert() { # <desc> <regex> <actual>
     fail=1
   fi
 }
-assert_eq() { # <desc> <expected> <actual>
+assert_eq() {
   if [ "$2" = "$3" ]; then echo "ok   - $1"; else
     echo "FAIL - $1"
     echo "       expected: $2"
@@ -48,16 +47,14 @@ source "$WB"
 set +e
 WB_STAGE_CHECKS=(wb_stage_check_page)
 
-mk_task() { # <stem> <track> <stage>
+mk_task() {
   printf -- '---\nstatus: doing\nrepo: proj\nbranch: x\nworktree: .worktrees/x\ntags: []\ncreated: 2026-12-01\nclosed:\ntrack: %s\nstage: %s\n---\n# Title\n\n## Plan\n\nplan\n\n## Built\n\n' "$2" "$3" >"$TASKS_DIR/$1.md"
 }
 D() { printf '%s/dossiers/%s' "$TASKS_DIR" "$1"; }
 move() { cmd_set "$1" stage "$2" 2>&1; }
 publish() { (cmd_summary_published "$1" "https://claude.ai/artifact/abc" "abc-slug") 2>&1; }
-# the gate's hash: the page without its <!-- wb:volatile --> span
 page_hash() { sed 's/<!-- wb:volatile -->.*<!-- \/wb:volatile -->//' "$(D "$1")/execution-summary.html" | sha256sum | cut -d' ' -f1; }
 
-# =============================================================================
 mk_task proj--a lane intake
 out="$( (move proj--a plan) )"
 rc=$?
