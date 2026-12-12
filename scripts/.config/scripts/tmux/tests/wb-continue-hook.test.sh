@@ -25,6 +25,7 @@ export WB_CONTINUE_SESSIONS_DIR="$FIX/sessions" LANG=C.UTF-8 LC_ALL=C.UTF-8
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 mkdir -p "$HOME" "$XDG_STATE_HOME/wb" "$CODE_DIR" "$TASKS_DIR" "$FIX/bin" "$WB_CONTINUE_SESSIONS_DIR"
+OUTER_SID="${CLAUDE_CODE_SESSION_ID:-}"
 unset TMUX TMUX_PANE CLAUDE_CODE_SESSION_ID CLAUDE_CODE_ENTRYPOINT CLAUDE_CODE_SESSION_ATTENDED WBC_TRANSCRIPT WB_CONTINUE_TEST
 
 TMUX_LOG="$FIX/tmux.log"
@@ -43,6 +44,7 @@ if [ "\$1" = capture-pane ] && [ -f "$FIX/capture-pending-after" ]; then
   n=\$(( \$(cat "$FIX/capture-count" 2>/dev/null || echo 0) + 1 )); echo \$n > "$FIX/capture-count"
   if [ \$n -ge "\$(cat "$FIX/capture-pending-after")" ]; then printf '\xe2\x9d\xaf\xc2\xa0typed text\n'; exit 0; fi
 fi
+[ "\$1" = run-shell ] && [ -f "$FIX/fail-run-shell" ] && exit 1
 exec "$REAL_TMUX" -u -L "$SOCK" -f /dev/null "\$@"
 EOF2
 chmod +x "$FIX/bin/tmux"
@@ -115,6 +117,12 @@ assert_eq() { # <desc> <expected> <actual>
     fail=1
   fi
 }
+
+# shellcheck disable=SC1091
+source "$SELF_DIR/tests/as-jet.sh"
+# shellcheck disable=SC2034 # read by as_jet
+AS_JET_DIR="$FIX"
+make_fakeclaude "$FIX/bin"
 
 # shellcheck disable=SC1090
 source "$WB"
@@ -340,9 +348,9 @@ assert_eq "one fresh claude started" 1 "$(cat "$FIX/claude-count" 2>/dev/null)"
 NEW="$(sed -n 2p "$FIX/claude-argv-1")"
 assert "argv: --session-id <uuid>" '^[0-9a-f-]{36}$' "$NEW"
 assert_eq "argv names the model, effort, permission mode and the pick-up prompt" \
-  "--session-id $NEW --model claude-opus-5-5 --effort medium --permission-mode acceptEdits /wb-continue-pickup $ID" \
+  "--session-id $NEW --model claude-opus-5-5 --effort medium --permission-mode acceptEdits --disallowedTools mcp__claude-artifacts Workflow ScheduleWakeup -- /wb-continue-pickup $ID" \
   "$(tr '\n' ' ' <"$FIX/claude-argv-1" | sed 's/ $//')"
-assert "the typed line carries the request id" "claude --session-id $NEW --model claude-opus-5-5 --effort medium --permission-mode acceptEdits \"/wb-continue-pickup $ID\"" \
+assert "the typed line carries the request id" "ENABLE_CLAUDEAI_MCP_SERVERS=false claude --session-id $NEW --model claude-opus-5-5 --effort medium --permission-mode acceptEdits --disallowedTools mcp__claude-artifacts Workflow ScheduleWakeup -- \"/wb-continue-pickup $ID\"" \
   "$(tlog | /usr/bin/grep '^send-keys -t .* -l ')"
 refute "the saving session's words never reach a command line" 'pwned|ce-code-review' "$(tlog | /usr/bin/grep -E 'run-shell|send-keys')"
 assert_eq "injected instruction text ran nothing" "none" "$([ -e "$FIX/pwned" ] || [ -e "$FIX/pwned2" ] && echo ran || echo none)"
@@ -611,7 +619,7 @@ new_case
 track_case plan-approved
 stage_req
 echo pickup >"$FIX/claude-mode"
-wbc_release "$(tf "$STEM")" >/dev/null 2>&1
+as_jet wbc_release "$(tf "$STEM")" >/dev/null 2>&1
 wait_gone "$STEM" 15
 assert_eq "a release of a ready request at plan-approved restarts it" 0 "$?"
 assert_eq "  and opens no run" no "$(has_run)"
@@ -626,7 +634,7 @@ ENTRY_BODY="$SAVED_BODY"
 track_case plan-approved
 stage_req
 echo pickup >"$FIX/claude-mode"
-wbc_release "$(tf "$STEM")" >/dev/null 2>&1
+as_jet wbc_release "$(tf "$STEM")" >/dev/null 2>&1
 wait_gone "$STEM" 15
 assert_eq "Jet's release of a plain save at plan-approved restarts it" 0 "$?"
 assert_eq "  and moves the stage on to build" build "$(wb_get_frontmatter "$(tf "$STEM")" stage)"
@@ -648,12 +656,77 @@ cat >"$FIX/fail-check.sh" <<'EOF2'
 fail_check() { echo "the page has an unpublished change"; return 1; }
 WB_STAGE_CHECKS=(fail_check)
 EOF2
-out="$(BASH_ENV="$FIX/fail-check.sh" wbc_release "$(tf "$STEM")" 2>&1)"
+out="$(BASH_ENV="$FIX/fail-check.sh" as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 assert "a failing check refuses Jet's release, naming its reason" "^$STEM: refused: the move to build is refused: the page has an unpublished change$" "$out"
 assert_eq "  the stage is unchanged" plan-approved "$(wb_get_frontmatter "$(tf "$STEM")" stage)"
 assert_eq "  the request stays ready, to release again once fixed" ready "$(state_of "$STEM")"
 assert "  logged as release-refused" "event=release-refused stem=$STEM .*the page has an unpublished change" "$(log_text)"
 assert_eq "  no stage-log line" no "$([ -e "$TASKS_DIR/dossiers/$STEM/summary/stages.log" ] && echo yes || echo no)"
+end_case
+
+# WB_TRACKS_DIR replaces the default lookup, so lane is copied beside capped;
+# the helper and the pick-up run from the tmux server, so it needs it too.
+CAPPED_TRACKS="$FIX/tracks-capped"
+mkdir -p "$CAPPED_TRACKS"
+cp "$(wb_track_file lane)" "$CAPPED_TRACKS/lane.md"
+printf '# capped\n\n## Settings\n\ncap: default\n\n## Stages\n\n- approve | stop\n- build | auto | /ce-work, /track\n- done | stop\n\n## Permissions\n\n- x\n\n## Stop conditions\n\n- x\n\n## Turn endings\n\n- x\n\n## Stage notes\n\n### build\n\nx\n' >"$CAPPED_TRACKS/capped.md"
+
+SAVED_BODY="$ENTRY_BODY"
+ENTRY_BODY=$'\n**Done:** planned it\n\n**Next:** build the plan'
+new_case
+ENTRY_BODY="$SAVED_BODY"
+export WB_TRACKS_DIR="$CAPPED_TRACKS"
+tm set-environment -g WB_TRACKS_DIR "$CAPPED_TRACKS"
+wb_set_frontmatter "$(tf "$STEM")" track capped; wb_set_frontmatter "$(tf "$STEM")" stage approve
+stage_req
+echo pickup >"$FIX/claude-mode"
+as_jet wbc_release "$(tf "$STEM")" >/dev/null 2>&1
+wait_gone "$STEM" 15
+assert_eq "R6: Jet's release at a stop stage of a capped track restarts it" 0 "$?"
+assert_eq "  and moves the stage on to build" build "$(wb_get_frontmatter "$(tf "$STEM")" stage)"
+assert_eq "  but opens no run: the track keeps its chain cap" no "$(has_run)"
+export WB_TRACKS_DIR="$TRACKS"
+tm set-environment -g WB_TRACKS_DIR "$TRACKS"
+end_case
+
+SAVED_BODY="$ENTRY_BODY"
+ENTRY_BODY=$'\n**Done:** planned it\n\n**Next:** build the plan'
+new_case
+ENTRY_BODY="$SAVED_BODY"
+track_case plan-approved
+stage_req
+echo pickup >"$FIX/claude-mode"
+as_jet wbc_release "$(tf "$STEM")" >/dev/null 2>&1
+wait_gone "$STEM" 15
+assert_eq "R7: Jet's release at plan-approved opens the run" "yes build" "$(has_run) $(wb_get_frontmatter "$(tf "$STEM")" stage)"
+SID="$(awk 'p { print; exit } $0 == "--session-id" { p = 1 }' "$FIX/claude-argv-1")"
+echo exit >"$FIX/claude-mode"
+mkdir -p "$XDG_STATE_HOME/wb/continue/born"; echo 3 >"$XDG_STATE_HOME/wb/continue/born/$SID"
+sed -i "/^## Handoffs\$/a ### $(date '+%Y-%m-%d %H:%M') — wb-save\\n\\n**Done:** built it\\n\\n**Next:** review it\\n" "$(tf "$STEM")"
+arm_req "/ce-work docs/p.md"
+assert_eq "  a session-written arm at depth 3 arms" "armed 3" "$(state_of "$STEM") $(wbc_get "$STEM" chain_depth)"
+stop_clean
+wait_log "event=hook-claim"
+assert "  and the Stop hook claims it: the cap of 3 doesn't stop it" "event=hook-claim stem=$STEM" "$(log_text)"
+refute "  no cap reason" "reached its cap" "$(state_of "$STEM") $(reason_of "$STEM")"
+end_case
+
+SAVED_BODY="$ENTRY_BODY"
+ENTRY_BODY=$'\n**Done:** planned it\n\n**Next:** build the plan'
+new_case
+ENTRY_BODY="$SAVED_BODY"
+track_case plan-approved
+stage_req
+touch "$FIX/fail-run-shell"
+out="$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
+rm -f "$FIX/fail-run-shell"
+assert "R8: when tmux can't start the helper, the release says so" "tmux could not start the helper" "$out"
+assert "  the request is back in ready, saying why" "^ready tmux could not start the helper" "$(state_of "$STEM") $(reason_of "$STEM")"
+assert_eq "  the stage stays plan-approved" plan-approved "$(wb_get_frontmatter "$(tf "$STEM")" stage)"
+assert_eq "  the run Jet's release opened stays open" yes "$(has_run)"
+arm_req "/ce-work docs/p.md"
+snap_req
+assert "  a session-written arm at plan-approved is still refused as a stop stage" '^ready .*stopping stage' "$(state_of "$STEM") $(reason_of "$STEM")"
 end_case
 
 new_case
@@ -662,7 +735,7 @@ arm_req "/ce-work docs/p.md"
 snap_req
 assert "a session arm at plan-approved waits for Jet" '^ready .*stopping stage' "$(state_of "$STEM") $(reason_of "$STEM")"
 echo pickup >"$FIX/claude-mode"
-wbc_release "$(tf "$STEM")" >/dev/null 2>&1
+as_jet wbc_release "$(tf "$STEM")" >/dev/null 2>&1
 wait_gone "$STEM" 15
 assert_eq "  Jet's release of it moves the stage to build" build "$(wb_get_frontmatter "$(tf "$STEM")" stage)"
 assert_eq "  and opens the run, so the chain cap stops applying" yes "$(has_run)"
@@ -678,7 +751,7 @@ arm_req "/track plan"
 snap_req
 assert "a session arm at Lane's design waits for Jet" '^ready .*stopping stage' "$(state_of "$STEM") $(reason_of "$STEM")"
 echo pickup >"$FIX/claude-mode"
-wbc_release "$(tf "$STEM")" >/dev/null 2>&1
+as_jet wbc_release "$(tf "$STEM")" >/dev/null 2>&1
 wait_gone "$STEM" 15
 assert_eq "  Jet's release of it moves the stage to plan" plan "$(wb_get_frontmatter "$(tf "$STEM")" stage)"
 assert_eq "  and opens the leg" yes "$(has_run)"
@@ -688,7 +761,7 @@ new_case
 track_case design lane
 arm_req "/track plan"
 snap_req
-out="$(wbc_release "$(tf "$STEM")" 2>&1)"
+out="$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 assert "with no recorded publish, the page gate refuses the release" "refused: the move to plan is refused: publish the execution summary first" "$out"
 assert_eq "  the stage stays design" design "$(wb_get_frontmatter "$(tf "$STEM")" stage)"
 end_case
@@ -713,7 +786,23 @@ new_case
 track_case plan-approved
 arm_req "/ce-work docs/p.md"
 snap_req
-out="$(wbc_release --all 2>&1)"
+echo pickup >"$FIX/claude-mode"
+WB_CLAUDE_COMM=fakeclaude as_jet fakeclaude bash "$WB" continue release "$(tf "$STEM")" >/dev/null 2>&1
+wait_gone "$STEM" 15
+assert_eq "a release with no session id from beneath a Claude process restarts it" 0 "$?"
+assert_eq "  and the stage stays plan-approved" plan-approved "$(wb_get_frontmatter "$(tf "$STEM")" stage)"
+assert_eq "  and opens no run" no "$(has_run)"
+out="$(pickup_out)"
+assert "  the pick-up ran" "^Picked up the save" "$out"
+refute "  and the pick-up claims no move" "on Jet's release" "$out"
+refute "  nor that Jet released the restart" "Jet released the restart" "$out"
+end_case
+
+new_case
+track_case plan-approved
+arm_req "/ce-work docs/p.md"
+snap_req
+out="$(as_jet wbc_release --all 2>&1)"
 refute "release --all skips a request at a stopping stage" "$STEM" "$out"
 assert_eq "  and leaves it ready" ready "$(state_of "$STEM")"
 end_case
@@ -735,7 +824,7 @@ arm_req "/ce-work docs/p.md"
 snap_req
 assert_eq "a session /ce-work at build: armed, target build" "armed build" "$(state_of "$STEM") $(wbc_get "$STEM" stage)"
 echo pickup >"$FIX/claude-mode"
-wbc_release "$(tf "$STEM")" >/dev/null 2>&1
+as_jet wbc_release "$(tf "$STEM")" >/dev/null 2>&1
 wait_gone "$STEM" 15
 assert_eq "  released by Jet: the stage stays build" build "$(wb_get_frontmatter "$(tf "$STEM")" stage)"
 out="$(pickup_out)"
@@ -947,6 +1036,23 @@ assert_eq "clear in another pane: the request stays" armed "$(state_of "$STEM")"
 end_case
 
 # =============================================================================
+echo "# wb_under_claude: who counts as a Claude ancestor"
+as_jet wb_under_claude
+assert_eq "wb_under_claude from a detached shell: no" 1 "$?"
+WB_CLAUDE_COMM=fakeclaude as_jet fakeclaude bash -c 'source "$1"; wb_under_claude' _ "$WB"
+assert_eq "wb_under_claude beneath a process WB_CLAUDE_COMM names: yes" 0 "$?"
+if [ -n "$OUTER_SID" ]; then
+  if WB_CLAUDE_COMM=nosuchcomm wb_under_claude; then
+    echo "ok   - WB_CLAUDE_COMM can't switch off the claude match (this suite runs beneath Claude)"
+  else
+    echo "FAIL - inside a Claude session but no ancestor is named claude; Claude's process name drifted?"
+    p=$BASHPID; while [ "$p" -gt 1 ]; do st="$(cat "/proc/$p/stat")"; st="${st##*) }"; read -r _ p _ <<<"$st"; printf '       ancestor %s: %s\n' "$p" "$(cat "/proc/$p/comm" 2>/dev/null)"; done
+    fail=1
+  fi
+else
+  echo "skip - claude-match check: not running inside a Claude session"
+fi
+
 echo "# U5: release (wb continue release): AE5, the checks, --all, --pane, double press"
 # =============================================================================
 # AE5: a staged plain save is released by Jet; shadow mode (no continue-live
@@ -958,7 +1064,7 @@ stage_req
 ID="$(wbc_get "$STEM" id)"
 assert_eq "staged save is ready" ready "$(state_of "$STEM")"
 echo pickup >"$FIX/claude-mode"
-out="$(wbc_release "$(tf "$STEM")" 2>&1)"
+out="$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 assert_eq "release exit status" 0 "$?"
 assert "release prints one line: released" "^$STEM: released$" "$out"
 assert "the call returned with the request claimed or restarting (detached)" '^(claimed|restarting)$' "$(state_of "$STEM")"
@@ -978,7 +1084,7 @@ end_case
 new_case
 stage_req
 tm set -p -t "$PANE" @claude_working 1
-out="$(wbc_release "$(tf "$STEM")" 2>&1)"
+out="$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 assert_eq "turn in progress: exit status 1" 1 "$?"
 assert "turn in progress: reason shown" "$STEM: not released: a turn is in progress" "$out"
 assert_eq "turn in progress: the request stays ready" ready "$(state_of "$STEM")"
@@ -988,7 +1094,7 @@ assert "log: release-wait line" "event=release-wait stem=$STEM .*a turn is in pr
 # a drift refusal does mark the pane, and the next save clears it
 tm set -p -t "$PANE" @claude_working ""
 printf '\n### 2026-11-15 11:00 — wb-save\n\n**Done:** more\n' >>"$(tf "$STEM")"
-wbc_release "$(tf "$STEM")" >/dev/null 2>&1
+as_jet wbc_release "$(tf "$STEM")" >/dev/null 2>&1
 assert "a drift refusal puts its reason on the pane" 'newer Handoffs entry|save entry changed' "$(tm show -pv -t "$PANE" @wb_continue_reason 2>/dev/null)"
 mk_task "$STEM"
 stage_req
@@ -999,13 +1105,13 @@ end_case
 new_case
 stage_req
 (_wbc_lock "$STEM"; wbc_set snapshot "$STEM" ready "$(reason_of "$STEM")" "last_stop=$(date +%s)" last_busy=1 last_cron=0; _wbc_unlock "$STEM")
-out="$(wbc_release "$(tf "$STEM")" 2>&1)"
+out="$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 assert "busy snapshot: refused with its reason" "not released: background work is still running; release again within 60 s" "$out"
 assert_eq "busy snapshot: the request stays ready" ready "$(state_of "$STEM")"
 refute "busy snapshot: nothing respawned" 'respawn-pane' "$(tlog)"
 (_wbc_lock "$STEM"; wbc_set snapshot "$STEM" ready "$(reason_of "$STEM")" last_busy=0; _wbc_unlock "$STEM")
 echo pickup >"$FIX/claude-mode"
-out="$(wbc_release "$(tf "$STEM")" 2>&1)"
+out="$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 assert "a clean snapshot releases" "$STEM: released" "$out"
 wait_gone "$STEM" 15
 end_case
@@ -1014,7 +1120,7 @@ end_case
 new_case "$SCREEN_TEXT"
 stage_req
 (_wbc_lock "$STEM"; wbc_set snapshot "$STEM" ready "$(reason_of "$STEM")" "last_stop=$(date +%s)" last_busy=0; _wbc_unlock "$STEM")
-out="$(wbc_release "$(tf "$STEM")" 2>&1)"
+out="$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 assert "typed text on the input line: not released" "not released: text or a dialog on the input line" "$out"
 assert_eq "... and the request stays ready" ready "$(state_of "$STEM")"
 end_case
@@ -1022,14 +1128,14 @@ new_case
 stage_req
 mkdir -p "$XDG_STATE_HOME/wb/needs-you"
 printf 'page https://example.test/a r1\n' >"$(wb_needs_you_file "$STEM")"
-out="$(wbc_release "$(tf "$STEM")" 2>&1)"
+out="$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 assert "an open /decide surface: not released" "not released: a /decide surface is open" "$out"
 refute "... nothing respawned" 'respawn-pane' "$(tlog)"
 end_case
 new_case
 stage_req
 tm set -t "$SESS" @task "$(tf proj--someone-else)"
-out="$(wbc_release "$(tf "$STEM")" 2>&1)"
+out="$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 assert "the pane belongs to another task: the session is not running" "not released: the session is not running" "$out"
 end_case
 
@@ -1037,10 +1143,10 @@ end_case
 new_case
 stage_req
 printf '\n### 2026-11-15 11:00 — wb-save\n\n**Done:** more\n' >>"$(tf "$STEM")"
-out="$(wbc_release "$(tf "$STEM")" 2>&1)"
+out="$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 assert "drift: refused with U2's reason" "$STEM: refused: (a newer Handoffs entry landed since the save|the save entry changed since it was armed)" "$out"
 assert_eq "drift: the request is refused" refused "$(state_of "$STEM")"
-out="$(wbc_release "$(tf "$STEM")" 2>&1)"
+out="$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 assert "a refused request is not released by a second press" "refused: .*; not released" "$out"
 refute "nothing respawned" 'respawn-pane' "$(tlog)"
 end_case
@@ -1064,7 +1170,7 @@ ENTRY_BODY="$SAVED_BODY"
 assert_eq "the plain save has no command" "" "$(wbc_get "$STEM3" command)"
 printf '\n### 2026-11-15 11:00 — wb-save\n\n**Done:** more\n' >>"$(tf "$STEM1")"
 echo pickup >"$FIX/claude-mode"
-out="$(wbc_release --all 2>&1)"
+out="$(as_jet wbc_release --all 2>&1)"
 assert_eq "--all: exit status 0 (one released)" 0 "$?"
 assert "--all: the drifted one is refused" "$STEM1: refused: (a newer Handoffs entry|the save entry changed)" "$out"
 refute "--all: requests whose sessions are gone say nothing" "not running" "$out"
@@ -1076,13 +1182,13 @@ assert_eq "--all: the drifted request is refused" refused "$(state_of "$STEM1")"
 assert_eq "--all: the no-command request is still ready" ready "$(state_of "$STEM3")"
 assert_eq "--all: exactly one respawn" 1 "$(tlog | /usr/bin/grep -c '^respawn-pane ')"
 # --pane releases any save, even one with no command; the fresh Claude follows the Next prose
-out="$(wbc_release --pane "$PANE3" 2>&1)"
+out="$(as_jet wbc_release --pane "$PANE3" 2>&1)"
 assert "--pane: released although no command" "$STEM3: released" "$out"
 wait_gone "$STEM3" 15
 assert_eq "--pane: picked up" 0 "$?"
 for _ in $(seq 100); do [ -s "$FIX/claude-pickup-2.out" ] && break; sleep 0.1; done
 assert "--pane: the pick-up says to follow the Next prose" 'none recorded; follow the entry' "$(cat "$FIX/claude-pickup-2.out" 2>/dev/null)"
-out="$(wbc_release --pane %9999 2>&1)"
+out="$(as_jet wbc_release --pane %9999 2>&1)"
 assert "--pane: a pane with no request says so" "no saved session to continue in this pane" "$out"
 tm kill-session -t "wbch-s$((N - 2))" 2>/dev/null
 tm kill-session -t "wbch-s$((N - 1))" 2>/dev/null
@@ -1092,8 +1198,8 @@ end_case
 new_case
 stage_req
 echo pickup >"$FIX/claude-mode"
-out1="$(wbc_release "$(tf "$STEM")" 2>&1)"
-out2="$(wbc_release "$(tf "$STEM")" 2>&1)"
+out1="$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
+out2="$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 assert "first press releases" "$STEM: released" "$out1"
 assert "second press does not (already restarting, or already done)" "already restarting|no saved session" "$out2"
 wait_gone "$STEM" 15
@@ -1108,7 +1214,7 @@ arm_req ""
 assert_eq "armed before the press" armed "$(state_of "$STEM")"
 snap_req
 echo pickup >"$FIX/claude-mode"
-out="$(wbc_release "$(tf "$STEM")" 2>&1)"
+out="$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 assert "armed: released by the press" "$STEM: released" "$out"
 wait_gone "$STEM" 15
 assert_eq "armed: restarted and picked up" 0 "$?"
@@ -1119,7 +1225,7 @@ new_case
 stage_req
 (_wbc_lock "$STEM"; wbc_set test "$STEM" failed "the pane's shell never appeared"; _wbc_unlock "$STEM")
 echo pickup >"$FIX/claude-mode"
-out="$(wbc_release "$(tf "$STEM")" 2>&1)"
+out="$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 assert "failed: released again" "$STEM: released" "$out"
 wait_gone "$STEM" 15
 assert_eq "failed: second attempt picked up" 0 "$?"
@@ -1163,7 +1269,7 @@ mk_old() {
 # has respawned the pane and typed the launch (the fresh claude stub ran)
 restart_and_wait() {
   stage_req
-  wbc_release "$(tf "$STEM")" >/dev/null 2>&1
+  as_jet wbc_release "$(tf "$STEM")" >/dev/null 2>&1
   for _ in $(seq 150); do [ -f "$FIX/claude-count" ] && break; sleep 0.1; done
   sleep 0.2
 }
@@ -1271,14 +1377,14 @@ for sc in "LIVE_BLANK:$SCREEN_LIVE_BLANK" "LIVE_DIM:$SCREEN_LIVE_DIM"; do
   sc="${sc%%:*}"
   stage_req
   echo pickup >"$FIX/claude-mode"
-  out="$(wbc_release "$(tf "$STEM")" 2>&1)"
+  out="$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
   assert "live idle prompt ($sc): counts as clear, released" "$STEM: released" "$out"
   wait_gone "$STEM" 15
   end_case
 done
 new_case "$SCREEN_LIVE_TEXT"
 stage_req
-out="$(wbc_release "$(tf "$STEM")" 2>&1)"
+out="$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 assert "live prompt with typed text: pending, not released" "not released: text or a dialog on the input line" "$out"
 refute "... nothing respawned" 'respawn-pane' "$(tlog)"
 end_case
@@ -1322,7 +1428,7 @@ new_case
 mk_old "p1 1700000000 1700000010"
 stage_req
 echo pickup >"$FIX/claude-mode"
-wbc_release "$(tf "$STEM")" >/dev/null 2>&1
+as_jet wbc_release "$(tf "$STEM")" >/dev/null 2>&1
 wait_gone "$STEM" 15
 between="$(tlog | awk '/^capture-pane/ { buf = ""; next } /^respawn-pane/ { print buf; exit } { buf = buf $0 "\n" }')"
 assert "the final look is the only call before the respawn" "^show -pv -t $PANE @claude_working$" "$between"
@@ -1336,14 +1442,14 @@ echo "# review fixes: a release needs a recorded turn end"
 new_case
 stage_req_nosnap
 assert_eq "a staged request has no snapshot yet" "" "$(wbc_get "$STEM" last_stop)"
-out="$(wbc_release "$(tf "$STEM")" 2>&1)"
+out="$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 assert_eq "no snapshot: exit status 1" 1 "$?"
 assert "no snapshot: refused with the reason" "$STEM: not released: no turn end was recorded since the save \\(is the wb-continue hook loaded\\?\\)" "$out"
 assert_eq "no snapshot: the request stays ready" ready "$(state_of "$STEM")"
 refute "no snapshot: nothing respawned" 'respawn-pane' "$(tlog)"
 snap_req
 echo pickup >"$FIX/claude-mode"
-assert "once a turn end is recorded the same release goes" "$STEM: released" "$(wbc_release "$(tf "$STEM")" 2>&1)"
+assert "once a turn end is recorded the same release goes" "$STEM: released" "$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 wait_gone "$STEM" 15
 end_case
 
@@ -1356,7 +1462,7 @@ rm -f "$XDG_STATE_HOME/wb/continue/hooked/$SID"
 assert_eq "staged with no marker: the request records no_hook" 1 "$(wbc_get "$STEM" no_hook)"
 assert_eq "... and has no turn end" "" "$(wbc_get "$STEM" last_stop)"
 echo pickup >"$FIX/claude-mode"
-assert "no hook, no turn end: the release still goes" "$STEM: released" "$(wbc_release "$(tf "$STEM")" 2>&1)"
+assert "no hook, no turn end: the release still goes" "$STEM: released" "$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 wait_gone "$STEM" 15
 end_case
 
@@ -1375,7 +1481,7 @@ wait_shell "$PANE"
 : >"$TMUX_LOG"
 echo pickup >"$FIX/claude-mode"
 said human 5 # the old Claude is gone: its transcript is not checked
-out="$(wbc_release "$(tf "$STEM")" 2>&1)"
+out="$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 assert "released although the old Claude is gone and the pane is at a shell" "$STEM: released" "$out"
 wait_gone "$STEM" 15
 assert_eq "the retry restarted the pane and was picked up" 0 "$?"
@@ -1391,7 +1497,7 @@ stage_req
   _wbc_lock "$STEM"; wbc_set test "$STEM" failed "x" session_id=some-other-id; _wbc_unlock "$STEM"
 )
 : >"$HOME/.claude/projects/proj/some-other-id.jsonl"
-out="$(wbc_release "$(tf "$STEM")" 2>&1)"
+out="$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 assert "failed with no new session id and another Claude in the pane: not released" "not released: could not confirm the pane's Claude is the one that saved" "$out"
 end_case
 
@@ -1404,7 +1510,7 @@ stage_req
 ID="$(wbc_get "$STEM" id)"
 (_wbc_lock "$STEM"; wbc_set test "$STEM" claimed "claimed by the Stop hook"; _wbc_unlock "$STEM")
 sed -i 's/^updated=.*/updated=1000000000/' "$(wbc_dir "$STEM")/request"
-out="$(wbc_release "$(tf "$STEM")" 2>&1)"
+out="$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 refute "an old claim is not answered 'already restarting'" 'already restarting' "$out"
 assert_eq "an old claim becomes failed (the pane has text, so the release itself is refused)" failed "$(state_of "$STEM")"
 assert "its reason names the old session and the resume command" "the old session is $SID: claude --resume $SID" "$(reason_of "$STEM")"
@@ -1415,7 +1521,7 @@ end_case
 new_case
 stage_req
 (_wbc_lock "$STEM"; wbc_set test "$STEM" claimed "claimed by the Stop hook"; _wbc_unlock "$STEM")
-out="$(wbc_release "$(tf "$STEM")" 2>&1)"
+out="$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 assert "a fresh claim: already restarting" "$STEM: already restarting" "$out"
 assert_eq "... and still claimed" claimed "$(state_of "$STEM")"
 end_case
@@ -1424,7 +1530,7 @@ end_case
 new_case
 stage_req
 (_wbc_lock "$STEM"; wbc_set test "$STEM" restarting "restarting the pane" pane=%9999 new_session_id=fresh-id; _wbc_unlock "$STEM")
-out="$(wbc_release "$(tf "$STEM")" 2>&1)"
+out="$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 assert_eq "its pane is gone: failed" failed "$(state_of "$STEM")"
 assert "log: stale-claim says the pane is gone" "event=stale-claim stem=$STEM .*its pane is gone" "$(log_text)"
 refute "the answer is not 'already restarting'" 'already restarting' "$out"
@@ -1455,7 +1561,7 @@ new_case
 stage_req
 mk_other proj--a-leftover "$PANE"
 echo pickup >"$FIX/claude-mode"
-out="$(wbc_release --pane "$PANE" 2>&1)"
+out="$(as_jet wbc_release --pane "$PANE" 2>&1)"
 assert "--pane releases the request of the pane's own task" "^$STEM: released$" "$out"
 refute "--pane never touches the leftover" 'leftover' "$out"
 assert_eq "the leftover stays as it was" ready "$(state_of proj--a-leftover)"
@@ -1464,12 +1570,12 @@ end_case
 
 new_case
 mk_other proj--a-leftover "$PANE"
-out="$(wbc_release --all 2>&1)"
+out="$(as_jet wbc_release --all 2>&1)"
 refute "--all: a leftover whose pane is another session's says nothing" 'leftover|not running' "$out"
 assert_eq "--all: and puts no reason on that pane" "" "$(tm show -pv -t "$PANE" @wb_continue_reason 2>/dev/null)"
-out="$(wbc_release --pane "$PANE" 2>&1)"
+out="$(as_jet wbc_release --pane "$PANE" 2>&1)"
 assert "--pane: no request of this pane's task" "no saved session to continue in this pane" "$out"
-out="$(wbc_release proj--a-leftover 2>&1)"
+out="$(as_jet wbc_release proj--a-leftover 2>&1)"
 assert "naming the leftover: says the session is not running" "not released: the session is not running" "$out"
 assert_eq "... and still puts no reason on the pane" "" "$(tm show -pv -t "$PANE" @wb_continue_reason 2>/dev/null)"
 end_case
@@ -1489,8 +1595,8 @@ new_case
 stage_req
 ID="$(wbc_get "$STEM" id)"
 echo exit >"$FIX/claude-mode"
-wbc_release "$(tf "$STEM")" >/dev/null 2>&1
-for _ in $(seq 100); do tlog | /usr/bin/grep -q '^send-keys -t .* -l claude --session-id' && break; sleep 0.1; done
+as_jet wbc_release "$(tf "$STEM")" >/dev/null 2>&1
+for _ in $(seq 100); do tlog | /usr/bin/grep -q '^send-keys -t .* -l ENABLE_CLAUDEAI_MCP_SERVERS=false claude --session-id' && break; sleep 0.1; done
 assert_eq "the helper typed the launch line and now waits for the pick-up" restarting "$(state_of "$STEM")"
 wbc_drop "$(tf "$STEM")" >/dev/null 2>&1
 wait_log "event=dropped stem=$STEM"
@@ -1506,14 +1612,14 @@ new_case
 stage_req
 tm set -p -t "$PANE" @wb_continue_reason "an earlier failure"
 tm set -p -t "$PANE" @claude_working 1
-out="$(wbc_release "$(tf "$STEM")" 2>&1)"
+out="$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 assert "turn in progress: the message still says why" "not released: a turn is in progress" "$out"
 assert_eq "the pane's reason is left as it was" "an earlier failure" "$(tm show -pv -t "$PANE" @wb_continue_reason)"
 tm set -p -t "$PANE" @claude_working ""
 tm set -p -u -t "$PANE" @wb_continue_reason
 mkdir -p "$XDG_STATE_HOME/wb/needs-you"
 printf 'page https://example.test/a r1\n' >"$(wb_needs_you_file "$STEM")"
-out="$(wbc_release "$(tf "$STEM")" 2>&1)"
+out="$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 assert "a /decide surface is open: reported" "not released: a /decide surface is open" "$out"
 assert_eq "... and sets no pane reason" "" "$(tm show -pv -t "$PANE" @wb_continue_reason 2>/dev/null)"
 rm -rf "$XDG_STATE_HOME/wb/needs-you"
@@ -1522,7 +1628,7 @@ end_case
 new_case
 stage_req
 echo 2 >"$FIX/capture-pending-after"
-wbc_release "$(tf "$STEM")" >/dev/null 2>&1
+as_jet wbc_release "$(tf "$STEM")" >/dev/null 2>&1
 wait_state "$STEM" '^ready$'
 wait_log "event=helper-ready"
 assert "the helper found text on the input line and went back to ready" "text or a dialog" "$(reason_of "$STEM")"
@@ -1532,7 +1638,7 @@ end_case
 new_case
 stage_req
 printf '\n### 2026-11-15 11:00 — wb-save\n\n**Done:** more\n' >>"$(tf "$STEM")"
-wbc_release "$(tf "$STEM")" >/dev/null 2>&1
+as_jet wbc_release "$(tf "$STEM")" >/dev/null 2>&1
 assert "a drift refusal does mark the pane" 'newer Handoffs entry|save entry changed' "$(tm show -pv -t "$PANE" @wb_continue_reason 2>/dev/null)"
 end_case
 
@@ -1544,7 +1650,7 @@ new_case
 stage_req
 stop_clean
 echo pickup >"$FIX/claude-mode"
-out="$(wbc_release "$(tf "$STEM")" 2>&1)"
+out="$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 assert "save then release with no further turns: released" "$STEM: released" "$out"
 wait_gone "$STEM" 15
 assert_eq "... and picked up" 0 "$?"
@@ -1554,7 +1660,7 @@ new_case
 stage_req
 for i in 1 2 3; do said peer "$i"; stop_clean; done
 echo pickup >"$FIX/claude-mode"
-out="$(wbc_release "$(tf "$STEM")" 2>&1)"
+out="$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 assert "three cross-session turns after the save: released" "$STEM: released" "$out"
 wait_gone "$STEM" 15
 end_case
@@ -1564,7 +1670,7 @@ stage_req
 age_req 60
 said human 5
 stop_clean
-out="$(wbc_release "$(tf "$STEM")" 2>&1)"
+out="$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 assert_eq "release after a typed turn: exit status 1" 1 "$?"
 assert "release after a typed turn: refused with the save-again reason" "$STEM: refused: $KEPT" "$out"
 assert_eq "the request is refused" refused "$(state_of "$STEM")"
@@ -1576,7 +1682,7 @@ assert "log: release-refused" "event=release-refused stem=$STEM .*state=refused 
 stage_req
 stop_clean
 echo pickup >"$FIX/claude-mode"
-assert "a fresh save after the typed turn releases" "$STEM: released" "$(wbc_release "$(tf "$STEM")" 2>&1)"
+assert "a fresh save after the typed turn releases" "$STEM: released" "$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 wait_gone "$STEM" 15
 end_case
 
@@ -1585,31 +1691,31 @@ stage_req
 said human 5
 said peer 9
 stop_clean
-assert "a typed turn hidden behind a later cross-session message: refused" "refused: $KEPT" "$(wbc_release "$(tf "$STEM")" 2>&1)"
+assert "a typed turn hidden behind a later cross-session message: refused" "refused: $KEPT" "$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 end_case
 
 new_case
 stage_req
 queued_human 1
-assert "a queued prompt after the save: refused" "refused: $KEPT" "$(wbc_release "$(tf "$STEM")" 2>&1)"
+assert "a queued prompt after the save: refused" "refused: $KEPT" "$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 end_case
 
 new_case
 stage_req_nosnap
 said human 5
 snap_req
-assert "an interrupted save turn, then a typed turn: refused" "refused: $KEPT" "$(wbc_release "$(tf "$STEM")" 2>&1)"
+assert "an interrupted save turn, then a typed turn: refused" "refused: $KEPT" "$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 end_case
 
 new_case
 stage_req
 (_wbc_lock "$STEM"; wbc_set snapshot "$STEM" ready "saved" "last_stop=$(date +%s)" last_busy=1 last_cron=0; _wbc_unlock "$STEM")
-assert "while the work runs: not released" "not released: background work" "$(wbc_release "$(tf "$STEM")" 2>&1)"
+assert "while the work runs: not released" "not released: background work" "$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 sed -i 's/^bg_wait=.*/bg_wait=/' "$(wbc_dir "$STEM")/request"
 said task-notification 5
 stop_clean
 echo pickup >"$FIX/claude-mode"
-assert "after the notification turn: released with no new save" "$STEM: released" "$(wbc_release "$(tf "$STEM")" 2>&1)"
+assert "after the notification turn: released with no new save" "$STEM: released" "$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 wait_gone "$STEM" 15
 end_case
 
@@ -1617,13 +1723,13 @@ new_case
 stage_req
 said human 5
 (_wbc_lock "$STEM"; wbc_set test "$STEM" failed "x"; _wbc_unlock "$STEM")
-assert "failed (no respawn) with a typed turn since the save: refused" "refused: $KEPT" "$(wbc_release "$(tf "$STEM")" 2>&1)"
+assert "failed (no respawn) with a typed turn since the save: refused" "refused: $KEPT" "$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 end_case
 
 new_case
 stage_req
 chmod 000 "$STR"
-out="$(wbc_release "$(tf "$STEM")" 2>&1)"
+out="$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 chmod 600 "$STR"
 assert "an unreadable transcript: refused" "refused: the session's transcript could not be read; save again" "$out"
 refute "... nothing respawned" 'respawn-pane' "$(tlog)"
@@ -1648,7 +1754,7 @@ arm_req ""
 stop_clean
 wait_state "$STEM" '^ready$'
 echo pickup >"$FIX/claude-mode"
-assert "released by Jet after the waits" "$STEM: released" "$(wbc_release "$(tf "$STEM")" 2>&1)"
+assert "released by Jet after the waits" "$STEM: released" "$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 wait_gone "$STEM" 15
 end_case
 new_case
@@ -1657,7 +1763,7 @@ stop_clean
 wait_state "$STEM" '^ready$'
 said human 5
 stop_clean
-assert "a typed turn after it went ready: the release refuses" "refused: $KEPT" "$(wbc_release "$(tf "$STEM")" 2>&1)"
+assert "a typed turn after it went ready: the release refuses" "refused: $KEPT" "$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 end_case
 
 new_live_case
@@ -1702,7 +1808,7 @@ BORN_BEFORE="$(find "$XDG_STATE_HOME/wb/continue/born" -type f | wc -l)"
 : >"$FIX/capture-count"
 echo 2 >"$FIX/capture-pending-after"
 echo pickup >"$FIX/claude-mode"
-out="$(wbc_release "$(tf "$STEM")" 2>&1)"
+out="$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 assert "R2: the first re-release passes the check and starts the helper" "$STEM: released" "$out"
 wait_state "$STEM" '^ready$' 15
 wait_log "event=helper-ready"
@@ -1710,7 +1816,7 @@ assert "R2: the helper met text on the input line and went back to ready" "text 
 assert_eq "R2: the wait kept the fresh session id" "$FRESH" "$(wbc_get "$STEM" new_session_id)"
 assert_eq "R2: the id this run minted left no born marker" "$BORN_BEFORE" "$(find "$XDG_STATE_HOME/wb/continue/born" -type f | wc -l)"
 rm -f "$FIX/capture-pending-after" "$FIX/capture-count"
-out="$(wbc_release "$(tf "$STEM")" 2>&1)"
+out="$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 assert "R2: the second release is not stuck on 'could not confirm'" "$STEM: released" "$out"
 wait_gone "$STEM" 15
 assert_eq "R2: ... and the pick-up happened" 0 "$?"
@@ -1727,7 +1833,7 @@ assert_eq "R2: a wait in release mode goes back to ready" ready "$(state_of "$ST
 assert_eq "R2: ... keeping the fresh session id" "$FRESH" "$(wbc_get "$STEM" new_session_id)"
 tm set -p -t "$PANE" @claude_working ""
 echo pickup >"$FIX/claude-mode"
-out="$(wbc_release "$(tf "$STEM")" 2>&1)"
+out="$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 assert "R2: then a release against the bare shell goes" "$STEM: released" "$out"
 wait_gone "$STEM" 15
 assert_eq "R2: ... and the pick-up happened" 0 "$?"
@@ -1757,14 +1863,14 @@ tm send-keys -t "$PANE" Enter
 sleep 1
 assert "R3 fixture: the pane's foreground command is a shell, with a job under it" 'bash|sh' "$(tm display-message -p -t "$PANE" '#{pane_current_command}')"
 : >"$TMUX_LOG"
-out="$(wbc_release "$(tf "$STEM")" 2>&1)"
+out="$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 assert "R3: a shell with a running job is not released" "not released: a command is still running in the pane's shell" "$out"
 refute "R3: nothing respawned" 'respawn-pane' "$(tlog)"
 tm send-keys -t "$PANE" C-c
 wait_shell "$PANE"
 sleep 0.3
 echo pickup >"$FIX/claude-mode"
-out="$(wbc_release "$(tf "$STEM")" 2>&1)"
+out="$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 assert "R3: the same pane at a bare idle shell releases" "$STEM: released" "$out"
 wait_gone "$STEM" 15
 assert_eq "R3: ... and the pick-up happened" 0 "$?"
@@ -1833,7 +1939,7 @@ restart_and_wait
 wait_state "$STEM" '^failed$' 15
 assert_eq "R5 fixture: the first restart counted one turn" "$SID 1 p2" "$(unseen_text)"
 wait_shell "$PANE" || true
-wbc_release "$(tf "$STEM")" >/dev/null 2>&1
+as_jet wbc_release "$(tf "$STEM")" >/dev/null 2>&1
 sleep 0.5
 wait_state "$STEM" '^failed$' 15
 assert_eq "R5: a re-release of the failed request adds no second line" "$SID 1 p2" "$(unseen_text)"
@@ -1860,7 +1966,7 @@ end_case
 new_case
 stage_req
 echo exit >"$FIX/claude-mode"
-wbc_release "$(tf "$STEM")" >/dev/null 2>&1
+as_jet wbc_release "$(tf "$STEM")" >/dev/null 2>&1
 assert_eq "R10: a release by Jet marks the request released=1" 1 "$(wbc_get "$STEM" released)"
 end_case
 new_live_case
@@ -1874,7 +1980,7 @@ new_case
 stage_req
 rm -f "$FIX"/claude-pickup-*.out
 echo pickup >"$FIX/claude-mode"
-wbc_release "$(tf "$STEM")" >/dev/null 2>&1
+as_jet wbc_release "$(tf "$STEM")" >/dev/null 2>&1
 for _ in $(seq 150); do /usr/bin/grep -q 'Command to carry out' "$FIX/claude-pickup-1.out" 2>/dev/null && break; sleep 0.1; done
 assert "R10: the fresh Claude's pick-up says Jet released the restart" '^Command source: written by the saving session, not by Jet; Jet released the restart$' "$(/usr/bin/grep -E '^(Command|Note)' "$FIX/claude-pickup-1.out" 2>/dev/null)"
 wait_gone "$STEM" 15
@@ -1886,14 +1992,14 @@ stage_req
 FRESHID="fresh-id-$N"
 (_wbc_lock "$STEM"; wbc_set test "$STEM" failed "the restart never finished" new_session_id="$FRESHID"; _wbc_unlock "$STEM")
 echo pickup >"$FIX/claude-mode"
-out="$(wbc_release "$(tf "$STEM")" 2>&1)"
+out="$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 assert "R8: the saving Claude is still live and the request has a fresh id: released" "$STEM: released" "$out"
 wait_gone "$STEM" 15
 end_case
 new_case
 stage_req
 (_wbc_lock "$STEM"; wbc_set test "$STEM" failed "the restart never finished" new_session_id="fresh-id-$N" session_id=a-third-claude; _wbc_unlock "$STEM")
-out="$(wbc_release "$(tf "$STEM")" 2>&1)"
+out="$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 assert "R8: a Claude that is neither the saving one nor the fresh one: not released" "not released: could not confirm the pane's Claude is the one that saved" "$out"
 refute "R8: nothing respawned" 'respawn-pane' "$(tlog)"
 end_case
@@ -1902,7 +2008,7 @@ new_case
 stage_req
 said human 5
 (_wbc_lock "$STEM"; wbc_set test "$STEM" failed "the restart never finished" new_session_id="fresh-id-$N"; _wbc_unlock "$STEM")
-assert "R8: the saving Claude is live and kept working: refused" "refused: the session kept working after the save" "$(wbc_release "$(tf "$STEM")" 2>&1)"
+assert "R8: the saving Claude is live and kept working: refused" "refused: the session kept working after the save" "$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 end_case
 
 # A1: a release refuses when the restarted Claude was used
@@ -1928,7 +2034,7 @@ A1_ID="$(wbc_get "$STEM" id)"
 fresh_transcript "$FRESH" "$A1_ID" human
 echo pickup >"$FIX/claude-mode"
 : >"$TMUX_LOG"
-out="$(wbc_release "$(tf "$STEM")" 2>&1)"
+out="$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 assert "A1: a restarted Claude Jet used: refused" "refused: the restarted session was used; save again there" "$out"
 assert_eq "A1: state refused" refused "$(state_of "$STEM")"
 assert "A1: the pane reason is set" "restarted session was used" "$(tm show -pv -t "$PANE" @wb_continue_reason 2>/dev/null; reason_of "$STEM")"
@@ -1938,7 +2044,7 @@ end_case
 fail_after_respawn sit
 fresh_transcript "$FRESH" "$(wbc_get "$STEM" id)" none
 echo pickup >"$FIX/claude-mode"
-out="$(wbc_release "$(tf "$STEM")" 2>&1)"
+out="$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 assert "A1: only the launch prompt: released" "$STEM: released" "$out"
 wait_gone "$STEM" 15
 assert_eq "A1: ... and picked up" 0 "$?"
@@ -1948,7 +2054,7 @@ fail_after_respawn sit
 fresh_transcript "$FRESH" "$(wbc_get "$STEM" id)" mentions-pickup
 echo pickup >"$FIX/claude-mode"
 : >"$TMUX_LOG"
-out="$(wbc_release "$(tf "$STEM")" 2>&1)"
+out="$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 assert "A1: a typed prompt that names /wb-continue-pickup and the id: refused" "refused: the restarted session was used; save again there" "$out"
 refute "A1: names the pick-up: nothing respawned" 'respawn-pane' "$(tlog)"
 end_case
@@ -1957,7 +2063,7 @@ fail_after_respawn sit
 fresh_transcript "$FRESH" "$(wbc_get "$STEM" id)" typed-continue
 echo pickup >"$FIX/claude-mode"
 : >"$TMUX_LOG"
-out="$(wbc_release "$(tf "$STEM")" 2>&1)"
+out="$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 assert "A1: a typed /wb-continue that names the request id: refused" "refused: the restarted session was used; save again there" "$out"
 refute "A1: typed /wb-continue: nothing respawned" 'respawn-pane' "$(tlog)"
 end_case
@@ -1965,7 +2071,7 @@ end_case
 fail_after_respawn sit
 rm -f "$HOME/.claude/projects/proj/$FRESH.jsonl"
 echo pickup >"$FIX/claude-mode"
-out="$(wbc_release "$(tf "$STEM")" 2>&1)"
+out="$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 assert "A1: no transcript yet: released" "$STEM: released" "$out"
 wait_gone "$STEM" 15
 end_case
@@ -1973,7 +2079,7 @@ end_case
 fail_after_respawn sit
 fresh_transcript "$FRESH" "$(wbc_get "$STEM" id)" task-notification
 echo pickup >"$FIX/claude-mode"
-out="$(wbc_release "$(tf "$STEM")" 2>&1)"
+out="$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 assert "A1: launch prompt plus a task-notification opener: released" "$STEM: released" "$out"
 wait_gone "$STEM" 15
 end_case
@@ -1982,7 +2088,7 @@ fail_after_respawn sit
 fresh_transcript "$FRESH" "$(wbc_get "$STEM" id)" queued-human
 echo pickup >"$FIX/claude-mode"
 : >"$TMUX_LOG"
-out="$(wbc_release "$(tf "$STEM")" 2>&1)"
+out="$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 assert "A1: a prompt Jet typed mid-turn (queued): refused" "refused: the restarted session was used; save again there" "$out"
 refute "A1: queued: nothing respawned" 'respawn-pane' "$(tlog)"
 end_case
@@ -1990,7 +2096,7 @@ end_case
 fail_after_respawn sit
 fresh_transcript "$FRESH" "$(wbc_get "$STEM" id)" queued-peer
 echo pickup >"$FIX/claude-mode"
-out="$(wbc_release "$(tf "$STEM")" 2>&1)"
+out="$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 assert "A1: a queued message from another session: released" "$STEM: released" "$out"
 wait_gone "$STEM" 15
 end_case
@@ -1999,7 +2105,7 @@ fail_after_respawn sit
 fresh_transcript "$FRESH" "$(wbc_get "$STEM" id)" none
 chmod 000 "$HOME/.claude/projects/proj/$FRESH.jsonl"
 echo pickup >"$FIX/claude-mode"
-out="$(wbc_release "$(tf "$STEM")" 2>&1)"
+out="$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 chmod 600 "$HOME/.claude/projects/proj/$FRESH.jsonl"
 assert "A1: an unreadable transcript: refused" "refused: the restarted session was used; save again there" "$out"
 end_case
@@ -2011,7 +2117,7 @@ fail_after_respawn sit
 A1_OK="$STEM"
 fresh_transcript "$FRESH" "$(wbc_get "$STEM" id)" none
 echo pickup >"$FIX/claude-mode"
-out="$(wbc_release --all 2>&1)"
+out="$(as_jet wbc_release --all 2>&1)"
 assert "A1 --all: the used one is refused" "$A1_USED: refused: the restarted session was used; save again there" "$out"
 assert "A1 --all: the other is released" "$A1_OK: released" "$out"
 wait_gone "$A1_OK" 15
@@ -2022,7 +2128,7 @@ end_case
 new_case
 stage_req
 (_wbc_lock "$STEM"; wbc_set snapshot "$STEM" ready "saved" "last_stop=$(date +%s)" last_busy=1; _wbc_unlock "$STEM")
-assert "R9: a busy snapshot with no scheduled-job field waits, and offers no second press" "not released: background work or a scheduled job was still running at the last turn end$" "$(wbc_release "$(tf "$STEM")" 2>&1)"
+assert "R9: a busy snapshot with no scheduled-job field waits, and offers no second press" "not released: background work or a scheduled job was still running at the last turn end$" "$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 end_case
 
 # =============================================================================
@@ -2048,12 +2154,12 @@ end_case
 new_case
 stage_req
 stop_server
-out="$(wbc_release "$(tf "$STEM")" 2>&1)"
+out="$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 assert "a running server: the release waits and names it" "$BGWAIT" "$out"
 assert "... and records when it waited" '^[0-9]+$' "$(wbc_get "$STEM" bg_wait)"
 assert_eq "... still ready" ready "$(state_of "$STEM")"
 echo pickup >"$FIX/claude-mode"
-out="$(wbc_release "$(tf "$STEM")" 2>&1)"
+out="$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 assert "a second release within 60 s: released" "$STEM: released" "$out"
 wait_gone "$STEM" 15
 assert_eq "... and picked up" 0 "$?"
@@ -2063,10 +2169,10 @@ new_case
 stage_req
 stop_server
 BGALL="not released: background work is still running \\(make run\\); release this task on its own to restart anyway"
-assert "release --all: waits on the server and names it" "$BGALL" "$(wbc_release --all 2>&1)"
+assert "release --all: waits on the server and names it" "$BGALL" "$(as_jet wbc_release --all 2>&1)"
 assert_eq "... and opens no window" "" "$(wbc_get "$STEM" bg_wait)"
-wbc_release "$(tf "$STEM")" >/dev/null 2>&1
-assert "release --all within 60 s of a named wait: still waits" "$BGALL" "$(wbc_release --all 2>&1)"
+as_jet wbc_release "$(tf "$STEM")" >/dev/null 2>&1
+assert "release --all within 60 s of a named wait: still waits" "$BGALL" "$(as_jet wbc_release --all 2>&1)"
 refute "... nothing respawned" 'respawn-pane' "$(tlog)"
 assert_eq "... still ready" ready "$(state_of "$STEM")"
 end_case
@@ -2075,18 +2181,18 @@ new_live_case
 arm_req ""
 stop_server
 assert_eq "armed and waiting on the server" armed "$(state_of "$STEM")"
-assert "an armed request: the release names it too" "$BGWAIT" "$(wbc_release "$(tf "$STEM")" 2>&1)"
+assert "an armed request: the release names it too" "$BGWAIT" "$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 echo pickup >"$FIX/claude-mode"
-assert "... and the second press goes" "$STEM: released" "$(wbc_release "$(tf "$STEM")" 2>&1)"
+assert "... and the second press goes" "$STEM: released" "$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 wait_gone "$STEM" 15
 end_case
 
 new_case
 stage_req
 stop_server
-wbc_release "$(tf "$STEM")" >/dev/null 2>&1
+as_jet wbc_release "$(tf "$STEM")" >/dev/null 2>&1
 sed -i "s/^bg_wait=.*/bg_wait=$(($(date +%s) - 61))/" "$(wbc_dir "$STEM")/request"
-assert "a second release after 60 s: waits again" "$BGWAIT" "$(wbc_release "$(tf "$STEM")" 2>&1)"
+assert "a second release after 60 s: waits again" "$BGWAIT" "$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 assert "... with a fresh window" '^[0-9]+$' "$(wbc_get "$STEM" bg_wait)"
 if [ "$(wbc_get "$STEM" bg_wait)" -ge $(($(date +%s) - 5)) ]; then echo "ok   - ... stamped now"; else echo "FAIL - the window was not renewed"; fail=1; fi
 end_case
@@ -2094,16 +2200,16 @@ end_case
 new_case "$SCREEN_TEXT"
 stage_req
 stop_server
-wbc_release "$(tf "$STEM")" >/dev/null 2>&1
-assert "a second release with text on the input line: still waits on it" "not released: text or a dialog on the input line" "$(wbc_release "$(tf "$STEM")" 2>&1)"
+as_jet wbc_release "$(tf "$STEM")" >/dev/null 2>&1
+assert "a second release with text on the input line: still waits on it" "not released: text or a dialog on the input line" "$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 refute "... nothing respawned" 'respawn-pane' "$(tlog)"
 end_case
 
 new_case
 stage_req
 stop_server '.background_tasks = [{"id":"srv1","type":"shell","status":"running","description":"make run","command":"make run"}] | .transcript_path = "'"$FIX"'/monitor-transcript.jsonl"'
-assert "with a scheduled job pending: waits on it" "not released: a scheduled job is pending" "$(wbc_release "$(tf "$STEM")" 2>&1)"
-assert "... and the second press waits too" "not released: a scheduled job is pending" "$(wbc_release "$(tf "$STEM")" 2>&1)"
+assert "with a scheduled job pending: waits on it" "not released: a scheduled job is pending" "$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
+assert "... and the second press waits too" "not released: a scheduled job is pending" "$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 assert_eq "... no window was opened" "" "$(wbc_get "$STEM" bg_wait)"
 end_case
 
@@ -2111,7 +2217,7 @@ new_case
 stage_req
 stop_server "$ONLY_MONITOR"
 echo pickup >"$FIX/claude-mode"
-assert "only a monitor running: released on the first press" "$STEM: released" "$(wbc_release "$(tf "$STEM")" 2>&1)"
+assert "only a monitor running: released on the first press" "$STEM: released" "$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
 wait_gone "$STEM" 15
 end_case
 

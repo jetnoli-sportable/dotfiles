@@ -687,10 +687,12 @@ wbch_helper() {
   if [ -z "$pcmd" ]; then
     wbch_end helper-failed failed "the pane's shell never appeared; the old session is $old: $resume"
   fi
-  local launch="claude --session-id $new"
+  # Never deny the built-in Artifact tool: /decide and the lane track publish with it.
+  local launch="ENABLE_CLAUDEAI_MCP_SERVERS=false claude --session-id $new"
   [ -z "$mw" ] || launch+=" --model $mw"
   [ -z "$effort" ] || launch+=" --effort $effort"
   [ -z "$pm" ] || launch+=" --permission-mode $pm"
+  launch+=" --disallowedTools mcp__claude-artifacts Workflow ScheduleWakeup --"
   launch+=" \"/wb-continue-pickup $id\""
   tmux send-keys -t "$pane" C-u
   tmux send-keys -t "$pane" -l "$launch"
@@ -883,15 +885,19 @@ wbch_release_one() {
     *) _wbc_unlock "$stem"; echo "$stem: already restarting"; return 1 ;;
   esac
   local -a target_kv=()
-  if ! wbch_release_target "$stem"; then
+  # Only a release from Jet's own shell is his; the pick-up and /wb-save read
+  # released=1 as his. Asked once: a parent exiting mid-release changes the
+  # parent chain, and the mark and the target must agree.
+  local jet=0
+  wb_jet_shell && jet=1
+  if ! wbch_release_target "$stem" "$jet"; then
     wbc_set release-refused "$stem" "$state" "$WBCH_MOVE_REFUSAL"
     _wbc_unlock "$stem"
     wbch_pane_reason "$WBCH_MOVE_REFUSAL"
     echo "$stem: refused: $WBCH_MOVE_REFUSAL"
     return 1
   fi
-  # Only a release run outside Claude is Jet's; the pick-up and /wb-save read released=1 as his.
-  if [ -z "${CLAUDE_CODE_SESSION_ID:-}" ]; then
+  if [ "$jet" = 1 ]; then
     wbc_set release "$stem" claimed "released by Jet" released=1 "${target_kv[@]}"
   else
     wbc_set release "$stem" claimed "released from a Claude session" released= "${target_kv[@]}"
@@ -929,21 +935,22 @@ wbch_at_stop() {
   [ -z "$(wbc_get "$1" stage)" ] || [ "$(wbc_get "$1" stage_by)" = release ]
 }
 
-# wbch_release_target <stem> — CALLER HOLDS continue-<stem> and declares the
-# array target_kv. Jet's release at a stopping stage is his approval: record
+# wbch_release_target <stem> <jet> — CALLER HOLDS continue-<stem> and declares
+# the array target_kv; <jet> is 1 when wb_jet_shell said this release is Jet's.
+# Jet's release at a stopping stage is his approval: record
 # the stage a typed arm of the request's command would target, read from the
 # task file (a staged /wb-save records no track). An earlier release's target
 # is dropped first, so it never carries over. On a cap-none track the release
 # also opens a run, as his typed arm does, so the chain cap stops applying. A
-# release run from inside a Claude session records nothing and opens no run:
-# only Jet moves a task off a stop stage. Returns 1, with the reason in
-# WBCH_MOVE_REFUSAL, when the stage-transition checks refuse the move; the
-# request then stays unreleased.
+# release with a session id or a Claude process among its parents records
+# nothing and opens no run: only Jet moves a task off a stop stage. Returns 1,
+# with the reason in WBCH_MOVE_REFUSAL, when the stage-transition checks refuse
+# the move; the request then stays unreleased.
 wbch_release_target() {
-  local stem="$1" tf
+  local stem="$1" jet="$2" tf
   WBCH_MOVE_REFUSAL=""
   if [ "$(wbc_get "$stem" stage_by)" = release ]; then target_kv=(stage= stage_by=); fi
-  [ -z "${CLAUDE_CODE_SESSION_ID:-}" ] || return 0
+  [ "$jet" = 1 ] || return 0
   wbch_at_stop "$stem" || return 0
   _wbc_track_target "$WBCH_STOP_TRACK" "$WBCH_STOP_STAGE" "$(wbc_command_full "$stem")" 0 || return 0
   [ -n "$WBC_TRACK_TARGET" ] || return 0

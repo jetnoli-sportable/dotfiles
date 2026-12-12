@@ -47,6 +47,10 @@ done
 # shellcheck disable=SC1090
 source "$WB"
 set +e
+# shellcheck disable=SC1091
+source "$SELF_DIR/tests/as-jet.sh"
+# shellcheck disable=SC2034 # read by as_jet
+AS_JET_DIR="$FIX"
 
 # =============================================================================
 echo "# sourcing wb.sh registers both Lane gates"
@@ -115,13 +119,13 @@ echo "# leaving plan-approved stamps the plan"
 # =============================================================================
 STAMP="$TASKS_DIR/dossiers/proj--e/plan-approved.json"
 assert_eq "no stamp before the approval" no "$([ -f "$STAMP" ] && echo yes || echo no)"
-(move proj--e build) >/dev/null
+(as_jet cmd_set proj--e stage build) >/dev/null 2>&1
 assert_eq "Jet's move plan-approved -> build: stage moved" build "$(stage_of proj--e)"
 assert_eq "  and plan-approved.json holds the plan's hash" "$(sha256sum "$PLAN" | cut -d' ' -f1)" \
   "$(jq -r .sha256 "$STAMP" 2>/dev/null)"
 
 mk_task proj--g stack plan-approved
-(move proj--g build) >/dev/null
+(as_jet cmd_set proj--g stage build) >/dev/null 2>&1
 assert_eq "another track's move off plan-approved writes no stamp" no \
   "$([ -f "$TASKS_DIR/dossiers/proj--g/plan-approved.json" ] && echo yes || echo no)"
 
