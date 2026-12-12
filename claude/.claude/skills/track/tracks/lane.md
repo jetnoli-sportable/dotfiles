@@ -53,7 +53,9 @@ cap: none
 
 ### plan-approved
 
-Stopping stage. The session that finished the plan sets `stage: plan-approved` and ends with `**Needs you:**` asking Jet to approve the plan by typing `/wb-continue /ce-work <plan path>`. Only that typed command opens the run.
+Stopping stage. The session that finished the plan sets `stage: plan-approved` and ends with `**Needs you:**` asking Jet to approve the plan by typing `/wb-continue /ce-work <plan path>`. That typed command, or Jet releasing the waiting restart, opens the run.
+
+Before asking, write a review page of the plan: a short view Jet reads in place of the plan file, with the goal capsule, a diagram of how the change works, the key decisions with their reasons, the work units with their proof, the merge order, and the open questions with their defaults. Keep its source and the generated HTML in the task's dossier, publish it as a private page, and give the link and the dossier path in the ask. The plan file stays the plan of record, and the page says so.
 
 ### build
 
