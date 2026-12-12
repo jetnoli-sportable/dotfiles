@@ -3,11 +3,11 @@
 # wb_jet_shell counts a call as Jet's only with no session id and no Claude
 # process among its parents, and these suites often run beneath a real Claude.
 #
-# as_jet <cmd...> — run <cmd> (a function or a program) as from
-# Jet's own shell. The call is detached, so its parent exits and it re-parents
-# away from claude (to the user's systemd); its stdout, stderr and exit status
-# are replayed here. AS_JET_DIR names the suite's scratch directory. Gives up
-# after a minute with status 124.
+# as_jet <cmd...> — run <cmd> (a function or a program) as from Jet's own
+# shell. The call is detached, so its parent exits and it re-parents away from
+# claude (to the user's systemd); its stdout, stderr and exit status are
+# replayed here. AS_JET_DIR names the suite's scratch directory. Gives up after
+# a minute with status 124.
 as_jet() {
   local d n=0
   d="$(mktemp -d "${AS_JET_DIR:?}/as-jet.XXXXXX")"

@@ -58,7 +58,6 @@ source "$SELF_DIR/tests/as-jet.sh"
 AS_JET_DIR="$FIXTURE"
 make_fakeclaude "$FIXTURE/bin"
 
-
 # shellcheck disable=SC1090
 source "$WB"
 set +e   # wb.sh sets -e; this suite intentionally captures non-zero exits

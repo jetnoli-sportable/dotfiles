@@ -901,6 +901,8 @@ pkill_own_scratch() {
 tmux_hands_release() {
   local sub="$1" t=" ${2//$SEP/ } "
   local lead='(^|[[:space:];&|(/])'
+  # the release spellings match anywhere in the text, so a path or prefix
+  # glued to them still counts
   local rel_re='continue[[:space:]]+release([[:space:]]|$)|_continue-release|wbc_release'
   local hook_re="${lead}wb-continue-hook\\.sh[[:space:]]+release([[:space:]]|$)"
   local set_re="${lead}wb(\\.sh)?[[:space:]]+set[[:space:]](.*[[:space:]])?stage([[:space:]]|$)"
@@ -1484,10 +1486,11 @@ process_quotes() {
         || cur ~ ("(^|[[:space:]/])(" SHELLS ")([[:space:]]+[^[:space:]]+)*[[:space:]]*<<<[[:space:]]*$") \
         || tmux_lifts(cur)
     }
-    function tmux_lifts(cur) { return cur ~ ("(^|[[:space:]/])tmux[[:space:]](.*[[:space:]])?(" TMUXRUN ")[[:space:]]") }
-    # the tmux subcommand that runs or types the quoted text
-    function tmux_sub(cur) {
-      return match(cur, "[[:space:]](" TMUXRUN ")[[:space:]]") ? substr(cur, RSTART + 1, RLENGTH - 2) : ""
+    function tmux_lifts(cur) { return tmux_sub(cur) != "" }
+    # the tmux subcommand that runs or types the quoted text, or ""
+    function tmux_sub(cur,   m) {
+      if (!match(cur, "(^|[[:space:]/])tmux[[:space:]](.*[[:space:]])?(" TMUXRUN ")[[:space:]]")) return ""
+      m = substr(cur, RSTART, RLENGTH - 1); sub(/.*[[:space:]]/, "", m); return m
     }
     # `echo "cmd" | bash`: the quoted text reaches a shell that reads stdin.
     # Flags and redirects may follow the shell (`bash -s`, `bash 2>&1`), but
@@ -1579,13 +1582,15 @@ process_quotes() {
           if (!piped && piped_to_shell(cur, substr(s, i))) piped = 1
           if (piped || lifts(cur)) {
             out = out ";"; st = (c == "\047") ? 3 : 4
-            if (!piped && tmux_lifts(cur)) { tstart = length(out) + 1; tsub = tmux_sub(cur) }
+            if (!piped && (tsub = tmux_sub(cur)) != "") tstart = length(out) + 1
           } else st = (c == "\047") ? 1 : 2
           continue
         }
         if (st == 0 && c ~ /[;&|()\n]/) piped = 0
         out = out c
       }
+      # the command, \002, the $( ) and backtick code, \005, the tmux spans
+      # (each SUB \037 TEXT \006)
       print out "\002" extra "\005" tspans
     }'
 }
@@ -1640,9 +1645,11 @@ cur_dir="${payload_cwd:-$PWD}"
 
 # a quoted span tmux runs or types, judged whole before the split: the split
 # leaves `wb continue release x` looking like a session's own direct call
-while IFS= read -r -d $'\006' _span; do
-  tmux_hands_release "${_span%%$'\037'*}" "${_span#*$'\037'}"
-done < <(printf '%s' "$tmux_spans")
+if [ -n "$tmux_spans" ]; then
+  while IFS= read -r -d $'\006' _span; do
+    tmux_hands_release "${_span%%$'\037'*}" "${_span#*$'\037'}"
+  done <<<"$tmux_spans"
+fi
 
 backstop=0
 for seg in "${segments[@]}"; do

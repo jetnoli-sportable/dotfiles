@@ -4505,9 +4505,9 @@ cmd_set() {
     # Claude session doing it in steps (summary -> jet-review -> fix-rebase)
     # would walk past his review.
     local _wb_set_old_stage; read -r _wb_set_old_stage <<< "$old"
-    if [ "$(wb_track_stage_kind "$_wb_set_track" "$_wb_set_old_stage")" = stop ] \
-      && _wb_set_stage_forward "$_wb_set_stages" "$_wb_set_old_stage" "$value" \
-      && ! wb_jet_shell; then
+    if ! wb_jet_shell \
+      && [ "$(wb_track_stage_kind "$_wb_set_track" "$_wb_set_old_stage")" = stop ] \
+      && _wb_set_stage_forward "$_wb_set_stages" "$_wb_set_old_stage" "$value"; then
       echo "wb set: stage '$_wb_set_old_stage' -> '$value' moves forward off the stopping stage '$_wb_set_old_stage' of track '$_wb_set_track'; only Jet moves it on (a typed /wb-continue, or wb set from his own shell). This one has a Claude session id or a Claude process among its parents" >&2
       wb_task_lock_release "$file"
       exit 1

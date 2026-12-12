@@ -886,7 +886,8 @@ wbch_release_one() {
   esac
   local -a target_kv=()
   # Only a release from Jet's own shell is his; the pick-up and /wb-save read
-  # released=1 as his. Asked once, so the mark and the target always agree.
+  # released=1 as his. Asked once: a parent exiting mid-release changes the
+  # parent chain, and the mark and the target must agree.
   local jet=0
   wb_jet_shell && jet=1
   wbch_release_target "$stem" "$jet"

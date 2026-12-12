@@ -30,10 +30,10 @@ unset TMUX TMUX_PANE CLAUDE_CODE_SESSION_ID CLAUDE_CODE_ENTRYPOINT CLAUDE_CODE_S
 
 TMUX_LOG="$FIX/tmux.log"
 : >"$TMUX_LOG"
-# The shim logs every call. FAIL_RUN_SHELL (a file) makes run-shell fail.
 # The shim logs every call. FAKE_CLIENTS (a file) makes list-clients report a
 # client active just now (or "old"); CAPTURE_PENDING_AFTER (a file holding N)
-# makes capture-pane from its Nth call on show text on the input line.
+# makes capture-pane from its Nth call on show text on the input line;
+# FAIL_RUN_SHELL (a file) makes run-shell fail.
 cat >"$FIX/bin/tmux" <<EOF2
 #!/usr/bin/env bash
 echo "\$*" >> "$TMUX_LOG"
