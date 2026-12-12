@@ -2638,7 +2638,7 @@ wb_branch_has_open_pr() {
 
 # cmd_reconcile — two kinds of drift:
 #   - orphaned worktree: a real git worktree with no task file pointing at it
-#   - missing worktree: a task file's worktree: field points nowhere
+#   - missing worktree: a non-done task file's worktree: field points nowhere
 # _wb_task_worktree_set <assoc-name> — reads wb_read_tasks_batch rows on
 # stdin and sets <assoc>["<repo>|<rel_worktree>"]=1 for every worktree a
 # task owns: its repo:/worktree: pair, plus each valid worktrees: entry.
