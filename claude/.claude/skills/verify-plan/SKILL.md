@@ -46,10 +46,14 @@ Commands (run with `python3`):
 S=~/.claude/skills/verify-plan/scripts/verify-plan.py
 python3 $S check <verify.json>                    # silent and exit 0 when valid
 python3 $S build <verify.json>                    # writes shaping.html and map.html beside it
+python3 $S render <verify.json> <plan.md>         # writes the plan's Verification section between markers
+python3 $S check <verify.json> --plan <plan.md>   # also reports a section that differs from the source
 python3 $S record-run <verify.json> <run-state-dir>
 ```
 
 Run `check` after every edit of `verify.json`, and fix what it names before going on. Run `build` after every change Jet should see. Generating twice from the same source gives the same page.
+
+After `build`, when the task has a plan, run `render` so the plan's Verification section (the tests and walkthrough steps, each with the requirement ids it cites, plus any accepted gaps) matches `verify.json`. It sits between `<!-- verify-plan:begin -->` and `<!-- verify-plan:end -->`, inserted before `## Definition of Done` (or at the end of the plan) the first time and replaced in place after that, so nothing else in the plan changes. Never edit the section by hand; `check <verify.json> --plan <plan.md>` flags one that no longer matches.
 
 ## Process
 

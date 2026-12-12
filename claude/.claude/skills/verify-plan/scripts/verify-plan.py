@@ -2,8 +2,14 @@
 """verify-plan.py - tools for a task's verification document (verify.json).
 
 Subcommands:
-  check <file>   validate the document; silent and exit 0 when it is sound,
-                 otherwise one line per problem and exit 1.
+  check <file> [--plan <plan.md>]
+                 validate the document; silent and exit 0 when it is sound,
+                 otherwise one line per problem and exit 1. With --plan, also
+                 report when the plan's Verification section differs from what
+                 the document would render.
+  render <file> <plan.md>
+                 validate, then write the Verification section (tests and walkthrough
+                 steps with the requirement ids they cite) between markers in the plan.
   build <file>   validate, then write the pages (shaping.html, map.html) beside the source;
                  each is one self-contained file, identical on every build.
   record-run <file> <state-dir>
@@ -243,8 +249,86 @@ def load(path):
         sys.exit(f"verify-plan.py: {path} is not valid JSON: {e}")
 
 
+BEGIN_MARK = "<!-- verify-plan:begin -->"
+END_MARK = "<!-- verify-plan:end -->"
+DONE_HEADING = re.compile(r"^## Definition of Done[ \t]*\r?$", re.M)
+
+
+def one_line(text):
+    return " ".join(str(text).split())
+
+
+def render_section(doc):
+    """The marked Verification section for the plan, ending in the end marker (no trailing newline)."""
+    cites = lambda item: " (" + ", ".join(item.get("requirements") or []) + ")" if item.get("requirements") else ""
+    out = [BEGIN_MARK, "## Verification", "",
+           "Generated from verify.json by `verify-plan.py render`. Change verify.json and render again; "
+           "do not edit this section by hand.", "", "### Tests", ""]
+    tests = doc.get("tests") or []
+    out += [f"- **{t['id']}** [{t['lane']}, {t['status']}] {one_line(t['name'])}{cites(t)}" for t in tests] or ["- None."]
+    out += ["", "### Walkthrough", ""]
+    steps = (doc.get("walkthrough") or {}).get("steps") or []
+    for n, st in enumerate(steps, 1):
+        what = one_line(st.get("command") or st.get("instruction"))
+        out.append(f"{n}. **{st['id']}** {one_line(st['title'])}: {what}{cites(st)}")
+    if not steps:
+        out.append("None.")
+    gaps = [r for r in doc.get("requirements") or [] if not blank(r.get("accepted_gap"))]
+    if gaps:
+        out += ["", "### Accepted gaps", ""]
+        out += [f"- **{r['id']}** {one_line(r['accepted_gap'])}" for r in gaps]
+    out.append(END_MARK)
+    return "\n".join(out)
+
+
+def read_plan(path):
+    try:
+        with open(path, encoding="utf-8", newline="") as fh:
+            return fh.read()
+    except OSError as e:
+        sys.exit(f"verify-plan.py: cannot read {path}: {e.strerror}")
+
+
+def current_section(text):
+    """(start, end) offsets of the marked block in the plan, or None."""
+    a = text.find(BEGIN_MARK)
+    b = text.find(END_MARK, a + 1) if a >= 0 else -1
+    return (a, b + len(END_MARK)) if b >= 0 else None
+
+
+def cmd_render(args):
+    doc = load(args.file)
+    errs = check_document(doc)
+    if errs:
+        return fail(errs, "verify-plan.py: not rendering an invalid document")
+    text = read_plan(args.plan)
+    block = render_section(doc)
+    span = current_section(text)
+    if span:
+        new = text[:span[0]] + block + text[span[1]:]
+    else:
+        m = DONE_HEADING.search(text)
+        if m:
+            new = text[:m.start()] + block + "\n\n" + text[m.start():]
+        else:
+            new = text + ("" if text.endswith("\n") or not text else "\n") + ("\n" if text else "") + block + "\n"
+    if new != text:
+        with open(args.plan, "w", encoding="utf-8", newline="") as fh:
+            fh.write(new)
+    return 0
+
+
 def cmd_check(args):
-    errs = check_document(load(args.file))
+    doc = load(args.file)
+    errs = check_document(doc)
+    if args.plan and not errs:
+        text = read_plan(args.plan)
+        span = current_section(text)
+        if not span:
+            errs.append(f"{args.plan}: no verification section; run 'verify-plan.py render'")
+        elif text[span[0]:span[1]] != render_section(doc):
+            errs.append(f"{args.plan}: the verification section differs from {args.file}; "
+                        f"run 'verify-plan.py render' (and change verify.json, not the section, to edit it)")
     for line in errs:
         print(line)
     return 1 if errs else 0
@@ -417,9 +501,14 @@ def cmd_record_run(args):
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="verify-plan.py", description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
-    p = sub.add_parser("check", help="validate a verify.json")
+    p = sub.add_parser("check", help="validate a verify.json (and, with --plan, the plan's section)")
     p.add_argument("file")
+    p.add_argument("--plan", help="a plan file whose Verification section must match the document")
     p.set_defaults(func=cmd_check)
+    p = sub.add_parser("render", help="write the Verification section into a plan, between markers")
+    p.add_argument("file")
+    p.add_argument("plan")
+    p.set_defaults(func=cmd_render)
     p = sub.add_parser("build", help="validate a verify.json, then write its pages beside it")
     p.add_argument("file")
     p.set_defaults(func=cmd_build)
