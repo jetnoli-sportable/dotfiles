@@ -51,6 +51,11 @@
 #                                    as wb status; status/created/closed/reviewed/claude_sessions/
 #                                    repo/worktree are refused (use their own verb instead)
 #                                    fields: @@WB_SET_FIELDS@@
+#   wb summary-published <task-ref> <link> <slug>
+#                                    record a publish of a Lane task's execution summary
+#                                    (summary/page.json); a stage move is refused while the
+#                                    page rebuilt from the records differs from the last one
+#   wb summary-check <task-ref>      exit 1, with the reason, while that page has an unpublished change
 #   wb pr-open [<session>]           exit 0 if the session's branch has an open PR, 1 otherwise
 #   wb reviewed [<session>]          stamp a task's reviewed: field (marks /ce-code-review done)
 #   wb task-file [--edit]            print the current session's task file path (via @task);
@@ -4253,6 +4258,98 @@ wb_stage_log_append() {
     >> "$dir/stages.log" 2>/dev/null || true
 }
 
+# The live page (KTD3). The execution summary is published at every stage
+# exit; `wb summary-published` records each publish in the dossier's
+# summary/page.json (link, slug, and the hash of the page as rebuilt then),
+# and wb_stage_check_page refuses a move while the page rebuilt from the
+# records differs from that publish. Only Lane keeps a live page.
+_wb_track_has_live_page() { [ "$1" = lane ]; }
+
+# _wb_track_script <name> — a script of the track skill: the stowed copy, else
+# the one in the checkout this wb.sh resolves to (as wb_track_dir does).
+_wb_track_script() {
+  local f="$HOME/.claude/skills/track/scripts/$1"
+  [ -f "$f" ] || f="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../../../../claude/.claude/skills/track/scripts/$1"
+  printf '%s\n' "$f"
+}
+
+# _wb_page_rebuild <task-file> — rebuild the dossier's execution-summary.html
+# and print its sha256, leaving out the <!-- wb:volatile --> span (the
+# "Waiting on" state that saves and restarts rewrite); non-zero when the page
+# could not be built.
+_wb_page_rebuild() {
+  local page
+  page="$(python3 "$(_wb_track_script execution-summary.py)" "$1" 2>/dev/null)" && [ -f "$page" ] || return 1
+  sed 's/<!-- wb:volatile -->.*<!-- \/wb:volatile -->//' "$page" | sha256sum | cut -d' ' -f1
+}
+
+# wb_stage_check_page <task-file> <track> <from> <to> — the live-page gate.
+wb_stage_check_page() {
+  _wb_track_has_live_page "$2" || return 0
+  local dossier rec stem now recorded changed
+  dossier="$(_wb_dossier_dir "$1")"; rec="$dossier/summary/page.json"; stem="$(basename -- "$1" .md)"
+  if [ ! -f "$rec" ]; then
+    echo "publish the execution summary first, then record it: wb summary-published $stem <link> <slug>"
+    return 1
+  fi
+  if ! now="$(_wb_page_rebuild "$1")"; then
+    echo "the execution summary could not be rebuilt (run $(_wb_track_script execution-summary.py) $1 to see why)"
+    return 1
+  fi
+  recorded="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("sha256",""))' "$rec" 2>/dev/null)"
+  [ "$now" != "$recorded" ] || return 0
+  changed="$( { [ "$1" -nt "$rec" ] && basename -- "$1"
+    find "$dossier" -type f -newer "$rec" ! -name execution-summary.html ! -path "$rec" -printf '%P\n' 2>/dev/null; } \
+    | sort | paste -sd, - | sed 's/,/, /g')"
+  echo "the execution summary changed since the last recorded publish${changed:+ (changed: $changed)}; republish it, then record it: wb summary-published $stem <link> <slug>"
+  return 1
+}
+
+# wb_stage_after_move <task-file> <track> — after a move on a track with a live
+# page: rebuild it and say it must be republished before the next move.
+wb_stage_after_move() {
+  _wb_track_has_live_page "$2" || return 0
+  _wb_page_rebuild "$1" >/dev/null || true
+  echo "republish the execution summary ($(_wb_dossier_dir "$1")/execution-summary.html), then record it: wb summary-published $(basename -- "$1" .md) <link> <slug>"
+}
+
+# cmd_summary_published <task-ref> <link> <slug> — record a publish of the
+# task's execution summary: rebuild the page and write summary/page.json with
+# the link, the slug, the page's hash and the time.
+cmd_summary_published() {
+  local query="${1:-}" link="${2:-}" slug="${3:-}"
+  [ -n "$query" ] && [ -n "$link" ] && [ -n "$slug" ] \
+    || _wb_die "usage: wb summary-published <task-ref> <link> <slug>"
+  local file sha dir
+  file="$(_wb_append_resolve_task "$query" "wb summary-published")" || exit 1
+  _wb_lock "$file"
+  if ! sha="$(_wb_page_rebuild "$file")"; then
+    wb_task_lock_release "$file"
+    _wb_die "wb summary-published: the execution summary could not be rebuilt"
+  fi
+  dir="$(_wb_dossier_dir "$file")/summary"
+  mkdir -p "$dir"
+  python3 -c 'import json,sys; json.dump({"link":sys.argv[1],"slug":sys.argv[2],"sha256":sys.argv[3],"recorded":sys.argv[4]}, open(sys.argv[5],"w"), indent=2)' \
+    "$link" "$slug" "$sha" "$(date '+%Y-%m-%dT%H:%M:%S%z')" "$dir/page.json"
+  wb_task_lock_release "$file"
+  echo "wb summary-published: $(basename -- "$file") page.json records $slug"
+}
+
+# cmd_summary_check <task-ref> — the live-page gate on its own, for steps that
+# are not stage moves (a verification step's start): exit 1 with the reason
+# while the task's execution summary has an unpublished change.
+cmd_summary_check() {
+  [ -n "${1:-}" ] || _wb_die "usage: wb summary-check <task-ref>"
+  local file track stage reason
+  file="$(_wb_append_resolve_task "$1" "wb summary-check")" || exit 1
+  track="$(wb_get_frontmatter "$file" track)"; read -r track <<<"$track"
+  stage="$(wb_get_frontmatter "$file" stage)"; read -r stage <<<"$stage"
+  if ! reason="$(wb_stage_check_page "$file" "$track" "$stage" "$stage")"; then
+    echo "wb summary-check: $reason" >&2
+    exit 1
+  fi
+}
+
 # WB_SET_FIELDS — the field allowlist `wb set` accepts, one space-separated
 # literal so cmd_set's case statement and its own usage/error text can't
 # drift apart. Deliberately excludes every field owned by a dedicated verb
@@ -4662,6 +4759,7 @@ cmd_set() {
   [ "$_wb_set_log_move" -eq 0 ] \
     || wb_stage_log_append "$file" "$_wb_set_track" "$_wb_set_old_stage" "$value" "${CLAUDE_CODE_SESSION_ID:-}"
   wb_task_lock_release "$file"
+  [ "$_wb_set_log_move" -eq 0 ] || wb_stage_after_move "$file" "$_wb_set_track"
   [ "$_wb_set_close_run" -eq 0 ] || wb_run_marker_remove "$_wb_set_stem"
   if [ "$unset_req" -eq 1 ]; then
     echo "wb set: $(basename -- "$file") $field '$old' -> (cleared)"
@@ -6955,6 +7053,45 @@ _preview_continue() {
   printf '\n'
 }
 
+# _track_line <ref> — the picker preview's first line for a task on a track
+# (R33), shown for live and dormant rows alike: track · stage · what the run
+# waits on · the execution summary's link (from summary/page.json). At
+# intake, the reason the brief gives for its proposed track (a
+# "**Track:** <track> — <reason>" line) stands in for the wait. Prints nothing
+# for any other row.
+_track_line() {
+  local ref="${1:-}" track stage stem dossier wait="" line row st link="" reason=""
+  [ -f "$ref" ] || return 0
+  track="$(wb_get_frontmatter "$ref" track)"; read -r track <<<"$track"
+  [ -n "$track" ] || return 0
+  stage="$(wb_get_frontmatter "$ref" stage)"; read -r stage <<<"$stage"
+  stem="${ref##*/}"; stem="${stem%.md}"
+  dossier="$(_wb_dossier_dir "$ref")"
+  if [ -s "$(wb_needs_you_file "$stem")" ]; then wait="your answers"
+  elif IFS= read -r row 2>/dev/null < "${XDG_STATE_HOME:-$HOME/.local/state}/wb/continue/$stem/row"; then
+    st="${row%%$'\t'*}"
+    case "$st" in
+      armed) wait="restart armed" ;; ready) wait="your release" ;;
+      failed) wait="restart failed" ;; refused) wait="refused restart" ;;
+    esac
+  fi
+  if [ -z "$wait" ] && [ -n "$stage" ] && [ "$(wb_track_stage_kind "$track" "$stage" 2>/dev/null)" = stop ]; then
+    wait="you (a stop)"
+  fi
+  if [ "$stage" = intake ] && [ -f "$dossier/brief.md" ]; then
+    reason="$(sed -n 's/^\*\*Track:\*\*[[:space:]]*[a-z0-9-]*[[:space:]]*—[[:space:]]*//p' "$dossier/brief.md" | head -n 1)"
+  fi
+  if [ -f "$dossier/summary/page.json" ]; then
+    while IFS= read -r line; do
+      [[ "$line" =~ \"link\"[[:space:]]*:[[:space:]]*\"([^\"]*)\" ]] && { link="${BASH_REMATCH[1]}"; break; }
+    done < "$dossier/summary/page.json"
+  fi
+  line="$track${stage:+ · $stage}${wait:+ · waiting: $wait}${reason:+ · proposed: $reason}"
+  printf '%s\n' "$line"
+  [ -z "$link" ] || printf '%s\n' "$link"
+  printf '\n'
+}
+
 # _continue_release <task-ref> | --all — the picker's c and C keys: release,
 # and say what happened as a tmux message (execute-silent shows no output).
 _continue_release() {
@@ -7965,7 +8102,8 @@ _ctrl_x_confirm() {
 # follows it.
 # fzf runs it with $SHELL, so it stays plain sh that zsh also reads.
 wb_preview_cmd() {
-  printf '%s' "c=\$([ -n {7} ] && '$SCRIPT_DIR/claude-card.sh' {7}); rc=\$?;" \
+  printf '%s' "'$SELF' _track-line {9};" \
+    " c=\$([ -n {7} ] && '$SCRIPT_DIR/claude-card.sh' {7}); rc=\$?;" \
     " [ -n \"\$c\" ] && printf '%s\\n\\n' \"\$c\";" \
     " if [ -z \"\$c\" ] || [ \"\$rc\" = 3 ]; then" \
     " '$SELF' _preview {7} {9} {10}; fi"
@@ -8112,11 +8250,11 @@ if [ "${BASH_SOURCE[0]}" = "${0}" ]; then
     new resume restart reconcile "done" pause down pr-open reviewed
     task-file notes page review worktree jira-set unsafe-rewind append now
     decide-supersede followups followup-done family week status set
-    install-hooks
+    install-hooks summary-published summary-check
   )
   picker_verbs=(
     _new _down _rename _break-out _ctrl-x _set-mode _toggle-view
-    _refresh-dormant _mode-header _initial-pos _next-needs _preview _preview-label
+    _refresh-dormant _mode-header _initial-pos _next-needs _preview _preview-label _track-line
   )
   case "${1:-}" in
     # Sourced only here: wb.sh is stowed file by file, so a top-level source

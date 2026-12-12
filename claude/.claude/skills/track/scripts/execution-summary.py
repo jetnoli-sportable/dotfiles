@@ -874,7 +874,10 @@ def build_page(task_path):
         wait_html = "<ul>%s</ul>" % "".join("<li><b>%s</b> %s</li>" % (esc(w), h) for w, h in waits)
     else:
         wait_html = none_recorded("no open /decide surface and no restart request, so the run is with the agent.")
-    out.append(h2("where", "Where the run is") + where + '<h3 id="waiting">Waiting on</h3>' + wait_html)
+    # Waiting on reads wb state outside the dossier, which every save, arm and
+    # release rewrites; the live-page gate leaves this span out of its hash.
+    out.append(h2("where", "Where the run is") + where + '<h3 id="waiting">Waiting on</h3>'
+               + "<!-- wb:volatile -->" + wait_html + "<!-- /wb:volatile -->")
 
     if stages:
         trs = "".join("<tr><td>%s</td><td><b>%s</b></td><td class=\"who\">%s</td><td class=\"who\">%s</td><td>%s</td></tr>"

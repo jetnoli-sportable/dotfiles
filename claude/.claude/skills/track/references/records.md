@@ -321,6 +321,36 @@ Who writes the lines:
 The summary's timeline, the retro numbers and the fresh-context review check
 all read this file.
 
+## `summary/page.json`
+
+`wb summary-published <task> <link> <slug>` writes this file after each publish
+of the execution summary; never write it by hand.
+
+```json
+{
+  "link": "https://claude.ai/artifact/…",
+  "slug": "…",
+  "sha256": "<hash of the page as rebuilt at the publish>",
+  "recorded": "2026-12-12T15:10:02+0200"
+}
+```
+
+On Lane, a stage move rebuilds the page and is refused while its hash differs
+from `sha256`, or while the file is missing (the live-page gate). The hash
+leaves out the page's `<!-- wb:volatile -->` span. A successful move prints
+that the page must be republished, so publish and record it right after every
+move. The picker shows `link` on the task's track line.
+
+## The track proposal in the brief
+
+At `intake` the brief (`$dossier/brief.md`) proposes the track in one line:
+
+```
+**Track:** fix — two files, no design questions
+```
+
+The picker shows the reason beside the stage while the task is at `intake`.
+
 ## Friction notes: `friction/`
 
 `wb friction` writes one file per note under `$dossier/friction/`, the same

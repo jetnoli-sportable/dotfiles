@@ -356,6 +356,34 @@ if command -v zsh >/dev/null 2>&1; then
   assert "preview under zsh (fzf runs \$SHELL): live row" '^CARD %5$' "$(preview %5 "$PV/x.md" zsh)"
   assert "preview under zsh: dormant fallback" '^TASK-FILE-BODY$' "$(preview '' "$PV/silent-task.md" zsh)"
 fi
+# --- the track line (R33): track, stage, what it waits on, the summary link --
+TL_STATE="$PV/state"
+mk_tl() { # <stem> <track> <stage>
+  printf -- '---\nstatus: doing\ntrack: %s\nstage: %s\n---\n# %s\n' "$2" "$3" "$1" > "$FIXTURE_TASKS/$1.md"
+}
+mk_tl proj--tl-lane lane build
+mkdir -p "$TL_STATE/wb/continue/proj--tl-lane" "$FIXTURE_TASKS/dossiers/proj--tl-lane/summary"
+printf 'armed\tready to go\tdone x\t/haircut\n' > "$TL_STATE/wb/continue/proj--tl-lane/row"
+printf '{\n  "link": "https://claude.ai/artifact/tl-1",\n  "slug": "tl-1",\n  "sha256": "x"\n}\n' \
+  > "$FIXTURE_TASKS/dossiers/proj--tl-lane/summary/page.json"
+tl_dormant="$(XDG_STATE_HOME="$TL_STATE" preview '' "$FIXTURE_TASKS/proj--tl-lane.md")"
+assert "track line, dormant Lane row: track, stage and what it waits on" '^lane · build · waiting: restart armed' "$tl_dormant"
+assert "  and the summary link" 'https://claude.ai/artifact/tl-1' "$tl_dormant"
+tl_live="$(XDG_STATE_HOME="$TL_STATE" preview %5 "$FIXTURE_TASKS/proj--tl-lane.md")"
+assert "track line, live row with a card: the same line" '^lane · build · waiting: restart armed' "$tl_live"
+assert "  above the card" '^lane · build.*CARD %5' "$(printf '%s' "$tl_live" | tr '\n' ' ')"
+assert_not_tl() { if printf '%s' "$2" | grep -q "$3"; then echo "FAIL - $1"; fail=1; else echo "ok   - $1"; fi; }
+assert_not_tl "an untracked row shows no track line" "$(XDG_STATE_HOME="$TL_STATE" preview '' "$PV/task.md")" ' · waiting\|^lane\|^fix'
+mk_tl proj--tl-nopage lane plan
+tl_np="$(XDG_STATE_HOME="$TL_STATE" preview '' "$FIXTURE_TASKS/proj--tl-nopage.md" 2>&1)"
+assert "a Lane row with no publish record: the line, no link" '^lane · plan$' "$tl_np"
+assert_not_tl "  and no error" "$tl_np" 'No such file\|error'
+mk_tl proj--tl-fix fix intake
+mkdir -p "$FIXTURE_TASKS/dossiers/proj--tl-fix"
+printf '# Brief\n\nWhat to do.\n\n**Track:** fix — two files, no design questions\n' > "$FIXTURE_TASKS/dossiers/proj--tl-fix/brief.md"
+assert "a Fix row at intake shows the proposal's reason" \
+  '^fix · intake · proposed: two files, no design questions$' "$(XDG_STATE_HOME="$TL_STATE" preview '' "$FIXTURE_TASKS/proj--tl-fix.md")"
+
 rm -rf "$PV"
 
 # --- the /decide needs-you marker: a task (or plain session) with an open

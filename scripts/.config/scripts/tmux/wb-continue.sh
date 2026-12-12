@@ -936,11 +936,12 @@ wbc_pickup() {
   fi
   # The restart is what moves a tracked task's stage. The target was recorded
   # at the arm; a task whose track changed since then keeps its stage.
-  local target from moved=""; target="$(wbc_get "$stem" stage)"
+  local target from moved="" moved_track=""; target="$(wbc_get "$stem" stage)"
   if [ -n "$target" ] && [ "$(wbc_get "$stem" track)" = "$(wb_get_frontmatter "$task_file" track)" ]; then
     from="$(wb_get_frontmatter "$task_file" stage)"; read -r from <<<"$from"
     wb_set_frontmatter "$task_file" stage "$target"
-    wb_stage_log_append "$task_file" "$(wbc_get "$stem" track)" "$from" "$target" "${CLAUDE_CODE_SESSION_ID:-}"
+    moved_track="$(wbc_get "$stem" track)"
+    wb_stage_log_append "$task_file" "$moved_track" "$from" "$target" "${CLAUDE_CODE_SESSION_ID:-}"
     [ "$(wbc_get "$stem" stage_by)" != release ] || moved="Stage moved from ${from:-none} to $target on Jet's release."
   fi
   wb_task_lock_release "$task_file"
@@ -959,6 +960,7 @@ wbc_pickup() {
   echo "=== End of frozen save entry ==="
   _wbc_track_block "$task_file"
   [ -z "$moved" ] || echo "$moved"
+  [ -z "$moved_track" ] || wb_stage_after_move "$task_file" "$moved_track"
   # A session-written command in plain words is the saving session's summary of
   # its plan; the entry's **Next:** holds the whole of it (29 Nov: a one-sentence
   # summary stood in for a multi-step Next).

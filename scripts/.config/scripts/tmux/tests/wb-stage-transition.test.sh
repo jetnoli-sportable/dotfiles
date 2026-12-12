@@ -190,7 +190,8 @@ arm_as_session proj--c "/track plan"
 assert_eq "arm with passing checks: armed for plan" "armed plan" "$(wbc_get proj--c state) $(wbc_get proj--c stage)"
 assert_eq "  the arm itself writes no stage-log line" 0 "$(slog_lines proj--c)"
 restarting proj--c "$SID_NEW"
-pickup_as "$SID_NEW" "$(wbc_get proj--c id)" >/dev/null
+out="$(pickup_as "$SID_NEW" "$(wbc_get proj--c id)")"
+assert "  the pick-up says the live page must be republished" "^republish the execution summary .*wb summary-published proj--c" "$out"
 assert_eq "pick-up moves the stage" plan "$(stage_of proj--c)"
 assert_eq "  and appends exactly one stage-log line" 1 "$(slog_lines proj--c)"
 assert "  whose session is the new session's id, not the arming one's" \
