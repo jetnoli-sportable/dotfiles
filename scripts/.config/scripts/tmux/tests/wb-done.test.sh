@@ -1066,6 +1066,45 @@ out="$(cmd_done "swp--$slug" 2>&1)"; rc=$?
   && echo "ok   - SO renamed: refused, worktree and status untouched" || { echo "FAIL - SO renamed: rc $rc: $out"; fail=1; }
 assert "SO renamed: names the live session" "has a live session $(session_for "$slug")" "$out"
 
+# --- open follow-ups: warn (stderr), never block, name exactly the open ones
+mk_item() { # <dossier> <id> <status> <title>
+  mkdir -p "$1/open-items"
+  printf -- '---\nstatus: %s\n---\n%s\n' "$3" "$4" > "$1/open-items/$2.md"
+}
+slug=fu-open; w6_new "$slug" dossier
+mk_item "$(w6_dossier "$slug")" 2026-12-01-rotate-keys open "Rotate the keys"
+mk_item "$(w6_dossier "$slug")" 2026-12-02-tidy-logs open "Tidy the logs"
+mk_item "$(w6_dossier "$slug")" 2026-12-03-already-fixed closed "Already fixed"
+out="$(cmd_done "$(session_for "$slug")" --close 2>&1 >/dev/null)"; rc=$?
+[ "$rc" -eq 0 ] && echo "ok   - FU open: exits 0" || { echo "FAIL - FU open: exit $rc: $out"; fail=1; }
+assert "FU open: status still done" '^done$' "$(w6_status "$slug")"
+assert "FU open: warning on stderr counts 2" 'warning: swp--fu-open still has 2 open follow-up' "$out"
+assert "FU open: names the first open ref and title" '2026-12-01-rotate-keys  Rotate the keys' "$out"
+assert "FU open: names the second open ref and title" '2026-12-02-tidy-logs  Tidy the logs' "$out"
+assert "FU open: hint names followup-done" 'wb followup-done swp--fu-open <ref>' "$out"
+if printf '%s' "$out" | grep -q 'already-fixed'; then echo "FAIL - FU open: warning names the closed item"; fail=1; else echo "ok   - FU open: closed item not named"; fi
+cmd_followup_done "swp--$slug" rotate-keys "done" >/dev/null 2>&1; rc=$?
+[ "$rc" -eq 0 ] && echo "ok   - FU open: followup-done still works on the done task" || { echo "FAIL - FU open: followup-done rc $rc"; fail=1; }
+
+# a store-only close (no live session) warns too
+slug=fu-store; w6_new "$slug" dossier
+mk_item "$(w6_dossier "$slug")" 2026-12-01-one-left open "One left"
+tmux kill-session -t "=$(session_for "$slug")" 2>/dev/null
+out="$(cmd_done "swp--$slug" 2>&1 >/dev/null)"; rc=$?
+[ "$rc" -eq 0 ] && echo "ok   - FU store-only: exits 0" || { echo "FAIL - FU store-only: exit $rc: $out"; fail=1; }
+assert "FU store-only: warns about the open item" '2026-12-01-one-left  One left' "$out"
+assert "FU store-only: status done" '^done$' "$(w6_status "$slug")"
+
+# no open items (none at all, or only closed ones): no warning
+slug=fu-none; w6_new "$slug" dossier
+out="$(cmd_done "$(session_for "$slug")" 2>&1)"; rc=$?
+[ "$rc" -eq 0 ] && echo "ok   - FU none: exits 0" || { echo "FAIL - FU none: exit $rc: $out"; fail=1; }
+if printf '%s' "$out" | grep -q 'follow-up'; then echo "FAIL - FU none: unexpected warning: $out"; fail=1; else echo "ok   - FU none: no warning"; fi
+slug=fu-closed; w6_new "$slug" dossier
+mk_item "$(w6_dossier "$slug")" 2026-12-03-already-fixed closed "Already fixed"
+out="$(cmd_done "$(session_for "$slug")" 2>&1)"
+if printf '%s' "$out" | grep -q 'follow-up'; then echo "FAIL - FU closed-only: unexpected warning: $out"; fail=1; else echo "ok   - FU closed-only: no warning"; fi
+
 # --- wb help lists all four flags -------------------------------------------
 help_out="$(bash "$WB" help 2>&1)"
 for flag in --close --review --keep --throwaway; do
