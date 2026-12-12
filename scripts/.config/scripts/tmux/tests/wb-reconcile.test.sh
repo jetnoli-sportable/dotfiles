@@ -65,13 +65,15 @@ add_worktree "$FIXTURE_CODE/proj" stale-orphan
 add_worktree "$FIXTURE_CODE/proj" broken-orphan
 add_worktree "$FIXTURE_CODE/proj" tracked-branch
 
-mk_task() { # <file> <repo> <branch> <worktree>
+mk_task() { # <file> <repo> <branch> <worktree> [<status>, default doing]
   local f="$FIXTURE_TASKS/$1"
-  printf -- '---\nstatus: doing\nrepo: %s\nbranch: %s\nworktree: %s\ntags: []\ncreated: 2026-07-07\nclosed:\n---\n# Title\n' \
-    "$2" "$3" "$4" > "$f"
+  printf -- '---\nstatus: %s\nrepo: %s\nbranch: %s\nworktree: %s\ntags: []\ncreated: 2026-07-07\nclosed:\n---\n# Title\n' \
+    "${5:-doing}" "$2" "$3" "$4" > "$f"
 }
 mk_task 'proj--tracked.md' proj tracked-branch '.worktrees/tracked-branch'
 mk_task 'proj--ghost.md'   proj ghost-branch   '.worktrees/ghost-branch'   # worktree never created -> missing
+mk_task 'proj--ghost-planned.md' proj ghost-planned '.worktrees/ghost-planned' planned  # -> missing
+mk_task 'proj--ghost-done.md'    proj ghost-done    '.worktrees/ghost-done'    done     # wb done keeps worktree: -> not drift
 
 # shellcheck disable=SC1090
 source "$WB"
@@ -120,6 +122,12 @@ assert "machine mode: not-merged orphan, fifth field is a merge status" \
 # reading field five as a single fixed meaning is caught here.
 assert "machine mode: missing row, fifth field is a task-file path (not a merge status)" \
   '^missing	proj	ghost-branch	\.worktrees/ghost-branch	.*proj--ghost\.md$' "$out_m"
+assert "machine mode: planned task with a vanished worktree is still a missing row" \
+  '^missing	proj	ghost-planned	\.worktrees/ghost-planned	.*proj--ghost-planned\.md$' "$out_m"
+assert_eq "machine mode: done task with a vanished worktree gives no missing row" 0 \
+  "$(printf '%s\n' "$out_m" | grep -c 'ghost-done')"
+assert_eq "machine mode: exactly 2 missing rows (doing + planned)" 2 \
+  "$(printf '%s\n' "$out_m" | grep -c '^missing	')"
 
 after_tasks="$(find "$FIXTURE_TASKS" -type f | sort | xargs -r md5sum 2>/dev/null)"
 after_worktrees="$(git -C "$FIXTURE_CODE/proj" worktree list --porcelain)"
