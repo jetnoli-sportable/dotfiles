@@ -30,6 +30,7 @@ unset TMUX TMUX_PANE CLAUDE_CODE_SESSION_ID CLAUDE_CODE_ENTRYPOINT CLAUDE_CODE_S
 
 TMUX_LOG="$FIX/tmux.log"
 : >"$TMUX_LOG"
+# The shim logs every call. FAIL_RUN_SHELL (a file) makes run-shell fail.
 # The shim logs every call. FAKE_CLIENTS (a file) makes list-clients report a
 # client active just now (or "old"); CAPTURE_PENDING_AFTER (a file holding N)
 # makes capture-pane from its Nth call on show text on the input line.
@@ -44,6 +45,7 @@ if [ "\$1" = capture-pane ] && [ -f "$FIX/capture-pending-after" ]; then
   n=\$(( \$(cat "$FIX/capture-count" 2>/dev/null || echo 0) + 1 )); echo \$n > "$FIX/capture-count"
   if [ \$n -ge "\$(cat "$FIX/capture-pending-after")" ]; then printf '\xe2\x9d\xaf\xc2\xa0typed text\n'; exit 0; fi
 fi
+[ "\$1" = run-shell ] && [ -f "$FIX/fail-run-shell" ] && exit 1
 exec "$REAL_TMUX" -u -L "$SOCK" -f /dev/null "\$@"
 EOF2
 chmod +x "$FIX/bin/tmux"
@@ -631,6 +633,74 @@ assert_eq "Jet's release of a plain save at plan-approved restarts it" 0 "$?"
 assert_eq "  and moves the stage on to build" build "$(wb_get_frontmatter "$(tf "$STEM")" stage)"
 assert_eq "  and opens the run, as a typed arm does" yes "$(has_run)"
 assert "  the pick-up says the stage moved on Jet's release" "Stage moved from plan-approved to build on Jet's release" "$(pickup_out)"
+end_case
+
+# A capped track whose first stop stage is not its last, beside a copy of
+# lane (WB_TRACKS_DIR replaces the default lookup). The helper and the pick-up
+# run from the tmux server, so its environment gets the variable too.
+CAPPED_TRACKS="$FIX/tracks-capped"
+mkdir -p "$CAPPED_TRACKS"
+cp "$(wb_track_file lane)" "$CAPPED_TRACKS/lane.md"
+printf '# capped\n\n## Settings\n\ncap: default\n\n## Stages\n\n- approve | stop\n- build | auto | /ce-work, /track\n- done | stop\n\n## Permissions\n\n- x\n\n## Stop conditions\n\n- x\n\n## Turn endings\n\n- x\n\n## Stage notes\n\n### build\n\nx\n' >"$CAPPED_TRACKS/capped.md"
+
+SAVED_BODY="$ENTRY_BODY"
+ENTRY_BODY=$'\n**Done:** planned it\n\n**Next:** build the plan'
+new_case
+ENTRY_BODY="$SAVED_BODY"
+export WB_TRACKS_DIR="$CAPPED_TRACKS"
+tm set-environment -g WB_TRACKS_DIR "$CAPPED_TRACKS"
+wb_set_frontmatter "$(tf "$STEM")" track capped; wb_set_frontmatter "$(tf "$STEM")" stage approve
+stage_req
+echo pickup >"$FIX/claude-mode"
+as_jet wbc_release "$(tf "$STEM")" >/dev/null 2>&1
+wait_gone "$STEM" 15
+assert_eq "R6: Jet's release at a stop stage of a capped track restarts it" 0 "$?"
+assert_eq "  and moves the stage on to build" build "$(wb_get_frontmatter "$(tf "$STEM")" stage)"
+assert_eq "  but opens no run: the track keeps its chain cap" no "$(has_run)"
+unset WB_TRACKS_DIR
+tm set-environment -gu WB_TRACKS_DIR
+end_case
+
+SAVED_BODY="$ENTRY_BODY"
+ENTRY_BODY=$'\n**Done:** planned it\n\n**Next:** build the plan'
+new_case
+ENTRY_BODY="$SAVED_BODY"
+track_case plan-approved
+stage_req
+echo pickup >"$FIX/claude-mode"
+as_jet wbc_release "$(tf "$STEM")" >/dev/null 2>&1
+wait_gone "$STEM" 15
+assert_eq "R7: Jet's release at plan-approved opens the run" "yes build" "$(has_run) $(wb_get_frontmatter "$(tf "$STEM")" stage)"
+# the fresh session the release started arms the next step, three restarts deep
+SID="$(awk 'p { print; exit } $0 == "--session-id" { p = 1 }' "$FIX/claude-argv-1")"
+echo exit >"$FIX/claude-mode"
+mkdir -p "$XDG_STATE_HOME/wb/continue/born"; echo 3 >"$XDG_STATE_HOME/wb/continue/born/$SID"
+# its /wb-save, newest first in Handoffs
+sed -i "/^## Handoffs\$/a ### $(date '+%Y-%m-%d %H:%M') — wb-save\\n\\n**Done:** built it\\n\\n**Next:** review it\\n" "$(tf "$STEM")"
+arm_req "/ce-work docs/p.md"
+assert_eq "  a session-written arm at depth 3 arms" "armed 3" "$(state_of "$STEM") $(wbc_get "$STEM" chain_depth)"
+stop_clean
+wait_log "event=hook-claim"
+assert "  and the Stop hook claims it: the cap of 3 doesn't stop it" "event=hook-claim stem=$STEM" "$(log_text)"
+refute "  no cap reason" "reached its cap" "$(state_of "$STEM") $(reason_of "$STEM")"
+end_case
+
+SAVED_BODY="$ENTRY_BODY"
+ENTRY_BODY=$'\n**Done:** planned it\n\n**Next:** build the plan'
+new_case
+ENTRY_BODY="$SAVED_BODY"
+track_case plan-approved
+stage_req
+touch "$FIX/fail-run-shell"
+out="$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
+rm -f "$FIX/fail-run-shell"
+assert "R8: when tmux can't start the helper, the release says so" "tmux could not start the helper" "$out"
+assert "  the request is back in ready, saying why" "^ready tmux could not start the helper" "$(state_of "$STEM") $(reason_of "$STEM")"
+assert_eq "  the stage stays plan-approved" plan-approved "$(wb_get_frontmatter "$(tf "$STEM")" stage)"
+assert_eq "  the run Jet's release opened stays open" yes "$(has_run)"
+arm_req "/ce-work docs/p.md"
+snap_req
+assert "  a session-written arm at plan-approved is still refused as a stop stage" '^ready .*stopping stage' "$(state_of "$STEM") $(reason_of "$STEM")"
 end_case
 
 new_case
