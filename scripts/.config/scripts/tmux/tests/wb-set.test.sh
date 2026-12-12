@@ -752,7 +752,9 @@ assert "same track again: stage kept" '^stage: build$' "$(cat "$TASKS_DIR/proj--
 
 (as_jet cmd_set "set-tr" stage build) >/dev/null 2>&1
 mk_marker proj--set-tr
-out="$(cmd_set "set-tr" track --unset 2>&1)"; rc=$?
+out="$(CLAUDE_CODE_SESSION_ID=sess-x cmd_set "set-tr" track --unset 2>&1)"; rc=$?
+assert_eq "session: track --unset past a stop is refused" 1 "$rc"
+out="$(as_jet cmd_set "set-tr" track --unset 2>&1)"; rc=$?
 assert_eq "track --unset: exit 0" 0 "$rc"
 assert "track --unset: stage cleared" '^stage: ?$' "$(cat "$TASKS_DIR/proj--set-tr.md")"
 [ ! -e "$RUN_DIR/proj--set-tr" ] && echo "ok   - track --unset: run marker removed" \
@@ -837,8 +839,17 @@ assert_eq "  stage stays design" design "$(stage_of sw-a)"
 out="$(as_jet cmd_set sw-a track fix 2>&1)"; rc=$?
 assert_eq "lane design -> fix: exit 0" 0 "$rc"
 assert_eq "  stage: design-plan" design-plan "$(stage_of sw-a)"
+sw_task sw-p lane plan
+out="$(CLAUDE_CODE_SESSION_ID=sess-x cmd_set sw-p track fix 2>&1)"; rc=$?
+assert_eq "session: lane plan -> fix refused (past the design stop, it would skip plan-approved)" 1 "$rc"
+assert "  naming design" "stopping stage 'design'" "$out"
+assert_eq "  stage stays plan" plan "$(stage_of sw-p)"
+sw_task sw-r lane research
+out="$(CLAUDE_CODE_SESSION_ID=sess-x cmd_set sw-r track fix 2>&1)"; rc=$?
+assert_eq "session: lane research -> fix allowed (before the first stop)" 0 "$rc"
 sw_task sw-b fix intake
-(cmd_set sw-b track lane) >/dev/null 2>&1
+out="$(CLAUDE_CODE_SESSION_ID=sess-x cmd_set sw-b track lane 2>&1)"; rc=$?
+assert_eq "session: fix intake -> lane allowed" 0 "$rc"
 assert_eq "fix intake -> lane keeps intake" intake "$(stage_of sw-b)"
 sw_task sw-c lane plan-approved
 (as_jet cmd_set sw-c track fix) >/dev/null 2>&1

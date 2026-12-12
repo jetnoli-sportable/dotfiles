@@ -4518,6 +4518,19 @@ _wb_track_switch_stage() {
   ! _wb_stage_in_list "$stages" "$want" || printf '%s\n' "$want"
 }
 
+# _wb_stop_reached <track> <stage> — print the first stop stage at or before
+# <stage> in the track's order; nothing when <stage> comes before every stop.
+# An unreadable track or a stage it doesn't list prints <stage> (fail closed).
+_wb_stop_reached() {
+  local s stages
+  stages="$(wb_track_stages "$1" 2>/dev/null)" || { printf '%s\n' "$2"; return; }
+  _wb_stage_in_list "$stages" "$2" || { printf '%s\n' "$2"; return; }
+  while IFS= read -r s; do
+    [ "$(wb_track_stage_kind "$1" "$s" 2>/dev/null)" = stop ] && { printf '%s\n' "$s"; return; }
+    [ "$s" = "$2" ] && return
+  done <<<"$stages"
+}
+
 _wb_stage_in_list() { [[ $'\n'"$1"$'\n' == *$'\n'"$2"$'\n'* ]]; }
 
 # _wb_set_skipped_stop <track> <stages> <old> <new> — print the first stop stage
@@ -4740,17 +4753,25 @@ cmd_set() {
     fi
   fi
 
-  # At a stop stage only Jet clears the stage or switches the track: either
-  # would leave the stop behind without his say (a switch maps the stage onto
-  # the new track, and a cleared stage skips the checks below).
+  # Only Jet clears the stage at a stop, or switches the track once the task
+  # has reached a stop: either would leave a stop behind without his say (a
+  # switch maps the stage onto the new track, so plan on Lane becomes Fix's
+  # auto design-plan; a cleared stage skips the checks below). A session may
+  # switch before the first stop, as at intake. An unreadable track refuses.
   if { [ "$field" = stage ] && [ "$unset_req" -eq 1 ]; } \
     || { [ "$field" = track ] && { [ "$unset_req" -eq 1 ] || [ "$(printf '%s' "$old" | tr -d '[:space:]')" != "$value" ]; }; }; then
-    local _wb_set_at_track _wb_set_at_stage
+    local _wb_set_at_track _wb_set_at_stage _wb_set_held=""
     _wb_set_at_track="$(wb_get_frontmatter "$file" track)"; read -r _wb_set_at_track <<< "$_wb_set_at_track"
     _wb_set_at_stage="$(wb_get_frontmatter "$file" stage)"; read -r _wb_set_at_stage <<< "$_wb_set_at_stage"
-    if [ -n "$_wb_set_at_track" ] && [ -n "$_wb_set_at_stage" ] && ! wb_jet_shell \
-      && [ "$(wb_track_stage_kind "$_wb_set_at_track" "$_wb_set_at_stage" 2>/dev/null)" = stop ]; then
-      echo "wb set: $(basename -- "$file") is at the stopping stage '$_wb_set_at_stage' of track '$_wb_set_at_track'; only Jet changes its $field there (wb set from his own shell)" >&2
+    if [ -n "$_wb_set_at_track" ] && [ -n "$_wb_set_at_stage" ] && ! wb_jet_shell; then
+      if [ "$field" = track ]; then
+        _wb_set_held="$(_wb_stop_reached "$_wb_set_at_track" "$_wb_set_at_stage")"
+      elif [ "$(wb_track_stage_kind "$_wb_set_at_track" "$_wb_set_at_stage" 2>/dev/null)" != auto ]; then
+        _wb_set_held="$_wb_set_at_stage"
+      fi
+    fi
+    if [ -n "$_wb_set_held" ]; then
+      echo "wb set: $(basename -- "$file") is at '$_wb_set_at_stage' on track '$_wb_set_at_track', past or at its stopping stage '$_wb_set_held'; only Jet changes its $field now (wb set from his own shell)" >&2
       wb_task_lock_release "$file"
       exit 1
     fi

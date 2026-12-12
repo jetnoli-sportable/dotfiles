@@ -49,9 +49,10 @@ A new task starts at `intake`; an existing one with no stage needs it set. The s
 what the docs leave open and stops at `design`. Release its waiting restart to
 go on to `plan`; it stops again at `plan-approved` with a review page of the
 plan. `wb set` refuses a track with no definition and a stage the track does
-not list. At a stopping stage only you, from your own shell, can switch the
-task's track or clear its stage, and a stage set from blank can't jump past a
-stop. When you approve the plan, type the command yourself:
+not list. Once a task has reached a stopping stage, only you, from your own
+shell, can switch its track; a session can switch it only before the first
+stop. Only you clear the stage at a stop, and a stage set from blank can't jump
+past a stop. When you approve the plan, type the command yourself:
 
 ```
 /wb-continue /ce-work docs/plans/<plan>.md
