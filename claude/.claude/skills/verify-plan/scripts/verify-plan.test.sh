@@ -384,4 +384,62 @@ mutate badrender 's["tests"][0]["requirements"].append("R99")'
 BEFORE="$(sum_of "$WORK/rn/nodod.orig")"; render "$WORK/badrender.json" "$WORK/rn/nodod.orig"
 if [ "$RC" != 0 ] && [[ "$OUT" == *R99* ]] && [ "$BEFORE" = "$(sum_of "$WORK/rn/nodod.orig")" ]; then pass "render refuses an invalid document and leaves the plan alone"; else fail "render invalid (rc=$RC out=$OUT)"; fi
 
+# ---- step recorder: step-start / step-finish / step-handover against a Lane task's live page ----
+# The page is the task's execution summary; the gate is `wb summary-check`.
+REPO_ROOT="$(cd "$SKILL_DIR/../../../.." && pwd)"
+SUMMARY_TOOL="$REPO_ROOT/claude/.claude/skills/track/scripts/execution-summary.py"
+WB_SH="$REPO_ROOT/scripts/.config/scripts/tmux/wb.sh"
+SW="$WORK/sw"; STEM="demo--steps"
+export TASKS_DIR="$SW/tasks" WB_TRACKS_DIR="$SW/tracks"
+mkdir -p "$TASKS_DIR/dossiers/$STEM/verify" "$WB_TRACKS_DIR" "$SW/home" "$SW/state" "$SW/code"
+printf '# lane\n\n## Settings\n\ncap: none\n\n## Stages\n\n- intake | auto | /track\n- jet-review | stop\n\n## Permissions\n\n- x\n\n## Stop conditions\n\n- x\n\n## Turn endings\n\n- x\n\n## Stage notes\n\n### intake\n\nx\n' >"$WB_TRACKS_DIR/lane.md"
+printf -- '---\nstatus: doing\nrepo: proj\nbranch: x\nworktree: .worktrees/x\ntags: []\ncreated: 2026-12-01\nclosed:\ntrack: lane\nstage: jet-review\n---\n# Title\n\n## Plan\n\nplan\n\n## Built\n\n' >"$TASKS_DIR/$STEM.md"
+VJ="$TASKS_DIR/dossiers/$STEM/verify/verify.json"
+cp "$FIXTURE" "$VJ"
+PAGE="$TASKS_DIR/dossiers/$STEM/execution-summary.html"
+# wbx <args>: wb.sh in the fixture's world; page(): rebuild the execution summary.
+wbx() { HOME="$SW/home" XDG_STATE_HOME="$SW/state" CODE_DIR="$SW/code" bash "$WB_SH" "$@" 2>&1; }
+page() { HOME="$SW/home" XDG_STATE_HOME="$SW/state" CODE_DIR="$SW/code" python3 "$SUMMARY_TOOL" "$TASKS_DIR/$STEM.md" >/dev/null 2>&1; }
+publish() { wbx summary-published "$STEM" "https://example.invalid/p" "slug" >/dev/null; }
+runs() { OUT="$(env HOME="$SW/home" XDG_STATE_HOME="$SW/state" CODE_DIR="$SW/code" python3 "$TOOL" "$@" 2>&1)"; RC=$?; }
+step_json() { python3 -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1]))["run"]["steps"].get(sys.argv[2]) or {}, sort_keys=True))' "$VJ" "$1"; }
+
+publish
+runs step-start "$VJ" S1
+if [ "$RC" = 0 ] && [ "$(step_json S1 | python3 -c 'import json,sys;print(json.load(sys.stdin)["outcome"])')" = running ] \
+  && check "$VJ" && [ "$RC" = 0 ] && [ -z "$OUT" ]; then pass "step-start marks S1 running and the document still checks"; else fail "step-start (rc=$RC out=$OUT)"; fi
+page
+if grep -q 'class="chip warn"><b>!</b>running' "$PAGE" && grep -q '1 running' "$PAGE"; then pass "the rebuilt page shows S1 running"; else fail "page shows running"; fi
+
+printf 'ok 12 tests\nall green\n' >"$WORK/s1.out"
+runs step-finish "$VJ" S1 --outcome passed --output-file "$WORK/s1.out"
+if [ "$RC" = 0 ] && [ "$(step_json S1)" = "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1]))["run"]["steps"]["S1"]; d["outcome"]="passed"; d["output"]="ok 12 tests\nall green\n"; d["by"]="agent"; print(json.dumps(d, sort_keys=True))' "$VJ")" ] \
+  && [ "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1]))["run"]; print(d["revision"], d["steps"]["S1"]["outcome"], d["steps"]["S1"]["by"])' "$VJ")" = "1 passed agent" ]; then
+  pass "step-finish records the pass, its output and that the agent ran it"; else fail "step-finish (rc=$RC out=$OUT)"; fi
+page
+if grep -q 'ok 12 tests' "$PAGE" && grep -q '<b>1/4</b><span>walkthrough steps passed' "$PAGE"; then pass "the rebuilt page shows S1's output and the pass"; else fail "page shows output"; fi
+
+BEFORE="$(sum_of "$VJ")"
+runs step-start "$VJ" S2
+if [ "$RC" != 0 ] && [[ "$OUT" == *"changed since the last recorded publish"* ]] && [ "$BEFORE" = "$(sum_of "$VJ")" ]; then
+  pass "step-start S2 before republishing is refused with the gate's reason, and writes nothing"; else fail "gate refusal (rc=$RC out=$OUT)"; fi
+publish
+runs step-start "$VJ" S2
+if [ "$RC" = 0 ] && [[ "$(step_json S2)" == *'"outcome": "running"'* || "$(step_json S2)" == *'"outcome":"running"'* ]]; then pass "step-start S2 goes through once the page is republished"; else fail "S2 after republish (rc=$RC out=$OUT)"; fi
+runs step-finish "$VJ" S2 --outcome failed --output-file "$WORK/s1.out"
+[ "$RC" = 0 ] && [[ "$(step_json S2)" == *failed* ]] && pass "step-finish records a failure" || fail "step-finish failed (rc=$RC out=$OUT)"
+publish
+
+# S3 is cloud-read: never started, only handed over, with a command card and no output.
+runs step-start "$VJ" S3
+if [ "$RC" != 0 ] && [[ "$OUT" == *step-handover* ]] && [ "$(step_json S3)" = "{}" ]; then pass "step-start refuses a cloud step and points to step-handover"; else fail "start cloud (rc=$RC out=$OUT)"; fi
+runs step-handover "$VJ" S3
+CARD="$OUT"
+if [ "$RC" = 0 ] && [[ "$CARD" == *"mailtool log --recipi"* ]] && [[ "$CARD" == *"read-only"* ]] \
+  && [ "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1]))["run"]["steps"]["S3"]; print(d["outcome"], d["by"], repr(d["output"]))' "$VJ")" = "handed-over jet ''" ]; then
+  pass "step-handover prints the command card and records handed-over, by jet, with no output"; else fail "handover (rc=$RC out=$CARD)"; fi
+check "$VJ"; [ "$RC" = 0 ] && [ -z "$OUT" ] && pass "a document with running and handed-over steps checks" || fail "check after handover ($OUT)"
+page
+if grep -q 'handed over' "$PAGE" && ! grep -q 'Could not read' "$PAGE"; then pass "the page shows S3 as handed over, not as unreadable"; else fail "page handed over"; fi
+
 exit "$FAIL"
