@@ -105,9 +105,11 @@ is worse than none (`/decide` keeps a single or trivial question in chat).
 biased toward auto mode, so it asks a clarifying question only when the repo or
 the piece being routed is genuinely ambiguous.
 
-**Where the bootstrap-gap follow-up comes from.** `handoff.sh`'s R11 warning
-(`handoff_append_followup`) writes its follow-up as a file in the task's
-`open-items/`, so the warning survives past the scrollback.
+**Why the bootstrap-gap warning files no follow-up.** `handoff.sh`'s R11
+warning goes to stderr only. It used to file an open item on the spawned task
+on every spawn, but nothing on that task could act on it, and identical items
+piled up (91 by 12 Dec 2026). The fix is a repo's `.worktree-bootstrap`
+manifest, so the skill relays the warning instead.
 
 **Why `handoff.sh` messages carry source references.** A trailing reference
 such as `(see wb_bootstrap, wb.sh:142-171)` is for whoever debugs

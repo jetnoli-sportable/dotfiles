@@ -230,4 +230,4 @@ The other messages need these reactions:
   <target>`: tell the user to answer that prompt by hand.
 - `warning: <repo_dir> has neither a .worktree-bootstrap manifest nor a root
   .env* file` (alongside any spawn outcome): mention it as non-blocking.
-  `handoff.sh` already records it as a follow-up in the task's `open-items/`.
+  It is only a warning: `handoff.sh` files no follow-up for it.
