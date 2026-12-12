@@ -1,8 +1,9 @@
 # Track records
 
 The execution summary generator
-(`claude/.claude/skills/track/scripts/execution-summary.py`) parses these
-records exactly. Write each one as it happens, never in a batch at the end. Use
+(`claude/.claude/skills/track/scripts/execution-summary.py`) and the ID-chain
+check (`claude/.claude/skills/track/scripts/id-chain.py`) parse these records
+exactly. Write each one as it happens, never in a batch at the end. Use
 the verbs shown, and never edit the task file by hand.
 
 ## `## Built`
@@ -10,22 +11,31 @@ the verbs shown, and never edit the task file by hand.
 One line per unit.
 
 ```bash
-wb append "$task_file" Built "- U3 | 1a2b3c4 | Track-aware restart classing"
+wb append "$task_file" Built "- U3 | 1a2b3c4 | Track-aware restart classing | R4, R7"
 ```
 
-Format: `- <unit id> | <short commit sha> | <unit title>`. Fields are split on
-the first two ` | `, and the title is the rest of the line.
+Format: `- <unit id> | <short commit sha> | <unit title> | <R-IDs>`. The last
+field lists the plan requirements the unit implements, comma-separated
+(`R4, R7`). The ID-chain check reads only that last field, and only when the
+line has four fields or more, so an R-ID inside the title is not a citation. A
+v1 line, `- <unit id> | <short commit sha> | <unit title>`, cites nothing, and
+the check refuses it by naming the unit. The execution summary splits fields on
+the first two ` | `, so it shows the R-IDs as part of the title.
 
 ## `## Findings`
 
 One line per finding.
 
 ```bash
-wb append "$task_file" Findings "- fixed | 5d6e7f8 | Arm path ignores a missing definition"
-wb append "$task_file" Findings "- parked | dotfiles--wb-brake-window | Brake counts a typed arm twice"
+wb append "$task_file" Findings "- fixed | 5d6e7f8 | Arm path ignores a missing definition | U2"
+wb append "$task_file" Findings "- parked | dotfiles--wb-brake-window | Brake counts a typed arm twice | R9"
 ```
 
-Format: `- <outcome> | <ref> | <finding>`. `<outcome>` is one of these:
+Format: `- <outcome> | <ref> | <finding> | <cites>`. `<cites>` is the unit
+id the finding is about (`U1`) or the R-IDs it bears on (`R2, R5`). A line
+without it (the v1 format) cites nothing; the check does not refuse it. The
+ID-chain data lists a finding under each requirement it cites, directly or
+through its unit. `<outcome>` is one of these:
 
 - `fixed`: fixed in the fix-findings stage. `<ref>` is the short commit sha.
 - `fixed-now`: passed the fix-now test and was fixed. `<ref>` is the short
@@ -205,3 +215,105 @@ the line "run is for revision 1; walkthrough is now at revision 2", and each
 step the old run recorded shows a "stale" chip whose tooltip keeps the old
 outcome ("passed in revision 1"). A step it never reached still reads "not
 run". A missing or non-integer revision on either side counts as not stale.
+
+## `design-record.md`
+
+The design record lives in the task's dossier, at `$dossier/design-record.md`,
+and is updated in place. It has these sections:
+
+```markdown
+# <task title> - design record
+
+## Decisions
+
+- DD1. Labels are printed from one queue, oldest first, so a reprint never jumps ahead.
+
+## Invariants
+
+- DI1. A label is never printed twice for one book.
+
+## Assumptions
+
+- DA1. Every shelf printer reports its label size.
+
+## Vocabulary
+
+- **Queue**: labels waiting for the printer, oldest first.
+
+## Research
+
+- <a finding from `research`, with its source>
+```
+
+Each decision is `DD<n>`, each invariant `DI<n>` and each assumption `DA<n>`.
+An ID is defined by a line that starts `- <ID>. `, in any section. IDs are
+stable: never renumber one, and when an item is dropped, leave its number
+unused. Plain `D<n>` is a decision inside `verify.json`, never a design ID.
+`fixtures/chain-task/` holds a worked example.
+
+## The plan: IDs and `### Plan changes`
+
+The task file's `plan:` frontmatter field names the plan's path, relative to
+the repo (`plan: docs/plans/2026-12-01-0900-feat-shelf-labels-plan.md`).
+
+Under the plan's `### Requirements`, each requirement is a line
+`- R<n>. <text>`, and indented lines below it continue it. A requirement cites
+the design IDs it serves anywhere in its text, by convention at the end:
+`- R2. Labels print in request order. (DD1, DI1)`. Tests and walkthrough steps
+in `verify.json` cite requirements through their `requirements` list. A
+requirement no test or step can prove carries an `accepted_gap` reason on its
+entry in `verify.json`'s `requirements`. An open `verify.json` decision that
+names a requirement does not count as its test.
+
+Every edit to the plan after `plan-approved` adds one line under the plan's
+`### Plan changes` heading:
+
+```markdown
+### Plan changes
+
+- 2026-12-02 10:00 | Reworded R2 to match the printer screen | R2
+```
+
+Format: `- <YYYY-MM-DD HH:MM> | <what changed and why> | <IDs it touches>`.
+Lines are only added, never edited. The check counts the lines that start
+with `- `.
+
+## The ID-chain check
+
+`scripts/id-chain.py <task-file>` reads the records above and prints the
+chain as JSON, one row per requirement:
+
+```json
+{
+  "task": "chain-task",
+  "plan": "<plan path>",
+  "design_record": "<dossier>/design-record.md",
+  "requirements": [
+    {"id": "R3", "design": ["DD2"], "tests": [], "steps": [], "units": [],
+     "findings": [], "gap": true, "gap_reason": "No printer in the test lab reports a size; ..."}
+  ],
+  "units": [{"id": "U1", "requirements": ["R1", "R2"]}],
+  "broken": [],
+  "warnings": []
+}
+```
+
+`gap` is true when only an `accepted_gap` covers the requirement. With
+`--check` it prints one line per broken link instead and exits 1 when there is
+any. The broken links are: a requirement that cites no design ID, or one the
+design record lacks; a requirement no test or step cites and with no accepted
+gap; a built unit that cites no requirement of the plan; and a plan with no
+R-IDs ("plan carries no IDs"). Exit 2 means the task file or plan can't be
+read, or the task has no `plan:` field.
+
+The plan path resolves against `--repo <dir>` when given, else
+`$CODE_DIR/<repo>/<worktree>` when that folder exists, else
+`$CODE_DIR/<repo>` (`CODE_DIR` defaults to `~/code`).
+
+Run `id-chain.py --stamp <task-file>` when the plan is approved. It writes
+`$dossier/plan-approved.json` with the plan's sha256 and its count of
+`### Plan changes` lines. From then on, when the plan's hash differs and the
+count has not grown, every run prints
+`warning: plan changed after plan-approved with no new line under ### Plan changes`
+to stderr. The warning never changes the exit code. Without the file, no
+warning is printed.
