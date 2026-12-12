@@ -3219,6 +3219,33 @@ wb_open_buffer() {
   fi
 }
 
+# --- who is acting: Jet or a Claude session ----------------------------------
+#
+# An empty CLAUDE_CODE_SESSION_ID alone doesn't prove it is Jet: a session can
+# strip the variable, but its command still runs beneath the claude process.
+
+# WB_CLAUDE_COMM must only add a name: if it could replace claude, a session
+# could set it and pass for Jet.
+wb_under_claude() {
+  local pid="${BASHPID:-$$}" stat comm n=0
+  while [ "$pid" -gt 1 ] && [ "$n" -lt 64 ]; do
+    { read -r comm <"/proc/$pid/comm" && read -r stat <"/proc/$pid/stat"; } 2>/dev/null || return 1
+    if [ "$comm" = claude ] || { [ -n "${WB_CLAUDE_COMM:-}" ] && [ "$comm" = "$WB_CLAUDE_COMM" ]; }; then
+      return 0
+    fi
+    # comm (field 2) may hold spaces or parens: the parent pid is the second
+    # field after its closing paren.
+    read -r _ pid _ <<<"${stat##*) }"
+    [[ "$pid" =~ ^[0-9]+$ ]] || return 1
+    n=$((n + 1))
+  done
+  return 1
+}
+
+wb_jet_shell() {
+  [ -z "${CLAUDE_CODE_SESSION_ID:-}" ] && ! wb_under_claude
+}
+
 # --- track definitions (reader) -------------------------------------------------
 #
 # A track is one markdown file in the /track skill (tracks/<name>.md) with six
@@ -4197,7 +4224,7 @@ _wb_tags_merge() {
 # one of that track's stages; setting track clears stage, and either change
 # can close the task's open run (wb_run_marker_remove). A forward stage jump
 # over a stop stage is refused (_wb_set_skipped_stop), and so is any forward
-# move off a stop stage from a Claude session (CLAUDE_CODE_SESSION_ID set).
+# move off a stop stage from a Claude session (! wb_jet_shell).
 WB_SET_FIELDS="priority value size parent depends_on jira pr tags track stage branch rung"
 
 # _wb_set_track_clears_stage <file> <field> — a new track starts at no stage:
@@ -4462,13 +4489,16 @@ cmd_set() {
     fi
     # Only Jet moves a task forward off a stop stage: his typed /wb-continue's
     # pick-up writes stage: itself (wb_set_frontmatter), and a wb set from his
-    # own shell carries no session id. A Claude session doing it in steps
-    # (summary -> jet-review -> fix-rebase) would walk past his review.
+    # own shell has no session id and no Claude ancestor (wb_jet_shell). A
+    # Claude session doing it in steps (summary -> jet-review -> fix-rebase)
+    # would walk past his review.
     local _wb_set_old_stage; read -r _wb_set_old_stage <<< "$old"
-    if [ -n "${CLAUDE_CODE_SESSION_ID:-}" ] \
+    if ! wb_jet_shell \
       && [ "$(wb_track_stage_kind "$_wb_set_track" "$_wb_set_old_stage")" = stop ] \
       && _wb_set_stage_forward "$_wb_set_stages" "$_wb_set_old_stage" "$value"; then
-      echo "wb set: stage '$_wb_set_old_stage' -> '$value' moves forward off the stopping stage '$_wb_set_old_stage' of track '$_wb_set_track'; only Jet moves it on (a typed /wb-continue, or wb set from his own shell)" >&2
+      local _wb_set_cause="a Claude process among its parents"
+      [ -n "${CLAUDE_CODE_SESSION_ID:-}" ] && _wb_set_cause="a Claude session id"
+      echo "wb set: stage '$_wb_set_old_stage' -> '$value' moves forward off the stopping stage '$_wb_set_old_stage' of track '$_wb_set_track'; only Jet moves it on (a typed /wb-continue, or wb set from his own shell). This one has $_wb_set_cause" >&2
       wb_task_lock_release "$file"
       exit 1
     fi

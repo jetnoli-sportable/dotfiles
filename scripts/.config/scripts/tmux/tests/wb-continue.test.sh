@@ -47,6 +47,10 @@ assert_eq() { # <desc> <expected> <actual>
 source "$WB"
 # shellcheck disable=SC1091
 source "$SELF_DIR/wb-continue.sh"
+# shellcheck disable=SC1091
+source "$SELF_DIR/tests/as-jet.sh"
+# shellcheck disable=SC2034 # read by as_jet
+AS_JET_DIR="$FIX"
 set +e
 CLAUDE_PROJECTS_DIR="$FIX/projects"
 
@@ -1190,8 +1194,8 @@ assert_eq "  a backward move off it still works" "0 summary" "$rc $(stage_of pro
 wb_set_frontmatter "$(tf proj--u10e)" stage "jet-review "
 out="$( (cmd_set proj--u10e stage fix-rebase) 2>&1)"; rc=$?
 assert_eq "  an untrimmed 'jet-review ' stage is still a stop: refused" 1 "$rc"
-out="$( (CLAUDE_CODE_SESSION_ID='' cmd_set proj--u10e stage fix-rebase) 2>&1)"; rc=$?
-assert_eq "  with no session id (Jet's own shell) the move goes through" "0 fix-rebase" "$rc $(stage_of proj--u10e)"
+out="$(as_jet cmd_set proj--u10e stage fix-rebase 2>&1)"; rc=$?
+assert_eq "  from Jet's own shell (no session id, no Claude parent) the move goes through" "0 fix-rebase" "$rc $(stage_of proj--u10e)"
 
 mk_tracked proj--u10f lane jet-review
 typed_arm proj--u10f 'go on with the fixes'

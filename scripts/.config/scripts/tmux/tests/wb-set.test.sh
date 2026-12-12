@@ -52,6 +52,12 @@ export CODE_DIR="$FIXTURE/code"
 export TASKS_DIR="$FIXTURE/tasks"
 mkdir -p "$XDG_STATE_HOME" "$HOME" "$CODE_DIR" "$TASKS_DIR"
 
+# shellcheck disable=SC1091
+source "$SELF_DIR/tests/as-jet.sh"
+# shellcheck disable=SC2034 # read by as_jet
+AS_JET_DIR="$FIXTURE"
+make_fakeclaude "$FIXTURE/bin"
+
 # shellcheck disable=SC1090
 source "$WB"
 set +e   # wb.sh sets -e; this suite intentionally captures non-zero exits
@@ -701,11 +707,11 @@ assert "track nosuch: names the known tracks" "lane" "$out"
 assert "track nosuch: names fix too" "fix" "$out"
 assert "track nosuch: field untouched" '^track: lane$' "$(cat "$TASKS_DIR/proj--set-tr.md")"
 
-out="$(cmd_set "set-tr" stage build 2>&1)"; rc=$?
+out="$(as_jet cmd_set "set-tr" stage build 2>&1)"; rc=$?
 assert_eq "stage build on lane task: exit 0" 0 "$rc"
 assert "stage build: frontmatter written" '^stage: build$' "$(cat "$TASKS_DIR/proj--set-tr.md")"
 
-out="$(cmd_set "set-tr" stage nosuch 2>&1)"; rc=$?
+out="$(as_jet cmd_set "set-tr" stage nosuch 2>&1)"; rc=$?
 assert_eq "stage nosuch: exit 1" 1 "$rc"
 assert "stage nosuch: message names the stage and the track" "nosuch.*lane" "$out"
 assert "stage nosuch: stage untouched" '^stage: build$' "$(cat "$TASKS_DIR/proj--set-tr.md")"
@@ -724,14 +730,14 @@ assert "track change: stage cleared" '^stage: ?$' "$(cat "$TASKS_DIR/proj--set-t
 [ ! -e "$RUN_DIR/proj--set-tr" ] && echo "ok   - track change: run marker removed" \
   || { echo "FAIL - track change: run marker still present"; fail=1; }
 
-(cmd_set "set-tr" stage build) >/dev/null 2>&1
+(as_jet cmd_set "set-tr" stage build) >/dev/null 2>&1
 mk_marker proj--set-tr
 (cmd_set "set-tr" track fix) >/dev/null 2>&1
 assert "same track again: stage cleared" '^stage: ?$' "$(cat "$TASKS_DIR/proj--set-tr.md")"
 [ ! -e "$RUN_DIR/proj--set-tr" ] && echo "ok   - same track again: run marker removed" \
   || { echo "FAIL - same track again: run marker still present"; fail=1; }
 
-(cmd_set "set-tr" stage build) >/dev/null 2>&1
+(as_jet cmd_set "set-tr" stage build) >/dev/null 2>&1
 mk_marker proj--set-tr
 out="$(cmd_set "set-tr" track --unset 2>&1)"; rc=$?
 assert_eq "track --unset: exit 0" 0 "$rc"
@@ -741,38 +747,44 @@ assert "track --unset: stage cleared" '^stage: ?$' "$(cat "$TASKS_DIR/proj--set-
 
 (cmd_set "set-tr" track lane) >/dev/null 2>&1
 mk_marker proj--set-tr
-(cmd_set "set-tr" stage build) >/dev/null 2>&1
+(as_jet cmd_set "set-tr" stage build) >/dev/null 2>&1
 [ -e "$RUN_DIR/proj--set-tr" ] && echo "ok   - stage to an auto stage: run marker kept" \
   || { echo "FAIL - stage to an auto stage: run marker removed"; fail=1; }
-out="$(cmd_set "set-tr" stage jet-review 2>&1)"; rc=$?
+out="$(as_jet cmd_set "set-tr" stage jet-review 2>&1)"; rc=$?
 assert_eq "stage jet-review: exit 0" 0 "$rc"
 assert "stage jet-review: written" '^stage: jet-review$' "$(cat "$TASKS_DIR/proj--set-tr.md")"
 [ ! -e "$RUN_DIR/proj--set-tr" ] && echo "ok   - stage to a stop stage: run marker removed" \
   || { echo "FAIL - stage to a stop stage: run marker still present"; fail=1; }
 
-(cmd_set "set-tr" stage merge) >/dev/null 2>&1
+(as_jet cmd_set "set-tr" stage merge) >/dev/null 2>&1
 mk_marker proj--set-tr
-(cmd_set "set-tr" stage merge) >/dev/null 2>&1
+(as_jet cmd_set "set-tr" stage merge) >/dev/null 2>&1
 [ ! -e "$RUN_DIR/proj--set-tr" ] && echo "ok   - stage merge again: run marker removed" \
   || { echo "FAIL - stage merge again: run marker still present"; fail=1; }
-(cmd_set "set-tr" stage build) >/dev/null 2>&1
-out="$(cmd_set "set-tr" stage merge 2>&1)"; rc=$?
+(as_jet cmd_set "set-tr" stage build) >/dev/null 2>&1
+out="$(as_jet cmd_set "set-tr" stage merge 2>&1)"; rc=$?
 assert_eq "build -> merge (over jet-review): refused" 1 "$rc"
 assert "build -> merge: names jet-review" "skips the stopping stage 'jet-review'" "$out"
 assert "build -> merge: stage stays build" '^stage: build$' "$(cat "$TASKS_DIR/proj--set-tr.md")"
 
-(cmd_set "set-tr" stage jet-review) >/dev/null 2>&1
+(as_jet cmd_set "set-tr" stage jet-review) >/dev/null 2>&1
 out="$(CLAUDE_CODE_SESSION_ID=sess-x cmd_set "set-tr" stage merge 2>&1)"; rc=$?
 assert_eq "session: jet-review -> merge refused" 1 "$rc"
 assert "session: names the stop stage it leaves" "forward off the stopping stage 'jet-review'" "$out"
+assert "session: names the session id as the cause" "has a Claude session id$" "$out"
 assert "session: stage stays jet-review" '^stage: jet-review$' "$(cat "$TASKS_DIR/proj--set-tr.md")"
 out="$(CLAUDE_CODE_SESSION_ID=sess-x cmd_set "set-tr" stage build 2>&1)"; rc=$?
 assert_eq "session: jet-review -> build (backward) allowed" 0 "$rc"
-(cmd_set "set-tr" stage jet-review) >/dev/null 2>&1
-out="$(cmd_set "set-tr" stage merge 2>&1)"; rc=$?
+(as_jet cmd_set "set-tr" stage jet-review) >/dev/null 2>&1
+out="$(WB_CLAUDE_COMM=fakeclaude as_jet "$FIXTURE/bin/fakeclaude" bash "$WB" set "set-tr" stage merge 2>&1)"; rc=$?
+assert_eq "no session id, beneath a Claude process: jet-review -> merge refused" 1 "$rc"
+assert "  names the Claude ancestor as the cause" "has a Claude process among its parents$" "$out"
+assert_not "  not the session id" "session id" "$out"
+assert "  stage stays jet-review" '^stage: jet-review$' "$(cat "$TASKS_DIR/proj--set-tr.md")"
+out="$(as_jet cmd_set "set-tr" stage merge 2>&1)"; rc=$?
 assert_eq "no session: jet-review -> merge allowed" 0 "$rc"
 assert "no session: stage written" '^stage: merge$' "$(cat "$TASKS_DIR/proj--set-tr.md")"
-(cmd_set "set-tr" stage build) >/dev/null 2>&1
+(as_jet cmd_set "set-tr" stage build) >/dev/null 2>&1
 
 mk_marker proj--other-task
 (cmd_set "set-tr" track lane) >/dev/null 2>&1

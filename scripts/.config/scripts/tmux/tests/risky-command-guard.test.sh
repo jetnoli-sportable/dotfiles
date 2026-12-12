@@ -661,6 +661,42 @@ expect ask   "tmux run-shell 'gcloud projects delete p'"
 expect deny  "tmux send-keys -t x 'terraform apply' Enter"
 expect deny  'tmux new-window -d terraform apply'
 expect allow "tmux new-window -d 'htop'"
+expect deny  "tmux run-shell 'wb continue release my-task'"
+expect deny  'tmux run-shell -b "~/.config/scripts/tmux/wb.sh continue release --pane %3"'
+expect deny  "tmux send-keys -t %3 'wb continue release my-task' Enter"
+expect deny  "tmux new-window 'wb set my-task stage build'"
+expect deny  "tmux run-shell 'bash -c \"wbc_release x\"'"
+expect deny  "tmux -L private run-shell 'wb continue release x'"
+expect deny  "tmux run-shell 'cd /x && wb continue release t'"
+expect deny  "tmux run-shell 'bash ~/.config/scripts/tmux/wb-continue-hook.sh release my-task'"
+expect deny  "tmux run-shell 'wb.sh _continue-release /x/t.md'"
+expect deny  'tmux run-shell wb continue release my-task'
+expect deny  'tmux send-keys -t %3 wb set my-task stage build Enter'
+expect deny  "tmux split-window \"wb.sh _continue-release-all\""
+expect deny  "tmux send-keys -t %3 '/wb-continue go' Enter"
+expect deny  "tmux send-keys -t %3 -l '/wb-continue'"
+expect deny  "tmux send -t %3 '/wb-continue build' Enter"
+expect deny  'tmux send-keys -t %3 /wb-continue go Enter'
+expect deny  "tmux new-window \"claude '/wb-continue go on'\""
+expect deny  "tmux respawn-pane -k \"claude '/wb-continue go'\""
+expect deny  "tmux send-keys -t new '/wb-continue go' Enter"
+expect deny  "tmux if-shell 'wb continue release x' ''"
+expect deny  "tmux pipe-pane -t %3 'wb continue release x'"
+expect deny  'tmux display-message -p "#(wb continue release x)"'
+expect deny  "tmux set-buffer '/wb-continue go' && tmux paste-buffer -t %3"
+expect deny  "tmux set-buffer 'wb continue release x'"
+expect deny  "tmux run-shell 'ls' \\; run-shell 'wb continue release x'"
+expect deny  "tmux send-keys -t %3 'ls' Enter \\; send-keys -t %3 '/wb-continue go' Enter"
+expect deny  "tmux run-shell 'wb'' continue release x'"
+expect deny  "x=\$(tmux run-shell 'wb continue release t')"
+expect allow "tmux run-shell 'ls' \\; display-message 'done'"
+expect allow "tmux if-shell 'true' 'display-message ok'"
+expect allow 'wb continue release my-task'
+expect allow "tmux run-shell 'wb set my-task priority high'"
+expect allow "tmux send-keys -t %3 'ls' Enter"
+expect allow "tmux send-keys -t %3 'ls ~/.claude/skills/wb-continue' Enter"
+expect allow "git commit -m \"guard: deny tmux run-shell 'wb continue release'\""
+expect allow "grep -n 'wb continue release' wb-continue-hook.sh"
 # function bodies, coproc, a script read from process substitution
 expect deny  'function f { terraform apply; }; f'
 expect deny  'coproc terraform apply'
