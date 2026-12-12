@@ -55,7 +55,10 @@ or "a page" in Jet's words picks the surface only when the content fits it: for
 a buffer request past about six questions, or one needing diagrams, say so in
 chat and offer a page before opening anything. A caller skill whose flow fixes
 its surface (for example `/weekly-review`) keeps it, and may take the answers
-back and record them itself.
+back and record them itself. A calling track's question threshold wins over
+the counts here: Lane's `design` stage asks up to three questions in chat and
+puts four or more on one page, with follow-ups as later rounds on it
+(`track/references/design-stage.md`).
 
 For both, open the buffer (section 3) and publish the page (section 4) in the
 same turn; each is cleared on its own once its items are recorded.
