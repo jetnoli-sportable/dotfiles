@@ -4,12 +4,16 @@
 Usage: execution-summary.py <task-file>
 
 Reads the task file (## Built, ## Findings, ## Merge order), the dossier's
-decisions/ (defaults), open-items/ (follow-ups and notes), summary/prs.json, the
-optional summary/glance.json (headline, needs, per-PR chips, diagrams, diffs) and
-the optional verify/verify.json, and writes <dossier>/execution-summary.html. The
+decisions/ (defaults), open-items/ (follow-ups and notes), friction/ (friction
+notes), summary/stages.log (the stage timeline), summary/prs.json, the optional
+summary/glance.json (headline, needs, per-PR chips, diagrams, diffs) and the
+optional verify/verify.json, the ID chain from id-chain.py (with the plan's
+### Plan changes), and the wb state directory's restart row and needs-you marker
+for what the run is waiting on. It writes <dossier>/execution-summary.html. The
 dossier is <task dir>/dossiers/<task stem>. Record formats are in the track
 skill's references/records.md. Every record it could not read is listed on the
-page under "Could not read" and printed to stderr; the exit code stays 0.
+page under "Could not read" and printed to stderr; the exit code stays 0. Each
+section with no record says "Nothing recorded", so the page builds at intake.
 
 Python 3, standard library only. The generator makes no network call. SVG
 diagrams (drawn with diagram.py) are checked against an allowlist and inlined.
@@ -17,7 +21,10 @@ The page loads marked, DOMPurify and, only for Mermaid diagrams, Mermaid from
 cdnjs, and shows their source as plain text when they don't load. The page holds
 no timestamp of "now", so the same records always give the same bytes.
 """
+import contextlib
 import html
+import importlib.util
+import io
 import json
 import os
 import re
@@ -25,10 +32,26 @@ from collections import Counter
 import sys
 import xml.etree.ElementTree as ET
 
-OUTCOMES = ("fixed", "fixed-now", "parked")
+# Findings outcomes in page order, with their heading and chip state. The R10 outcomes
+# (flagged-*) carry the alternative they rejected and get their own blocks instead.
+OUTCOME_GROUPS = (("fixed", "Fixed", "ok"), ("fixed-now", "Fixed now", "ok"), ("hardened", "Hardened", "ok"),
+                  ("follow-up", "Follow-ups filed", "warn"), ("parked", "Parked", "warn"),
+                  ("known-gap", "Known gaps", "warn"))
+FLAGGED = {"flagged-fix": "fix applied", "flagged-choice": "choice taken"}
+OUTCOMES = tuple(o for o, _, _ in OUTCOME_GROUPS) + tuple(FLAGGED)
+FIXED_OUTCOMES = ("fixed", "fixed-now", "hardened")
+PARKED_OUTCOMES = ("parked", "follow-up")
+CITES_RE = re.compile(r"^(U\d+|R\d+(\s*,\s*R\d+)*)$")
+TIME_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})")
+WAIT_ROW = {"ready": ("You", "a saved session is ready to continue."),
+            "failed": ("You", "the restart failed."),
+            "refused": ("You", "a continue was refused."),
+            "armed": ("Restart", "the run is armed to restart in a fresh session when this turn ends."),
+            "claimed": ("Restart", "a fresh session is picking the run up."),
+            "restarting": ("Restart", "a fresh session is picking the run up.")}
 CHECK_STATES = ("ok", "warn", "bad", "todo")
 STATE_ICON = {"ok": "✓", "warn": "!", "bad": "×", "todo": "○"}
-OUTCOME_STATE = {"passed": "ok", "failed": "bad", "skipped": "warn", "not-run": "todo"}
+OUTCOME_STATE = {"passed": "ok", "failed": "bad", "skipped": "warn", "not-run": "todo", "running": "warn"}
 REPO_COLOURS = 6
 AGENT_RUN_NOTE = "run by the agent"
 
@@ -41,7 +64,6 @@ SVG_ATTRS = {"x", "y", "x1", "y1", "x2", "y2", "cx", "cy", "r", "rx", "ry", "wid
 KEY_CLASSES = {"new", "gone", "dim"}
 ET.register_namespace("", SVG_NS)
 
-ROW_RE = re.compile(r"^- ([^|]+?) \| ([^|]+?) \| (\S.*)$")
 ORDER_RE = re.compile(r"^\d+\. #(\d+) \| ([^|]+?) \| (\S.*)$")
 BLOCK_RE = re.compile(r"^### \d{4}-\d{2}-\d{2} \d{2}:\d{2}\s*$")
 
@@ -82,19 +104,189 @@ def strip_frontmatter(text):
     return lines
 
 
-def parse_rows(lines, label, unread, accept=None):
-    """Rows `- a | b | c` of a section; `accept` filters on the first column.
-    Lines that are not rows (or are refused) go to `unread` under `label`."""
+def record_fields(line):
+    """A `- a | b | c [| ...]` record line split on ` | `, or None (the id-chain.py split)."""
+    if not line.startswith("- "):
+        return None
+    f = [x.strip() for x in line[2:].split(" | ")]
+    return f if len(f) >= 3 and all(f[:3]) else None
+
+
+def split_cites(f):
+    """(middle fields, cites) of a record split by record_fields: the last field is its cites
+    when there are four or more fields and it reads as a unit id or a list of R-IDs; a v1 line cites nothing."""
+    if len(f) >= 4 and CITES_RE.match(f[-1]):
+        return f[2:-1], f[-1]
+    return f[2:], ""
+
+
+def parse_built(lines, unread):
+    """(unit, sha, title, cites) per `## Built` line; v1 lines have no cites."""
     rows = []
     for line in lines:
         if not line.strip():
             continue
-        m = ROW_RE.match(line)
-        if m and (accept is None or m.group(1).strip() in accept):
-            rows.append(tuple(g.strip() for g in m.groups()))
-        else:
-            unread.append((label, line))
+        f = record_fields(line)
+        if not f:
+            unread.append(("Built", line))
+            continue
+        mid, cites = split_cites(f)
+        rows.append((f[0], f[1], " | ".join(mid), cites))
     return rows
+
+
+def parse_findings(lines, unread):
+    """(outcome, ref, text, cites, rejected) per `## Findings` line. An R10 line (flagged-*)
+    must have five fields: the fourth is the alternative it rejected, the last its cites."""
+    rows = []
+    for line in lines:
+        if not line.strip():
+            continue
+        f = record_fields(line)
+        if not f or f[0] not in OUTCOMES:
+            unread.append(("Findings", line))
+            continue
+        mid, cites = split_cites(f)
+        rejected = ""
+        if f[0] in FLAGGED:
+            if len(f) != 5 or not cites or not mid[1:]:
+                unread.append(("Findings", line))
+                continue
+            mid, rejected = mid[:1], mid[1]
+        rows.append((f[0], f[1], " | ".join(mid), cites, rejected))
+    return rows
+
+
+def parse_stage_log(dossier, unread):
+    """(time, track, from, to, session) per summary/stages.log line, in log order; None when the log is missing."""
+    text = read_text(os.path.join(dossier, "summary", "stages.log"))
+    if text is None:
+        return None
+    rows = []
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        f = line.split("\t")
+        if len(f) == 4:
+            f.append("")
+        if len(f) != 5 or not TIME_RE.match(f[0]) or not f[3].strip():
+            unread.append(("Stage log", line))
+            continue
+        rows.append(tuple(x.strip() for x in f))
+    return rows
+
+
+def front_matter(text):
+    """(front matter dict, body lines) of a record file."""
+    fm, lines = {}, text.splitlines()
+    if lines and lines[0] == "---":
+        for i, line in enumerate(lines[1:], 1):
+            if line == "---":
+                return fm, lines[i + 1:]
+            k, sep, v = line.partition(":")
+            if sep:
+                fm[k.strip()] = v.strip()
+    return fm, lines
+
+
+def read_friction(dossier, unread):
+    """(time, stage, title, body) per friction/ note, by file name."""
+    out, d = [], os.path.join(dossier, "friction")
+    try:
+        names = sorted(n for n in os.listdir(d) if n.endswith(".md"))
+    except OSError:
+        return out
+    for n in names:
+        fm, body = front_matter(read_text(os.path.join(d, n)) or "")
+        while body and not body[0].strip():
+            body.pop(0)
+        if not fm.get("stage") or not body or not body[0].startswith("# "):
+            unread.append(("Friction", "friction/%s: needs a stage: line and a # title" % n))
+            continue
+        out.append((fm.get("time", ""), fm["stage"], body[0][2:].strip(), "\n".join(body[1:]).strip()))
+    return out
+
+
+def state_dir():
+    return os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state")
+
+
+def waiting_on(stem):
+    """[(who, html)] the run waits on: the needs-you marker's open /decide surfaces and the
+    wb continue request row, both read-only from the wb state directory."""
+    out, base = [], os.path.join(state_dir(), "wb")
+    for line in (read_text(os.path.join(base, "needs-you", stem)) or "").splitlines():
+        parts = line.split()
+        if parts[:1] == ["page"] and len(parts) > 1:
+            url = parts[1]
+            link = '<a href="%s">%s</a>' % (esc(url), esc(url)) if url.startswith("https://") else esc(url)
+            out.append(("You", "answers on an open /decide page: " + link))
+        elif parts[:1] == ["buffer"]:
+            out.append(("You", "answers in an open /decide buffer."))
+    row = (read_text(os.path.join(base, "continue", stem, "row")) or "").split("\n", 1)[0]
+    if row:
+        f = (row.split("\t") + ["", "", ""])[:4]
+        state, reason, done, cmd = f
+        if state in WAIT_ROW:
+            who, what = WAIT_ROW[state]
+            bits = [esc(what)]
+            if reason:
+                bits.append("Reason: %s." % esc(reason))
+            if done:
+                bits.append("Done: %s." % esc(done))
+            if cmd:
+                bits.append("Command: <code>%s</code>" % esc(cmd))
+            out.append((who, " ".join(bits)))
+    return out
+
+
+def load_id_chain():
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "id-chain.py")
+    spec = importlib.util.spec_from_file_location("id_chain", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def id_chain(task_path, fm_text):
+    """(chain data, plan text, why there is none): id-chain.py's JSON for the task, run in this
+    process. No plan yet, or one it can't read, is a reason for "Nothing recorded", not an error."""
+    if not re.search(r"^plan:\s*\S", fm_text, re.M):
+        return None, None, "no plan yet (the task file has no plan: field)."
+    mod = load_id_chain()
+    out, err = io.StringIO(), io.StringIO()
+    try:
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = mod.main([task_path])
+    except SystemExit:
+        msg = err.getvalue().strip().splitlines()
+        return None, None, (msg[-1] if msg else "id-chain.py could not run") + "."
+    if rc != 0:
+        return None, None, "id-chain.py exited %s." % rc
+    data = json.loads(out.getvalue())
+    return data, read_text(data["plan"]), None
+
+
+def parse_plan_changes(plan, unread):
+    """(time, what, ids) per line under the plan's ### Plan changes."""
+    rows = []
+    if not plan:
+        return rows
+    for line in load_id_chain().heading_section(plan, "Plan changes", 3):
+        if not line.startswith("- "):
+            continue
+        f = [x.strip() for x in line[2:].split(" | ")]
+        if len(f) == 3 and re.match(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$", f[0]) and f[1]:
+            rows.append(tuple(f))
+        else:
+            unread.append(("Plan changes", line))
+    return rows
+
+
+def show_time(t):
+    """A log time as <time> showing YYYY-MM-DD HH:MM, the full value in its title."""
+    m = TIME_RE.match(t or "")
+    return '<time title="%s">%s %s</time>' % (esc(t), m.group(1), m.group(2)) if m else esc(t)
 
 
 def parse_merge_order(lines, unread):
@@ -471,6 +663,10 @@ pre.diff span{display:block;padding:0 14px;white-space:pre}
 pre.diff .a{background:color-mix(in srgb,var(--ok) 14%,transparent)}pre.diff .d{background:color-mix(in srgb,var(--bad) 14%,transparent)}
 pre.diff .h{color:var(--accent);background:color-mix(in srgb,var(--accent) 8%,transparent);margin:6px 0}
 .muted{color:var(--muted)}
+dl.detail{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:6px 0 4px 58px;font-size:14.5px}
+dl.detail dt{color:var(--muted)}dl.detail dd{margin:0}pre.out{margin:0;font:13.5px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap}
+.card.flagged{border-left:4px solid var(--warn)}.card .ref{font-size:13.5px;color:var(--muted)}
+.card .stage{font-size:11.5px}table.ids td{vertical-align:middle}
 @media(max-width:600px){header{padding-left:48px}.row,.steps .row{grid-template-columns:1fr}.pr .body{padding:0 14px 14px}}
 main>*{max-width:1480px;margin-inline:auto!important}
 html:not(.closed) header{padding-left:0}
@@ -568,8 +764,12 @@ def build_page(task_path):
         raise SystemExit("execution-summary.py: cannot read %s" % task_path)
     secs = sections(text)
     unread = []
-    built = parse_rows(secs.get("Built", []), "Built", unread)
-    findings = parse_rows(secs.get("Findings", []), "Findings", unread, OUTCOMES)
+    built = parse_built(secs.get("Built", []), unread)
+    allfind = parse_findings(secs.get("Findings", []), unread)
+    findings = [f for f in allfind if f[0] not in FLAGGED]
+    flagged = [f for f in allfind if f[0] in FLAGGED]
+    stages = parse_stage_log(dossier, unread)
+    friction = read_friction(dossier, unread)
     order = parse_merge_order(secs.get("Merge order", []), unread)
     prs = load_json_record(dossier, "summary/prs.json", unread,
                            lambda d: None if isinstance(d, list) else "not an array")
@@ -582,8 +782,15 @@ def build_page(task_path):
     notes = read_notes(dossier)
     defaults = parse_defaults(dossier)
     fm = re.match(r"^---\n(.*?)\n---\n", text, re.S)
-    sm = re.search(r"^stage:\s*(\S+)", fm.group(1), re.M) if fm else None
-    stage = sm.group(1) if sm else ""
+    fm_text = fm.group(1) if fm else ""
+    sm = re.search(r"^stage:\s*(\S+)", fm_text, re.M)
+    tm = re.search(r"^track:\s*(\S+)", fm_text, re.M)
+    stage, track, since = sm.group(1) if sm else "", tm.group(1) if tm else "", ""
+    if stages:
+        since, track, _, stage, _ = stages[-1]
+    chain, plan_text, no_chain = id_chain(task_path, fm_text)
+    plan_changes = parse_plan_changes(plan_text, unread)
+    waits = waiting_on(stem)
     m = re.search(r"^# (.+)$", text, re.M)
     title = m.group(1).strip() if m else stem
 
@@ -638,8 +845,8 @@ def build_page(task_path):
                         for n in glance["needs"])
         out.append('<section class="needs">%s<ol>%s</ol></section>' % (h2("needs", "Needs you"), items))
 
-    fixed = sum(1 for f in findings if f[0] != "parked")
-    parked = sum(1 for f in findings if f[0] == "parked")
+    fixed = sum(1 for f in findings if f[0] in FIXED_OUTCOMES)
+    parked = sum(1 for f in findings if f[0] in PARKED_OUTCOMES)
     named = [p for p in repos if p]
     tiles = [(len(rows), "PRs across %d repos" % len(named) if len(named) > 1 else "PRs", ""),
              (len(built), "units built", ""), (fixed, "findings fixed", ""), (parked, "findings parked", "")]
@@ -652,13 +859,45 @@ def build_page(task_path):
         else:
             counts = Counter((run_steps.get(s["id"]) or {}).get("outcome") or "not-run" for s in wsteps)
             rest = ['<em class="bad">%d failed</em>' % counts["failed"]] if counts["failed"] else []
-            rest += ["%d %s" % (counts[o], word) for o, word in (("skipped", "skipped"), ("not-run", "not run yet"))
+            rest += ["%d %s" % (counts[o], word) for o, word in (("running", "running"), ("skipped", "skipped"),
+                                                               ("not-run", "not run yet"))
                      if counts[o]]
             passed = "%d/%d" % (counts.get("passed", 0), len(wsteps))
         detail = " · ".join(rest)
         tiles.append((passed, "walkthrough steps passed", "<small>%s</small>" % detail if detail else ""))
     out.append('<div class="tiles">%s</div>' % "".join(
         '<div class="tile"><b>%s</b><span>%s</span>%s</div>' % (esc(a), esc(b), c) for a, b, c in tiles))
+
+    where = "<p>Stage <b>%s</b>%s%s.</p>" % (esc(stage or "unknown"), " on track <b>%s</b>" % esc(track) if track else "",
+                                            ", since " + show_time(since) if since else "")
+    if waits:
+        wait_html = "<ul>%s</ul>" % "".join("<li><b>%s</b> %s</li>" % (esc(w), h) for w, h in waits)
+    else:
+        wait_html = none_recorded("no open /decide surface and no restart request, so the run is with the agent.")
+    out.append(h2("where", "Where the run is") + where + '<h3 id="waiting">Waiting on</h3>' + wait_html)
+
+    if stages:
+        trs = "".join("<tr><td>%s</td><td><b>%s</b></td><td class=\"who\">%s</td><td class=\"who\">%s</td><td>%s</td></tr>"
+                      % (show_time(t), esc(to), "from " + esc(fr) if fr else "start", esc(tr),
+                         "<code>%s</code>" % esc(sess[:8]) if sess else "")
+                      for t, tr, fr, to, sess in stages)
+        timeline = ('<table class="slim"><tr><th>When</th><th>Stage</th><th>From</th><th>Track</th><th>Session</th></tr>'
+                    "%s</table>" % trs)
+    else:
+        timeline = none_recorded("no summary/stages.log in the dossier." if stages is None else "no stage moves in summary/stages.log.")
+    out.append(h2("timeline", "Stage timeline") + timeline)
+
+    if flagged:
+        blocks = "".join(
+            '<div class="card flagged"><h3>%s</h3><p>%s <span class="ref"><code>%s</code> · %s</span></p>'
+            "<p><b>Rejected:</b> %s</p></div>"
+            % (md(txt, "md", inline=True), chip("warn", FLAGGED[oc]), esc(ref), esc(cites), esc(rej))
+            for oc, ref, txt, cites, rej in flagged)
+        flagged_html = ('<p class="muted">Taken under R10 without asking; each needs your confirmation. '
+                        "Reject one as you would any review comment.</p><div class=\"cards\">%s</div>" % blocks)
+    else:
+        flagged_html = none_recorded("no items flagged under R10.")
+    out.append(h2("flagged", "Flagged for your review") + flagged_html)
 
     if rows:
         steps = "".join(
@@ -729,15 +968,28 @@ def build_page(task_path):
                 oc = chip("warn", "stale", "%s in revision %d" % (o.replace("-", " "), run_rev))
             else:
                 oc = chip(OUTCOME_STATE.get(o, "todo"), o.replace("-", " "))
-            vs.append('<div class="row"><b>%s</b><span>%s</span><span class="who">%s</span>%s</div>'
-                      % (esc(s["id"]), esc(s.get("title", "")), who, oc))
+            dl = []
+            for key, label, code in (("command", "Command", True), ("instruction", "Instruction", False),
+                                     ("why", "Checks", False), ("expected", "Expected", False)):
+                if _str(s.get(key)) and s[key]:
+                    dl.append("<dt>%s</dt><dd>%s</dd>" % (label, "<code>%s</code>" % esc(s[key]) if code else esc(s[key])))
+            if _str(rs.get("output")) and rs["output"]:
+                dl.append('<dt>Output</dt><dd><pre class="out">%s</pre></dd>' % esc(rs["output"]))
+            vs.append('<div><div class="row"><b>%s</b><span>%s</span><span class="who">%s</span>%s</div>%s</div>'
+                      % (esc(s["id"]), esc(s.get("title", "")), who, oc,
+                         '<dl class="detail">%s</dl>' % "".join(dl) if dl else ""))
         out.append(h2("verify", "Verification") + '<div class="list steps">%s</div>' % "".join(vs))
 
-    fr = "".join('<div class="row">%s%s<span class="ref"><code>%s</code></span></div>'
-                 % (chip("warn" if oc == "parked" else "ok", oc.replace("-", " ")), md(txt, "md", inline=True), esc(ref))
-                 for oc, ref, txt in findings)
+    groups = []
+    for outcome, heading, state in OUTCOME_GROUPS:
+        fr = "".join('<div class="row">%s%s<span class="ref"><code>%s</code>%s</span></div>'
+                     % (chip(state, outcome.replace("-", " ")), md(txt, "md", inline=True), esc(ref),
+                        " · %s" % esc(cites) if cites else "")
+                     for oc, ref, txt, cites, _ in findings if oc == outcome)
+        if fr:
+            groups.append('<h3>%s</h3><div class="list">%s</div>' % (heading, fr))
     out.append(h2("findings", "Findings")
-               + ('<div class="list">%s</div>' % fr if fr else none_recorded("no findings under ## Findings in the task file.")))
+               + ("".join(groups) or none_recorded("no findings under ## Findings in the task file.")))
 
     linked = [n for n in notes if n[3]]
     plain = [n for n in notes if not n[3]]
@@ -753,9 +1005,53 @@ def build_page(task_path):
     out.append(h2("followups", "Follow-ups and notes")
                + ("".join(parts) or none_recorded("no open-items in the dossier.")))
 
+    if chain is None:
+        ids_html = none_recorded(no_chain)
+    elif not chain["requirements"]:
+        ids_html = none_recorded("the plan carries no R-IDs.")
+    else:
+        trs = []
+        for r in chain["requirements"]:
+            proof = r["tests"] + r["steps"]
+            if proof:
+                tested = chip("ok", ", ".join(proof))
+            elif r["gap"]:
+                tested = chip("warn", "accepted gap", r["gap_reason"] or "")
+            else:
+                tested = chip("todo", "no test")
+            n = len(r["findings"])
+            trs.append("<tr><td><b>%s</b></td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (
+                esc(r["id"]), chip("ok", ", ".join(r["design"]) or "in plan"),
+                chip("ok", ", ".join(r["units"])) if r["units"] else chip("todo", "not built"), tested,
+                chip("ok", "%d finding%s" % (n, "" if n == 1 else "s"), ", ".join(r["findings"])) if n
+                else chip("todo", "no finding")))
+        ids_html = ('<table class="slim ids"><tr><th>Requirement</th><th>Planned</th><th>Built</th><th>Tested</th>'
+                    "<th>Reviewed</th></tr>%s</table>" % "".join(trs))
+        problems = chain["broken"] + chain["warnings"]
+        if problems:
+            ids_html += ('<p class="muted">Broken links the stage check refuses on, and warnings:</p><ul>%s</ul>'
+                         % "".join("<li>%s</li>" % esc(b) for b in problems))
+    out.append(h2("ids", "Requirements: planned, built, tested, reviewed") + ids_html)
+
+    if plan_changes:
+        pc = "".join("<tr><td>%s</td><td>%s</td><td>%s</td></tr>" % tuple(esc(x) for x in row) for row in plan_changes)
+        pc_html = '<table class="slim"><tr><th>When</th><th>What changed</th><th>IDs</th></tr>%s</table>' % pc
+    else:
+        pc_html = none_recorded("no plan changes after approval.")
+    out.append(h2("plan-changes", "Plan changes after approval") + pc_html)
+
+    if friction:
+        fn = "".join('<div class="card"><p><span class="stage">%s</span> <span class="who">%s</span></p><h3>%s</h3>%s</div>'
+                     % (esc(st), show_time(tm_) if tm_ else "", md(ttl, "md", inline=True), md(body) if body else "")
+                     for tm_, st, ttl, body in friction)
+        friction_html = '<div class="cards">%s</div>' % fn
+    else:
+        friction_html = none_recorded("no friction notes in the dossier.")
+    out.append(h2("friction", "Friction notes") + friction_html)
+
     if built:
-        bt = "".join("<tr><td>%s</td><td><code>%s</code></td><td>%s</td></tr>" % (esc(u), esc(c), esc(t))
-                     for u, c, t in built)
+        bt = "".join("<tr><td>%s</td><td><code>%s</code></td><td>%s</td><td>%s</td></tr>"
+                     % (esc(u), esc(c), esc(t), esc(r)) for u, c, t, r in built)
         built_html = ('<details class="fold"><summary>%d units built, one commit each</summary>'
                       '<table class="slim">%s</table></details>' % (len(built), bt))
     else:

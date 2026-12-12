@@ -18,16 +18,21 @@ fail() {
   FAIL=1
 }
 
-# fresh <name>: copies the fixture to $WORK/<name>; sets TASK and PAGE.
+# fresh <name> [<fixture stem>]: copies a fixture (summary-task by default) to $WORK/<name>;
+# sets TASK, PAGE, DOSSIER and STATE (the wb state dir the page reads, empty unless a test fills it).
 fresh() {
-  cp -R "$FIXTURE" "$WORK/$1"
-  TASK="$WORK/$1/summary-task.md"
-  PAGE="$WORK/$1/dossiers/summary-task/execution-summary.html"
+  local stem="${2:-summary-task}"
+  cp -R "$SKILL_DIR/fixtures/$stem" "$WORK/$1"
+  TASK="$WORK/$1/$stem.md"
+  DOSSIER="$WORK/$1/dossiers/$stem"
+  PAGE="$DOSSIER/execution-summary.html"
+  STATE="$WORK/$1/state"
+  CODE="$WORK/$1/code"
 }
 
-# run [<stderr file>]: generates the page; sets RC.
+# run [<stderr file>]: generates the page; sets RC. The plan resolves under the fixture's code/.
 run() {
-  python3 "$TOOL" "$TASK" >/dev/null 2>"${1:-/dev/null}"
+  CODE_DIR="$CODE" XDG_STATE_HOME="$STATE" python3 "$TOOL" "$TASK" >/dev/null 2>"${1:-/dev/null}"
   RC=$?
 }
 
@@ -130,6 +135,37 @@ has "notes carried on the task" "Notes carried on this task" "Docs mention the o
 [ "$(count "Summary page wants a short headline")" = 1 ] && pass "truncated note title shows once" || fail "truncated note title shows once ($(count "Summary page wants a short headline"))"
 has "note takes the full first line as its title" "Summary page wants a short headline for each lane run, so the review opens on the point."
 has "note body keeps the rest" "keep it to **one line**"
+
+# Live summary (Lane v2): timeline, waiting on, ID table, friction, R10 items, plan changes,
+# step detail and the R28 outcomes, all on the v2 records the fixture adds beside its v1 lines.
+has "timeline rows with times from the log" 'id="timeline"' \
+  '<tr><td><time title="2026-12-01T09:00:00+0200">2026-12-01 09:00</time></td><td><b>intake</b></td><td class="who">start</td><td class="who">lane</td><td><code>1111aaaa</code></td></tr>' \
+  '<tr><td><time title="2026-12-02T11:05:00+0200">2026-12-02 11:05</time></td><td><b>plan</b></td><td class="who">from design</td><td class="who">lane</td><td></td></tr>'
+before "timeline keeps log order (intake, design)" '<b>intake</b></td>' '<b>design</b></td>'
+before "timeline keeps log order (design, plan)" '<b>design</b></td>' '<b>plan</b></td>'
+before "timeline keeps log order (build, summary)" '<b>build</b></td>' '<b>summary</b></td>'
+has "current stage from the log's last line" 'id="where"' '<p>Stage <b>summary</b> on track <b>lane</b>, since <time title="2026-12-03T15:10:02+0200">2026-12-03 15:10</time>.</p>'
+has "waiting on, with no restart row or marker" 'id="waiting"' "Nothing recorded: no open /decide surface and no restart request"
+has "ID table header" 'id="ids"' '<th>Requirement</th><th>Planned</th><th>Built</th><th>Tested</th><th>Reviewed</th>'
+has "R2 planned and tested, not built" '<tr><td><b>R2</b></td><td><span class="chip ok"><b>✓</b>DD1</span></td><td><span class="chip todo"><b>○</b>not built</span></td><td><span class="chip ok"><b>✓</b>S2</span></td>'
+has "R1 built by its unit" '<tr><td><b>R1</b></td><td><span class="chip ok"><b>✓</b>DD1</span></td><td><span class="chip ok"><b>✓</b>U4</span></td>'
+has "R3 accepted gap" '<span class="chip warn" title="No slow dossier to time against; checked by eye."><b>!</b>accepted gap</span>'
+has "reviewed counts the findings citing it" '<span class="chip ok" title="7f8091a, dotfiles--stage-log-rotation, 8091a2b"><b>✓</b>3 findings</span>'
+has "broken links listed under the table" "built unit U1 cites no requirement"
+has "v2 Built line: R-IDs in their own column" "<td>U4</td><td><code>4d5e6f7</code></td><td>Summary reads the stage log</td><td>R1</td>"
+lacks "v2 Built line: R-IDs are not in the title" "Summary reads the stage log | R1"
+has "hardened finding under its outcome" '<h3>Hardened</h3><div class="list"><div class="row"><span class="chip ok"><b>✓</b>hardened</span><span class="md" data-md data-inline>Stage log accepts a blank session id</span><span class="ref"><code>7f8091a</code> · R1</span></div>'
+has "known-gap finding under its outcome" '<h3>Known gaps</h3><div class="list"><div class="row"><span class="chip warn"><b>!</b>known gap</span><span class="md" data-md data-inline>Timeline shows no time spent per stage</span>'
+has "follow-up finding under its outcome" '<h3>Follow-ups filed</h3>' "dotfiles--stage-log-rotation"
+lacks "v2 Findings line: cites not in the text" "stage per stage | R2"
+has "step detail: command, checks, expected, output" '<dt>Command</dt><dd><code>bash scripts/track.test.sh</code></dd>' '<dt>Checks</dt><dd>The reader parses every track file</dd>' '<dt>Expected</dt><dd>all passed, exit 0</dd>' '<dt>Output</dt><dd><pre class="out">PASS: lane parses' 'all passed</pre></dd>'
+has "step with an instruction shows it" '<dt>Instruction</dt><dd>Open execution-summary.html in a browser</dd>'
+before "step detail follows its pass chip" '<b>S1</b><span>Run the track reader tests</span><span class="who">agent</span><span class="chip ok"><b>✓</b>passed</span>' '<dt>Command</dt><dd><code>bash scripts/track.test.sh</code></dd>'
+has "friction note with stage and text" 'id="friction"' '<span class="stage">build</span>' "The build note names an old flag" 'The note says `--strict`; the script only takes `--check`.'
+[ "$(count 'class="card flagged"')" = 2 ] && pass "each R10 item has its own block" || fail "each R10 item has its own block ($(count 'class="card flagged"'))"
+has "R10 item with the alternative it rejected" 'id="flagged"' "Friction notes sort by file name, not time" "fix applied" "<p><b>Rejected:</b> prefer the note&#x27;s time: field and sort on it</p>" "choice taken" "read wb/continue.log for the last state"
+before "R10 items come before the merge order" 'id="flagged"' 'id="order"'
+has "plan changes after approval" 'id="plan-changes"' '<tr><td>2026-12-02 10:00</td><td>Reworded R2 to name the restart row</td><td>R2</td></tr>'
 
 cp "$PAGE" "$WORK/first.html"
 run
@@ -487,6 +523,60 @@ run
 [ "$RC" = 0 ] && pass "no prs.json exits 0" || fail "no prs.json exits 0 (rc=$RC)"
 has "merge order from task file, state unknown" "#201" "#202" "unknown" "The track and stage fields"
 before "task-file order kept" 'id="pr-201"' 'id="pr-202"'
+
+fresh waiting
+mkdir -p "$STATE/wb/needs-you" "$STATE/wb/continue/summary-task"
+printf 'page https://claude.ai/artifact/abc 3\n' >"$STATE/wb/needs-you/summary-task"
+printf 'ready\t\tSummary built\twb continue release summary-task\n' >"$STATE/wb/continue/summary-task/row"
+run
+has "waiting on an open /decide page" '<li><b>You</b> answers on an open /decide page: <a href="https://claude.ai/artifact/abc">https://claude.ai/artifact/abc</a></li>'
+has "waiting on a ready restart" '<li><b>You</b> a saved session is ready to continue. Done: Summary built. Command: <code>wb continue release summary-task</code></li>'
+lacks "waiting: no nothing-recorded line" "no open /decide surface and no restart request"
+
+fresh running
+python3 - "$DOSSIER/verify/verify.json" <<'PY2'
+import json, sys
+p = sys.argv[1]
+v = json.load(open(p))
+v["run"]["steps"]["S2"] = {"outcome": "running", "output": "opening the page"}
+json.dump(v, open(p, "w"))
+PY2
+run
+[ "$RC" = 0 ] && pass "running step exits 0" || fail "running step exits 0 (rc=$RC)"
+has "running step gets a running chip and its output so far" '<b>S2</b><span>Open the page and read it</span><span class="who">Jet</span><span class="chip warn"><b>!</b>running</span>' '<pre class="out">opening the page</pre>'
+lacks "running step is not unreadable" "Could not read"
+
+fresh nolog
+rm "$DOSSIER/summary/stages.log"
+run
+has "no stage log: stage from the front matter" '<p>Stage <b>summary</b> on track <b>lane</b>.</p>' "Nothing recorded: no summary/stages.log in the dossier."
+
+fresh badlog
+printf 'not a stage line\n' >>"$DOSSIER/summary/stages.log"
+run
+before "bad stage-log line sits under Could not read" "Could not read</h2>" "not a stage line"
+
+fresh badfriction
+printf -- '---\nstage: build\n---\n' >"$DOSSIER/friction/2026-12-02-1800-empty.md"
+run
+has "friction note without a title is listed" "Could not read" "friction/2026-12-02-1800-empty.md"
+
+fresh shortflag
+sed -i 's/^- flagged-choice | 91a2b3c | .*/- flagged-choice | 91a2b3c | No alternative given | R2/' "$TASK"
+run
+before "R10 item without its rejected alternative sits under Could not read" "Could not read</h2>" "- flagged-choice | 91a2b3c | No alternative given | R2"
+
+fresh intake intake-task
+run
+[ "$RC" = 0 ] && pass "intake fixture exits 0" || fail "intake fixture exits 0 (rc=$RC)"
+lacks "intake: no Could not read" "Could not read"
+lacks "intake: no could-not-read line in any section" "could not read"
+has "intake: stage chip and timeline" '<span class="stage">intake</span>' 'id="timeline"' '<time title="2026-12-12T09:00:00+0200">2026-12-12 09:00</time></td><td><b>intake</b></td><td class="who">start</td>'
+has "intake: waiting on" 'id="waiting"' "Nothing recorded: no open /decide surface and no restart request"
+has "intake: each new section falls back" "Nothing recorded: no plan yet (the task file has no plan: field)." "Nothing recorded: no friction notes in the dossier." "Nothing recorded: no items flagged under R10." "Nothing recorded: no plan changes after approval." "Nothing recorded: no findings under ## Findings in the task file."
+cp "$PAGE" "$WORK/intake-first.html"
+run
+cmp -s "$WORK/intake-first.html" "$PAGE" && pass "intake: two runs are byte-identical" || fail "intake: two runs are byte-identical"
 
 # A missing <from> writes an empty slice, so a lacks check on it passes without testing anything.
 slice() {
