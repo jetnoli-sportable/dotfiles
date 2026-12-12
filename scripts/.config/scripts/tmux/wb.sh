@@ -1432,7 +1432,9 @@ _wb_new_seed() {
   local title; title="$(wb_task_title "$file")"
   local why="" nl=$'\n'
   if ! _wb_blank_only "$body"; then
-    why="$(printf '%s\n' "$body" | awk 'NF { print; started = 1; next } started { exit }')"
+    # First paragraph, skipping markdown headings: a body that opens with a
+    # heading would otherwise seed the heading itself as the Why.
+    why="$(printf '%s\n' "$body" | awk '/^#+[ \t]/ { if (started) exit; next } NF { print; started = 1; next } started { exit }')"
   fi
   local today; today="$(date +%F)"
   local c="---${nl}type: $type${nl}created: $today${nl}---${nl}# Brief: $title${nl}${nl}**Why:** $why${nl}${nl}**Done when:**${nl}${nl}**Not doing:**${nl}${nl}"
@@ -2142,6 +2144,10 @@ cmd_new() {
       ticket_body="$(cat "$body_file")" \
         || { wb_task_lock_release "$task_file"; echo "wb new: could not read --body-file '$body_file'" >&2; exit 1; }
     fi
+    # A caller that writes its own leading "## Plan" heading would double the
+    # template's; drop it with the blank lines around it.
+    local plan_re=$'^[[:space:]]*## Plan[[:blank:]]*(\n[[:blank:]]*)*(\n|$)'
+    [[ $ticket_body =~ $plan_re ]] && ticket_body="${ticket_body:${#BASH_REMATCH[0]}}"
     # Seed first: its section swap must not see headings inside the body.
     [ "$was_new" = 0 ] || _wb_new_seed "$task_file" "$ticket_body"
     [ "$was_new" = 1 ] && [ -n "$ticket_body" ] && _wb_insert_plan_body "$task_file" "$ticket_body"
