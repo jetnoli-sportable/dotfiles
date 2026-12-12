@@ -2049,6 +2049,14 @@ cmd_new() {
     _wb_die "$new_usage"
   fi
 
+  # A caller that passes the full task name (<repo>--<slug>) as the slug
+  # would otherwise get <repo>--<repo>--<slug>. Strip the prefix once; match
+  # against the whole repo name, since repo names may themselves hold `--`.
+  if [ "${slug#"${repo}--"}" != "$slug" ]; then
+    slug="${slug#"${repo}--"}"
+    echo "wb new: slug already starts with \"${repo}--\"; using ${slug}" >&2
+  fi
+
   [ -n "$slug" ] || _wb_die "wb new: <slug> must not be empty"
 
   local disp_slug; disp_slug="$(wb_sanitize "$slug")"

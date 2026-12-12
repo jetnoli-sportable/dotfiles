@@ -221,6 +221,37 @@ assert_eq "no flags: size: is blank" "" "$size_val"
 grep -qE '^size:' "$FIXTURE_TASKS/proj--path-none.md"
 assert_eq "no flags: size: key line was actually inserted" 0 $?
 
+# slug that already carries the <repo>-- prefix: stripped once, with a note
+mkdir -p "$FIXTURE_CODE/acme--api"
+git init -q "$FIXTURE_CODE/acme--api"
+git -C "$FIXTURE_CODE/acme--api" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init
+
+out="$(cmd_new --prospective proj proj--pfx-plain 2>&1)"; code=$?
+assert_eq "prefixed slug, plain repo: exit 0" 0 "$code"
+assert "prefixed slug, plain repo: stderr note" 'wb new: slug already starts with "proj--"; using pfx-plain' "$out"
+[ -f "$FIXTURE_TASKS/proj--pfx-plain.md" ] && [ ! -e "$FIXTURE_TASKS/proj--proj--pfx-plain.md" ] \
+  && echo "ok   - prefixed slug, plain repo: no doubled task file" \
+  || { echo "FAIL - prefixed slug, plain repo: no doubled task file"; fail=1; }
+
+out="$(cmd_new --prospective acme--api acme--api--fix-x 2>&1)"; code=$?
+assert_eq "prefixed slug, repo containing --: exit 0" 0 "$code"
+assert "prefixed slug, repo containing --: stderr note" 'using fix-x$' "$out"
+[ -f "$FIXTURE_TASKS/acme--api--fix-x.md" ] && [ ! -e "$FIXTURE_TASKS/acme--api--acme--api--fix-x.md" ] \
+  && echo "ok   - prefixed slug, repo containing --: no doubled task file" \
+  || { echo "FAIL - prefixed slug, repo containing --: no doubled task file"; fail=1; }
+
+out="$(cmd_new --prospective acme--api fix-y 2>&1 >/dev/null)"
+assert_eq "unprefixed slug: task file unchanged" "yes" "$([ -f "$FIXTURE_TASKS/acme--api--fix-y.md" ] && echo yes || echo no)"
+assert_eq "unprefixed slug: no note" "" "$out"
+
+out="$(cmd_new --prospective acme--api later-acme--api--z 2>&1 >/dev/null)"
+assert_eq "slug containing repo name later: unchanged" "yes" "$([ -f "$FIXTURE_TASKS/acme--api--later-acme--api--z.md" ] && echo yes || echo no)"
+assert_eq "slug containing repo name later: no note" "" "$out"
+
+out="$(cmd_new --prospective proj proj-- 2>&1)"; code=$?
+assert_eq "slug empty after strip: exit 1" 1 "$code"
+assert "slug empty after strip: usage error" 'slug> must not be empty' "$out"
+
 # --prospective (R25/KTD4) -> same worktree-less/session-less path as
 # --planned, but status: prospective instead of status: planned, and no
 # worktree or tmux session either.
