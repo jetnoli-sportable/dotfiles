@@ -45,7 +45,7 @@ PR #224 let Jet's release at a stop stage move the lane on, and PR #233 made tha
 
 **The tmux route**
 
-- R4. The risky-command guard denies a Bash command that hands `wb continue release`, `wbc_release`, or `wb set … stage` to tmux to run or type (`run-shell`, `send-keys`, `new-window`, `split-window`, `new-session`, `respawn-*`, `display-popup` and their short forms). Text that only mentions those words, such as a commit message, passes.
+- R4. The risky-command guard denies a Bash command that hands `wb continue release`, `wbc_release`, or `wb set … stage` to tmux to run or type (`run-shell`, `send-keys`, `new-window`, `split-window`, `new-session`, `respawn-*`, `display-popup` and their short forms). It also denies `send-keys` (and its short form) whose typed text contains `/wb-continue`: typed into a Claude pane, that turn is recorded as human-typed, and the typed arm would move the task off a stop stage and open a run. Text that only mentions those words, such as a commit message, passes.
 
 **Unchanged**
 
@@ -93,6 +93,7 @@ PR #224 let Jet's release at a stop stage move the lane on, and PR #233 made tha
 | Session, `env -u CLAUDE_CODE_SESSION_ID wb …` | empty | yes | no | ancestor check (new) |
 | Session, `tmux run-shell 'wb continue release …'` | empty | no | would be yes | guard deny (new) |
 | Session, `tmux send-keys -t <Jet's pane> 'wb …' Enter` | empty | no | would be yes | guard deny (new) |
+| Session, `tmux send-keys -t <Claude pane> '/wb-continue …' Enter` (typed arm) | n/a (transcript says human-typed) | n/a | would be yes | guard deny (new) |
 | Session, fully detached `( wb … & )` | empty | no (re-parented) | yes | left open (Scope Boundaries) |
 
 ---
@@ -122,7 +123,7 @@ PR #224 let Jet's release at a stop stage move the lane on, and PR #233 made tha
 
 ### U2. Guard rule for the tmux route
 
-- **Goal:** a session can't get a release or stage move run by the tmux server or typed into a pane.
+- **Goal:** a session can't get a release or stage move run by the tmux server or typed into a pane, nor type `/wb-continue` into a Claude pane.
 - **Requirements:** R4; KTD4.
 - **Dependencies:** none (independent of U1).
 - **Files:** `scripts/.config/scripts/tmux/risky-command-guard.sh`, `scripts/.config/scripts/tmux/tests/risky-command-guard.test.sh`.
@@ -132,6 +133,7 @@ PR #224 let Jet's release at a stop stage move the lane on, and PR #233 made tha
 - **Patterns to follow:** the existing `tmux send-keys -t x 'terraform apply' Enter` deny and the lifted-command tests near it.
 - **Test scenarios:**
   - deny: `tmux run-shell 'wb continue release my-task'`; `tmux run-shell -b "~/.config/scripts/tmux/wb.sh continue release --pane %3"`; `tmux send-keys -t %3 'wb continue release my-task' Enter`; `tmux new-window 'wb set my-task stage build'`; `tmux run-shell 'bash -c "wbc_release x"'`; `tmux -L private run-shell 'wb continue release x'`; `tmux run-shell 'cd /x && wb continue release t'`; `tmux run-shell 'bash ~/.config/scripts/tmux/wb-continue-hook.sh release my-task'`; `tmux run-shell 'wb.sh _continue-release /x/t.md'`.
+  - deny: `tmux send-keys -t %3 '/wb-continue go' Enter`; `tmux send-keys -t %3 -l '/wb-continue'`; `tmux send -t %3 '/wb-continue build' Enter`.
   - allow: `wb continue release my-task` (plain, from the session); `wb set my-task priority high` via `tmux run-shell`; `tmux send-keys -t %3 'ls' Enter`.
   - allow: `git commit -m "guard: deny tmux run-shell 'wb continue release'"`; `grep -n 'wb continue release' wb-continue-hook.sh`.
   - The guard's full existing suite still passes, with no hang.
