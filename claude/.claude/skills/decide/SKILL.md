@@ -247,9 +247,16 @@ A second round rewrites the surface fresh, never appends `> answer:` blockquotes
 onto the old one. Resolved items collapse into a `## Decisions made` summary at
 the top (a buffer) or into `decided` (a page), one line each and flaggable by
 Jet, since a summary is a claim to verify. Only open items keep their full
-form; on a page, re-asked items carry `prior: {note, reply}`. A changed
-question needs new ids (section 4). If no item is open, report in chat and
-don't reopen.
+form; on a page, re-asked items carry their own `prior: {round, note, reply}`.
+A changed question needs new ids (section 4). If no item is open, report in
+chat and don't reopen.
+
+A page round republishes to the same page with `rev` bumped: each settled item
+moves into `decided` with `round: N` and Jet's answer in `decision`, and the
+page shows the earlier rounds read-only above the open questions. Items can mix
+answer kinds (`answer`: pick one, tick several, yes/no, free text). See
+"Rounds" in `references/page-spec.md`; run `wb decide-spec-check --previous`
+on the last rev's spec before publishing.
 
 A buffer round reuses the same `$f`: rewrite it, then run
 `wb decide-buffer --reopen "$f"` in the background. Without `--reopen` the

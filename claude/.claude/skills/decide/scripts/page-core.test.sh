@@ -185,6 +185,44 @@ for name in items verdicts triage; do
     const s = DC.summarize(spec, {}, false); assert.strictEqual(s.total, spec.items.length)"
 done
 
+check "answer kinds: one, several, yesno and text normalise and count; an unknown kind is rejected" "
+  const spec = DC.normalize(load('rounds'));
+  const by = Object.fromEntries(spec.items.map((i) => [i.id, i]));
+  assert.strictEqual(by['age-format'].answer, 'one'); assert.strictEqual(by['stage-shown'].answer, 'several');
+  assert.strictEqual(by['keep-legend'].answer, 'yesno'); assert.strictEqual(by['empty-text'].answer, 'text');
+  assert.deepStrictEqual(by['keep-legend'].options.map((o) => o.id), ['yes', 'no']);
+  assert.deepStrictEqual(by['empty-text'].options, []);
+  const several = DC.buildAnswer(by['stage-shown'], null, { choices: ['build', 'nonsense', 'review'] }, spec.rev, 'now');
+  const s = DC.summarize(spec, { 'stage-shown': several, 'empty-text': { note: ' Nothing running. ' }, 'keep-legend': { choice: 'no' } }, false);
+  assert.deepStrictEqual(s.byId['stage-shown'], { status: 'chosen', value: ['build', 'review'] });
+  assert.deepStrictEqual(s.byId['empty-text'], { status: 'chosen', value: 'Nothing running.' });
+  assert.deepStrictEqual(s.byId['keep-legend'], { status: 'chosen', value: 'no' });
+  assert.strictEqual(s.byId['age-format'].status, 'unanswered'); assert.strictEqual(s.answered, 3);
+  assert.strictEqual('choices' in DC.buildAnswer(by['age-format'], null, { choice: 'rel' }, spec.rev, 'now'), false);
+  assert.throws(() => DC.normalize({ title: 't', layout: 'items', items: [{ id: 'x', title: 'X', answer: 'ranking' }] }), /answer kind/)"
+
+check "rounds fixture: decided entries with round 1 group as settled round 1, round-2 items open" "
+  const spec = DC.normalize(load('rounds'));
+  const r = DC.rounds(spec);
+  assert.deepStrictEqual(r.groups.map((g) => g.round), [1]);
+  assert.strictEqual(r.groups[0].entries.length, 6);
+  assert.deepStrictEqual(r.groups[0].entries.map((e) => e.decision).slice(0, 2), ['Most recent first', 'Yes']);
+  assert.strictEqual(r.current, 2);
+  assert.deepStrictEqual(r.closed.map((e) => e.id), ['dim-idle']);
+  const s = DC.summarize(spec, {}, false);
+  assert.strictEqual(s.total, 4); assert.ok(!('sort' in s.byId))"
+
+check "a decided entry with no round stays in the closed panel" "
+  const r = DC.rounds(DC.normalize(load('items')));
+  assert.deepStrictEqual(r.groups, []); assert.deepStrictEqual(r.closed.map((e) => e.id), ['dim-idle'])"
+
+check "a per-item prior is kept on its item and reads like the page callout" "
+  const spec = DC.normalize(load('rounds'));
+  const it = spec.items.find((i) => i.id === 'age-format');
+  assert.deepStrictEqual(DC.priorLines(it.prior), ['Previous round (1)', 'You wrote: Age, but not in seconds.', 'Answer: Minutes and hours, see the options.']);
+  assert.strictEqual(spec.items.find((i) => i.id === 'stage-shown').prior, null);
+  assert.deepStrictEqual(DC.priorLines(DC.normalize(load('items')).prior)[0], 'Previous round (round 1)')"
+
 check "normalise rejects a spec with no layout or items" "
   assert.throws(() => DC.normalize({ title: 't', items: [] }), /layout/);
   assert.throws(() => DC.normalize({ title: 't', layout: 'items' }), /items/);

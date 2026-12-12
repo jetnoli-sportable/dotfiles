@@ -1,0 +1,113 @@
+{
+  "title": "Picker layout, round 2",
+  "name": "Picker layout",
+  "layout": "items",
+  "rev": "2",
+  "task": "fixture--picker-layout",
+  "intro": "Round 1 settled six questions; two follow-ups and two new questions remain. Fixture data for the page tests, not a real batch.",
+  "decided": [
+    {
+      "id": "sort",
+      "round": 1,
+      "title": "Sort order of the picker",
+      "decision": "Most recent first"
+    },
+    {
+      "id": "show-idle",
+      "round": 1,
+      "title": "Show idle sessions?",
+      "decision": "Yes"
+    },
+    {
+      "id": "columns",
+      "round": 1,
+      "title": "Which columns to show",
+      "decision": "Name, stage, age"
+    },
+    {
+      "id": "group",
+      "round": 1,
+      "title": "Group sessions by repo?",
+      "decision": "No",
+      "note": "Too few repos to be worth it."
+    },
+    {
+      "id": "legend-text",
+      "round": 1,
+      "title": "Wording of the legend",
+      "decision": "Dot colour shows what the session is doing."
+    },
+    {
+      "id": "width",
+      "round": 1,
+      "title": "Picker width",
+      "decision": "Fit the longest name"
+    },
+    {
+      "id": "dim-idle",
+      "title": "Dim idle sessions",
+      "decision": "Yes",
+      "date": "2026-11-10"
+    }
+  ],
+  "items": [
+    {
+      "id": "age-format",
+      "title": "How the age column reads",
+      "prior": {
+        "round": "1",
+        "note": "Age, but not in seconds.",
+        "reply": "Minutes and hours, see the options."
+      },
+      "options": [
+        {
+          "id": "rel",
+          "label": "Relative (5m, 2h)",
+          "detail": "Pro: short. Con: no clock time.",
+          "recommended": true
+        },
+        {
+          "id": "clock",
+          "label": "Clock time (14:05)",
+          "detail": "Pro: exact. Con: wider."
+        }
+      ]
+    },
+    {
+      "id": "stage-shown",
+      "title": "Which stages get a badge",
+      "answer": "several",
+      "options": [
+        {
+          "id": "plan",
+          "label": "Plan",
+          "detail": "Pro: shows waiting work. Con: most sessions sit here."
+        },
+        {
+          "id": "build",
+          "label": "Build",
+          "detail": "Pro: the busy stage. Con: none.",
+          "recommended": true
+        },
+        {
+          "id": "review",
+          "label": "Review",
+          "detail": "Pro: flags work waiting on Jet. Con: none.",
+          "recommended": true
+        }
+      ]
+    },
+    {
+      "id": "keep-legend",
+      "title": "Keep the legend line at the bottom?",
+      "answer": "yesno",
+      "default": "yes"
+    },
+    {
+      "id": "empty-text",
+      "title": "What the picker says with no sessions",
+      "answer": "text",
+      "context": "Today it shows a blank pane."
+    }
+  ]
+}

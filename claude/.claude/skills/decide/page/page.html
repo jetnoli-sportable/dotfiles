@@ -85,6 +85,10 @@ details.panel > .body { padding: 0 14px 14px; display: grid; gap: 8px; }
 .prior { margin-top: 12px; padding: 10px 14px; border-left: 3px solid var(--suggest-line); background: var(--suggest-soft); color: var(--fg); border-radius: 0 6px 6px 0; }
 .prior b { color: var(--suggest); }
 .prior p { margin: 4px 0 0; }
+.card .prior { margin-top: 0; font-size: 14px; }
+.round-head { font-size: 15px; font-weight: 600; margin: 18px 0 0; color: var(--muted); }
+.opt.multi .mark { border-radius: 3px; }
+.opt.multi[aria-pressed="true"] .mark { background: var(--neutral); }
 
 main { display: grid; gap: 12px; padding-block: 14px 8px; }
 details.area > summary { cursor: pointer; padding: 10px 2px; font-weight: 650; font-size: 17px; display: flex; gap: 10px; align-items: baseline; min-height: 44px; }
@@ -190,6 +194,7 @@ footer.submit { padding-block: 16px 40px; display: grid; gap: 12px; justify-item
   <div class="banner ok" id="sentbanner" hidden></div>
   <aside class="prior" id="prior" hidden></aside>
   <div id="sections"></div>
+  <div id="rounds"></div>
   <main id="items"><p class="empty">The questions appear here once the page loads.</p></main>
   <footer class="submit">
     <div class="globalnote" id="globalbox" hidden>
@@ -215,6 +220,9 @@ const DC = (() => {
   const arr = (v) => (Array.isArray(v) ? v : []);
   const TONES = ["neutral", "good", "bad", "info", "warn"];
   const STATUSES = ["chosen", "noted", "suggestion", "default", "carried", "unanswered"];
+  const ANSWERS = ["one", "several", "yesno", "text"];
+  const YESNO = [{ id: "yes", label: "Yes", detail: "", recommended: false }, { id: "no", label: "No", detail: "", recommended: false }];
+  const prior = (p) => (p && typeof p === "object" ? { round: str(p.round), note: str(p.note), reply: str(p.reply) } : null);
 
   // Fill defaults so the renderer never branches on missing fields.
   function normalize(raw) {
@@ -222,25 +230,52 @@ const DC = (() => {
     if (raw.layout !== "items" && raw.layout !== "verdicts") throw new Error("layout must be items or verdicts");
     if (!Array.isArray(raw.items)) throw new Error("items must be a list");
     const verdicts = arr(raw.verdicts).map((v) => ({ id: str(v.id), label: str(v.label || v.id), tone: TONES.includes(v.tone) ? v.tone : "neutral" }));
-    const items = raw.items.map((it) => ({
+    const items = raw.items.map((it) => {
+      const answer = it.answer == null ? "one" : str(it.answer);
+      if (!ANSWERS.includes(answer)) throw new Error(`item ${str(it.id)}: unknown answer kind ${answer}`);
+      return {
       id: str(it.id), title: str(it.title), context: str(it.context), area: str(it.area).trim(),
-      reason: str(it.reason), suggested: str(it.suggested), kind: str(it.kind), default: str(it.default),
-      options: arr(it.options).map((o) => ({ id: str(o.id), label: str(o.label || o.id), detail: str(o.detail), recommended: !!o.recommended })),
+      reason: str(it.reason), suggested: str(it.suggested), kind: str(it.kind), default: str(it.default), answer, prior: prior(it.prior),
+      options: answer === "yesno" ? YESNO.map((o) => ({ ...o })) : answer === "text" ? []
+        : arr(it.options).map((o) => ({ id: str(o.id), label: str(o.label || o.id), detail: str(o.detail), recommended: !!o.recommended })),
       blocks: arr(it.blocks),
       fields: arr(it.fields).filter((f) => f && f.key).map((f) => ({ key: str(f.key), label: str(f.label || f.key), value: str(f.value), placeholder: str(f.placeholder), wide: !!f.wide })),
       links: arr(it.links).filter((l) => l && l.href),
-    }));
+      };
+    });
     const gn = raw.global_note;
     return {
       title: str(raw.title), layout: raw.layout, rev: str(raw.rev == null ? "1" : raw.rev), base: str(raw.base),
       intro: str(raw.intro), task: str(raw.task), name: str(raw.name),
       verdicts, items,
-      decided: arr(raw.decided).map((d) => ({ id: str(d.id), title: str(d.title), decision: str(d.decision), date: str(d.date), note: str(d.note) })),
-      prior: raw.prior && typeof raw.prior === "object" ? { round: str(raw.prior.round), note: str(raw.prior.note), reply: str(raw.prior.reply) } : null,
+      decided: arr(raw.decided).map((d) => ({ id: str(d.id), title: str(d.title), decision: str(d.decision), date: str(d.date), note: str(d.note),
+        round: d.round == null || d.round === "" ? null : Number(d.round) })),
+      prior: prior(raw.prior),
       sections: arr(raw.sections).map((s) => ({ title: str(s.title), text: str(s.text), open: !!s.open })),
       links: arr(raw.links).filter((l) => l && l.href).map((l) => ({ label: str(l.label || l.href), href: str(l.href) })),
       globalNote: gn === false ? null : { label: str(gn && gn.label), placeholder: str(gn && gn.placeholder) },
     };
+  }
+
+  // Settled rounds, oldest first, shown open above the questions; decided
+  // entries with no round stay in the closed panel. current is the open round.
+  function rounds(spec) {
+    const map = new Map();
+    const closed = [];
+    spec.decided.forEach((d) => {
+      if (d.round == null) { closed.push(d); return; }
+      if (!map.has(d.round)) map.set(d.round, []);
+      map.get(d.round).push(d);
+    });
+    const groups = [...map.keys()].sort((a, b) => a - b).map((round) => ({ round, entries: map.get(round) }));
+    return { groups, closed, current: groups.length ? groups[groups.length - 1].round + 1 : null };
+  }
+
+  // The lines of a previous-round callout, page-wide or on one item.
+  function priorLines(p) {
+    if (!p || !(p.note || p.reply)) return [];
+    return [p.round ? "Previous round (" + p.round + ")" : "Previous round"]
+      .concat(p.note ? ["You wrote: " + p.note] : [], p.reply ? ["Answer: " + p.reply] : []);
   }
 
   // Strip scripts, foreignObject, on* attributes and javascript: links from SVG
@@ -271,10 +306,12 @@ const DC = (() => {
     const merged = { ...(prev || {}), ...patch };
     const fields = {};
     item.fields.forEach((f) => { fields[f.key] = fieldValue(f, merged); });
-    return {
+    const a = {
       choice: str(merged.choice), note: str(merged.note), fields,
       fields_changed: fieldsChanged(item, { fields }), rev: str(rev), updatedAt: now,
     };
+    if (item.answer === "several") a.choices = arr(merged.choices).map(str);
+    return a;
   }
 
   // The answer after Jet edits a field. A row with no pick takes its suggested
@@ -309,6 +346,14 @@ const DC = (() => {
     let anyAnswered = false;
     spec.items.forEach((it) => {
       const a = answers && answers[it.id];
+      const text = str(a && a.note).trim();
+      const picks = it.answer === "several" ? arr(a && a.choices).map(str).filter((c) => oids(it).includes(c)) : [];
+      if (spec.layout === "items" && it.answer === "text") { if (text) { byId[it.id] = { status: "chosen", value: text }; anyAnswered = true; } return; }
+      if (spec.layout === "items" && it.answer === "several") {
+        if (picks.length) { byId[it.id] = { status: "chosen", value: picks }; anyAnswered = true; }
+        else if (text) byId[it.id] = { status: "noted", value: "" };
+        return;
+      }
       const choice = validChoice(spec, it, a);
       if (choice) { byId[it.id] = { status: "chosen", value: choice }; anyAnswered = true; }
       else if (str(a && a.note).trim()) { byId[it.id] = { status: "noted", value: "" }; }
@@ -321,7 +366,7 @@ const DC = (() => {
           : accept ? { status: "suggestion", value: sg } : { status: "carried", value: "" };
       } else {
         const d = oids(it).includes(it.default) ? it.default : "";
-        byId[it.id] = d && anyAnswered ? { status: "default", value: d } : { status: "unanswered", value: "" };
+        byId[it.id] = d && anyAnswered ? { status: "default", value: it.answer === "several" ? [d] : d } : { status: "unanswered", value: "" };
       }
     });
     const zero = () => Object.fromEntries(STATUSES.map((s) => [s, 0]));
@@ -373,7 +418,7 @@ const DC = (() => {
       sent: !!extra.sent, send_error: extra.sendError || "" };
   }
 
-  return { normalize, sanitizeSvg, safeHref, fieldValue, fieldsChanged, buildAnswer, answerAfterFieldEdit, summarize, tallyText, headerText, commentText, submittedDoc, STATUSES };
+  return { normalize, rounds, priorLines, sanitizeSvg, safeHref, fieldValue, fieldsChanged, buildAnswer, answerAfterFieldEdit, summarize, tallyText, headerText, commentText, submittedDoc, STATUSES };
 })();
 // CORE:END
 </script>
@@ -479,7 +524,10 @@ const DC = (() => {
     const sg = verdicts && spec.verdicts.find((v) => v.id === item.suggested);
     if (sg) head.append(h("span", { class: "sugg", text: "Suggested: " + sg.label }));
     card.append(head);
+    const pl = DC.priorLines(item.prior);
+    if (pl.length) card.append(h("aside", { class: "prior" }, h("b", { text: pl[0] }), pl.slice(1).map((t) => h("p", { text: t }))));
     if (item.reason) card.append(h("p", { class: "reason", text: item.reason }));
+    const textAnswer = !verdicts && item.answer === "text";
 
     if (verdicts) {
       const row = h("div", { class: "verdicts", role: "group", "aria-label": "Verdict for " + item.title });
@@ -491,6 +539,24 @@ const DC = (() => {
         row.append(b);
       });
       card.append(row);
+    } else if (textAnswer) {
+      const tid = "note-" + item.id;
+      const ta = h("textarea", { id: tid, rows: "3", disabled: state.ready ? null : true }); ta.value = (a && a.note) || "";
+      ta.addEventListener("input", () => state.ready && queueSave(item, { note: ta.value }));
+      card.append(h("div", { class: "note" }, h("label", { for: tid, text: "Your answer" }), ta));
+    } else if (item.answer === "several") {
+      const picks = (a && Array.isArray(a.choices)) ? a.choices : [];
+      const opts = h("div", { class: "options", role: "group", "aria-label": "Tick any for " + item.title });
+      item.options.forEach((o) => {
+        const on = picks.includes(o.id);
+        const label = h("span", { class: "label", text: o.label });
+        if (o.recommended) label.append(h("span", { class: "rec", text: "recommended" }));
+        const b = h("button", { type: "button", class: "opt multi", "aria-pressed": on ? "true" : "false", "data-pick": o.id, disabled: state.ready ? null : true }, h("span", { class: "mark" }), label);
+        if (o.detail) b.append(h("span", { class: "detail", text: o.detail }));
+        b.addEventListener("click", () => save(item, { choices: on ? picks.filter((x) => x !== o.id) : picks.concat(o.id) }));
+        opts.append(b);
+      });
+      card.append(opts);
     } else {
       const opts = h("div", { class: "options", role: "group", "aria-label": "Options for " + item.title });
       item.options.forEach((o) => {
@@ -529,10 +595,12 @@ const DC = (() => {
     }
     body.append(blocksOf(item));
     const ls = linkChips(item.links); if (ls) body.append(ls);
-    const nid = "note-" + item.id;
-    const ta = h("textarea", { id: nid, rows: "2", disabled: state.ready ? null : true }); ta.value = (a && a.note) || "";
-    ta.addEventListener("input", () => state.ready && queueSave(item, { note: ta.value }));
-    body.append(h("div", { class: "note" }, h("label", { for: nid, text: verdicts ? "Note (optional)" : "Other, or a note (optional)" }), ta));
+    if (!textAnswer) {
+      const nid = "note-" + item.id;
+      const ta = h("textarea", { id: nid, rows: "2", disabled: state.ready ? null : true }); ta.value = (a && a.note) || "";
+      ta.addEventListener("input", () => state.ready && queueSave(item, { note: ta.value }));
+      body.append(h("div", { class: "note" }, h("label", { for: nid, text: verdicts ? "Note (optional)" : "Other, or a note (optional)" }), ta));
+    }
     more.append(body);
     card.append(more);
     return card;
@@ -769,23 +837,30 @@ const DC = (() => {
     $("intro").textContent = spec.intro;
     const ls = linkChips(spec.links);
     if (ls) { $("speclinks").hidden = false; $("speclinks").replaceChildren(...ls.childNodes); }
-    if (spec.prior && (spec.prior.note || spec.prior.reply)) {
+    const pl = DC.priorLines(spec.prior);
+    if (pl.length) {
       const p = $("prior"); p.hidden = false;
-      p.append(h("b", { text: spec.prior.round ? "Previous round (" + spec.prior.round + ")" : "Previous round" }));
-      if (spec.prior.note) p.append(h("p", { text: "You wrote: " + spec.prior.note }));
-      if (spec.prior.reply) p.append(h("p", { text: "Answer: " + spec.prior.reply }));
+      p.append(h("b", { text: pl[0] }), ...pl.slice(1).map((t) => h("p", { text: t })));
     }
     const secs = $("sections");
     spec.sections.forEach((s, i) => {
       const d = details("panel", "sec:" + i, s.open, h("summary", { text: s.title }));
       d.append(h("div", { class: "body" }, paras(s.text))); secs.append(d);
     });
-    if (spec.decided.length) {
-      const d = details("panel", "decided", false, h("summary", { text: `Already decided (${spec.decided.length})` }));
-      d.append(h("div", { class: "body" }, spec.decided.map((x) => h("div", { class: "decided-row" },
-        h("b", { text: x.title }), h("span", { text: [x.decision, x.date].filter(Boolean).join(" · ") }), x.note ? h("span", { text: x.note }) : null))));
+    const decidedRow = (x) => h("div", { class: "decided-row" },
+      h("b", { text: x.title }), h("span", { text: [x.decision, x.date].filter(Boolean).join(" · ") }), x.note ? h("span", { text: x.note }) : null);
+    const r = DC.rounds(spec);
+    if (r.closed.length) {
+      const d = details("panel", "decided", false, h("summary", { text: `Already decided (${r.closed.length})` }));
+      d.append(h("div", { class: "body" }, r.closed.map(decidedRow)));
       secs.append(d);
     }
+    r.groups.forEach((g) => {
+      const d = details("panel", "round:" + g.round, true, h("summary", { text: `Round ${g.round}, settled (${g.entries.length})` }));
+      d.append(h("div", { class: "body" }, g.entries.map(decidedRow)));
+      $("rounds").append(d);
+    });
+    if (r.current) $("rounds").append(h("h2", { class: "round-head", text: `Round ${r.current}: open questions` }));
     if (spec.layout === "verdicts") {
       $("acceptwrap").hidden = false;
       $("accept").addEventListener("change", () => { if (!state.ready) return; state.accept = $("accept").checked; renderAll(); });

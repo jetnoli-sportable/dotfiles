@@ -43,6 +43,17 @@ for f in items verdicts triage; do
 done
 assert "items fixture count is the real item count" "^ok: $(jq '.items|length' "$FIXD/items.json") items\$" "$(check "$FIXD/items.json")"
 
+# Rounds and answer kinds.
+out="$(check "$FIXD/rounds.json")"; rc=$?
+assert_eq "fixture rounds: exit 0" 0 "$rc"
+assert "fixture rounds: prints ok with a count" '^ok: 4 items$' "$out"
+m="$(mutate rounds 'del(.decided[0].decision)')"; out="$(check "$m")"; rc=$?
+assert_eq "decided entry with a round but no answer: exit 1" 1 "$rc"
+assert "decided entry with a round but no answer: names it" 'decided sort: .*round.*answer' "$out"
+m="$(mutate rounds '.items[0].answer = "ranking"')"; out="$(check "$m")"; rc=$?
+assert_eq "unknown answer kind: exit 1" 1 "$rc"
+assert "unknown answer kind: names the item" 'item age-format: .*answer kind' "$out"
+
 # Failures, each naming the item.
 m="$(mutate items 'del(.items[0].id)')"; out="$(check "$m")"; rc=$?
 assert_eq "missing item id: exit 1" 1 "$rc"
