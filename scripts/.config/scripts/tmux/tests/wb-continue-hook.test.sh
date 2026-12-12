@@ -340,9 +340,9 @@ assert_eq "one fresh claude started" 1 "$(cat "$FIX/claude-count" 2>/dev/null)"
 NEW="$(sed -n 2p "$FIX/claude-argv-1")"
 assert "argv: --session-id <uuid>" '^[0-9a-f-]{36}$' "$NEW"
 assert_eq "argv names the model, effort, permission mode and the pick-up prompt" \
-  "--session-id $NEW --model claude-opus-5-5 --effort medium --permission-mode acceptEdits /wb-continue-pickup $ID" \
+  "--session-id $NEW --model claude-opus-5-5 --effort medium --permission-mode acceptEdits --disallowedTools mcp__claude-artifacts Workflow ScheduleWakeup -- /wb-continue-pickup $ID" \
   "$(tr '\n' ' ' <"$FIX/claude-argv-1" | sed 's/ $//')"
-assert "the typed line carries the request id" "claude --session-id $NEW --model claude-opus-5-5 --effort medium --permission-mode acceptEdits \"/wb-continue-pickup $ID\"" \
+assert "the typed line carries the request id" "ENABLE_CLAUDEAI_MCP_SERVERS=false claude --session-id $NEW --model claude-opus-5-5 --effort medium --permission-mode acceptEdits --disallowedTools mcp__claude-artifacts Workflow ScheduleWakeup -- \"/wb-continue-pickup $ID\"" \
   "$(tlog | /usr/bin/grep '^send-keys -t .* -l ')"
 refute "the saving session's words never reach a command line" 'pwned|ce-code-review' "$(tlog | /usr/bin/grep -E 'run-shell|send-keys')"
 assert_eq "injected instruction text ran nothing" "none" "$([ -e "$FIX/pwned" ] || [ -e "$FIX/pwned2" ] && echo ran || echo none)"
@@ -1435,7 +1435,7 @@ stage_req
 ID="$(wbc_get "$STEM" id)"
 echo exit >"$FIX/claude-mode"
 wbc_release "$(tf "$STEM")" >/dev/null 2>&1
-for _ in $(seq 100); do tlog | /usr/bin/grep -q '^send-keys -t .* -l claude --session-id' && break; sleep 0.1; done
+for _ in $(seq 100); do tlog | /usr/bin/grep -q '^send-keys -t .* -l ENABLE_CLAUDEAI_MCP_SERVERS=false claude --session-id' && break; sleep 0.1; done
 assert_eq "the helper typed the launch line and now waits for the pick-up" restarting "$(state_of "$STEM")"
 wbc_drop "$(tf "$STEM")" >/dev/null 2>&1
 wait_log "event=dropped stem=$STEM"

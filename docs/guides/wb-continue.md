@@ -31,6 +31,14 @@ agent typing `/clear` into its own pane, twice, in July 2026. So nothing here
 types into a Claude. The hook restarts the pane's shell and types the launch
 command into the shell.
 
+The launch command starts the fresh Claude lighter than a normal session. It
+turns off the claude.ai connectors (`ENABLE_CLAUDEAI_MCP_SERVERS=false`) and
+leaves out the claude-artifacts MCP server, Workflow and ScheduleWakeup
+(`--disallowedTools`). That saves about 14k tokens a restart (measured
+2026-12-12). The built-in Artifact tool stays, so `/decide` and other page
+publishing still work. A restarted lane can't run `/loop` without an interval or a
+workflow. Start a normal session for those.
+
 Saves that shouldn't restart by themselves wait in the picker's **ready to
 continue** list, and one key starts them.
 

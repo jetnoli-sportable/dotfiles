@@ -65,6 +65,7 @@ cat >"$FIX/bin/claude" <<EOF2
 #!/usr/bin/env bash
 n=\$(( \$(cat "$FIX/claude-count" 2>/dev/null || echo 0) + 1 )); echo \$n > "$FIX/claude-count"
 printf '%s\n' "\$@" > "$FIX/claude-argv-\$n"
+printf '%s\n' "\${ENABLE_CLAUDEAI_MCP_SERVERS-unset}" > "$FIX/claude-env-\$n"
 sid=""; prev=""; last=""
 for a in "\$@"; do [ "\$prev" = --session-id ] && sid="\$a"; prev="\$a"; last="\$a"; done
 case "\$(cat "$FIX/claude-mode" 2>/dev/null)" in
@@ -154,15 +155,16 @@ P1="$(tm list-panes -t launch1 -F '#{pane_id}')"
 wait_cmd "$P1" '^zsh$' 10
 assert_eq "the pane starts a zsh" 0 "$?"
 sleep 1 # zsh finishes its startup (zle) before the line goes in, as after a respawn
-LAUNCH='claude --session-id 11111111-2222-3333-4444-555555555555 --model claude-opus-5-5 --effort medium --permission-mode acceptEdits "/wb-continue-pickup proj--s1@abcd1234"'
+LAUNCH='ENABLE_CLAUDEAI_MCP_SERVERS=false claude --session-id 11111111-2222-3333-4444-555555555555 --model claude-opus-5-5 --effort medium --permission-mode acceptEdits --disallowedTools mcp__claude-artifacts Workflow ScheduleWakeup -- "/wb-continue-pickup proj--s1@abcd1234"'
 tm send-keys -t "$P1" C-u
 tm send-keys -t "$P1" -l "$LAUNCH"
 tm send-keys -t "$P1" Enter
 wait_file "$FIX/claude-argv-1" 10
 assert_eq "the stub claude ran" 0 "$?"
-assert_eq "its argv: session id, model, effort, permission mode, one prompt argument" \
-  "--session-id 11111111-2222-3333-4444-555555555555 --model claude-opus-5-5 --effort medium --permission-mode acceptEdits /wb-continue-pickup proj--s1@abcd1234" \
+assert_eq "its argv: session id, model, effort, permission mode, startup cuts, one prompt argument" \
+  "--session-id 11111111-2222-3333-4444-555555555555 --model claude-opus-5-5 --effort medium --permission-mode acceptEdits --disallowedTools mcp__claude-artifacts Workflow ScheduleWakeup -- /wb-continue-pickup proj--s1@abcd1234" \
   "$(tr '\n' ' ' <"$FIX/claude-argv-1" | sed 's/ $//')"
+assert_eq "the connectors-off variable reaches claude through the wrapper" false "$(cat "$FIX/claude-env-1")"
 assert_eq "the prompt reached claude as ONE argument (quoting kept)" 1 "$(/usr/bin/grep -c '^/wb-continue-pickup proj--s1@abcd1234$' "$FIX/claude-argv-1")"
 assert "through the wrapper: systemd-run --scope with a wb-agent unit" '^--scope$' "$(cat "$FIX/systemd-run.argv")"
 assert "scope arguments: --user, --collect, the unit name and the memory caps" 'wb-agent-launch1-' "$(cat "$FIX/systemd-run.argv")"
