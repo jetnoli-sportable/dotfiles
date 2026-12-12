@@ -128,6 +128,15 @@ mk_task proj--u
 assert_eq "an untracked task's wb set writes no stage log" no \
   "$([ -e "$TASKS_DIR/dossiers/proj--u/summary/stages.log" ] && echo yes || echo no)"
 
+echo "# the target must be a stage of the track"
+mk_task proj--t lane research
+out="$(wb_stage_check_target "$(tf proj--t)" lane research draft-prs 2>&1)"
+rc=$?
+assert_eq "a v1 stage the track doesn't list: refused" 1 "$rc"
+assert "  naming it" "'draft-prs' is not a stage of track 'lane'" "$out"
+wb_stage_check_target "$(tf proj--t)" lane research plan
+assert_eq "a stage the track lists: passes" 0 "$?"
+
 echo "# a registered check that fails refuses the move"
 fail_check() {
   echo "the chain is broken at R4"

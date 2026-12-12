@@ -18,6 +18,8 @@ Modes:
   --check    print one line per broken link to stdout; exit 1 if any, else 0.
   --stamp    record the plan's hash and its count of `### Plan changes` lines in
              <dossier>/plan-approved.json; run it when the plan is approved.
+             The hash leaves out the Verification section /verify-plan renders
+             between its markers, so re-rendering it at `summary` is no change.
 
 In every mode but --stamp, a plan that changed since the stamp with no new
 `### Plan changes` line prints a warning to stderr; it never changes the exit
@@ -91,18 +93,35 @@ def cited_rids(field):
 
 
 def parse_requirements(plan):
-    """{R-ID: requirement text with its indented continuation lines}, in plan order."""
-    reqs, cur = {}, None
+    """({R-ID: requirement text with its indented continuation lines}, [R-IDs
+    defined more than once]), in plan order. A repeat keeps the first text: a
+    later one must not overwrite it and hide its broken links."""
+    reqs, dups, cur = {}, [], None
     for line in heading_section(plan, "Requirements", 3):
         m = REQ_RE.match(line)
         if m:
             cur = m.group(1)
+            if cur in reqs:
+                if cur not in dups:
+                    dups.append(cur)
+                cur = None
+                continue
             reqs[cur] = line
         elif cur and line.startswith((" ", "\t")) and line.strip():
             reqs[cur] += "\n" + line
         else:
             cur = None
-    return reqs
+    return reqs, dups
+
+
+VERIFY_BEGIN, VERIFY_END = "<!-- verify-plan:begin -->", "<!-- verify-plan:end -->"
+
+
+def without_rendered_verification(plan):
+    """The plan with the block verify-plan.py renders (markers included) cut out."""
+    a = plan.find(VERIFY_BEGIN)
+    b = plan.find(VERIFY_END, a + 1) if a >= 0 else -1
+    return plan if b < 0 else plan[:a] + plan[b + len(VERIFY_END):]
 
 
 def plan_change_lines(plan):
@@ -192,7 +211,7 @@ def main(argv):
     plan = read_text(plan_path)
     if plan is None:
         die(f"can't read the plan {plan_path}")
-    plan_hash = hashlib.sha256(plan.encode("utf-8")).hexdigest()
+    plan_hash = hashlib.sha256(without_rendered_verification(plan).encode("utf-8")).hexdigest()
     changes = plan_change_lines(plan)
     stamp_path = os.path.join(dossier, STAMP)
 
@@ -242,11 +261,12 @@ def main(argv):
     secs = task_sections(task)
     units = parse_built(secs.get("Built", []))
     findings = parse_findings(secs.get("Findings", []))
-    reqs = parse_requirements(plan)
+    reqs, dup_rids = parse_requirements(plan)
 
     broken, rows = [], []
     if not reqs:
         broken.append("plan carries no IDs")
+    broken += [f"{rid} is defined twice" for rid in dup_rids]
     for rid, text in reqs.items():
         design = list(dict.fromkeys(DESIGN_REF_RE.findall(text)))
         unit_ids = [u for u, rs in units.items() if rid in rs]

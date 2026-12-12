@@ -2716,6 +2716,7 @@ wb_worktree_has_task() {
 # _wb_task_worktree_set); false when none does. A done task keeps its
 # worktree: line but owns nothing.
 wb_worktree_other_owner() {
+  local line
   local -a r
   local -A owned=()
   while IFS= read -r line; do
@@ -4402,7 +4403,16 @@ wb_review_fresh_reason() {
   echo "fresh-context review: this session wrote the code (it entered $stage on $(basename -- "$1" .md)). Run the review from a fresh session, for example a /wb-continue restart into review."
 }
 
-WB_STAGE_CHECKS+=(wb_stage_check_page wb_stage_check_id_chain)
+# A target the track doesn't list, such as a v1 stage a restart recorded before
+# a track changed, is never written as stage:.
+wb_stage_check_target() {
+  [ -n "$4" ] || return 0
+  local stages
+  stages="$(wb_track_stages "$2" 2>/dev/null)" || { echo "track '$2' has no definition"; return 1; }
+  _wb_stage_in_list "$stages" "$4" || { echo "'$4' is not a stage of track '$2'"; return 1; }
+}
+
+WB_STAGE_CHECKS+=(wb_stage_check_target wb_stage_check_page wb_stage_check_id_chain)
 
 wb_stage_after_move() {
   _wb_track_has_live_page "$2" || return 0
@@ -4513,12 +4523,14 @@ _wb_stage_in_list() { [[ $'\n'"$1"$'\n' == *$'\n'"$2"$'\n'* ]]; }
 # _wb_set_skipped_stop <track> <stages> <old> <new> — print the first stop stage
 # strictly between <old> and <new> when <new> comes after <old> in the track's
 # order, such as jet-review for summary -> fix-rebase; print nothing otherwise
-# (a backward move, no stop between, or an <old> the track doesn't list).
+# (a backward move, no stop between, or an <old> the track doesn't list). A
+# blank <old> counts as before the first stage.
 # <stages> is wb_track_stages' output.
 _wb_set_skipped_stop() {
   local track="$1" stages="$2" old="$3" new="$4" s after_old=0 stop=""
   read -r old <<<"$old"
-  [ -n "$old" ] || return 0
+  # A blank stage sits before the first stage, so no stop can be skipped from it.
+  [ -n "$old" ] || after_old=1
   while IFS= read -r s; do
     if [ "$after_old" -eq 0 ]; then
       [ "$s" = "$old" ] && after_old=1
@@ -4533,11 +4545,11 @@ _wb_set_skipped_stop() {
 
 # _wb_set_stage_forward <stages> <old> <new> — true when <new> comes after <old>
 # in <stages> (wb_track_stages' output); false for a backward move, the same
-# stage, or an <old> the track doesn't list.
+# stage, or an <old> the track doesn't list. A blank <old> is before every stage.
 _wb_set_stage_forward() {
   local s after_old=0 old new="$3"
   read -r old <<<"$2"
-  [ -n "$old" ] || return 1
+  [ -n "$old" ] || after_old=1
   while IFS= read -r s; do
     if [ "$after_old" -eq 0 ]; then
       [ "$s" = "$old" ] && after_old=1
@@ -4725,6 +4737,22 @@ cmd_set() {
         wb_task_lock_release "$file"
         exit 1
       fi
+    fi
+  fi
+
+  # At a stop stage only Jet clears the stage or switches the track: either
+  # would leave the stop behind without his say (a switch maps the stage onto
+  # the new track, and a cleared stage skips the checks below).
+  if { [ "$field" = stage ] && [ "$unset_req" -eq 1 ]; } \
+    || { [ "$field" = track ] && { [ "$unset_req" -eq 1 ] || [ "$(printf '%s' "$old" | tr -d '[:space:]')" != "$value" ]; }; }; then
+    local _wb_set_at_track _wb_set_at_stage
+    _wb_set_at_track="$(wb_get_frontmatter "$file" track)"; read -r _wb_set_at_track <<< "$_wb_set_at_track"
+    _wb_set_at_stage="$(wb_get_frontmatter "$file" stage)"; read -r _wb_set_at_stage <<< "$_wb_set_at_stage"
+    if [ -n "$_wb_set_at_track" ] && [ -n "$_wb_set_at_stage" ] && ! wb_jet_shell \
+      && [ "$(wb_track_stage_kind "$_wb_set_at_track" "$_wb_set_at_stage" 2>/dev/null)" = stop ]; then
+      echo "wb set: $(basename -- "$file") is at the stopping stage '$_wb_set_at_stage' of track '$_wb_set_at_track'; only Jet changes its $field there (wb set from his own shell)" >&2
+      wb_task_lock_release "$file"
+      exit 1
     fi
   fi
 
@@ -6535,6 +6563,7 @@ collect_combined_rows() { _wb_with_prefetch _collect_combined_blocks | wb_order_
 
 _collect_combined_blocks() {
   local -a rows=()
+  local line
   while IFS= read -r line; do rows+=("$line"); done \
     < <(collect_live_rows | LC_ALL=C sort -t $'\t' -k13,13nr -k1,1 -k2,2)
 

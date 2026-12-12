@@ -53,6 +53,7 @@ AS_JET_DIR="$FIX"
 echo "# sourcing wb.sh registers both Lane gates"
 assert "the live-page gate is registered" "(^| )wb_stage_check_page( |$)" "${WB_STAGE_CHECKS[*]}"
 assert "the ID-chain gate is registered" "(^| )wb_stage_check_id_chain( |$)" "${WB_STAGE_CHECKS[*]}"
+assert "the target-stage check is registered" "(^| )wb_stage_check_target( |$)" "${WB_STAGE_CHECKS[*]}"
 WB_STAGE_CHECKS=(wb_stage_check_id_chain)
 
 cp -R "$CHAIN/repo" "$CODE_DIR/chain-repo"

@@ -188,6 +188,12 @@ run
 has "bad glance.json is listed" "Could not read" "summary/glance.json"
 lacks "bad glance: page as if absent" 'id="needs"'
 
+fresh badstamp
+printf '{"sha256": "x", "plan_changes": "many"}' >"$WORK/badstamp/dossiers/summary-task/plan-approved.json"
+run
+[ "$RC" = 0 ] && pass "a malformed plan-approved.json still builds the page" || fail "a malformed plan-approved.json still builds the page (rc=$RC)"
+has "  and says the chain could not be read" "id-chain.py could not read its records"
+
 fresh shapeglance
 printf '{"prs": [1, 2]}' >"$WORK/shapeglance/dossiers/summary-task/summary/glance.json"
 run

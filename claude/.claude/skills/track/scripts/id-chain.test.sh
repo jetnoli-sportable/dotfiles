@@ -110,6 +110,16 @@ check
 rc "logged change passes" 0
 lacks "no warning once the change is logged" "$ERR" "warning:"
 
+fresh rerender
+printf '\n<!-- verify-plan:begin -->\n## Verification\n\n- planned\n<!-- verify-plan:end -->\n' >>"$PLAN"
+stamp
+sed -i 's/^- planned$/- built/' "$PLAN"
+check
+lacks "re-rendering the Verification block after the stamp is no plan change" "$ERR" "warning:"
+sed -i 's/^- R2\. Labels print in the order they were asked for/- R2. Labels come out in the order they were requested/' "$PLAN"
+check
+has "  an edit outside the block still warns" "$ERR" "warning: plan changed after plan-approved"
+
 fresh dd9
 sed -i 's/(DA1)$/(DD9)/' "$PLAN"
 check
@@ -147,6 +157,13 @@ edit_json 'del d["requirements"][2]["accepted_gap"]'
 check
 rc "R3 covered only by an open decision fails" 1
 has "names R3 as untested" "$OUT" "R3 has no test or walkthrough step citing it"
+
+fresh dup-rid
+sed -i 's/^- R4\. A printer that reports no size is refused with a message\. (DA1)$/- R4. A printer that reports no size is refused with a message. (DD9)\n- R4. A second R4 that cites a real design ID. (DA1)/' "$PLAN"
+check
+rc "an R-ID defined twice fails" 1
+has "says R4 is defined twice" "$OUT" "R4 is defined twice"
+has "the first R4's broken link still shows" "$OUT" "R4 cites DD9, which the design record lacks"
 
 fresh no-ids
 printf '# Shelf labels - Plan\n\n### Requirements\n\n- Print a label from the record page.\n' >"$PLAN"

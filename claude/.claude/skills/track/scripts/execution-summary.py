@@ -261,6 +261,8 @@ def id_chain(task_path, fm_text):
     except SystemExit:
         msg = err.getvalue().strip().splitlines()
         return None, None, (msg[-1] if msg else "id-chain.py could not run") + "."
+    except Exception as e:  # a malformed verify.json or stamp: the page still renders
+        return None, None, "id-chain.py could not read its records (%s: %s)." % (type(e).__name__, e)
     if rc != 0:
         return None, None, "id-chain.py exited %s." % rc
     data = json.loads(out.getvalue())
