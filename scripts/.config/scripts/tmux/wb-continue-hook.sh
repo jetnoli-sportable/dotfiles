@@ -687,10 +687,7 @@ wbch_helper() {
   if [ -z "$pcmd" ]; then
     wbch_end helper-failed failed "the pane's shell never appeared; the old session is $old: $resume"
   fi
-  # Startup cuts (~13.5k tokens a restart, measured 2026-12-12): no claude.ai
-  # connectors, no claude-artifacts MCP server (the built-in Artifact tool,
-  # which the skills use, stays), no Workflow or ScheduleWakeup.
-  # --disallowedTools takes several values, so `--` ends it before the prompt.
+  # Never deny the built-in Artifact tool: /decide and the lane track publish with it.
   local launch="ENABLE_CLAUDEAI_MCP_SERVERS=false claude --session-id $new"
   [ -z "$mw" ] || launch+=" --model $mw"
   [ -z "$effort" ] || launch+=" --effort $effort"
