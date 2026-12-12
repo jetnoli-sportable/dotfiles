@@ -154,9 +154,12 @@ CNT_TASKS="$FIXTURE/tasks-count"; mkdir -p "$CNT_TASKS"
   mk_item proj--fc-lay 2026-07-01-a open "one open"
   mk_item proj--fc-lay 2026-07-01-b closed "done already"
   mk_item proj--fc-lay 2026-07-02-c open "two open"
+  mk_task proj--fc-done
+  sed -i 's/^status: doing$/status: done/' "$CNT_TASKS/proj--fc-done.md"
+  mk_item proj--fc-done 2026-07-03-d open "left open on a done task"
   wb_followup_count > "$FIXTURE/count.out"
 )
-assert_eq "followup count: open items, closed items skipped" 2 "$(cat "$FIXTURE/count.out")"
+assert_eq "followup count: open items, closed items and done tasks skipped" 2 "$(cat "$FIXTURE/count.out")"
 
 # an empty open-items/ must not crash under mawk
 CNT2_TASKS="$FIXTURE/tasks-count2"; mkdir -p "$CNT2_TASKS"
