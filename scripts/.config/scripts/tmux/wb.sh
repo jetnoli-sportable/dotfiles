@@ -60,7 +60,8 @@
 #   wb reconcile                     report task-store/git worktree drift (detection only, read-only)
 #   wb reconcile --machine           the same drift, as parseable TSV (read-only) — the
 #                                    fifth field's meaning differs by kind (orphan: merge
-#                                    status; missing: task-file path), see wb_reconcile_collect;
+#                                    status; missing: task-file path, done tasks skipped),
+#                                    see wb_reconcile_collect;
 #                                    duplicate rows (see wb_reconcile_collect_duplicates)
 #                                    follow the orphan/missing rows
 #   wb unsafe-rewind "<reason>"      write a time-limited escape-hatch sentinel a git hook honors for a deliberate rewind
@@ -2688,7 +2689,8 @@ wb_worktree_other_owner() {
 # cmd_reconcile's plain-text output and the review-doc generator (U7) so
 # detection logic lives in exactly one place. Fields:
 #   orphan:  kind=orphan   repo  branch  worktree(rel)  merge-status
-#   missing: kind=missing  repo  branch(from frontmatter)  worktree(rel)  taskfile(abs path)
+#   missing: kind=missing  repo  branch(from frontmatter)  worktree(rel)  taskfile(abs path);
+#            done tasks are skipped
 wb_reconcile_collect() {
   local repo_dir repo branch abs_path rel merged rows
   local -A owned=()
@@ -2713,6 +2715,9 @@ wb_reconcile_collect() {
     wb_tsv_split "$line" r
     t_repo="${r[2]:-}" t_worktree="${r[3]:-}"
     [ -n "$t_repo" ] && [ -n "$t_worktree" ] || continue
+    # wb done keeps the old worktree: line, so a done task's vanished
+    # worktree is expected, not drift.
+    [ "${r[1]:-}" != done ] || continue
     [ -d "$(wb_repo_dir "$t_repo")/$t_worktree" ] && continue
     printf 'missing\t%s\t%s\t%s\t%s\n' "$t_repo" "${r[4]:-}" "$t_worktree" "${r[0]}"
   done <<< "$rows"
