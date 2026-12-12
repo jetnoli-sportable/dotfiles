@@ -480,8 +480,8 @@ wb_needs_you_file() { printf '%s/wb/needs-you/%s' "${XDG_STATE_HOME:-$HOME/.loca
 # that file, so the lifecycle verbs can drop a request before it is stowed.
 wb_continue_state_root() { printf '%s/wb/continue' "${XDG_STATE_HOME:-$HOME/.local/state}"; }
 # wb_continue_log <event> <stem> <id> <state> <reason> — one line in wb/continue.log.
-# A task on a track gets its track= and stage= (read from the task file now)
-# after reason=; other lines end at reason=.
+# A task on a track gets its track= and stage=, read from the task file when
+# the line is written, after reason=; other lines end at reason=.
 wb_continue_log() {
   local reason="${5//\"/\'}" tracked="" tfile track stage
   mkdir -p "${XDG_STATE_HOME:-$HOME/.local/state}/wb" 2>/dev/null || return 0
@@ -3324,6 +3324,15 @@ wb_jet_shell() {
 # those files; every function returns non-zero for an undefined or unreadable
 # track and prints nothing then, so a caller never acts on a shorter track.
 
+# _wb_track_skill_path <rel> — <rel> inside the track skill: the stowed
+# ~/.claude/skills/track copy when it exists, else the checkout this wb.sh
+# resolves to (scripts/.config/scripts/tmux/ -> four levels up is the repo root).
+_wb_track_skill_path() {
+  local p="$HOME/.claude/skills/track/$1"
+  [ -e "$p" ] || p="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../../../../claude/.claude/skills/track/$1"
+  printf '%s\n' "$p"
+}
+
 # wb_track_dir — where track definitions live: WB_TRACKS_DIR when set (and
 # then only there: an empty directory means every track is undefined), else
 # the stowed ~/.claude/skills/track/tracks, else the same directory in the
@@ -3335,11 +3344,7 @@ wb_track_dir() {
     printf '%s\n' "$WB_TRACKS_DIR"
     return 0
   fi
-  dir="$HOME/.claude/skills/track/tracks"
-  if [ ! -d "$dir" ]; then
-    # scripts/.config/scripts/tmux/ -> four levels up is the repo root
-    dir="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../../../../claude/.claude/skills/track/tracks"
-  fi
+  dir="$(_wb_track_skill_path tracks)"
   [ -d "$dir" ] || return 1
   printf '%s\n' "$dir"
 }
@@ -4318,22 +4323,29 @@ wb_stage_log_append() {
 # records differs from that publish. Only Lane keeps a live page.
 _wb_track_has_live_page() { [ "$1" = lane ]; }
 
-# _wb_track_script <name> — a script of the track skill: the stowed copy, else
-# the one in the checkout this wb.sh resolves to (as wb_track_dir does).
-_wb_track_script() {
-  local f="$HOME/.claude/skills/track/scripts/$1"
-  [ -f "$f" ] || f="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../../../../claude/.claude/skills/track/scripts/$1"
-  printf '%s\n' "$f"
-}
+# _wb_track_script <name> — a script of the track skill.
+_wb_track_script() { _wb_track_skill_path "scripts/$1"; }
 
-# _wb_page_rebuild <task-file> — rebuild the dossier's execution-summary.html
-# and print its sha256, leaving out the <!-- wb:volatile --> span (the
-# "Waiting on" state that saves and restarts rewrite); non-zero when the page
-# could not be built.
-_wb_page_rebuild() {
+# _wb_page_build <task-file> — rebuild the dossier's execution-summary.html and
+# print its path; non-zero when the page could not be built.
+_wb_page_build() {
   local page
   page="$(python3 "$(_wb_track_script execution-summary.py)" "$1" 2>/dev/null)" && [ -f "$page" ] || return 1
+  printf '%s\n' "$page"
+}
+
+# _wb_page_rebuild <task-file> — rebuild the page and print its sha256, leaving
+# out the <!-- wb:volatile --> span (the "Waiting on" state that saves and
+# restarts rewrite); non-zero when the page could not be built.
+_wb_page_rebuild() {
+  local page
+  page="$(_wb_page_build "$1")" || return 1
   sed 's/<!-- wb:volatile -->.*<!-- \/wb:volatile -->//' "$page" | sha256sum | cut -d' ' -f1
+}
+
+# _wb_page_record_get <page.json> <key> — one field of the publish record.
+_wb_page_record_get() {
+  python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get(sys.argv[2],""))' "$1" "$2" 2>/dev/null
 }
 
 # wb_stage_check_page <task-file> <track> <from> <to> — the live-page gate.
@@ -4349,7 +4361,7 @@ wb_stage_check_page() {
     echo "the execution summary could not be rebuilt (run $(_wb_track_script execution-summary.py) $1 to see why)"
     return 1
   fi
-  recorded="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("sha256",""))' "$rec" 2>/dev/null)"
+  recorded="$(_wb_page_record_get "$rec" sha256)"
   [ "$now" != "$recorded" ] || return 0
   changed="$( { [ "$1" -nt "$rec" ] && basename -- "$1"
     find "$dossier" -type f -newer "$rec" ! -name execution-summary.html ! -path "$rec" -printf '%P\n' 2>/dev/null; } \
@@ -4363,13 +4375,13 @@ wb_stage_check_page() {
 # off `plan-approved` stamps the approved plan (id-chain.py --stamp) so later
 # edits to it without a `### Plan changes` line are warned about.
 
-# _wb_stage_from_plan_on <track> <stage> — whether <stage> is `plan` or a later
-# stage of <track>.
-_wb_stage_from_plan_on() {
-  local s seen=0
+# _wb_stage_at_or_after <track> <marker> <stage> — whether <stage> is <marker>
+# or a later stage of <track>.
+_wb_stage_at_or_after() {
+  local s reached=0
   while IFS= read -r s; do
-    [ "$s" = plan ] && seen=1
-    [ "$s" = "$2" ] && { [ "$seen" -eq 1 ]; return; }
+    [ "$s" = "$2" ] && reached=1
+    [ "$s" = "$3" ] && { [ "$reached" -eq 1 ]; return; }
   done < <(wb_track_stages "$1" 2>/dev/null)
   return 1
 }
@@ -4377,7 +4389,7 @@ _wb_stage_from_plan_on() {
 # wb_stage_check_id_chain <task-file> <track> <from> <to> — the ID-chain gate.
 wb_stage_check_id_chain() {
   [ "$2" = lane ] || return 0
-  _wb_stage_from_plan_on "$2" "$3" || return 0
+  _wb_stage_at_or_after "$2" plan "$3" || return 0
   local out rc
   out="$(python3 "$(_wb_track_script id-chain.py)" --check "$1" 2>&1)"; rc=$?
   case "$rc" in
@@ -4437,7 +4449,7 @@ WB_STAGE_CHECKS+=(wb_stage_check_page wb_stage_check_id_chain)
 # page: rebuild it and say it must be republished before the next move.
 wb_stage_after_move() {
   _wb_track_has_live_page "$2" || return 0
-  _wb_page_rebuild "$1" >/dev/null || true
+  _wb_page_build "$1" >/dev/null || true
   echo "republish the execution summary ($(_wb_dossier_dir "$1")/execution-summary.html), then record it: wb summary-published $(basename -- "$1" .md) <link> <slug>"
 }
 
@@ -4457,8 +4469,8 @@ cmd_summary_published() {
   fi
   dir="$(_wb_dossier_dir "$file")/summary"
   mkdir -p "$dir"
-  python3 -c 'import json,sys; json.dump({"link":sys.argv[1],"slug":sys.argv[2],"sha256":sys.argv[3],"recorded":sys.argv[4]}, open(sys.argv[5],"w"), indent=2)' \
-    "$link" "$slug" "$sha" "$(date '+%Y-%m-%dT%H:%M:%S%z')" "$dir/page.json"
+  _wb_write_atomic "$dir/page.json" "$(python3 -c 'import json,sys; print(json.dumps({"link":sys.argv[1],"slug":sys.argv[2],"sha256":sys.argv[3],"recorded":sys.argv[4]}, indent=2))' \
+    "$link" "$slug" "$sha" "$(date '+%Y-%m-%dT%H:%M:%S%z')")"
   wb_task_lock_release "$file"
   echo "wb summary-published: $(basename -- "$file") page.json records $slug"
 }
@@ -4545,25 +4557,19 @@ _wb_track_switch_stage() {
   local old="$1" stage="$2" new="$3" stages
   [ -n "$stage" ] || return 0
   stages="$(wb_track_stages "$new" 2>/dev/null)" || return 0
-  case $'\n'"$stages"$'\n' in *$'\n'"$stage"$'\n'*) printf '%s\n' "$stage"; return 0 ;; esac
-  local want=""
-  case "$old:$stage:$new" in
-    lane:research:fix|lane:design:fix|lane:plan:fix|lane:plan-approved:fix) want=design-plan ;;
-    fix:design-plan:lane) want=design ;;
-  esac
-  case $'\n'"$stages"$'\n' in *$'\n'"$want"$'\n'*) [ -z "$want" ] || printf '%s\n' "$want" ;; esac
+  local want="$stage"
+  if ! _wb_stage_in_list "$stages" "$want"; then
+    case "$old:$stage:$new" in
+      lane:research:fix|lane:design:fix|lane:plan:fix|lane:plan-approved:fix) want=design-plan ;;
+      fix:design-plan:lane) want=design ;;
+      *) return 0 ;;
+    esac
+  fi
+  ! _wb_stage_in_list "$stages" "$want" || printf '%s\n' "$want"
 }
 
-# _wb_track_build_started <track> <stage> — true when <stage> is <track>'s
-# build stage or comes after it.
-_wb_track_build_started() {
-  local s seen=0
-  while IFS= read -r s; do
-    [ "$s" = build ] && seen=1
-    [ "$s" = "$2" ] && { [ "$seen" = 1 ]; return; }
-  done < <(wb_track_stages "$1" 2>/dev/null)
-  return 1
-}
+# _wb_stage_in_list <stages> <stage> — whether <stage> is a line of <stages>.
+_wb_stage_in_list() { [[ $'\n'"$1"$'\n' == *$'\n'"$2"$'\n'* ]]; }
 
 # _wb_set_skipped_stop <track> <stages> <old> <new> — print the first stop stage
 # strictly between <old> and <new> when <new> comes after <old> in the track's
@@ -4850,7 +4856,7 @@ cmd_set() {
     local _wb_set_old_track; read -r _wb_set_old_track <<< "$old"
     _wb_set_sw_old_stage="$(wb_get_frontmatter "$file" stage)"; read -r _wb_set_sw_old_stage <<< "$_wb_set_sw_old_stage"
     if [ -n "$_wb_set_old_track" ] && [ -n "$_wb_set_sw_old_stage" ]; then
-      if [ "$_wb_set_old_track" != "$value" ] && _wb_track_build_started "$_wb_set_old_track" "$_wb_set_sw_old_stage"; then
+      if [ "$_wb_set_old_track" != "$value" ] && _wb_stage_at_or_after "$_wb_set_old_track" build "$_wb_set_sw_old_stage"; then
         echo "wb set: $(basename -- "$file") is at '$_wb_set_sw_old_stage' on track '$_wb_set_old_track'; the track can't change once build has started" >&2
         wb_task_lock_release "$file"
         exit 1

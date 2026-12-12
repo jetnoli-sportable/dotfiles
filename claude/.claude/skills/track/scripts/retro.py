@@ -53,23 +53,6 @@ def restarts(stem):
     return out
 
 
-def friction(dossier, unread):
-    """(stage, kind, title) per friction/ note, by file name."""
-    out, d = [], os.path.join(dossier, "friction")
-    try:
-        names = sorted(n for n in os.listdir(d) if n.endswith(".md"))
-    except OSError:
-        return out
-    for n in names:
-        fm, body = ES.front_matter(ES.read_text(os.path.join(d, n)) or "")
-        title = next((x[2:].strip() for x in body if x.startswith("# ")), "")
-        if not fm.get("stage") or not title:
-            unread.append(("Friction", "friction/%s: needs a stage: line and a # title" % n))
-            continue
-        out.append((fm["stage"], fm.get("kind", ""), title))
-    return out
-
-
 def retro(task_path, now):
     unread = []
     stem = os.path.basename(task_path)[:-3] if task_path.endswith(".md") else os.path.basename(task_path)
@@ -107,7 +90,7 @@ def retro(task_path, now):
     out += ["", "## Findings", ""]
     out += ["- %s: %d" % (o, counts[o]) for o in ES.OUTCOMES if o in counts] or ["No findings recorded."]
 
-    notes = friction(dossier, unread)
+    notes = [(st, kind, title) for _, st, title, _, kind in ES.read_friction(dossier, unread)]
     out += ["", "## Friction", ""]
     if not notes:
         out.append("No friction notes in the dossier.")

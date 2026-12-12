@@ -22,6 +22,7 @@ cdnjs, and shows their source as plain text when they don't load. The page holds
 no timestamp of "now", so the same records always give the same bytes.
 """
 import contextlib
+import functools
 import html
 import importlib.util
 import io
@@ -190,7 +191,7 @@ def front_matter(text):
 
 
 def read_friction(dossier, unread):
-    """(time, stage, title, body) per friction/ note, by file name."""
+    """(time, stage, title, body, kind) per friction/ note, by file name."""
     out, d = [], os.path.join(dossier, "friction")
     try:
         names = sorted(n for n in os.listdir(d) if n.endswith(".md"))
@@ -203,7 +204,7 @@ def read_friction(dossier, unread):
         if not fm.get("stage") or not body or not body[0].startswith("# "):
             unread.append(("Friction", "friction/%s: needs a stage: line and a # title" % n))
             continue
-        out.append((fm.get("time", ""), fm["stage"], body[0][2:].strip(), "\n".join(body[1:]).strip()))
+        out.append((fm.get("time", ""), fm["stage"], body[0][2:].strip(), "\n".join(body[1:]).strip(), fm.get("kind", "")))
     return out
 
 
@@ -240,6 +241,7 @@ def waiting_on(stem):
     return out
 
 
+@functools.lru_cache(maxsize=None)
 def load_id_chain():
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "id-chain.py")
     spec = importlib.util.spec_from_file_location("id_chain", path)
@@ -1047,7 +1049,7 @@ def build_page(task_path):
     if friction:
         fn = "".join('<div class="card"><p><span class="stage">%s</span> <span class="who">%s</span></p><h3>%s</h3>%s</div>'
                      % (esc(st), show_time(tm_) if tm_ else "", md(ttl, "md", inline=True), md(body) if body else "")
-                     for tm_, st, ttl, body in friction)
+                     for tm_, st, ttl, body, _ in friction)
         friction_html = '<div class="cards">%s</div>' % fn
     else:
         friction_html = none_recorded("no friction notes in the dossier.")
