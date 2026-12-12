@@ -771,13 +771,15 @@ assert "build -> merge: stage stays build" '^stage: build$' "$(cat "$TASKS_DIR/p
 out="$(CLAUDE_CODE_SESSION_ID=sess-x cmd_set "set-tr" stage merge 2>&1)"; rc=$?
 assert_eq "session: jet-review -> merge refused" 1 "$rc"
 assert "session: names the stop stage it leaves" "forward off the stopping stage 'jet-review'" "$out"
+assert "session: names the session id as the cause" "has a Claude session id$" "$out"
 assert "session: stage stays jet-review" '^stage: jet-review$' "$(cat "$TASKS_DIR/proj--set-tr.md")"
 out="$(CLAUDE_CODE_SESSION_ID=sess-x cmd_set "set-tr" stage build 2>&1)"; rc=$?
 assert_eq "session: jet-review -> build (backward) allowed" 0 "$rc"
 (as_jet cmd_set "set-tr" stage jet-review) >/dev/null 2>&1
 out="$(WB_CLAUDE_COMM=fakeclaude as_jet "$FIXTURE/bin/fakeclaude" bash "$WB" set "set-tr" stage merge 2>&1)"; rc=$?
 assert_eq "no session id, beneath a Claude process: jet-review -> merge refused" 1 "$rc"
-assert "  names the Claude ancestor" "Claude process" "$out"
+assert "  names the Claude ancestor as the cause" "has a Claude process among its parents$" "$out"
+assert_not "  not the session id" "session id" "$out"
 assert "  stage stays jet-review" '^stage: jet-review$' "$(cat "$TASKS_DIR/proj--set-tr.md")"
 out="$(as_jet cmd_set "set-tr" stage merge 2>&1)"; rc=$?
 assert_eq "no session: jet-review -> merge allowed" 0 "$rc"

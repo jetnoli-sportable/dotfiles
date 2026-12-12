@@ -4496,7 +4496,9 @@ cmd_set() {
     if ! wb_jet_shell \
       && [ "$(wb_track_stage_kind "$_wb_set_track" "$_wb_set_old_stage")" = stop ] \
       && _wb_set_stage_forward "$_wb_set_stages" "$_wb_set_old_stage" "$value"; then
-      echo "wb set: stage '$_wb_set_old_stage' -> '$value' moves forward off the stopping stage '$_wb_set_old_stage' of track '$_wb_set_track'; only Jet moves it on (a typed /wb-continue, or wb set from his own shell). This one has a Claude session id or a Claude process among its parents" >&2
+      local _wb_set_cause="a Claude process among its parents"
+      [ -n "${CLAUDE_CODE_SESSION_ID:-}" ] && _wb_set_cause="a Claude session id"
+      echo "wb set: stage '$_wb_set_old_stage' -> '$value' moves forward off the stopping stage '$_wb_set_old_stage' of track '$_wb_set_track'; only Jet moves it on (a typed /wb-continue, or wb set from his own shell). This one has $_wb_set_cause" >&2
       wb_task_lock_release "$file"
       exit 1
     fi
