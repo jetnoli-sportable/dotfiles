@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
 # Unit tests for wb_append_handoff (U1) — the shared "## Handoffs"-append
 # helper wired into cmd_pause/cmd_done/cmd_resume. Plain-bash assertions
-# against fixture files, same convention as handoff-poller.test.sh's own
-# handoff_append_followup coverage (that helper's sibling in handoff.sh,
-# which now delegates to the same _wb_append_under_heading core).
+# against fixture files, same convention as handoff-poller.test.sh.
 # wb_append_handoff keeps ONE entry under "## Handoffs" (the newest); the
 # previous entries move to dossiers/<stem>/handoffs/<date>-<hhmm>.md. Sources
 # wb.sh directly (safe: the BASH_SOURCE guard at its end), same convention as
@@ -155,7 +153,7 @@ assert "missing entirely, trailing blank: creates ## Handoffs" '^## Handoffs$' "
 # (mid-sentence, wrapped onto its own line) — only the real heading further
 # down, which IS preceded by a blank line, may match.
 HEADING_IN_PROSE="$FIXTURE/heading-in-prose.md"
-printf -- '---\nstatus: doing\n---\n# Title\n\n## Plan\n\nThe insertion rule mirrors handoff_append_followup: insert right before\n## Decisions\nwhen that heading is missing, same convention.\n\n## Decisions\n\n- some decision\n' > "$HEADING_IN_PROSE"
+printf -- '---\nstatus: doing\n---\n# Title\n\n## Plan\n\nThe insertion rule mirrors the Follow-ups append: insert right before\n## Decisions\nwhen that heading is missing, same convention.\n\n## Decisions\n\n- some decision\n' > "$HEADING_IN_PROSE"
 wb_append_handoff "$HEADING_IN_PROSE" "wb pause" 'Session paused via `wb pause`.'
 prose_line="$(grep -n '^## Decisions$' "$HEADING_IN_PROSE" | head -1 | cut -d: -f1)"
 handoffs_line="$(grep -n '^## Handoffs$' "$HEADING_IN_PROSE" | cut -d: -f1)"

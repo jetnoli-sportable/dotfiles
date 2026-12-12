@@ -97,17 +97,6 @@ handoff_bootstrap_gap() {
   return 0
 }
 
-# handoff_append_followup <task_file> <line> — record <line> as a follow-up
-# of the task: an open-items/ record in its dossier (the route
-# `wb append <task> Follow-ups` takes). This is the
-# durable channel R3 establishes for exactly this kind of note (R11), so a
-# spawn nobody is watching the terminal for doesn't leave the gap's only
-# record in a scrollback buffer. The caller already holds the task lock,
-# which wb_record_write requires.
-handoff_append_followup() {
-  wb_record_write "$1" open-items "$2"
-}
-
 # handoff_permission_prompt_matches <pane_text> <pointer> — true when
 # <pane_text>, with handoff.sh's own injected <pointer> line stripped out
 # first, contains BOTH the literal permission-prompt phrase and a
@@ -349,27 +338,13 @@ fi
 "$WB" new --agent "$repo" "$slug"
 
 # R11: surface (never fix) a bootstrap gap — the fix is a per-repo
-# .worktree-bootstrap manifest, tracked as its own roadmap line item.
+# .worktree-bootstrap manifest, tracked as its own roadmap line item. Warn on
+# stderr only: a follow-up filed on the spawned task can't be acted on from
+# there, and every spawn in the same repo would file another identical one.
 repo_dir="$(wb_repo_dir "$repo")"
 if handoff_bootstrap_gap "$repo_dir"; then
   gap_msg="$repo_dir has neither a .worktree-bootstrap manifest nor a root .env* file — wb new's bootstrap step likely left this worktree incomplete (see wb_bootstrap, wb.sh:142-171)"
   echo "handoff: warning: $gap_msg" >&2
-  # Best-effort: R11 is a non-blocking warning, and must stay one even if
-  # the write itself fails — under set -e, an unguarded call here would
-  # abort the rest of the spawn (boot poll, injection, permission
-  # handshake) over a failure to record a note about an unrelated gap.
-  if [ -f "$task_file" ]; then
-    # Its own lock burst (W5) — best-effort like the rest of this R11 note:
-    # a contended/failed acquire warns and moves on rather than aborting the
-    # whole spawn over a missed note.
-    if wb_task_lock_acquire_guarded "$task_file"; then
-      handoff_append_followup "$task_file" "$gap_msg" \
-        || echo "handoff: warning: could not record the bootstrap-gap note in $task_file" >&2
-      wb_task_lock_release "$task_file"
-    else
-      echo "handoff: warning: could not acquire the task-file lock — bootstrap-gap note not recorded in $task_file" >&2
-    fi
-  fi
 fi
 
 # wb_layout_session (wb.sh:225) names the agent window "agent".
