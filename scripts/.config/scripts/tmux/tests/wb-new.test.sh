@@ -488,6 +488,17 @@ assert "--planned --body -: lands under ## Plan" 'step one' "$(plan_body "$FIXTU
 assert "--planned --body -: backslashes preserved verbatim" 'step two with \\n and C:\\keep' "$(plan_body "$FIXTURE_TASKS/proj--body-planned.md")"
 assert_eq "--planned --body -: no jira: stamped" "" "$(wb_get_frontmatter "$FIXTURE_TASKS/proj--body-planned.md" jira)"
 
+# a body that opens with its own "## Plan" heading: the heading is dropped (no
+# doubled ## Plan), and the brief's Why is the first real paragraph, not "## Plan"
+printf '## Plan\n\n**Why this exists.** headed body\n\nmore\n' | cmd_new --planned --body - proj body-headed >/dev/null 2>&1
+assert_eq "--body - opening with ## Plan: one ## Plan heading" 1 "$(grep -c '^## Plan$' "$FIXTURE_TASKS/proj--body-headed.md")"
+assert "--body - opening with ## Plan: body still lands" 'headed body' "$(plan_body "$FIXTURE_TASKS/proj--body-headed.md")"
+assert "--body - opening with ## Plan: brief Why is the first paragraph" '^\*\*Why:\*\* \*\*Why this exists\.\*\* headed body$' "$(cat "$FIXTURE_TASKS/dossiers/proj--body-headed/brief.md")"
+# a body that opens with some other heading keeps it, but the Why skips it
+printf '### Context\nfirst real line\n' | cmd_new --planned --body - proj body-otherhead >/dev/null 2>&1
+assert "--body - opening with another heading: heading kept" '^### Context$' "$(plan_body "$FIXTURE_TASKS/proj--body-otherhead.md")"
+assert "--body - opening with another heading: Why skips it" '^\*\*Why:\*\* first real line$' "$(cat "$FIXTURE_TASKS/dossiers/proj--body-otherhead/brief.md")"
+
 # re-run against the existing stem with a different body -> untouched
 # (compare the ## Plan body only: a re-run legitimately blank-fills schema
 # keys like reviewed:, which is frontmatter, not the body under test)

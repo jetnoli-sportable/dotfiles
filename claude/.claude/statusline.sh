@@ -92,7 +92,8 @@ usage_part() { # <label> <pct> <resets_at> — appends to line/plain
   [[ "$2" =~ ^[0-9]+$ ]] || return 0
   local part="$1 $2%" when=""
   [[ "$3" =~ ^[0-9]+$ ]] && when=$(until_reset "$3")
-  local colored="${dim}$1${reset} $(traffic "$2")$2%${reset}"
+  local colored
+  colored="${dim}$1${reset} $(traffic "$2")$2%${reset}"
   if [ -n "$when" ]; then
     part="$part ↻$when"
     colored="$colored ${dim}↻$when${reset}"

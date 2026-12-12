@@ -93,8 +93,9 @@ lighter one, `/park`; task-file sprawl has its own cost.
 
 - **New task file**, when the thread needs its own investigation, a design
   decision, or more than a sentence to state. Create it with
-  `wb new --planned <repo> <slug> --title "<title>" --body -`, the `## Plan`
-  body on stdin (status `planned`). Never write a file under `~/code/tasks`
+  `wb new --planned <repo> <slug> --title "<title>" --body -`, the plan text
+  on stdin without its own `## Plan` heading (`wb new` supplies it; status
+  `planned`). Never write a file under `~/code/tasks`
   by hand. The `## Plan` says why the task exists, links back with
   `[[<closing-task-slug>]]`, and carries forward the context, tradeoffs and
   proposed fix already discussed. Link it from the closing task with
