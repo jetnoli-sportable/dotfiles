@@ -66,6 +66,13 @@
 #       VAR=…` and `docker run -e VAR=…`, and in a terraform
 #       container under docker/podman run): the agent never changes real
 #       infrastructure or shared state; Jet runs those. -help/-version pass
+#     a restart release or stage move handed to tmux to run or type
+#       (run-shell, send-keys, new-window… with `wb continue release`,
+#       `_continue-release`, `wbc_release`, `wb-continue-hook.sh release` or
+#       `wb set … stage` in the text), and send-keys typing `/wb-continue`:
+#       the tmux server's commands have no session id and no Claude parent,
+#       so wb would take them for Jet's and move the task past a stopping
+#       stage. A session's own `wb continue release`, run directly, passes
 #   ask (Jet confirms):
 #     tmux kill-session/kill-window/kill-pane on the default server
 #     any other kill/pkill/killall, any other rm -r, find -delete
@@ -145,7 +152,11 @@
 # that never overwrite uncommitted work (rebase, merge, pull, reset
 # --soft/--mixed/--keep/--merge) pass in a shared main checkout; local psql
 # side effects that aren't writes (`\!`, COPY ... FROM PROGRAM, `\i`, GRANT,
-# pg_terminate_backend). It is an accident guard, not a sandbox: Claude
+# pg_terminate_backend). Also left open (2026-12-12): a release or stage move
+# the session fully detaches (`( wb continue release x & )`, `setsid -f`),
+# which re-parents away from claude so wb takes it for Jet's; and one hidden
+# in a script, variable or function that tmux runs, since the tmux rule
+# matches text. It is an accident guard, not a sandbox: Claude
 # Code's docs say a hook is best-effort (a timed-out hook doesn't block) and
 # point to permissions.deny rules for a hard deny. An "ask" from this hook
 # still reaches Jet in auto mode; in bypassPermissions mode hook behaviour
@@ -881,6 +892,25 @@ pkill_own_scratch() {
     || "$pat" =~ ^$HOME/\.cleanroom/[^/]+/[^/]+ ]]
 }
 
+# tmux_hands_release SUB TEXT — TEXT is what tmux subcommand SUB runs or
+# types. Only Jet releases a restart past a stopping stage or moves a task off
+# one, and wb tells him apart by a missing session id and no Claude parent: a
+# command the tmux server runs, or one typed into a pane, has both. So a
+# release or stage move handed to tmux is denied, and so is typing
+# /wb-continue, which a Claude pane records as a turn Jet typed.
+tmux_hands_release() {
+  local sub="$1" t=" ${2//$SEP/ } "
+  local lead='(^|[[:space:];&|(/])'
+  local rel_re='continue[[:space:]]+release([[:space:]]|$)|_continue-release|wbc_release'
+  local hook_re="${lead}wb-continue-hook\\.sh[[:space:]]+release([[:space:]]|$)"
+  local set_re="${lead}wb(\\.sh)?[[:space:]]+set[[:space:]](.*[[:space:]])?stage([[:space:]]|$)"
+  if [[ "$t" =~ $rel_re || "$t" =~ $hook_re || "$t" =~ $set_re ]]; then
+    flag deny "a restart release or stage move run or typed by tmux would pass for Jet's (no session id, no Claude parent); only Jet moves a task past a stopping stage. Run wb continue release directly: from a session it restarts the pane and moves nothing"
+  elif [[ "$sub" =~ ^send(-keys)?$ && "$t" =~ [[:space:]]/wb-continue ]]; then
+    flag deny "typing /wb-continue into a pane makes a turn Claude records as Jet's, which moves the task off a stopping stage and opens a run; only Jet types it"
+  fi
+}
+
 check_segment() {
   local seg="$1" w rest
   # shellcheck disable=SC2086 # word-splitting the segment is the intent
@@ -966,7 +996,10 @@ check_segment() {
             *) break ;;
           esac
         done
-        [ $# -gt 0 ] && check_segment "$*"
+        if [ $# -gt 0 ]; then
+          tmux_hands_release "$sub" "$*"
+          check_segment "$*"
+        fi
       fi
       ;;
     pkill|killall)
@@ -1449,7 +1482,12 @@ process_quotes() {
         || cur ~ /(^|[[:space:]\/])env([[:space:]]+[^[:space:]]+)*[[:space:]]+(-S|--split-string)[[:space:]=]*$/ \
         || cur ~ /(^|[[:space:]\/])nix-shell([[:space:]]+[^[:space:]]+)*[[:space:]]+--(run|command)[[:space:]=]*$/ \
         || cur ~ ("(^|[[:space:]/])(" SHELLS ")([[:space:]]+[^[:space:]]+)*[[:space:]]*<<<[[:space:]]*$") \
-        || cur ~ ("(^|[[:space:]/])tmux[[:space:]](.*[[:space:]])?(" TMUXRUN ")[[:space:]]")
+        || tmux_lifts(cur)
+    }
+    function tmux_lifts(cur) { return cur ~ ("(^|[[:space:]/])tmux[[:space:]](.*[[:space:]])?(" TMUXRUN ")[[:space:]]") }
+    # the tmux subcommand that runs or types the quoted text
+    function tmux_sub(cur) {
+      return match(cur, "[[:space:]](" TMUXRUN ")[[:space:]]") ? substr(cur, RSTART + 1, RLENGTH - 2) : ""
     }
     # `echo "cmd" | bash`: the quoted text reaches a shell that reads stdin.
     # Flags and redirects may follow the shell (`bash -s`, `bash 2>&1`), but
@@ -1494,6 +1532,9 @@ process_quotes() {
     }
     {
       s = $0; n = length(s); out = ""; extra = ""; st = 0   # 0 code, 1/2 single/double data, 3/4 single/double lifted
+      # a span lifted because tmux runs or types it: where it starts in out,
+      # the subcommand, and every such span so far as SUB \037 TEXT \006
+      tstart = 0; tsub = ""; tspans = ""
       piped = 0   # inside `printf FMT ARG… | bash`: every quoted argument is code
       ansi = 0; esc = 0   # ANSI-C quoting: a $ opened the quote, so a backslash escapes the next char
       for (i = 1; i <= n; i++) {
@@ -1511,9 +1552,11 @@ process_quotes() {
           if (c == "\"") { st = 0; continue }
           out = out data(c); continue
         }
-        if (st == 3 && c == "\047") { out = out ";"; st = 0; continue }
+        if ((st == 3 && c == "\047") || (st == 4 && c == "\"")) {
+          if (tstart) { tspans = tspans tsub "\037" substr(out, tstart) "\006"; tstart = 0 }
+          out = out ";"; st = 0; continue
+        }
         if (st == 4 && c == "\\" && substr(s, i + 1, 1) == "\"") { i++; continue }
-        if (st == 4 && c == "\"") { out = out ";"; st = 0; continue }
         if (st != 0 && (c == "\047" || c == "\"")) continue
         # tmux A \; B runs B as another tmux command: split it off with the
         # same tmux word and global options, so B is judged as `tmux B`
@@ -1534,13 +1577,16 @@ process_quotes() {
           esc = ansi; ansi = 0
           cur = out; sub(/.*[;&|(\n]/, "", cur)
           if (!piped && piped_to_shell(cur, substr(s, i))) piped = 1
-          if (piped || lifts(cur)) { out = out ";"; st = (c == "\047") ? 3 : 4 } else st = (c == "\047") ? 1 : 2
+          if (piped || lifts(cur)) {
+            out = out ";"; st = (c == "\047") ? 3 : 4
+            if (!piped && tmux_lifts(cur)) { tstart = length(out) + 1; tsub = tmux_sub(cur) }
+          } else st = (c == "\047") ? 1 : 2
           continue
         }
         if (st == 0 && c ~ /[;&|()\n]/) piped = 0
         out = out c
       }
-      print out "\002" extra
+      print out "\002" extra "\005" tspans
     }'
 }
 
@@ -1558,16 +1604,19 @@ for ((_i = 0; _i < 20; _i++)); do
   cmd="${cmd/"$_m"/"$_r"}"
 done
 # process_quotes returns the command, then \002, then the code it pulled out
-# of $( ) and backticks; that code gets the same pass (nesting, up to 5 deep)
+# of $( ) and backticks, then \005 and the spans it lifted because tmux runs
+# or types them; that code gets the same pass (nesting, up to 5 deep)
 pending="$(printf '%s\n' "$cmd" | mask_quoted_heredocs | drop_data_heredocs)"
 pending="${pending//$'\003'/<}"
-filtered="" main_text=""
+filtered="" main_text="" tmux_spans=""
 for _ in 1 2 3 4 5; do
   [[ "$pending" == *[![:space:]]* ]] || break
   res="$(printf '%s' "$pending" | process_quotes)"
   [ -z "$filtered" ] && main_text="${res%%$'\002'*}"
   filtered+="${res%%$'\002'*}"$'\n'
   pending="${res#*$'\002'}"
+  tmux_spans+="${pending#*$'\005'}"
+  pending="${pending%%$'\005'*}"
 done
 filtered+="$pending"
 # `py=($(cmd))` assigns an array; the parentheses are not a subshell whose
@@ -1588,6 +1637,12 @@ find_loop_lists
 cd_in_subshell=0
 [[ "$main_text" =~ \((|[^\)]*[^[:alnum:]_-])(cd|pushd)([[:space:]]|$) ]] && cd_in_subshell=1
 cur_dir="${payload_cwd:-$PWD}"
+
+# a quoted span tmux runs or types, judged whole before the split: the split
+# leaves `wb continue release x` looking like a session's own direct call
+while IFS= read -r -d $'\006' _span; do
+  tmux_hands_release "${_span%%$'\037'*}" "${_span#*$'\037'}"
+done < <(printf '%s' "$tmux_spans")
 
 backstop=0
 for seg in "${segments[@]}"; do
