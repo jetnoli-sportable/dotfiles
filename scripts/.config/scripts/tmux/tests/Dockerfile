@@ -17,20 +17,27 @@ FROM ubuntu:24.04
 
 RUN apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-       bash zsh git tmux gawk mawk coreutils grep sed ca-certificates bsdextrautils jq locales \
+       bash zsh git tmux gawk mawk coreutils grep sed ca-certificates bsdextrautils jq locales neovim stow \
     && rm -rf /var/lib/apt/lists/*
 
 # en_US.UTF-8 for wb-frontmatter.test.sh's wb_tsv_split locale loop.
 RUN locale-gen en_US.UTF-8
+
+RUN git config --system --add safe.directory '*'
+
+COPY scripts/.config/scripts/tmux/tests/docker/in-tmux.sh /usr/local/bin/in-tmux.sh
+COPY scripts/.config/scripts/tmux/tests/docker/wl-copy scripts/.config/scripts/tmux/tests/docker/wl-paste /usr/local/bin/
 
 # HOME has no code/ dir at all in the image — even a fresh CODE_DIR-shaped
 # bug can't reach real data, since there is none to reach.
 ENV HOME=/home/tester
 RUN useradd -ms /bin/bash tester
 USER tester
+COPY --chown=tester scripts/.config/scripts/tmux/tests/docker/tmux.conf /home/tester/.config/tmux/tmux.conf
 WORKDIR /repo
 
 # Mount the repo read-only (-v ...:/repo:ro) so nothing the tests do, even a
 # runaway rm -rf, can touch the host checkout either. Tests write their own
 # fixtures under /tmp inside the container, which is always writable.
+ENTRYPOINT ["/usr/local/bin/in-tmux.sh"]
 CMD ["bash", "-c", "set -e; fail=0; for t in scripts/.config/scripts/tmux/tests/*.test.sh; do echo \"=== $t ===\"; bash \"$t\" || fail=1; done; exit $fail"]
