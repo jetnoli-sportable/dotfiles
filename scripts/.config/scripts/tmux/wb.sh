@@ -3221,20 +3221,11 @@ wb_open_buffer() {
 
 # --- who is acting: Jet or a Claude session ----------------------------------
 #
-# Only Jet moves a lane task off a stopping stage or opens a run by releasing a
-# restart. An empty CLAUDE_CODE_SESSION_ID alone doesn't prove it is him: a
-# session's Bash tool can strip the variable (env -u, env -i, unset, a script).
-# Its command still runs beneath the Claude process, so the parent chain says
-# who started it. Not covered: a command the session fully detaches (its parent
-# exits first, so it re-parents away from claude), and one it hands to the tmux
-# server, whose processes have no Claude ancestor (risky-command-guard.sh
-# denies the tmux spellings it can see).
+# An empty CLAUDE_CODE_SESSION_ID alone doesn't prove it is Jet: a session can
+# strip the variable, but its command still runs beneath the claude process.
 
-# wb_under_claude — succeed when a process named claude (Claude Code's comm),
-# or the one extra name WB_CLAUDE_COMM gives, is this shell or an ancestor.
-# Setting WB_CLAUDE_COMM only adds a name; it can't switch the claude match
-# off. Stops at pid 1, an unreadable /proc entry, or 64 steps: without /proc
-# it says "not under Claude" and the session-id test stands alone.
+# WB_CLAUDE_COMM must only add a name: if it could replace claude, a session
+# could set it and pass for Jet.
 wb_under_claude() {
   local pid="${BASHPID:-$$}" stat comm n=0
   while [ "$pid" -gt 1 ] && [ "$n" -lt 64 ]; do
@@ -3251,8 +3242,6 @@ wb_under_claude() {
   return 1
 }
 
-# wb_jet_shell — succeed when this is Jet's own shell: no session id and no
-# Claude process among its ancestors.
 wb_jet_shell() {
   [ -z "${CLAUDE_CODE_SESSION_ID:-}" ] && ! wb_under_claude
 }
@@ -4235,8 +4224,7 @@ _wb_tags_merge() {
 # one of that track's stages; setting track clears stage, and either change
 # can close the task's open run (wb_run_marker_remove). A forward stage jump
 # over a stop stage is refused (_wb_set_skipped_stop), and so is any forward
-# move off a stop stage from a Claude session (a session id set, or a Claude
-# process among the parents: wb_jet_shell).
+# move off a stop stage from a Claude session (! wb_jet_shell).
 WB_SET_FIELDS="priority value size parent depends_on jira pr tags track stage branch rung"
 
 # _wb_set_track_clears_stage <file> <field> — a new track starts at no stage:

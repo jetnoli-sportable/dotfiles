@@ -25,15 +25,14 @@ export WB_CONTINUE_SESSIONS_DIR="$FIX/sessions" LANG=C.UTF-8 LC_ALL=C.UTF-8
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 mkdir -p "$HOME" "$XDG_STATE_HOME/wb" "$CODE_DIR" "$TASKS_DIR" "$FIX/bin" "$WB_CONTINUE_SESSIONS_DIR"
-OUTER_SID="${CLAUDE_CODE_SESSION_ID:-}" # set when this suite runs inside a real Claude session
+OUTER_SID="${CLAUDE_CODE_SESSION_ID:-}"
 unset TMUX TMUX_PANE CLAUDE_CODE_SESSION_ID CLAUDE_CODE_ENTRYPOINT CLAUDE_CODE_SESSION_ATTENDED WBC_TRANSCRIPT WB_CONTINUE_TEST
 
 TMUX_LOG="$FIX/tmux.log"
 : >"$TMUX_LOG"
 # The shim logs every call. FAKE_CLIENTS (a file) makes list-clients report a
 # client active just now (or "old"); CAPTURE_PENDING_AFTER (a file holding N)
-# makes capture-pane from its Nth call on show text on the input line;
-# FAIL_RUN_SHELL (a file) makes run-shell fail.
+# makes capture-pane from its Nth call on show text on the input line.
 cat >"$FIX/bin/tmux" <<EOF2
 #!/usr/bin/env bash
 echo "\$*" >> "$TMUX_LOG"
@@ -635,9 +634,8 @@ assert_eq "  and opens the run, as a typed arm does" yes "$(has_run)"
 assert "  the pick-up says the stage moved on Jet's release" "Stage moved from plan-approved to build on Jet's release" "$(pickup_out)"
 end_case
 
-# A capped track whose first stop stage is not its last, beside a copy of
-# lane (WB_TRACKS_DIR replaces the default lookup). The helper and the pick-up
-# run from the tmux server, so its environment gets the variable too.
+# WB_TRACKS_DIR replaces the default lookup, so lane is copied beside capped;
+# the helper and the pick-up run from the tmux server, so it needs it too.
 CAPPED_TRACKS="$FIX/tracks-capped"
 mkdir -p "$CAPPED_TRACKS"
 cp "$(wb_track_file lane)" "$CAPPED_TRACKS/lane.md"
@@ -671,11 +669,9 @@ echo pickup >"$FIX/claude-mode"
 as_jet wbc_release "$(tf "$STEM")" >/dev/null 2>&1
 wait_gone "$STEM" 15
 assert_eq "R7: Jet's release at plan-approved opens the run" "yes build" "$(has_run) $(wb_get_frontmatter "$(tf "$STEM")" stage)"
-# the fresh session the release started arms the next step, three restarts deep
 SID="$(awk 'p { print; exit } $0 == "--session-id" { p = 1 }' "$FIX/claude-argv-1")"
 echo exit >"$FIX/claude-mode"
 mkdir -p "$XDG_STATE_HOME/wb/continue/born"; echo 3 >"$XDG_STATE_HOME/wb/continue/born/$SID"
-# its /wb-save, newest first in Handoffs
 sed -i "/^## Handoffs\$/a ### $(date '+%Y-%m-%d %H:%M') — wb-save\\n\\n**Done:** built it\\n\\n**Next:** review it\\n" "$(tf "$STEM")"
 arm_req "/ce-work docs/p.md"
 assert_eq "  a session-written arm at depth 3 arms" "armed 3" "$(state_of "$STEM") $(wbc_get "$STEM" chain_depth)"

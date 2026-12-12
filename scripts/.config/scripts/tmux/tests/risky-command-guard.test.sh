@@ -661,8 +661,6 @@ expect ask   "tmux run-shell 'gcloud projects delete p'"
 expect deny  "tmux send-keys -t x 'terraform apply' Enter"
 expect deny  'tmux new-window -d terraform apply'
 expect allow "tmux new-window -d 'htop'"
-# a restart release or stage move the tmux server runs or types would pass for
-# Jet's (it has no session id and no Claude parent)
 expect deny  "tmux run-shell 'wb continue release my-task'"
 expect deny  'tmux run-shell -b "~/.config/scripts/tmux/wb.sh continue release --pane %3"'
 expect deny  "tmux send-keys -t %3 'wb continue release my-task' Enter"
@@ -675,7 +673,6 @@ expect deny  "tmux run-shell 'wb.sh _continue-release /x/t.md'"
 expect deny  'tmux run-shell wb continue release my-task'
 expect deny  'tmux send-keys -t %3 wb set my-task stage build Enter'
 expect deny  "tmux split-window \"wb.sh _continue-release-all\""
-# typed into a Claude pane, /wb-continue is a human-typed turn
 expect deny  "tmux send-keys -t %3 '/wb-continue go' Enter"
 expect deny  "tmux send-keys -t %3 -l '/wb-continue'"
 expect deny  "tmux send -t %3 '/wb-continue build' Enter"

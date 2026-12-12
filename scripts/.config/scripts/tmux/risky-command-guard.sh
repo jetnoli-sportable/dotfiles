@@ -892,12 +892,8 @@ pkill_own_scratch() {
     || "$pat" =~ ^$HOME/\.cleanroom/[^/]+/[^/]+ ]]
 }
 
-# tmux_hands_release SUB TEXT — TEXT is what tmux subcommand SUB runs or
-# types. Only Jet releases a restart past a stopping stage or moves a task off
-# one, and wb tells him apart by a missing session id and no Claude parent: a
-# command the tmux server runs, or one typed into a pane, has both. So a
-# release or stage move handed to tmux is denied, and so is typing
-# /wb-continue, which a Claude pane records as a turn Jet typed.
+# wb takes a command with no session id and no Claude parent for Jet's, and
+# anything the tmux server runs or types into a pane has neither.
 tmux_hands_release() {
   local sub="$1" t=" ${2//$SEP/ } "
   local lead='(^|[[:space:];&|(/])'
@@ -1487,7 +1483,6 @@ process_quotes() {
         || tmux_lifts(cur)
     }
     function tmux_lifts(cur) { return tmux_sub(cur) != "" }
-    # the tmux subcommand that runs or types the quoted text, or ""
     function tmux_sub(cur,   m) {
       if (!match(cur, "(^|[[:space:]/])tmux[[:space:]](.*[[:space:]])?(" TMUXRUN ")[[:space:]]")) return ""
       m = substr(cur, RSTART, RLENGTH - 1); sub(/.*[[:space:]]/, "", m); return m
@@ -1589,8 +1584,6 @@ process_quotes() {
         if (st == 0 && c ~ /[;&|()\n]/) piped = 0
         out = out c
       }
-      # the command, \002, the $( ) and backtick code, \005, the tmux spans
-      # (each SUB \037 TEXT \006)
       print out "\002" extra "\005" tspans
     }'
 }
