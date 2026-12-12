@@ -5707,6 +5707,22 @@ cmd_done() {
     echo "wb done: $session — worktree removed, session left open (pass --close to end it), task -> done ($task_file)"
   fi
 
+  # A done task no longer counts toward the pending follow-up total, so any
+  # still open here would never be shown again: name them now, on stderr and
+  # before the --close kill below. Warn only; the close has already happened.
+  # `wb followup-done` still resolves a done task (it never filters by status).
+  local fu_open fu_n fu_line
+  fu_open="$(_wb_followup_list "$task_file" open)" || fu_open=""
+  if [ -n "$fu_open" ]; then
+    fu_n="$(printf '%s\n' "$fu_open" | wc -l | tr -d ' ')"
+    echo "wb done: warning: $task_stem still has $fu_n open follow-up(s):" >&2
+    while IFS= read -r fu_line; do
+      printf '  %s  %s\n' "${fu_line%%$'\t'*}" "${fu_line#*$'\t'}" >&2
+    done <<< "$fu_open"
+    # shellcheck disable=SC2016  # literal backticks and <placeholders> in the hint, not expansions
+    echo "wb done: they no longer count toward the pending total; close them with: wb followup-done $task_stem <ref> \"<note>\"" >&2
+  fi
+
   local pending_total=$(( $(wb_followup_count) + $(wb_week_unreviewed_count) ))
   if [ "$pending_total" -ge "$WB_SWEEP_THRESHOLD" ]; then
     echo "wb done: $(wb_pending_counts) — consider running /weekly-review"
