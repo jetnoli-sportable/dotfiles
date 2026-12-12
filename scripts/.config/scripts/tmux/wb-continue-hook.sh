@@ -687,10 +687,15 @@ wbch_helper() {
   if [ -z "$pcmd" ]; then
     wbch_end helper-failed failed "the pane's shell never appeared; the old session is $old: $resume"
   fi
-  local launch="claude --session-id $new"
+  # Startup cuts (~13.5k tokens a restart, measured 2026-12-12): no claude.ai
+  # connectors, no claude-artifacts MCP server (the built-in Artifact tool,
+  # which the skills use, stays), no Workflow or ScheduleWakeup.
+  # --disallowedTools takes several values, so `--` ends it before the prompt.
+  local launch="ENABLE_CLAUDEAI_MCP_SERVERS=false claude --session-id $new"
   [ -z "$mw" ] || launch+=" --model $mw"
   [ -z "$effort" ] || launch+=" --effort $effort"
   [ -z "$pm" ] || launch+=" --permission-mode $pm"
+  launch+=" --disallowedTools mcp__claude-artifacts Workflow ScheduleWakeup --"
   launch+=" \"/wb-continue-pickup $id\""
   tmux send-keys -t "$pane" C-u
   tmux send-keys -t "$pane" -l "$launch"
