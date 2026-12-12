@@ -102,7 +102,7 @@ that reviewed it.
 
 **Lane's gates.** Every Lane stage move (`wb set`, a session's restart, your
 release) passes two checks first, and is refused, naming what to fix, when one
-fails:
+fails. A restart the checks refused stays refused on release until they pass:
 
 - *Live page.* The execution summary must be published at its latest state:
   the session records each publish with `wb summary-published <task> <link>
@@ -110,7 +110,8 @@ fails:
   differs from that publish.
 - *ID chain.* From `plan` on, `id-chain.py --check` must find every
   requirement citing a design ID and a test, and every built unit citing a
-  requirement.
+  requirement. A move back to an earlier stage, such as `design` to repair the
+  record, skips this check.
 
 Your move off `plan-approved` also stamps the approved plan, so a later edit to
 it with no line under its `### Plan changes` shows as a warning on the summary.

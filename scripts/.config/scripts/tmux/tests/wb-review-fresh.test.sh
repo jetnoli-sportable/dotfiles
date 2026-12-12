@@ -102,6 +102,12 @@ log_move proj--d lane research design sess-front
 fresh "$CODE_DIR/proj/.worktrees/d" sess-front
 assert_eq "a session that only entered non-code stages passes" 0 "$RC"
 
+mk_wt g
+mk_task proj--g g lane review
+log_move proj--g lane "" build sess-blank
+fresh "$CODE_DIR/proj/.worktrees/g" sess-blank
+assert_eq "a move into build from a blank stage still names its session" 1 "$RC"
+
 mk_wt e
 mk_task proj--e e
 fresh "$CODE_DIR/proj/.worktrees/e" sess-build

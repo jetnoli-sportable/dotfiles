@@ -945,11 +945,26 @@ wbch_at_stop() {
 # release with a session id or a Claude process among its parents records
 # nothing and opens no run: only Jet moves a task off a stop stage. Returns 1,
 # with the reason in WBCH_MOVE_REFUSAL, when the stage-transition checks refuse
-# the move; the request then stays unreleased.
+# the move; the request then stays unreleased. Any release, Jet's or not, first
+# re-checks a target the arm recorded.
 wbch_release_target() {
   local stem="$1" jet="$2" tf
   WBCH_MOVE_REFUSAL=""
   if [ "$(wbc_get "$stem" stage_by)" = release ]; then target_kv=(stage= stage_by=); fi
+  # The arm's target is checked again: the arm may have been refused by a
+  # check that still fails, and the pick-up writes the target unchecked.
+  local armed_to armed_track from
+  armed_to="$(wbc_get "$stem" stage)"; armed_track="$(wbc_get "$stem" track)"
+  tf="$(wbc_get "$stem" task_file)"
+  if [ -n "$armed_to" ] && [ "$(wbc_get "$stem" stage_by)" != release ] && [ -f "$tf" ] \
+    && [ "$armed_track" = "$(wb_get_frontmatter "$tf" track)" ]; then
+    from="$(wb_get_frontmatter "$tf" stage)"; read -r from <<<"$from"
+    if [ "$from" != "$armed_to" ] \
+      && ! WBCH_MOVE_REFUSAL="$(wb_stage_move_check "$tf" "$armed_track" "$from" "$armed_to")"; then
+      WBCH_MOVE_REFUSAL="the move to $armed_to is refused: $WBCH_MOVE_REFUSAL"
+      return 1
+    fi
+  fi
   [ "$jet" = 1 ] || return 0
   wbch_at_stop "$stem" || return 0
   _wbc_track_target "$WBCH_STOP_TRACK" "$WBCH_STOP_STAGE" "$(wbc_command_full "$stem")" 0 || return 0

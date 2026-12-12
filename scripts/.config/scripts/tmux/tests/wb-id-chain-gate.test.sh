@@ -92,6 +92,12 @@ mk_task proj--d lane build
 out="$( (move proj--d haircut) )"
 rc=$?
 assert_eq "a later Lane stage's exit is checked too" 1 "$rc"
+
+mk_task proj--g lane plan
+out="$( (move proj--g design) )"
+rc=$?
+assert_eq "a move back to design, to repair the record, passes a broken chain" 0 "$rc"
+assert_eq "  and the stage moves" design "$(stage_of proj--g)"
 mend_chain
 
 mk_task proj--e lane plan

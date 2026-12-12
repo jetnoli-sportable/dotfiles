@@ -661,6 +661,26 @@ assert "  logged as release-refused" "event=release-refused stem=$STEM .*the pag
 assert_eq "  no stage-log line" no "$([ -e "$TASKS_DIR/dossiers/$STEM/summary/stages.log" ] && echo yes || echo no)"
 end_case
 
+# A session's arm the checks refused still records its target; every release
+# checks that target again, so the refusal holds until the check passes.
+new_case
+track_case haircut
+(. "$FIX/fail-check.sh"; arm_req "/ce-code-review")
+snap_req
+assert "a session arm of /ce-code-review at haircut that a check refuses: ready, naming the refusal" \
+  "^ready the move to review is refused: the page has an unpublished change$" "$(state_of "$STEM") $(reason_of "$STEM")"
+out="$(export CLAUDE_CODE_SESSION_ID=some-other-id; BASH_ENV="$FIX/fail-check.sh" wbc_release "$(tf "$STEM")" 2>&1)"
+assert "  a release from inside Claude is refused while the check still fails" "^$STEM: refused: the move to review is refused" "$out"
+out="$(BASH_ENV="$FIX/fail-check.sh" as_jet wbc_release "$(tf "$STEM")" 2>&1)"
+assert "  so is Jet's" "^$STEM: refused: the move to review is refused" "$out"
+assert_eq "  the stage stays haircut" haircut "$(wb_get_frontmatter "$(tf "$STEM")" stage)"
+assert_eq "  and the request stays ready" ready "$(state_of "$STEM")"
+echo pickup >"$FIX/claude-mode"
+as_jet wbc_release "$(tf "$STEM")" >/dev/null 2>&1
+wait_gone "$STEM" 15
+assert_eq "  once the check passes, the release moves the stage" review "$(wb_get_frontmatter "$(tf "$STEM")" stage)"
+end_case
+
 # WB_TRACKS_DIR replaces the default lookup, so lane is copied beside capped;
 # the helper and the pick-up run from the tmux server, so it needs it too.
 CAPPED_TRACKS="$FIX/tracks-capped"

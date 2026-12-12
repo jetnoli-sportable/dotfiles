@@ -2716,7 +2716,6 @@ wb_worktree_has_task() {
 # _wb_task_worktree_set); false when none does. A done task keeps its
 # worktree: line but owns nothing.
 wb_worktree_other_owner() {
-  local line
   local -a r
   local -A owned=()
   while IFS= read -r line; do
@@ -4270,9 +4269,9 @@ _wb_tags_merge() {
 
 # The stage-transition helper. Every stage move of a task on a track goes
 # through it where the move's target is decided: `wb set stage` (cmd_set), the
-# wb continue arm (_wbc_make) and Jet's picker release (wbch_release_target).
-# The restart pick-up (wbc_pickup) writes the move the arm or release already
-# checked, and only records it (wb_stage_record_move).
+# wb continue arm (_wbc_make) and any release (wbch_release_target), which
+# re-checks the arm's target. The restart pick-up (wbc_pickup) writes the move
+# the arm or release already checked, and only records it (wb_stage_record_move).
 #
 # WB_STAGE_CHECKS — the checks a move must pass, as function names called with
 # <task-file> <track> <from> <to>. A check that refuses prints its reason and
@@ -4354,6 +4353,9 @@ _wb_stage_at_or_after() {
 wb_stage_check_id_chain() {
   [ "$2" = lane ] || return 0
   _wb_stage_at_or_after "$2" plan "$3" || return 0
+  # A move back (say to design, to repair the record that broke the chain) is
+  # never refused by the chain it goes back to fix.
+  [ "$3" != "$4" ] && _wb_stage_at_or_after "$2" "$4" "$3" && return 0
   local out rc
   out="$(python3 "$(_wb_track_script id-chain.py)" --check "$1" 2>&1)"; rc=$?
   case "$rc" in
@@ -4382,10 +4384,13 @@ _wb_code_writing_stage() {
 
 wb_review_writer_stage() {
   [ -n "$2" ] || return 1
-  local log hit="" t to sid
+  local log hit="" t to sid line
   log="$(_wb_dossier_dir "$1")/summary/stages.log"
   [ -f "$log" ] || return 1
-  while IFS=$'\t' read -r _ t _ to sid; do
+  # Tabs are whitespace to read, so runs of them collapse and an empty field
+  # (a blank from-stage) would shift the rest: split on a non-space byte.
+  while IFS= read -r line; do
+    IFS=$'\x1f' read -r _ t _ to sid <<<"${line//$'\t'/$'\x1f'}"
     [ "$sid" = "$2" ] && _wb_code_writing_stage "$t" "$to" && hit="$to"
   done <"$log"
   [ -n "$hit" ] && printf '%s\n' "$hit"
@@ -6530,7 +6535,6 @@ collect_combined_rows() { _wb_with_prefetch _collect_combined_blocks | wb_order_
 
 _collect_combined_blocks() {
   local -a rows=()
-  local line
   while IFS= read -r line; do rows+=("$line"); done \
     < <(collect_live_rows | LC_ALL=C sort -t $'\t' -k13,13nr -k1,1 -k2,2)
 
