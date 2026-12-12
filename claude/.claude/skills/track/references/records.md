@@ -363,17 +363,21 @@ the file is front matter, a `# ` title line, and an optional body.
 ---
 time: 2026-12-02T17:00:00+0200
 stage: build
+kind: misled
 ---
 # The build note names an old flag
 
 The note says `--strict`; the script only takes `--check`.
 ```
 
-`time` is the ISO time the note was written and `stage` the stage it was
-written in. The title is the note in one line; the body adds detail and is
+`time` is the ISO time the note was written, `stage` the stage it was
+written in, and `kind` one of `unneeded` (a step that wasn't needed), `misled`
+(a note or doc pointed the wrong way), `spun` (effort went round in circles)
+or `slowed` (Jet's part slowed the run). The title is the note in one line; the body adds detail and is
 Markdown. The summary page lists notes by file name with their stage, time,
 title and body. A note without `stage:` or a `# ` title is listed under
-"Could not read". A friction note never becomes a question to Jet mid-run.
+"Could not read". `retro.py` groups the notes by stage with their kind. A
+friction note never becomes a question to Jet mid-run.
 
 ## What the summary is waiting on
 

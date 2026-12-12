@@ -56,6 +56,9 @@
 #                                    (summary/page.json); a stage move is refused while the
 #                                    page rebuilt from the records differs from the last one
 #   wb summary-check <task-ref>      exit 1, with the reason, while that page has an unpublished change
+#   wb friction <task-ref> <kind> "<note>"
+#                                    log a friction note in the dossier's friction/ (kind: unneeded,
+#                                    misled, spun or slowed); the summary page and the retro read them
 #   wb pr-open [<session>]           exit 0 if the session's branch has an open PR, 1 otherwise
 #   wb reviewed [<session>]          stamp a task's reviewed: field (marks /ce-code-review done);
 #                                    refused from a session that wrote the task's code
@@ -4460,6 +4463,33 @@ cmd_summary_published() {
   echo "wb summary-published: $(basename -- "$file") page.json records $slug"
 }
 
+# cmd_friction <task-ref> <kind> <note> — log a friction note (KTD12): one file
+# under the dossier's friction/, named <date>-<HHMM>-<slug>.md, with the time,
+# the task's stage and the kind. The summary page and retro.py read the folder.
+# Kinds: unneeded (a step that wasn't needed), misled (a note or doc pointed
+# the wrong way), spun (effort went round in circles), slowed (Jet's part
+# slowed the run). Never an ask: the run carries on.
+WB_FRICTION_KINDS="unneeded misled spun slowed"
+cmd_friction() {
+  local query="${1:-}" kind="${2:-}" note="${3:-}"
+  [ -n "$query" ] && [ -n "$kind" ] && [ -n "$note" ] \
+    || _wb_die "usage: wb friction <task-ref> <$(tr ' ' '|' <<<"$WB_FRICTION_KINDS")> \"<note>\""
+  [[ " $WB_FRICTION_KINDS " == *" $kind "* ]] \
+    || _wb_die "wb friction: unknown kind '$kind' (one of: ${WB_FRICTION_KINDS// /, })"
+  local file dir stage base id n=1 nl=$'\n'
+  file="$(_wb_append_resolve_task "$query" "wb friction")" || exit 1
+  _wb_lock "$file"
+  stage="$(wb_get_frontmatter "$file" stage 2>/dev/null)"; read -r stage <<<"$stage"
+  dir="$(_wb_dossier_dir "$file")/friction"
+  mkdir -p "$dir"
+  base="$(date '+%Y-%m-%d-%H%M')-$(_wb_slug "$note")"
+  id="$base"
+  while [ -e "$dir/$id.md" ]; do n=$((n + 1)); id="$base-$n"; done
+  _wb_write_atomic "$dir/$id.md" "---${nl}time: $(date '+%Y-%m-%dT%H:%M:%S%z')${nl}stage: ${stage:-none}${nl}kind: $kind${nl}---${nl}# $note"
+  wb_task_lock_release "$file"
+  echo "wb friction: wrote friction/$id.md in $(basename -- "$file")"
+}
+
 # cmd_summary_check <task-ref> — the live-page gate on its own, for steps that
 # are not stage moves (a verification step's start): exit 1 with the reason
 # while the task's execution summary has an unpublished change.
@@ -8384,7 +8414,7 @@ if [ "${BASH_SOURCE[0]}" = "${0}" ]; then
     new resume restart reconcile "done" pause down pr-open reviewed
     task-file notes page review worktree jira-set unsafe-rewind append now
     decide-supersede followups followup-done family week status set
-    install-hooks summary-published summary-check review-fresh
+    install-hooks summary-published summary-check review-fresh friction
   )
   picker_verbs=(
     _new _down _rename _break-out _ctrl-x _set-mode _toggle-view

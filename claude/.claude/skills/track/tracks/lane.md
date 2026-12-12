@@ -32,6 +32,7 @@ cap: none
 - Publish the execution summary as a private page, and record each publish with `wb summary-published`, without asking.
 - Park a follow-up or a finding to its own task without asking (`/park`, then the Follow-ups record from `/track`).
 - When the plan or the decisions answer a question, take that answer and record it with `wb decision --default`; don't ask.
+- Log friction at any stage with `wb friction <task> <kind> "<note>"` (kind: `unneeded`, `misled`, `spun` or `slowed` when Jet's part slowed the run), without asking. A friction note never becomes a question to Jet mid-run.
 
 ## Stop conditions
 
@@ -158,3 +159,5 @@ End with `**Needs you:**`: read the execution summary (its link and dossier path
 ### merge
 
 Stopping stage. Report each PR's state in merge order and wait. End with `**Needs you:**`: merge the PRs in order, or say which to hold. Offer the retro in the same ask; Jet can skip it in one word.
+
+If Jet skips the retro, record the skip with `wb friction <task> unneeded "retro skipped"`. If he takes it, run `python3 ~/.claude/skills/track/scripts/retro.py <task-file>` for the run's numbers (time and restarts per stage, his overrides, findings by outcome) and its friction notes by stage. From those, draft edits to Lane's stage notes in `track/tracks/lane.md` on a branch of the dotfiles repo, open them as a draft PR, and stop with `**Needs you:**`: merge or close it. Lane never edits its own definition any other way.

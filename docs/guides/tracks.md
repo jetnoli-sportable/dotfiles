@@ -116,6 +116,24 @@ it with no line under its `### Plan changes` shows as a warning on the summary.
 A task on another track is never checked. The full flow, including the manual removal of a stale run
 marker, is in [wb-continue](wb-continue.html).
 
+**Fresh-context review.** A code review must come from a session that did not
+write the code. The stage log names the session that entered each stage, and
+a session that entered a code-writing stage (Lane's `build`, `fix` and
+`fix-rebase`, Fix's `build`) is refused a review: the haircut gate denies
+`/ce-code-review` before it starts (it asks `wb review-fresh <dir>
+<session-id>`), and `wb reviewed` refuses to stamp. The restart into `review`
+gives the review its fresh session. Untracked tasks are not checked.
+
+**Friction and the retro.** Any session in the run can log friction with
+`wb friction <task> <kind> "<note>"`, where the kind is `unneeded`, `misled`,
+`spun` or `slowed` (your part slowed the run). Notes go to the dossier's
+`friction/`, show on the execution summary, and are never asked about mid-run.
+At `merge` the session offers the retro, and you can skip it in one word.
+`claude/.claude/skills/track/scripts/retro.py <task-file>` prints the run's
+time and restarts per stage, your overrides (moves made from your shell),
+findings by outcome and the friction notes by stage. From those the session
+drafts edits to Lane's stage notes as a draft PR, which you merge or close.
+
 **Records and permissions.** The lane writes its own records with `wb append`
 (`## Built`, `## Findings`, `## Merge order`). The formats of every record,
 defaults, follow-ups, `summary/prs.json` and `summary/glance.json` included, are in the `/track`
