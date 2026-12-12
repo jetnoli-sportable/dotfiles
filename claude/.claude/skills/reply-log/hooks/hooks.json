@@ -21,6 +21,17 @@
           }
         ]
       }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${REPLY_LOG_BIN:-$HOME/.config/scripts/tmux}/reply-format-hook.sh\"",
+            "timeout": 5
+          }
+        ]
+      }
     ]
   }
 }
