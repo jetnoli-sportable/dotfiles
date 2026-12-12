@@ -125,6 +125,16 @@ fi
 assert "happy path: tmux_focus called real switch-client for the right session" \
   "switch-client -t =$SESSION" "$(cat "$FOCUS_LOG")"
 
+# --- slug already carrying the repo prefix: same session, not a doubled one --
+: > "$FOCUS_LOG"
+run_handoff "$REPO" "${REPO}--${SLUG}"
+assert_eq "prefixed slug: exits 0" "0" "$rc"
+assert "prefixed slug: switches to the un-doubled session" \
+  "switch-client -t =$SESSION\$" "$(cat "$FOCUS_LOG")"
+run_handoff "$REPO" "${REPO}--"
+assert_eq "prefix-only slug: exits non-zero" "1" "$rc"
+assert "prefix-only slug: error message" "slug is empty" "$out"
+
 # --- switch-path edge case: session exists but agent window isn't alive ----
 # `wb_layout_session` deliberately leaves the "agent" window as an idle
 # shell for a bare `wb new` (no --agent), and a prior spawn's boot-ready
