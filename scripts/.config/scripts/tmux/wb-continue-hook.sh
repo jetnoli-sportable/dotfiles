@@ -883,7 +883,13 @@ wbch_release_one() {
     *) _wbc_unlock "$stem"; echo "$stem: already restarting"; return 1 ;;
   esac
   local -a target_kv=()
-  wbch_release_target "$stem"
+  if ! wbch_release_target "$stem"; then
+    wbc_set release-refused "$stem" "$state" "$WBCH_MOVE_REFUSAL"
+    _wbc_unlock "$stem"
+    wbch_pane_reason "$WBCH_MOVE_REFUSAL"
+    echo "$stem: refused: $WBCH_MOVE_REFUSAL"
+    return 1
+  fi
   # Only a release run outside Claude is Jet's; the pick-up and /wb-save read released=1 as his.
   if [ -z "${CLAUDE_CODE_SESSION_ID:-}" ]; then
     wbc_set release "$stem" claimed "released by Jet" released=1 "${target_kv[@]}"
@@ -930,16 +936,23 @@ wbch_at_stop() {
 # is dropped first, so it never carries over. On a cap-none track the release
 # also opens a run, as his typed arm does, so the chain cap stops applying. A
 # release run from inside a Claude session records nothing and opens no run:
-# only Jet moves a task off a stop stage.
+# only Jet moves a task off a stop stage. Returns 1, with the reason in
+# WBCH_MOVE_REFUSAL, when the stage-transition checks refuse the move; the
+# request then stays unreleased.
 wbch_release_target() {
   local stem="$1" tf
+  WBCH_MOVE_REFUSAL=""
   if [ "$(wbc_get "$stem" stage_by)" = release ]; then target_kv=(stage= stage_by=); fi
   [ -z "${CLAUDE_CODE_SESSION_ID:-}" ] || return 0
   wbch_at_stop "$stem" || return 0
   _wbc_track_target "$WBCH_STOP_TRACK" "$WBCH_STOP_STAGE" "$(wbc_command_full "$stem")" 0 || return 0
   [ -n "$WBC_TRACK_TARGET" ] || return 0
-  target_kv=("track=$WBCH_STOP_TRACK" "stage=$WBC_TRACK_TARGET" stage_by=release)
   tf="$(wbc_get "$stem" task_file)"
+  if ! WBCH_MOVE_REFUSAL="$(wb_stage_move_check "$tf" "$WBCH_STOP_TRACK" "$WBCH_STOP_STAGE" "$WBC_TRACK_TARGET")"; then
+    WBCH_MOVE_REFUSAL="the move to $WBC_TRACK_TARGET is refused: $WBCH_MOVE_REFUSAL"
+    return 1
+  fi
+  target_kv=("track=$WBCH_STOP_TRACK" "stage=$WBC_TRACK_TARGET" stage_by=release)
   _wbc_jet_opens_run "$stem" "" "$WBCH_STOP_TRACK" "$WBCH_STOP_STAGE" \
     "$(_wbc_progress "$tf" "$WBC_TRACK_TARGET" "$(wbc_get "$stem" tip)")" || true
 }

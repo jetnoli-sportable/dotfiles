@@ -624,6 +624,28 @@ assert_eq "Jet's release of a plain save at plan-approved restarts it" 0 "$?"
 assert_eq "  and moves the stage on to build" build "$(wb_get_frontmatter "$(tf "$STEM")" stage)"
 assert_eq "  and opens the run, as a typed arm does" yes "$(has_run)"
 assert "  the pick-up says the stage moved on Jet's release" "Stage moved from plan-approved to build on Jet's release" "$(pickup_out)"
+assert "  the stage log names the move and the fresh session" \
+  $'\tlane\tplan-approved\tbuild\t[^\t]+$' "$(cat "$TASKS_DIR/dossiers/$STEM/summary/stages.log" 2>/dev/null)"
+end_case
+
+# A stage-transition check that fails refuses Jet's release. The release runs in
+# a child bash, so the check reaches it through BASH_ENV, sourced before wb.sh.
+SAVED_BODY="$ENTRY_BODY"
+ENTRY_BODY=$'\n**Done:** planned it\n\n**Next:** build the plan'
+new_case
+ENTRY_BODY="$SAVED_BODY"
+track_case plan-approved
+stage_req
+cat >"$FIX/fail-check.sh" <<'EOF2'
+fail_check() { echo "the page has an unpublished change"; return 1; }
+WB_STAGE_CHECKS=(fail_check)
+EOF2
+out="$(BASH_ENV="$FIX/fail-check.sh" wbc_release "$(tf "$STEM")" 2>&1)"
+assert "a failing check refuses Jet's release, naming its reason" "^$STEM: refused: the move to build is refused: the page has an unpublished change$" "$out"
+assert_eq "  the stage is unchanged" plan-approved "$(wb_get_frontmatter "$(tf "$STEM")" stage)"
+assert_eq "  the request stays ready, to release again once fixed" ready "$(state_of "$STEM")"
+assert "  logged as release-refused" "event=release-refused stem=$STEM .*the page has an unpublished change" "$(log_text)"
+assert_eq "  no stage-log line" no "$([ -e "$TASKS_DIR/dossiers/$STEM/summary/stages.log" ] && echo yes || echo no)"
 end_case
 
 new_case

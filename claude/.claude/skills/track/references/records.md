@@ -216,6 +216,30 @@ step the old run recorded shows a "stale" chip whose tooltip keeps the old
 outcome ("passed in revision 1"). A step it never reached still reads "not
 run". A missing or non-integer revision on either side counts as not stale.
 
+## `summary/stages.log`
+
+`wb` writes this file; never write it by hand. Each stage move of a task on a
+track appends one tab-separated line:
+
+```
+2026-12-12T15:10:02+0200	lane	research	plan	<session id>
+```
+
+The fields are the time, the track, the stage moved from, the stage moved to,
+and the session that entered the new stage. The session field is blank when
+Jet moved the stage from his own shell.
+
+- `wb set <task> stage <s>` writes a line with the setting session's id.
+- A wb continue restart writes its line at the pick-up, with the fresh
+  session's id, never the arming session's. A restart that stays on the same
+  stage (a `build` carrying on in a new session) still writes one, so each
+  session that worked in a stage is on record.
+- `wb set <task> track <t>` writes a line under the new track when the task had
+  a stage, from the old stage to the one the switch kept or mapped.
+
+The execution summary's timeline, the retro numbers and the fresh-context
+review check all read this file.
+
 ## `design-record.md`
 
 The design record lives in the task's dossier, at `$dossier/design-record.md`,

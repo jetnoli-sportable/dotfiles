@@ -750,6 +750,12 @@ _wbc_make() {
     fi
   fi
 
+  # The stage-transition checks run once the target is known (wb_stage_move_check).
+  local move_refusal=""
+  if [ -n "$target_stage" ] && [ "$target_stage" != "$cur_stage" ]; then
+    move_refusal="$(wb_stage_move_check "$task_file" "$track" "$cur_stage" "$target_stage")" || true
+  fi
+
   local state reason no_hook=0 cap
   cap="$(_wbc_chain_cap)"
   _wbc_hooked || no_hook=1
@@ -758,6 +764,7 @@ _wbc_make() {
     state=ready; reason="the wb-continue hooks are switched off (wb/disable-continue exists)"
   elif [ "$no_hook" = 1 ]; then state=ready; reason="$WBC_NO_HOOK_REASON"
   elif [ "$decline" = 1 ]; then state=ready; reason="the session declined an automatic restart"
+  elif [ -n "$move_refusal" ]; then state=ready; reason="the move to $target_stage is refused: $move_refusal"
   elif [ "$typed" = 1 ]; then state=armed; reason="typed by Jet"
   elif [ "$run_open" = 0 ] && [ "$depth" -ge "$cap" ]; then
     state=ready; reason="$(_wbc_cap_reason "$depth" "$cap")"
@@ -931,8 +938,9 @@ wbc_pickup() {
   # at the arm; a task whose track changed since then keeps its stage.
   local target from moved=""; target="$(wbc_get "$stem" stage)"
   if [ -n "$target" ] && [ "$(wbc_get "$stem" track)" = "$(wb_get_frontmatter "$task_file" track)" ]; then
-    from="$(wb_get_frontmatter "$task_file" stage)"
+    from="$(wb_get_frontmatter "$task_file" stage)"; read -r from <<<"$from"
     wb_set_frontmatter "$task_file" stage "$target"
+    wb_stage_log_append "$task_file" "$(wbc_get "$stem" track)" "$from" "$target" "${CLAUDE_CODE_SESSION_ID:-}"
     [ "$(wbc_get "$stem" stage_by)" != release ] || moved="Stage moved from ${from:-none} to $target on Jet's release."
   fi
   wb_task_lock_release "$task_file"

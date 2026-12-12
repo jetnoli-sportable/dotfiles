@@ -554,4 +554,25 @@ else
   echo "skip - no script(1) available for the tty-stdin check"
 fi
 
+# --- --track: a task starts on a track at intake (U2) --
+TRACKS_NEW="$(mktemp -d -t wb-new-tracks.XXXXXX)"
+for t in lane fix; do
+  printf '# %s\n\n## Settings\n\ncap: none\n\n## Stages\n\n- intake | auto | /track\n- build | auto | /ce-work\n- merge | stop\n\n## Permissions\n\n- x\n\n## Stop conditions\n\n- x\n\n## Turn endings\n\n- x\n\n## Stage notes\n\n### build\n\nx\n' "$t" > "$TRACKS_NEW/$t.md"
+done
+export WB_TRACKS_DIR="$TRACKS_NEW"
+(cmd_new --track lane proj track-a) >/dev/null 2>&1
+tmux kill-session -t "=proj--track-a" 2>/dev/null
+assert_eq "--track lane: track: lane" lane "$(wb_get_frontmatter "$FIXTURE_TASKS/proj--track-a.md" track)"
+assert_eq "--track lane: stage: intake" intake "$(wb_get_frontmatter "$FIXTURE_TASKS/proj--track-a.md" stage)"
+(cmd_new --planned --track fix proj track-p) >/dev/null 2>&1
+assert_eq "--planned --track fix: track and stage seeded" "fix intake" \
+  "$(wb_get_frontmatter "$FIXTURE_TASKS/proj--track-p.md" track) $(wb_get_frontmatter "$FIXTURE_TASKS/proj--track-p.md" stage)"
+out="$(cmd_new --track nope proj track-nope 2>&1)"; code=$?
+assert_eq "--track nope: exit 1" 1 "$code"
+assert "--track nope: names the known tracks" "known tracks: .*fix.*lane|known tracks: .*lane.*fix" "$out"
+[ -f "$FIXTURE_TASKS/proj--track-nope.md" ] && { echo "FAIL - --track nope: no task file should exist"; fail=1; } \
+  || echo "ok   - --track nope: no task file written"
+unset WB_TRACKS_DIR
+rm -rf "$TRACKS_NEW"
+
 exit "$fail"
