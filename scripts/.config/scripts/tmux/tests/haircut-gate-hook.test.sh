@@ -25,6 +25,19 @@ export GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 g() { git -c core.hooksPath=/dev/null -c commit.gpgsign=false "$@"; }
 
+# A fake wb.sh: `wb review-fresh <dir> <session>` refuses the session named
+# "writer", as the real one does for a session that entered a code-writing
+# stage (tests/wb-review-fresh.test.sh covers that check itself).
+export WB_SH="$ROOT/wb-stub.sh"
+cat >"$WB_SH" <<'SH'
+#!/usr/bin/env bash
+[ "$1" = review-fresh ] || exit 0
+[ "$3" = writer ] || exit 0
+echo "fresh-context review: this session wrote the code (it entered build on proj--a)."
+exit 1
+SH
+chmod +x "$WB_SH"
+
 fail=0
 [ -x "$GATE" ] || {
   echo "FAIL - gate is not executable (Claude Code runs it directly): $GATE"
@@ -207,6 +220,24 @@ check "args: bare remote-only branch" allow "$(skill_payload $CR colleague-branc
 check "args: PR URL after a context line" allow "$(skill_payload $CR $'review the hooks\nhttps://github.com/o/r/pull/45' "$r")"
 check "prose mentioning code review" allow "$(prompt_payload UserPromptSubmit-ce-code-review.json "$r" "please do a ce-code-review later")"
 check "longer command name is not a match" allow "$(prompt_payload UserPromptSubmit-ce-code-review.json "$r" "/ce-code-review-extra")"
+
+# --- fresh-context review (KTD8) -------------------------------------
+r="$(new_repo fresh)"
+commit "$r" src/app.sh "add app"
+commit "$r" src/app.sh "$HC"
+writer() { jq '.session_id="writer"'; }
+check "session that wrote the code, branch swept" deny "$(skill_payload $CR "" "$r" | writer)"
+reason="$(jq -r '.hookSpecificOutput.permissionDecisionReason' <<<"$LAST")"
+case "$reason" in *"fresh-context review"*"build"*) echo "ok   - deny reason names the stage it wrote in" ;;
+*)
+  echo "FAIL - deny reason: $reason"
+  fail=1
+  ;;
+esac
+check "typed review from the session that wrote the code" block "$(prompt_payload UserPromptSubmit-ce-code-review.json "$r" | writer)"
+check "a fresh session, branch swept" allow "$(skill_payload $CR "" "$r")"
+check "the writer reviewing a PR (another target)" allow "$(skill_payload $CR 123 "$r" | writer)"
+(WB_SH="$ROOT/nope.sh" && check "wb.sh missing: the writer passes this check" allow "$(skill_payload $CR "" "$r" | writer)") || fail=1
 
 # --- cases the gate cannot evaluate pass -------------------------------
 check "not a git repo" allow "$(skill_payload $CR "" "$ROOT")"

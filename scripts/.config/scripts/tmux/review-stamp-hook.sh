@@ -70,12 +70,20 @@ while IFS=$'\t' read -r line folder; do
 done <<<"$found"
 [ "${#eligible[@]}" -gt 0 ] || exit 0
 
+# wb reviewed refuses a review from a session that wrote the task's code; it
+# is told the reviewing session's id, not whatever this process inherited.
 wb="${WB_SH:-$HOME/.config/scripts/tmux/wb.sh}"
-if err="$("$wb" reviewed "$session" 2>&1 >/dev/null)"; then
+sid="$(jq -r '.session_id // empty' <<<"$payload")"
+if err="$(CLAUDE_CODE_SESSION_ID="$sid" "$wb" reviewed "$session" 2>&1 >/dev/null)"; then
   for folder in "${eligible[@]}"; do : >"$folder/.wb-stamped"; done
   jq -n --arg m "wb: stamped $session's task as reviewed (review ${eligible[0]##*/})" '{systemMessage: $m}'
 else
   for folder in "${eligible[@]}"; do : >"$folder/.wb-stamp-failed"; done
-  jq -n --arg m "wb: stamping $session's task as reviewed failed (${err%%$'\n'*}). Run \`wb reviewed\` yourself." '{systemMessage: $m}'
+  err="${err%%$'\n'*}"
+  case "$err" in
+    *"fresh-context review:"*) m="wb: $session's task not stamped as reviewed: ${err#*fresh-context review: }" ;;
+    *) m="wb: stamping $session's task as reviewed failed ($err). Run \`wb reviewed\` yourself." ;;
+  esac
+  jq -n --arg m "$m" '{systemMessage: $m}'
 fi
 exit 0

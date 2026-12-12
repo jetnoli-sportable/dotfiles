@@ -57,7 +57,11 @@
 #                                    page rebuilt from the records differs from the last one
 #   wb summary-check <task-ref>      exit 1, with the reason, while that page has an unpublished change
 #   wb pr-open [<session>]           exit 0 if the session's branch has an open PR, 1 otherwise
-#   wb reviewed [<session>]          stamp a task's reviewed: field (marks /ce-code-review done)
+#   wb reviewed [<session>]          stamp a task's reviewed: field (marks /ce-code-review done);
+#                                    refused from a session that wrote the task's code
+#   wb review-fresh <dir> <session-id>
+#                                    exit 1, with the reason, when the task owning <dir> records
+#                                    <session-id> entering a code-writing stage (the haircut gate asks)
 #   wb task-file [--edit]            print the current session's task file path (via @task);
 #                                    --edit opens it in $EDITOR instead (what prefix+t runs)
 #   wb jira-set <repo>--<slug> <url> stamp a created Jira ticket URL into a task's jira: field
@@ -3108,11 +3112,30 @@ cmd_pause() {
 cmd_reviewed() {
   local session task_file
   _wb_resolve_session_and_task reviewed session task_file "${1:-}"
+  local why
+  why="$(wb_review_fresh_reason "$task_file" "${CLAUDE_CODE_SESSION_ID:-}")" && _wb_die "wb reviewed: $why"
 
   _wb_lock "$task_file"
   wb_set_frontmatter "$task_file" reviewed "$(date +%F)"
   wb_task_lock_release "$task_file"
   echo "wb reviewed: $session marked reviewed ($task_file)"
+}
+
+# cmd_review_fresh <dir> <session-id> — what the haircut gate asks before a
+# review starts: exit 1 with the reason when the task owning <dir>'s worktree
+# records <session-id> entering a code-writing stage. A directory no task owns
+# passes.
+cmd_review_fresh() {
+  [ $# -eq 2 ] || _wb_die "usage: wb review-fresh <dir> <session-id>"
+  local top rel repo task why
+  top="$(git -C "$1" rev-parse --show-toplevel 2>/dev/null)" || return 0
+  rel="${top#"$CODE_DIR"/}"
+  [ "$rel" != "$top" ] || return 0
+  repo="${rel%%/*}"
+  task="$(wb_worktree_other_owner "$repo" "${rel#*/}" "")" || return 0
+  why="$(wb_review_fresh_reason "$task" "$2")" || return 0
+  echo "$why"
+  return 1
 }
 
 # cmd_jira_set <repo>--<slug> <url> — stamp a created Jira ticket's URL into
@@ -4372,6 +4395,37 @@ wb_stage_record_move() {
       || echo "wb: could not stamp the approved plan (id-chain.py --stamp $1)" >&2
   fi
   return 0
+}
+
+# Fresh-context review (KTD8). A review must not run in a session that wrote
+# the code: the stage log names the session that entered each stage, and the
+# stages below are the ones that write code.
+_wb_code_writing_stage() {
+  case "$1:$2" in
+    lane:build | lane:fix | lane:fix-rebase | fix:build) return 0 ;;
+  esac
+  return 1
+}
+
+# wb_review_writer_stage <task-file> <session-id> — print the last code-writing
+# stage <session-id> entered on this task; false when it entered none.
+wb_review_writer_stage() {
+  [ -n "$2" ] || return 1
+  local log hit="" t to sid
+  log="$(_wb_dossier_dir "$1")/summary/stages.log"
+  [ -f "$log" ] || return 1
+  while IFS=$'\t' read -r _ t _ to sid; do
+    [ "$sid" = "$2" ] && _wb_code_writing_stage "$t" "$to" && hit="$to"
+  done <"$log"
+  [ -n "$hit" ] && printf '%s\n' "$hit"
+}
+
+# wb_review_fresh_reason <task-file> <session-id> — print why a review from
+# <session-id> is refused; false when it may run.
+wb_review_fresh_reason() {
+  local stage
+  stage="$(wb_review_writer_stage "$1" "$2")" || return 1
+  echo "fresh-context review: this session wrote the code (it entered $stage on $(basename -- "$1" .md)). Run the review from a fresh session, for example a /wb-continue restart into review."
 }
 
 WB_STAGE_CHECKS+=(wb_stage_check_page wb_stage_check_id_chain)
@@ -8330,7 +8384,7 @@ if [ "${BASH_SOURCE[0]}" = "${0}" ]; then
     new resume restart reconcile "done" pause down pr-open reviewed
     task-file notes page review worktree jira-set unsafe-rewind append now
     decide-supersede followups followup-done family week status set
-    install-hooks summary-published summary-check
+    install-hooks summary-published summary-check review-fresh
   )
   picker_verbs=(
     _new _down _rename _break-out _ctrl-x _set-mode _toggle-view
