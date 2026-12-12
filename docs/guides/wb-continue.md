@@ -110,10 +110,17 @@ this guide still apply. A task with no track keeps the rules above unchanged.
 `/wb-continue …` while the lane sits at a stopping stage, such as
 `plan-approved`, or you release a restart waiting there (below). A session
 cannot open a run, and neither can a release run from inside a Claude session.
-That check reads `CLAUDE_CODE_SESSION_ID`, so a session that strips the
-variable (`env -u`, or a release sent through `tmux run-shell`) passes as you
-and opens a run too. Nothing blocks that yet; the planned self-release guard
-will.
+wb counts a release or a `wb set` as yours only when `CLAUDE_CODE_SESSION_ID`
+is empty and no process named `claude` is among its parents. A session that
+strips the variable with `env -u` still runs beneath Claude, so it doesn't
+pass. Commands the tmux server runs have neither mark. So the risky-command
+guard denies a release or a `wb set … stage` that a session hands to tmux to
+run or type, and it denies `send-keys` typing `/wb-continue` into a pane. Two
+routes stay open. A release the session fully detaches, such as
+`( wb continue release x & )` or `setsid -f`, is re-parented away from Claude
+and passes as yours. A release hidden in a script, variable or function that
+tmux runs also passes, because the guard reads only the command text. Both
+take deliberate steps, and the guard is there to stop accidents.
 
 **Releasing at a stopping stage.** A restart waiting at a stopping stage says it
 "waits for Jet", and your release is that approval. When you release it
@@ -130,8 +137,9 @@ before the next release, so a restart that failed never carries the approval
 forward. When your release moves the stage on, it also opens a run, as a typed
 arm does, so the chain cap stops applying. A release that moves nothing opens
 none. All of this relies on the tmux key and the
-picker running without `CLAUDE_CODE_SESSION_ID`, which holds unless the tmux
-server itself was started from inside a Claude session. While the run is open, the restart chain cap of 3 does
+picker running outside Claude. That holds unless you started the tmux server
+itself from inside a Claude session. Then its commands have Claude among their
+parents, and wb stops counting your releases as yours. While the run is open, the restart chain cap of 3 does
 not apply to the task, and the Stop hook does not wait because you are looking
 at the pane. Text on the input line still holds a restart. Every other wait and
 refusal in this guide still applies.
