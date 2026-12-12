@@ -941,7 +941,7 @@ wbc_pickup() {
     from="$(wb_get_frontmatter "$task_file" stage)"; read -r from <<<"$from"
     wb_set_frontmatter "$task_file" stage "$target"
     moved_track="$(wbc_get "$stem" track)"
-    wb_stage_log_append "$task_file" "$moved_track" "$from" "$target" "${CLAUDE_CODE_SESSION_ID:-}"
+    wb_stage_record_move "$task_file" "$moved_track" "$from" "$target" "${CLAUDE_CODE_SESSION_ID:-}"
     [ "$(wbc_get "$stem" stage_by)" != release ] || moved="Stage moved from ${from:-none} to $target on Jet's release."
   fi
   wb_task_lock_release "$task_file"

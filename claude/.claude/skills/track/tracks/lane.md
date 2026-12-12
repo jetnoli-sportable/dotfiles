@@ -1,6 +1,6 @@
 # Lane track
 
-The track for a big batch of work: Jet approves the plan, then the stages run to his review without a restart, a repeated permission or a question the decisions already answer.
+The track for large work, from task creation to merge: intake, research, design and the plan, then a test-first build, haircut, a fresh-context review, one fix-and-cut session and a live summary. It halts only at its four stops (`design`, `plan-approved`, `jet-review`, `merge`) and at a stop condition.
 
 ## Settings
 
@@ -8,15 +8,17 @@ cap: none
 
 ## Stages
 
+- intake | auto | /track
+- research | auto
+- design | stop
+- plan | auto | /ce-plan, /track
 - plan-approved | stop
 - build | auto | /ce-work, /track
-- draft-prs | auto
 - haircut | auto | /haircut
 - review | auto | /ce-code-review, /track
-- fix-findings | auto | /track
-- fix-now | auto | /track
-- cut-stack | auto | /track
-- summary | auto | /track
+- fix | auto | /track
+- cut-stack | auto
+- summary | auto
 - jet-review | stop
 - fix-rebase | auto | /track
 - merge | stop
@@ -27,13 +29,19 @@ cap: none
 - Open PRs as drafts only, and never merge one. Merge is Jet's.
 - Push a rewritten branch with `--force-with-lease` only, and only a branch of this task.
 - Restart into the next stage with `/wb-continue` without asking.
+- Publish the execution summary as a private page, and record each publish with `wb summary-published`, without asking.
 - Park a follow-up or a finding to its own task without asking (`/park`, then the Follow-ups record from `/track`).
 - When the plan or the decisions answer a question, take that answer and record it with `wb decision --default`; don't ask.
 
 ## Stop conditions
 
 - The task reached a stopping stage.
-- A design choice comes up that the plan and the decisions don't cover.
+- A design choice comes up that the design record, the plan and the decisions don't cover.
+- A finding from the build or the review breaks an agreed decision, convention or part of the plan. The exception is held to a high bar:
+  - The fix has a clear direction and you are confident in it: apply it, record it `flagged-fix` in `## Findings`, and carry on.
+  - It involves a decision: stop, or take an easily reversible option chosen after an evaluation (`ce-pov` for a single choice, `ce-bakeoff` when the options need building out), record it `flagged-choice`, and carry on.
+  - Either way, log any plan change under the plan's `### Plan changes`. Never apply such a fix silently; each flagged item gets its own block at `jet-review`.
+- A stage move is refused by a gate (a broken ID chain, or an unpublished page change) and fixing the named record does not clear it.
 - The same check fails twice after a fix.
 - The next step touches another lane's branch, a shared branch or a teammate's PR.
 - The next step needs a live cloud command or a Terraform write: put it on a command card instead.
@@ -51,90 +59,102 @@ cap: none
 
 ## Stage notes
 
+Every stage, stops included: right after each stage move, republish the execution summary and record it (`wb summary-published <task> <link> <slug>`). The move prints the reminder. A move is refused while the page has an unpublished change, and from `plan` on while the ID chain is broken; the refusal names the record or the link to fix.
+
+### intake
+
+- Write the brief in `$dossier/brief.md`: what the work is, why, and what done looks like. Propose the track in one line (`**Track:** lane — <reason>`, format in `/track`). A task too small for Lane gets `**Track:** fix` and a switch with `wb set "$task_file" track fix`.
+- Build the execution summary (`python3 ~/.claude/skills/track/scripts/execution-summary.py "$task_file"`), publish it with the Artifact tool, and record the first publish with `wb summary-published`. Give Jet the link.
+- Run `wb set "$task_file" stage research` and carry on in this session.
+
+### research
+
+- No restart command: this stage runs in the intake session.
+- Read the code, the dossier and earlier decisions the work touches. Write what you found under `## Research` in `$dossier/design-record.md`, each finding with its source.
+- When the brief records that the ground is familiar, write one line under `## Research` saying so and why, and exit at once.
+- Run `wb set "$task_file" stage design` and carry on with its notes in this session.
+
+### design
+
+Stopping stage, worked in the session that moves into it. Follow `references/design-stage.md`: read the docs first, grill on what they leave open (up to three questions inline, four or more on one `/decide` page with later rounds on the same page), and write `$dossier/design-record.md` with `DD`, `DI` and `DA` IDs. It stops even when grilling asked nothing, so Jet confirms the record.
+
+End with `**Needs you:**`: confirm the design record (its dossier path, and one line on what it settles), or say what to change. Arm `/wb-continue /track plan` before you end; it waits for Jet, and his release opens the leg into `plan`.
+
+### plan
+
+- Run `/ce-plan` from the brief and the design record. Each requirement cites the design IDs it serves (`- R2. ... (DD1, DI1)`, format in `/track`).
+- Run `/verify-plan`. It writes `$dossier/verify/verify.json`, whose tests and walkthrough steps cite requirements. Leave its shaping agreement and open decisions for `plan-approved`; don't ask them mid-stage.
+- Render the plan's Verification section from it (`verify-plan.py render`).
+- Set the task's `plan:` field to the plan's repo path (`wb set "$task_file" plan <path>`).
+- Run `python3 ~/.claude/skills/track/scripts/id-chain.py --check "$task_file"` and fix every broken link it names. The move out of `plan` runs the same check.
+- Then move to `plan-approved` with its notes.
+
 ### plan-approved
 
-Stopping stage. The session that finished the plan sets `stage: plan-approved` and ends with `**Needs you:**` asking Jet to approve the plan by typing `/wb-continue /ce-work <plan path>`. That typed command, or Jet releasing the waiting restart, opens the run.
+Stopping stage. Set `stage: plan-approved` from the plan session, then write a review page of the plan: a short view Jet reads in place of the plan file, with the goal capsule, a diagram of how the change works, the key decisions with their reasons, the ID chain from design decision to requirement to test (`id-chain.py` without `--check` prints it as JSON), the work units with their proof, the merge order, and `/verify-plan`'s open decisions with their defaults. Keep its source and the generated HTML in the task's dossier, and publish it as a private page. The plan file stays the plan of record, and the page says so.
 
-Before asking, write a review page of the plan: a short view Jet reads in place of the plan file, with the goal capsule, a diagram of how the change works, the key decisions with their reasons, the work units with their proof, the merge order, and the open questions with their defaults. Keep its source and the generated HTML in the task's dossier, publish it as a private page, and give the link and the dossier path in the ask. The plan file stays the plan of record, and the page says so.
+End with `**Needs you:**`: approve the plan by typing `/wb-continue /ce-work <plan path>`, with the answers to the open decisions, and give the review page's link and dossier path. Jet's move off this stage stamps the approved plan.
 
 ### build
 
-- Run `/ce-work` with the plan.
-- Send each unit to a subagent, naming its model and effort. Tests first.
-- One commit per unit, in dependency order.
-- After each unit's commit, write its `## Built` line.
-- Don't run `/haircut` or a review in this session.
-- After the last unit, run `wb set "$task_file" stage draft-prs` and carry on in this session.
-
-### draft-prs
-
-- No restart command: this stage runs in the build session.
-- Commit and push every branch. Open stacked draft PRs, one per branch, each based on the branch below it. Ask the PR skill for a stack explicitly; it stacks only when asked.
-- Write the first `## Merge order` block.
-- Arm `/wb-continue /haircut`.
+- Run `/ce-work` with the plan. Test-first per unit: write the plan's failing test, see it fail, make it pass, run the suite, then commit citing the unit's R-IDs.
+- Send each unit to a subagent, naming its model and effort.
+- After each unit's commit, write its `## Built` line with its R-IDs (format in `/track`).
+- A check failure or finding that bit during the build becomes a lint rule, test or hook before the run moves on.
+- An edit to the plan adds a line under its `### Plan changes`.
+- Commit and push the branches. Don't open PRs yet; they open at `cut-stack`.
+- Don't run `/haircut` or a review in this session. Arm `/wb-continue /haircut`.
 
 ### haircut
 
-- Run `/haircut` on the stack's diff and commit its result on the branch that holds each change. Push.
+- Run `/haircut` on the branches' diff and commit its result on the branch that holds each change. Push.
 - Arm `/wb-continue /ce-code-review`.
 
 ### review
 
-Runs in the restarted session. Run `/ce-code-review` on the stack. What follows the review, in order:
+Runs in a fresh session that wrote none of the code. Run `/ce-code-review` on the branches. Copy its report into the dossier at `summary/review.md`, since its own folder is temporary. Fix nothing in this session: arm `/wb-continue /track fix`, so the code is changed by the next session.
 
-1. Fix the findings the review says to fix, and record each one (`fix-findings`).
-2. Run the fix-now test through `ce-pov` on each remaining finding (`fix-now`).
-3. Fix the ones that pass. Park the rest, each with a task.
-4. Cut the stack (`cut-stack`).
-5. Build the execution summary page, which Jet reads first at his review (`summary`).
+### fix
 
-In this session: copy the review's report into the dossier at `summary/review.md`, since its own folder is temporary. Then arm `/wb-continue /track fix-findings`.
-
-### fix-findings
-
-- Read `summary/review.md` in the dossier.
-- Fix each finding the review says to fix. Run the tests. Commit on the branch that holds the code.
-- Write one `## Findings` line per finding with outcome `fixed` and its commit.
-- Push. Arm `/wb-continue /track fix-now`.
-
-### fix-now
-
-- Take every finding in `summary/review.md` that has no `## Findings` line yet.
-- Judge each with `ce-pov` against five conditions: the direction is clear with no design choice; it is well scoped; it is small; it is low risk; it does not affect other work.
-- All five hold: fix it, commit, and record it `fixed-now` with its commit.
-- Any fails: park it to a new task and record it `parked` with that task's stem.
-- Push. Arm `/wb-continue /track cut-stack`.
+- Read `summary/review.md`. Apply the review's own fixes first, run the tests, commit on the branch that holds the code, and record each `fixed`.
+- Then give every remaining finding one outcome (formats in `/track`):
+  - It passes the fix-now test's five conditions (the direction is clear with no design choice; it is well scoped; it is small; it is low risk; it does not affect other work): fix it, `fixed-now`.
+  - It bit in use or weakens a stop: make it a lint rule, test or hook, `hardened`.
+  - Worth fixing but fails the test: park it to its own task, `follow-up`.
+  - Not worth fixing: `known-gap`, with why.
+- A finding that breaks an agreed decision is a stop condition, with its `flagged-fix` and `flagged-choice` exceptions.
+- Push. Run `wb set "$task_file" stage cut-stack` and carry on in this session.
 
 ### cut-stack
 
-- Place the branches on the line of commits. Group adjacent units only.
-- For each branch a grouping absorbs, close its draft PR with a comment naming the PR that now holds its commits.
-- Retarget each surviving PR to its new base.
-- Push rewritten branches with `--force-with-lease`.
-- Write a new `## Merge order` block.
-- Arm `/wb-continue /track summary`.
+- No restart command: this stage runs in the fix session.
+- Place the branches on the line of commits. Group adjacent units only. Push rewritten branches with `--force-with-lease`.
+- Open the stacked draft PRs, one per branch, each based on the branch below it. Ask the PR skill for a stack explicitly; it stacks only when asked.
+- Write the `## Merge order` block.
+- Run `wb set "$task_file" stage summary` and carry on in this session.
 
 ### summary
 
-- Run the repo's tests on the tip of the last branch in merge order, since `cut-stack` rewrote the branches after the last test run. Add the command and its exit code to that PR's description under "Verification". A failure is a stop condition.
-- If the dossier has `verify/verify.json`, read it back: set each test's `status` to `built` or `planned`, record the steps you ran as `/verify-plan` section 5 describes, and write that PR's sections as `/verify-plan` section 7 describes: the steps you ran under "Verification", the steps left for Jet under "How to test".
-- Write `summary/prs.json` in the dossier, in the current merge order (format in `/track`).
-- Write `summary/glance.json` (format in `/track`): a one-line headline, what needs Jet, and each PR's short title, check chips and merge gate. Take each chip from a result this run recorded. When the change has an architecture or workflow worth drawing, draw it as SVG into `summary/diagrams/` with `~/.claude/skills/track/scripts/diagram.py` (format in `/track`), and save the key file diffs into `summary/diffs/`.
-- Run `python3 ~/.claude/skills/track/scripts/execution-summary.py "$task_file"`. It writes `execution-summary.html` into the dossier. If it prints a "could not read" line on stderr, fix that diagram or diff and run it again before publishing.
-- Publish that file with the Artifact tool. Name the dossier path beside the link.
-- Run `wb set "$task_file" stage jet-review`, which closes the run.
+- No restart command: this stage runs in the fix session.
+- Run the repo's tests on the tip of the last branch in merge order. Add the command and its exit code to that PR's description under "Verification". A failure is a stop condition.
+- Read `verify/verify.json` back: set each test's `status` to `built` or `planned`, and write each PR's "Verification" and "How to test" sections as `/verify-plan` section 7 describes.
+- Write `summary/prs.json` and `summary/glance.json` (formats in `/track`). Draw diagrams and save key diffs as `/track` describes. Flagged items (`flagged-fix`, `flagged-choice`) go in `glance.json`'s `needs`.
+- The page's ID table must show each requirement planned, built, tested and reviewed. Ask, in `needs`, whether to copy `design-record.md` into the repo beside the plan or keep it in the dossier.
+- Rebuild the page, publish and record it. Then run `wb set "$task_file" stage jet-review`, which closes the leg.
 
 ### jet-review
 
-Stopping stage. End with `**Needs you:**`: read the execution summary page (its link and dossier path), then review the PRs in merge order. Jet replies with a typed `/wb-continue`, which opens the next run.
+Stopping stage. Before ending, run the walkthrough with `/verify-plan`'s step recorder: `step-start`, run the step, `step-finish`, then republish and record the page before the next step. Run every local step. Hand each cloud step to Jet with `step-handover`, which prints its command card.
+
+End with `**Needs you:**`: read the execution summary (its link and dossier path), the flagged items, the open risks, the command cards for the cloud steps and what to paste back, then review the PRs in merge order. Say what each kind of reply does: a review comment on a PR becomes a `fix-rebase` change, and a rejected flagged item is reverted there. Jet replies with a typed `/wb-continue`, which opens the next leg.
 
 ### fix-rebase
 
-- For each review comment from Jet: when it directs a change, make it, commit, push, and reply on the comment with what changed. When it is a question, collect it.
+- For each review comment from Jet: when it directs a change, make it, commit, push, and reply on the comment with what changed. When it is a question, collect it. A rejected flagged item is reverted, and the plan change logged under `### Plan changes`.
 - Rebase the PRs above each changed one, and push them with `--force-with-lease`.
 - Questions left: end with `**Needs you:**`, one item per question.
 - None left: run `wb set "$task_file" stage merge`.
 
 ### merge
 
-Stopping stage. Report each PR's state in merge order and wait. End with `**Needs you:**`: merge the PRs in order, or say which to hold.
+Stopping stage. Report each PR's state in merge order and wait. End with `**Needs you:**`: merge the PRs in order, or say which to hold. Offer the retro in the same ask; Jet can skip it in one word.

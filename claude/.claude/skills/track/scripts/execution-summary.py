@@ -860,6 +860,7 @@ def build_page(task_path):
             counts = Counter((run_steps.get(s["id"]) or {}).get("outcome") or "not-run" for s in wsteps)
             rest = ['<em class="bad">%d failed</em>' % counts["failed"]] if counts["failed"] else []
             rest += ["%d %s" % (counts[o], word) for o, word in (("running", "running"), ("skipped", "skipped"),
+                                                               ("handed-over", "handed over"),
                                                                ("not-run", "not run yet"))
                      if counts[o]]
             passed = "%d/%d" % (counts.get("passed", 0), len(wsteps))

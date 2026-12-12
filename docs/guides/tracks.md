@@ -1,10 +1,10 @@
 ---
 title: tracks
 status: current
-tile: Put a task on the Lane or Fix track, so a plan runs to Jet's review with no restart release.
+tile: Put a task on the Lane or Fix track, so it runs from intake to Jet's review, stopping only where it should.
 group: skills
 kind: guide
-updated: 2026-12-05
+updated: 2026-12-12
 ---
 
 ## Overview
@@ -19,13 +19,17 @@ which session-written restart may run by itself, and the
 
 Two tracks ship.
 
-- **Lane** is for a big batch of work. Stages in order: `plan-approved`,
-  `build`, `draft-prs`, `haircut`, `review`, `fix-findings`, `fix-now`,
-  `cut-stack`, `summary`, `jet-review`, `fix-rebase`, `merge`. It stops at
-  `plan-approved`, `jet-review` and `merge`. Its restart cap is lifted
-  once you start a run (below).
-- **Fix** is for a small fix. Stages: `build`, `haircut`, `review`, `draft-pr`,
-  `merge`. It stops at `merge` and keeps the restart cap of 3.
+- **Lane** is for large work, from task creation to merge. Stages in order:
+  `intake`, `research`, `design`, `plan`, `plan-approved`, `build`, `haircut`,
+  `review`, `fix`, `cut-stack`, `summary`, `jet-review`, `fix-rebase`, `merge`.
+  It stops at `design` (you confirm the design record), `plan-approved`,
+  `jet-review` and `merge`. Its restart cap is lifted once you start a run
+  (below), and two gates guard its stage moves (below).
+- **Fix** is for small work. Stages: `intake`, `design-plan`, `build`,
+  `haircut`, `review`, `draft-pr`, `merge`. It stops at `merge`, and at
+  `design-plan` only when design questions are open. It keeps the restart cap
+  of 3: `intake` and `design-plan` share the first session, so `review` is
+  the third restart.
 
 On a tracked task the session commits, pushes and opens draft PRs without
 asking, and never merges. Between stopping stages a turn ends with
@@ -34,15 +38,18 @@ a stopping stage or a stop condition.
 
 ## Try it now
 
-Put a task on the Lane track and park it at the first stopping stage:
+Put a task on the Lane track at creation, or switch an existing one:
 
 ```
-wb set <task> track lane
-wb set <task> stage plan-approved
+wb new --track lane <repo> <slug>
+wb set <task> track lane && wb set <task> stage intake
 ```
 
-`wb set` refuses a track with no definition and a stage the track does not list.
-When you approve the plan, type the command yourself:
+A new task starts at `intake`; an existing one with no stage needs it set. The session writes the brief, researches, grills you on
+what the docs leave open and stops at `design`. Release its waiting restart to
+go on to `plan`; it stops again at `plan-approved` with a review page of the
+plan. `wb set` refuses a track with no definition and a stage the track does
+not list. When you approve the plan, type the command yourself:
 
 ```
 /wb-continue /ce-work docs/plans/<plan>.md
@@ -86,9 +93,27 @@ stage's id. `/ce-work`, `/haircut` and the reviews keep their argument rules fro
 | The run's stall count can't be saved | The run stops; the request says the count could not be saved |
 | `wb set <task> stage <stopping stage>`, a change of `track:`, or `wb done` | The run closes |
 
-A stage with no restart command (`draft-prs` on Lane, `draft-pr` on Fix) runs in
-the session that finished the stage before it, and that session sets `stage:`
-itself with `wb set`. The full flow, including the manual removal of a stale run
+A stage with no restart command (Lane's `research`, `cut-stack` and `summary`,
+Fix's `design-plan` and `draft-pr`) runs in the session that finished the stage before it, and
+that session sets `stage:` itself with `wb set`. Lane's `review` session fixes
+nothing: it restarts into `fix`, so the code is never changed by the session
+that reviewed it.
+
+**Lane's gates.** Every Lane stage move (`wb set`, a session's restart, your
+release) passes two checks first, and is refused, naming what to fix, when one
+fails:
+
+- *Live page.* The execution summary must be published at its latest state:
+  the session records each publish with `wb summary-published <task> <link>
+  <slug>`, and the move is refused while the page rebuilt from the records
+  differs from that publish.
+- *ID chain.* From `plan` on, `id-chain.py --check` must find every
+  requirement citing a design ID and a test, and every built unit citing a
+  requirement.
+
+Your move off `plan-approved` also stamps the approved plan, so a later edit to
+it with no line under its `### Plan changes` shows as a warning on the summary.
+A task on another track is never checked. The full flow, including the manual removal of a stale run
 marker, is in [wb-continue](wb-continue.html).
 
 **Records and permissions.** The lane writes its own records with `wb append`
@@ -126,7 +151,11 @@ passes.
   on subagents. Not yet seen in a real run.
 - The Go store reader (`wb-store`) still parses the old `path` field and shows
   neither `track` nor `stage`.
-- Only Lane and Fix exist. A Research and a Design track are planned.
+- Only Lane and Fix exist. A Research and a Design track wait for Lane v2's
+  sign-off.
+- A gate bug blocks every Lane stage move. Each refusal names the record or
+  link it failed on; fix that, or move the stage from your own shell after
+  fixing it.
 - The shape step, the Design exit check and the mutation-testing trial stay by hand.
 - Known gap (reopens only on an incident): the track reader, about 140 lines of
   `wb_track_*` and `_wb_track_parse`, still lives in `wb.sh` rather than its own

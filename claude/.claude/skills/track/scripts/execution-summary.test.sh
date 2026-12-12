@@ -377,13 +377,13 @@ python3 - "$WORK/tiles/dossiers/summary-task/verify/verify.json" <<'PY2'
 import json, sys
 p = sys.argv[1]
 v = json.load(open(p))
-v["walkthrough"]["steps"] = [{"id": "S%d" % i, "title": "Step %d" % i} for i in range(1, 6)]
+v["walkthrough"]["steps"] = [{"id": "S%d" % i, "title": "Step %d" % i} for i in range(1, 7)]
 v["run"]["steps"] = {"S1": {"outcome": "passed"}, "S2": {"outcome": "failed"}, "S3": {"outcome": "skipped"},
-                     "S4": {"outcome": "not-run"}}
+                     "S4": {"outcome": "not-run"}, "S5": {"outcome": "handed-over"}}
 json.dump(v, open(p, "w"))
 PY2
 run
-has "checks tile lists each outcome" '<b>1/5</b><span>walkthrough steps passed</span><small><em class="bad">1 failed</em> · 1 skipped · 2 not run yet</small>'
+has "checks tile lists each outcome" '<b>1/6</b><span>walkthrough steps passed</span><small><em class="bad">1 failed</em> · 1 skipped · 1 handed over · 2 not run yet</small>'
 has "failed step gets a bad chip" '<b>S2</b><span>Step 2</span><span class="who">Jet</span><span class="chip bad"><b>×</b>failed</span>'
 has "skipped step gets a warn chip" '<b>S3</b><span>Step 3</span><span class="who">Jet</span><span class="chip warn"><b>!</b>skipped</span>'
 

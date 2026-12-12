@@ -1,6 +1,6 @@
 # Fix track
 
-The track for a small fix: it runs from build to a draft PR the same way, and stops only at the merge.
+The track for small work (one branch, one PR): an intake and a combined design-and-plan stage, then build to a draft PR the same way. It stops at the merge, and before the build only when design questions are open.
 
 ## Settings
 
@@ -8,6 +8,8 @@ cap: default
 
 ## Stages
 
+- intake | auto | /track
+- design-plan | auto
 - build | auto | /ce-work, /track
 - haircut | auto | /haircut
 - review | auto | /ce-code-review, /track
@@ -25,6 +27,7 @@ cap: default
 ## Stop conditions
 
 - The task reached a stopping stage.
+- The combined design-plan stage has open design questions: ask them (up to three inline in chat, four or more on one `/decide` page) and stop until Jet answers.
 - A design choice comes up that the plan and the decisions don't cover.
 - The same check fails twice after a fix.
 - The next step touches another lane's branch, a shared branch or a teammate's PR.
@@ -42,6 +45,19 @@ cap: default
 - "What next?" is not an ask. Never end a turn between stopping stages with `**Needs you:**`.
 
 ## Stage notes
+
+### intake
+
+- Write the brief in `$dossier/brief.md`: what the fix is, why, and what done looks like. Propose the track in one line (`**Track:** fix — <reason>`, format in `/track`). Work too large for Fix gets `**Track:** lane` and a switch with `wb set "$task_file" track lane`.
+- Run `wb set "$task_file" stage design-plan` and carry on in this session.
+
+### design-plan
+
+- No restart command: this stage runs in the intake session, which keeps the chain inside the restart cap.
+- Read the docs first, as Lane's design stage does (`references/design-stage.md`, sections 1 and 2): the brief, the dossier and earlier decisions. Find facts yourself.
+- Questions the docs leave open are a stop condition: up to three go inline in chat, four or more on one `/decide` page. Record each answer as a decision.
+- With no open questions, or once they are answered, write the plan (`/ce-plan`, or a short plan in the brief for a one-file fix).
+- Arm `/wb-continue /ce-work <plan path>`.
 
 ### build
 

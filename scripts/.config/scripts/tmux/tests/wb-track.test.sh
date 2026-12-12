@@ -44,19 +44,19 @@ unset WB_TRACKS_DIR
 source "$WB"
 set +e   # wb.sh sets -e; this suite intentionally captures non-zero exits
 
-# Scenario: the lane definition lists its twelve stages in order; the three
-# stopping stages read as stop. HOME is the fixture, so the reader falls back
+# Scenario: the lane definition lists its fourteen stages in order (R2); the
+# four stops read as stop (R4). HOME is the fixture, so the reader falls back
 # to the repo-relative definitions.
 
 out="$(wb_track_stages lane)"; rc=$?
 assert_eq "lane stages: exit 0" 0 "$rc"
-expected_lane="plan-approved build draft-prs haircut review fix-findings fix-now cut-stack summary jet-review fix-rebase merge"
-assert_eq "lane stages: the twelve ids in order" "$expected_lane" "$(printf '%s' "$out" | tr '\n' ' ' | sed 's/ $//')"
+expected_lane="intake research design plan plan-approved build haircut review fix cut-stack summary jet-review fix-rebase merge"
+assert_eq "lane stages: the fourteen ids in order" "$expected_lane" "$(printf '%s' "$out" | tr '\n' ' ' | sed 's/ $//')"
 
-for s in plan-approved jet-review merge; do
+for s in design plan-approved jet-review merge; do
   assert_eq "lane $s reads as stop" stop "$(wb_track_stage_kind lane "$s")"
 done
-for s in build draft-prs haircut review fix-findings fix-now cut-stack summary fix-rebase; do
+for s in intake research plan build haircut review fix cut-stack summary fix-rebase; do
   assert_eq "lane $s reads as auto" auto "$(wb_track_stage_kind lane "$s")"
 done
 wb_track_stage_kind lane no-such-stage >/dev/null 2>&1; rc=$?
@@ -64,16 +64,23 @@ assert_eq "an unlisted stage: non-zero" 1 "$rc"
 
 assert_eq "lane cap is none" none "$(wb_track_cap lane)"
 assert_eq "fix cap is default" default "$(wb_track_cap fix)"
-assert_eq "fix stages in order" "build haircut review draft-pr merge" "$(wb_track_stages fix | tr '\n' ' ' | sed 's/ $//')"
+assert_eq "fix stages in order" "intake design-plan build haircut review draft-pr merge" "$(wb_track_stages fix | tr '\n' ' ' | sed 's/ $//')"
 assert_eq "fix merge reads as stop" stop "$(wb_track_stage_kind fix merge)"
 assert_eq "fix draft-pr reads as auto" auto "$(wb_track_stage_kind fix draft-pr)"
+for s in intake design-plan; do
+  assert_eq "fix $s reads as auto" auto "$(wb_track_stage_kind fix "$s")"
+done
+assert_eq "fix design-plan has no command (runs in the intake session)" "" "$(wb_track_stage_commands fix design-plan)"
 
 
 assert_eq "lane build commands" "/ce-work /track" "$(wb_track_stage_commands lane build | tr '\n' ' ' | sed 's/ $//')"
-out="$(wb_track_stage_commands lane draft-prs)"; rc=$?
-assert_eq "lane draft-prs: exit 0" 0 "$rc"
-assert_eq "lane draft-prs has no command" "" "$out"
 assert_eq "lane haircut commands" "/haircut" "$(wb_track_stage_commands lane haircut)"
+assert_eq "lane review restarts into fix" "/track" "$(wb_track_stage_commands lane fix)"
+# R6: fix, cut-stack and summary share one session; research shares intake's.
+for s in research cut-stack summary; do
+  out="$(wb_track_stage_commands lane "$s")"; rc=$?
+  assert_eq "lane $s: exit 0, no command (runs in the session before it)" "0 " "$rc $out"
+done
 
 # Scenario: a definition with a malformed stage line reads as unreadable, not
 # as a shorter track. Built from the shipped lane file with one line damaged.

@@ -37,10 +37,12 @@ without it (the v1 format) cites nothing; the check does not refuse it. The
 ID-chain data lists a finding under each requirement it cites, directly or
 through its unit. `<outcome>` is one of these:
 
-- `fixed`: fixed in the fix-findings stage. `<ref>` is the short commit sha.
+- `fixed`: one of the review's own fixes (Lane's `fix` stage, Fix's
+  `review`). `<ref>` is the short commit sha.
 - `fixed-now`: passed the fix-now test and was fixed. `<ref>` is the short
   commit sha.
-- `parked`: failed the fix-now test. `<ref>` is the stem of the task it was
+- `parked`: failed the fix-now test (Fix's `review`; Lane files these as
+  `follow-up`). `<ref>` is the stem of the task it was
   parked to (`<repo>--<slug>`, the task file name without `.md`).
 
 At `fix`, each finding left after the review's own fixes takes one of the R28
@@ -461,7 +463,14 @@ The plan path resolves against `--repo <dir>` when given, else
 `$CODE_DIR/<repo>/<worktree>` when that folder exists, else
 `$CODE_DIR/<repo>` (`CODE_DIR` defaults to `~/code`).
 
-Run `id-chain.py --stamp <task-file>` when the plan is approved. It writes
+On Lane, wb runs `--check` on every stage move out of `plan` or a later
+stage, and refuses the move while it exits non-zero, naming the broken links
+(or, for exit 2, what could not be read). A move on another track is never
+checked.
+
+`id-chain.py --stamp <task-file>` runs by itself when Lane's move off
+`plan-approved` is written (Jet's `wb set`, or the pick-up of his release or
+typed `/wb-continue`); run it by hand only to re-stamp. It writes
 `$dossier/plan-approved.json` with the plan's sha256 and its count of
 `### Plan changes` lines. From then on, when the plan's hash differs and the
 count has not grown, every run prints

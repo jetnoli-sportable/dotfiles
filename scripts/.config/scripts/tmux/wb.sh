@@ -4225,12 +4225,12 @@ _wb_tags_merge() {
 # through it where the move's target is decided: `wb set stage` (cmd_set), the
 # wb continue arm (_wbc_make) and Jet's picker release (wbch_release_target).
 # The restart pick-up (wbc_pickup) writes the move the arm or release already
-# checked, and only logs it.
+# checked, and only records it (wb_stage_record_move).
 #
 # WB_STAGE_CHECKS — the checks a move must pass, as function names called with
 # <task-file> <track> <from> <to>. A check that refuses prints its reason and
 # returns non-zero. Code sourced before this file may add to the list; nothing
-# here empties it.
+# here empties it. Lane's two gates are added below their definitions.
 declare -ga WB_STAGE_CHECKS
 WB_STAGE_CHECKS=("${WB_STAGE_CHECKS[@]}")
 
@@ -4304,6 +4304,50 @@ wb_stage_check_page() {
   echo "the execution summary changed since the last recorded publish${changed:+ (changed: $changed)}; republish it, then record it: wb summary-published $stem <link> <slug>"
   return 1
 }
+
+# The ID chain (KTD5). On Lane, every move out of `plan` or a later stage runs
+# id-chain.py --check and is refused while it finds a broken link; Jet's move
+# off `plan-approved` stamps the approved plan (id-chain.py --stamp) so later
+# edits to it without a `### Plan changes` line are warned about.
+
+# _wb_stage_from_plan_on <track> <stage> — whether <stage> is `plan` or a later
+# stage of <track>.
+_wb_stage_from_plan_on() {
+  local s seen=0
+  while IFS= read -r s; do
+    [ "$s" = plan ] && seen=1
+    [ "$s" = "$2" ] && { [ "$seen" -eq 1 ]; return; }
+  done < <(wb_track_stages "$1" 2>/dev/null)
+  return 1
+}
+
+# wb_stage_check_id_chain <task-file> <track> <from> <to> — the ID-chain gate.
+wb_stage_check_id_chain() {
+  [ "$2" = lane ] || return 0
+  _wb_stage_from_plan_on "$2" "$3" || return 0
+  local out rc
+  out="$(python3 "$(_wb_track_script id-chain.py)" --check "$1" 2>&1)"; rc=$?
+  case "$rc" in
+    0) return 0 ;;
+    1) echo "the ID chain is broken: $(grep -v '^warning:' <<<"$out" | paste -sd';' - | sed 's/;/; /g')" ;;
+    *) echo "the ID chain could not be read: ${out#id-chain: }" ;;
+  esac
+  return 1
+}
+
+# wb_stage_record_move <task-file> <track> <from> <to> <session-id> — what every
+# written stage move records: the stage-log line, and on Lane the plan stamp
+# when the move leaves `plan-approved`. Never fails the move.
+wb_stage_record_move() {
+  wb_stage_log_append "$@"
+  if [ "$2" = lane ] && [ "$3" = plan-approved ] && [ "$4" != plan-approved ]; then
+    python3 "$(_wb_track_script id-chain.py)" --stamp "$1" >/dev/null 2>&1 \
+      || echo "wb: could not stamp the approved plan (id-chain.py --stamp $1)" >&2
+  fi
+  return 0
+}
+
+WB_STAGE_CHECKS+=(wb_stage_check_page wb_stage_check_id_chain)
 
 # wb_stage_after_move <task-file> <track> — after a move on a track with a live
 # page: rebuild it and say it must be republished before the next move.
@@ -4757,7 +4801,7 @@ cmd_set() {
   [ "$_wb_set_sw_log" -eq 0 ] \
     || wb_stage_log_append "$file" "$value" "$_wb_set_sw_old_stage" "$_wb_set_new_stage" "${CLAUDE_CODE_SESSION_ID:-}"
   [ "$_wb_set_log_move" -eq 0 ] \
-    || wb_stage_log_append "$file" "$_wb_set_track" "$_wb_set_old_stage" "$value" "${CLAUDE_CODE_SESSION_ID:-}"
+    || wb_stage_record_move "$file" "$_wb_set_track" "$_wb_set_old_stage" "$value" "${CLAUDE_CODE_SESSION_ID:-}"
   wb_task_lock_release "$file"
   [ "$_wb_set_log_move" -eq 0 ] || wb_stage_after_move "$file" "$_wb_set_track"
   [ "$_wb_set_close_run" -eq 0 ] || wb_run_marker_remove "$_wb_set_stem"

@@ -550,7 +550,15 @@ RUN="$XDG_STATE_HOME/wb/continue/run"
 has_run() { [ -e "$RUN/$STEM" ] && echo yes || echo no; }
 # pickup_out — the first fresh Claude's pick-up output, once it has printed its last line
 pickup_out() { local _; for _ in $(seq 50); do /usr/bin/grep -q "^Picked up the save" "$FIX/claude-pickup-1.out" 2>/dev/null && break; sleep 0.1; done; cat "$FIX/claude-pickup-1.out" 2>/dev/null; }
-track_case() { wb_set_frontmatter "$(tf "$STEM")" track lane; wb_set_frontmatter "$(tf "$STEM")" stage "$1"; }
+# Tracked cases run on "stack", a fixture copy of Lane v1
+# (tests/fixtures/tracks/stack.md), beside the shipped lane and fix: Lane's
+# gates (the live page, the ID chain) key on the name lane.
+TRACKS="$FIX/tracks-v1"
+mkdir -p "$TRACKS"
+cp "$SELF_DIR/tests/fixtures/tracks/stack.md" "$SELF_DIR/../../../../claude/.claude/skills/track/tracks/"{lane,fix}.md "$TRACKS/"
+export WB_TRACKS_DIR="$TRACKS"
+tm set-environment -g WB_TRACKS_DIR "$TRACKS"
+track_case() { wb_set_frontmatter "$(tf "$STEM")" track "${2:-stack}"; wb_set_frontmatter "$(tf "$STEM")" stage "$1"; }
 open_run() {
   track_case plan-approved
   { tr_assistant claude-opus-5-5; tr_user human "$(typed_prompt '/ce-work docs/p.md')"; } >"$T"
@@ -625,7 +633,7 @@ assert_eq "  and moves the stage on to build" build "$(wb_get_frontmatter "$(tf 
 assert_eq "  and opens the run, as a typed arm does" yes "$(has_run)"
 assert "  the pick-up says the stage moved on Jet's release" "Stage moved from plan-approved to build on Jet's release" "$(pickup_out)"
 assert "  the stage log names the move and the fresh session" \
-  $'\tlane\tplan-approved\tbuild\t[^\t]+$' "$(cat "$TASKS_DIR/dossiers/$STEM/summary/stages.log" 2>/dev/null)"
+  $'\tstack\tplan-approved\tbuild\t[^\t]+$' "$(cat "$TASKS_DIR/dossiers/$STEM/summary/stages.log" 2>/dev/null)"
 end_case
 
 # A stage-transition check that fails refuses Jet's release. The release runs in
@@ -660,6 +668,31 @@ assert_eq "  Jet's release of it moves the stage to build" build "$(wb_get_front
 assert_eq "  and opens the run, so the chain cap stops applying" yes "$(has_run)"
 end_case
 
+# Lane v2's design stop (R4, R36), on the shipped definition: the design session
+# arms /track plan, which waits for Jet; his release opens the leg into plan.
+# The live-page gate needs a recorded publish first.
+new_case
+track_case design lane
+(cmd_summary_published "$STEM" "https://claude.ai/artifact/abc" abc-slug) >/dev/null 2>&1
+arm_req "/track plan"
+snap_req
+assert "a session arm at Lane's design waits for Jet" '^ready .*stopping stage' "$(state_of "$STEM") $(reason_of "$STEM")"
+echo pickup >"$FIX/claude-mode"
+wbc_release "$(tf "$STEM")" >/dev/null 2>&1
+wait_gone "$STEM" 15
+assert_eq "  Jet's release of it moves the stage to plan" plan "$(wb_get_frontmatter "$(tf "$STEM")" stage)"
+assert_eq "  and opens the leg" yes "$(has_run)"
+end_case
+
+new_case
+track_case design lane
+arm_req "/track plan"
+snap_req
+out="$(wbc_release "$(tf "$STEM")" 2>&1)"
+assert "with no recorded publish, the page gate refuses the release" "refused: the move to plan is refused: publish the execution summary first" "$out"
+assert_eq "  the stage stays design" design "$(wb_get_frontmatter "$(tf "$STEM")" stage)"
+end_case
+
 new_case
 track_case plan-approved
 arm_req "/ce-work docs/p.md"
@@ -688,7 +721,7 @@ end_case
 new_case
 track_case plan-approved
 arm_req "/ce-work docs/p.md"
-(_wbc_lock "$STEM"; wbc_set test "$STEM" ready "tmux could not start the helper; release it again" track=lane stage=build stage_by=release; _wbc_unlock "$STEM") >/dev/null 2>&1
+(_wbc_lock "$STEM"; wbc_set test "$STEM" ready "tmux could not start the helper; release it again" track=stack stage=build stage_by=release; _wbc_unlock "$STEM") >/dev/null 2>&1
 snap_req
 echo pickup >"$FIX/claude-mode"
 (export CLAUDE_CODE_SESSION_ID="some-other-id"; wbc_release "$(tf "$STEM")") >/dev/null 2>&1

@@ -6,8 +6,9 @@ description: "Use when Jet or a pick-up types /track <stage>, or when a session 
 # track
 
 A track is an ordered list of stages for a task. Its definition is
-`tracks/<track>.md` beside this file: `lane.md` for a big batch of work,
-`fix.md` for a small fix. `/track <stage>` carries out one stage's notes.
+`tracks/<track>.md` beside this file: `lane.md` for large work (several
+units, a stack of PRs) from intake to merge, `fix.md` for small work (one
+branch, one PR). `/track <stage>` carries out one stage's notes.
 
 ## 1. Find the task, its track and its stage
 
@@ -39,9 +40,15 @@ Look up the next stage in `## Stages`:
   `wb set "$task_file" stage <id>` and carry on with its notes.
 - **Commands** (`- <id> | auto | <command>, ...`): it runs in a fresh session.
   Run `/wb-continue` with its first command. `/track` takes the stage id, as in
-  `/wb-continue /track fix-findings`. The pick-up moves `stage:` itself.
-- **Stop** (`- <id> | stop`): run `wb set "$task_file" stage <id>` and end the
-  turn with `**Needs you:**`. Setting a stop stage closes the run.
+  `/wb-continue /track fix`. The pick-up moves `stage:` itself.
+- **Stop** (`- <id> | stop`): run `wb set "$task_file" stage <id>`, carry out
+  the stop's own notes (Lane's `design` grills and writes the design record
+  there), and end the turn with `**Needs you:**`. Setting a stop stage closes
+  the leg.
+
+On Lane a move can be refused: while the execution summary has an unpublished
+change, and from `plan` on while the ID chain is broken. The refusal names
+what to fix. Fix it and move again; never work around it.
 
 ## 4. Records
 
@@ -57,6 +64,9 @@ shows, and never edit the task file by hand.
 | `## Built` | One line per unit. |
 | `## Findings` | One line per finding. |
 | `## Merge order` | One whole block per write. |
+| `design-record.md` | Lane's `research` and `design` stages, updated in place. |
+| `### Plan changes` | Every edit to the plan after `plan-approved`. |
+| `summary/page.json` | After every publish of the execution summary, through `wb summary-published`. |
 | Defaults | A question comes up that the plan or the decisions already answer. Record the answer instead of asking. |
 | Follow-ups | Something is parked to its own task. On a tracked task, park without asking first. |
 | `summary/prs.json` | The summary stage runs. |
@@ -66,6 +76,7 @@ shows, and never edit the task file by hand.
 
 - Commit, push and draft PRs need no confirmation on a tracked task. Merge is
   Jet's.
-- Never add a stage, skip one, or reorder them. A stage that can't finish is a
-  stop condition.
+- Never add a stage, skip one, or reorder them. A stage with nothing to do
+  still runs: it records why and exits at once (Lane's `research` on familiar
+  ground). A stage that can't finish is a stop condition.
 - The definition's `## Turn endings` governs every turn's last line.

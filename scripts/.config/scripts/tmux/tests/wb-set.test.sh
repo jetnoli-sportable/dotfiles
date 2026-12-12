@@ -55,6 +55,8 @@ mkdir -p "$XDG_STATE_HOME" "$HOME" "$CODE_DIR" "$TASKS_DIR"
 # shellcheck disable=SC1090
 source "$WB"
 set +e   # wb.sh sets -e; this suite intentionally captures non-zero exits
+# Lane's default gates have their own suites (wb-page-gate, wb-id-chain-gate).
+WB_STAGE_CHECKS=()
 
 mk_task() { # <file> <branch> [extra frontmatter lines...]
   local f="$TASKS_DIR/$1" branch="$2"

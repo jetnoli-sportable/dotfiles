@@ -88,6 +88,8 @@ source "$WB"
 # shellcheck disable=SC1091
 source "$SELF_DIR/wb-continue.sh"
 set +e
+# Lane's default gates have their own suites (wb-page-gate, wb-id-chain-gate).
+WB_STAGE_CHECKS=()
 
 WT="$CODE_DIR/proj/.worktrees/x"
 mkdir -p "$WT"
