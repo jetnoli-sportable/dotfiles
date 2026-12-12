@@ -3219,6 +3219,44 @@ wb_open_buffer() {
   fi
 }
 
+# --- who is acting: Jet or a Claude session ----------------------------------
+#
+# Only Jet moves a lane task off a stopping stage or opens a run by releasing a
+# restart. An empty CLAUDE_CODE_SESSION_ID alone doesn't prove it is him: a
+# session's Bash tool can strip the variable (env -u, env -i, unset, a script).
+# Its command still runs beneath the Claude process, so the parent chain says
+# who started it. Not covered: a command the session fully detaches (its parent
+# exits first, so it re-parents away from claude), and one it hands to the tmux
+# server, whose processes have no Claude ancestor (risky-command-guard.sh
+# denies the tmux spellings it can see).
+
+# wb_under_claude — succeed when a process named claude (Claude Code's comm),
+# or the one extra name WB_CLAUDE_COMM gives, is this shell or an ancestor.
+# Setting WB_CLAUDE_COMM only adds a name; it can't switch the claude match
+# off. Stops at pid 1, an unreadable /proc entry, or 64 steps: without /proc
+# it says "not under Claude" and the session-id test stands alone.
+wb_under_claude() {
+  local pid="${BASHPID:-$$}" stat comm n=0
+  while [ "$pid" -gt 1 ] && [ "$n" -lt 64 ]; do
+    { read -r comm <"/proc/$pid/comm" && read -r stat <"/proc/$pid/stat"; } 2>/dev/null || return 1
+    if [ "$comm" = claude ] || { [ -n "${WB_CLAUDE_COMM:-}" ] && [ "$comm" = "$WB_CLAUDE_COMM" ]; }; then
+      return 0
+    fi
+    # comm (field 2) may hold spaces or parens: the parent pid is the second
+    # field after its closing paren.
+    read -r _ pid _ <<<"${stat##*) }"
+    [[ "$pid" =~ ^[0-9]+$ ]] || return 1
+    n=$((n + 1))
+  done
+  return 1
+}
+
+# wb_jet_shell — succeed when this is Jet's own shell: no session id and no
+# Claude process among its ancestors.
+wb_jet_shell() {
+  [ -z "${CLAUDE_CODE_SESSION_ID:-}" ] && ! wb_under_claude
+}
+
 # --- track definitions (reader) -------------------------------------------------
 #
 # A track is one markdown file in the /track skill (tracks/<name>.md) with six
@@ -4197,7 +4235,8 @@ _wb_tags_merge() {
 # one of that track's stages; setting track clears stage, and either change
 # can close the task's open run (wb_run_marker_remove). A forward stage jump
 # over a stop stage is refused (_wb_set_skipped_stop), and so is any forward
-# move off a stop stage from a Claude session (CLAUDE_CODE_SESSION_ID set).
+# move off a stop stage from a Claude session (a session id set, or a Claude
+# process among the parents: wb_jet_shell).
 WB_SET_FIELDS="priority value size parent depends_on jira pr tags track stage branch rung"
 
 # _wb_set_track_clears_stage <file> <field> — a new track starts at no stage:
@@ -4462,13 +4501,14 @@ cmd_set() {
     fi
     # Only Jet moves a task forward off a stop stage: his typed /wb-continue's
     # pick-up writes stage: itself (wb_set_frontmatter), and a wb set from his
-    # own shell carries no session id. A Claude session doing it in steps
-    # (summary -> jet-review -> fix-rebase) would walk past his review.
+    # own shell has no session id and no Claude ancestor (wb_jet_shell). A
+    # Claude session doing it in steps (summary -> jet-review -> fix-rebase)
+    # would walk past his review.
     local _wb_set_old_stage; read -r _wb_set_old_stage <<< "$old"
-    if [ -n "${CLAUDE_CODE_SESSION_ID:-}" ] \
-      && [ "$(wb_track_stage_kind "$_wb_set_track" "$_wb_set_old_stage")" = stop ] \
-      && _wb_set_stage_forward "$_wb_set_stages" "$_wb_set_old_stage" "$value"; then
-      echo "wb set: stage '$_wb_set_old_stage' -> '$value' moves forward off the stopping stage '$_wb_set_old_stage' of track '$_wb_set_track'; only Jet moves it on (a typed /wb-continue, or wb set from his own shell)" >&2
+    if [ "$(wb_track_stage_kind "$_wb_set_track" "$_wb_set_old_stage")" = stop ] \
+      && _wb_set_stage_forward "$_wb_set_stages" "$_wb_set_old_stage" "$value" \
+      && ! wb_jet_shell; then
+      echo "wb set: stage '$_wb_set_old_stage' -> '$value' moves forward off the stopping stage '$_wb_set_old_stage' of track '$_wb_set_track'; only Jet moves it on (a typed /wb-continue, or wb set from his own shell). This one has a Claude session id or a Claude process among its parents" >&2
       wb_task_lock_release "$file"
       exit 1
     fi
