@@ -4963,17 +4963,23 @@ _wb_open_items() {
   return 0
 }
 
-# wb_followup_count — every open-items/*.md, across every task's dossier,
-# whose frontmatter says `status: open`.
+# wb_followup_count — every open-items/*.md whose frontmatter says
+# `status: open`, across the dossiers of tasks that are not done: an item
+# left on a finished task can't be acted on from the follow-up queue.
 wb_followup_count() {
-  local f n=0 d x
-  local -a items=()
-  while IFS= read -r f; do
+  local f n=0 d x line
+  local -a items=() files=() r
+  mapfile -t files < <(wb_task_files)
+  [ "${#files[@]}" -gt 0 ] || { echo 0; return; }
+  while IFS= read -r line; do
+    wb_tsv_split "$line" r
+    f="${r[0]}"
+    [ "${r[1]:-}" != done ] || continue
     d="$(_wb_dossier_dir "$f")/open-items"
     [ -d "$d" ] || continue
     # an empty open-items/ leaves the glob unexpanded: keep only real files
     for x in "$d"/*.md; do [ -f "$x" ] && items+=("$x"); done
-  done < <(wb_task_files)
+  done < <(wb_read_tasks_batch "${files[@]}")
   if [ "${#items[@]}" -gt 0 ]; then
     # mawk exits 2 with no output when it cannot read a file: default to 0
     local m
