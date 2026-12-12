@@ -23,8 +23,8 @@ Two tracks ship.
   `intake`, `research`, `design`, `plan`, `plan-approved`, `build`, `haircut`,
   `review`, `fix`, `cut-stack`, `summary`, `jet-review`, `fix-rebase`, `merge`.
   It stops at `design` (you confirm the design record), `plan-approved`,
-  `jet-review` and `merge`. Its restart cap is lifted once you start a run
-  (below), and two gates guard its stage moves (below).
+  `jet-review` and `merge`. Its restart cap is lifted once you start a leg,
+  the stretch from one stopping stage to the next (below), and two gates guard its stage moves (below).
 - **Fix** is for small work. Stages: `intake`, `design-plan`, `build`,
   `haircut`, `review`, `draft-pr`, `merge`. It stops at `merge`, and at
   `design-plan` only when design questions are open. It keeps the restart cap
@@ -55,7 +55,7 @@ not list. When you approve the plan, type the command yourself:
 /wb-continue /ce-work docs/plans/<plan>.md
 ```
 
-That opens a run. Releasing the waiting restart from the picker, or with
+That opens a leg. Releasing the waiting restart from the picker, or with
 <kbd>prefix</kbd> <kbd>y</kbd>, opens one too. The session saves and restarts into `build`, and each later
 stage restarts into the next one until the lane reaches `jet-review`. There it
 publishes the execution summary page (what was built per unit, each default
@@ -71,7 +71,7 @@ the checkout. A definition that is missing or cannot be parsed fails closed:
 
 | Section | Holds |
 |---|---|
-| `## Settings` | `cap: none` (a run lifts the restart cap) or `cap: default` |
+| `## Settings` | `cap: none` (an open leg lifts the restart cap) or `cap: default` |
 | `## Stages` | One line per stage: `- <id> \| stop`, or `- <id> \| auto` (continues in the same session), or `- <id> \| auto \| <command>, <command>` (restarts into a fresh session with one of those slash commands) |
 | `## Permissions` | Bullets the pick-up prints verbatim |
 | `## Stop conditions` | Bullets the pick-up prints verbatim |
@@ -82,16 +82,17 @@ the checkout. A definition that is missing or cannot be parsed fails closed:
 stage's id. `/ce-work`, `/haircut` and the reviews keep their argument rules from
 [wb-continue](wb-continue.html).
 
-**How a run opens and closes.**
+**How a leg opens and closes.**
 
 | Event | What happens |
 |---|---|
-| You type `/wb-continue …` while a Lane task sits at a stopping stage | The request is armed and a run opens (a marker file under `wb/continue/run/`) |
-| A session arms a restart, or you release one from the picker | No run opens. A session-written restart at a stopping stage waits in the ready list with "stopping stage" |
+| You type `/wb-continue …` while a Lane task sits at a stopping stage | The request is armed and a leg opens (a marker file under `wb/continue/run/`) |
+| A session arms a restart | No leg opens. A session-written restart at a stopping stage waits in the ready list with "stopping stage" |
+| You release a restart waiting at a stopping stage (picker, <kbd>prefix</kbd> <kbd>y</kbd> or `wb continue release`) | The stage moves on and a leg opens, as for a typed `/wb-continue`; a release that moves nothing opens none |
 | Fresh session picks up a restart | `wb continue pickup` sets `stage:` to the stage the command belongs to, and prints the task's track, stage, permissions and overrides |
-| Two restarts in a row leave the stage and every branch tip unchanged | The run stops; the next request waits with "no progress" |
-| The run's stall count can't be saved | The run stops; the request says the count could not be saved |
-| `wb set <task> stage <stopping stage>`, a change of `track:`, or `wb done` | The run closes |
+| Two restarts in a row leave the stage and every branch tip unchanged | The leg stops; the next request waits with "no progress" |
+| The leg's stall count can't be saved | The leg stops; the request says the count could not be saved |
+| `wb set <task> stage <stopping stage>`, a change of `track:`, or `wb done` | The leg closes |
 
 A stage with no restart command (Lane's `research`, `cut-stack` and `summary`,
 Fix's `design-plan` and `draft-pr`) runs in the session that finished the stage before it, and
@@ -182,6 +183,6 @@ passes.
 ## Next steps / reverting
 
 - To take one task off its track: `wb set <task> track --unset` (this also closes
-  its run). It then restarts by the untracked rules.
+  its leg). It then restarts by the untracked rules.
 - To stop all automatic restarts: `touch ~/.local/state/wb/disable-continue`.
 - Pairs with [wb-continue](wb-continue.html), which decides each restart.

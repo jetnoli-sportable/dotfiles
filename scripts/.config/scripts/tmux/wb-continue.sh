@@ -451,8 +451,8 @@ _wbc_run_brake() {
   [ "$stalls" -lt 2 ]
 }
 
-WBC_NO_PROGRESS_REASON="no progress: two restarts in a row left the stage and every branch tip unchanged; a typed /wb-continue starts the run again"
-WBC_STALL_WRITE_REASON="the run's stall count could not be saved, so the brake stops the run; a typed /wb-continue starts it again"
+WBC_NO_PROGRESS_REASON="no progress: two restarts in a row left the stage and every branch tip unchanged; a typed /wb-continue starts the leg again"
+WBC_STALL_WRITE_REASON="the leg's stall count could not be saved, so the brake stops the leg; a typed /wb-continue starts it again"
 
 # _wbc_tree_clean <dir> — the tree has no changes; a git error is not clean.
 _wbc_tree_clean() {

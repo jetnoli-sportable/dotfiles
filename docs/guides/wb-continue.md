@@ -76,7 +76,7 @@ Any plain `/wb-save` can be continued later too:
 | A plain `/wb-save` | any or none | no, it's staged for a release |
 | A session, on a task with a `track:` | a command the track's definition lists for the task's current stage or the stage directly after it (`/ce-work`, `/haircut`, a review, or `/track <stage>`), with the usual argument rules | yes, on the same checks as above; the pick-up moves `stage:` to the stage the command belongs to |
 | A session, on a task with a `track:` | a command the definition does not list for those two stages, or any command while the task sits at a stopping stage | no, it waits in the ready list with the reason; at a stopping stage your release moves the lane on (below) |
-| You typed `/wb-continue …` on a task with a `track:`, at a stopping stage of the lane | anything, including another slash command (`/wb-continue /ce-work <plan>`) | yes, and it opens a run (below) |
+| You typed `/wb-continue …` on a task with a `track:`, at a stopping stage of the lane | anything, including another slash command (`/wb-continue /ce-work <plan>`) | yes, and it opens a leg (below) |
 
 The read-only arguments are, for `/ce-code-review` and
 `/compound-engineering:ce-code-review`: `plan:<path>`, `base:<ref>`,
@@ -106,10 +106,11 @@ for it. A session-written restart runs by itself only when its command belongs
 to the task's current stage or the stage directly after it; the other checks in
 this guide still apply. A task with no track keeps the rules above unchanged.
 
-**Runs and the brake.** A *run* is a lane that you have started: you type
+**Legs and the brake.** A *leg* is the stretch of a lane from one stopping
+stage to the next, and you start each one: you type
 `/wb-continue …` while the lane sits at a stopping stage, such as
 `plan-approved`, or you release a restart waiting there (below). A session
-cannot open a run, and neither can a release run from inside a Claude session.
+cannot open a leg, and neither can a release run from inside a Claude session.
 wb counts a release or a `wb set` as yours only when `CLAUDE_CODE_SESSION_ID`
 is empty and no process named `claude` is among its parents. A session that
 strips the variable with `env -u` still runs beneath Claude, so it doesn't
@@ -138,17 +139,17 @@ typed arm. Three limits: a release run from inside a Claude session records
 no stage and is not marked as yours, so the pick-up never says you released it; releasing every task at once (<kbd>C</kbd>, `release --all`) skips a
 request at a stopping stage; and a target an earlier release recorded is dropped
 before the next release, so a restart that failed never carries the approval
-forward. When your release moves the stage on, it also opens a run, as a typed
+forward. When your release moves the stage on, it also opens a leg, as a typed
 arm does, so the chain cap stops applying. A release that moves nothing opens
 none. All of this relies on the tmux key and the
 picker running outside Claude. That holds unless you started the tmux server
 itself from inside a Claude session. Then the server's environment carries that
-session's `CLAUDE_CODE_SESSION_ID`, and wb stops counting your releases as yours. While the run is open, the restart chain cap of 3 does
+session's `CLAUDE_CODE_SESSION_ID`, and wb stops counting your releases as yours. While the leg is open, the restart chain cap of 3 does
 not apply to the task, and the Stop hook does not wait because you are looking
 at the pane. Text on the input line still holds a restart. Every other wait and
 refusal in this guide still applies.
 
-The run records, per task, the last session that armed a restart, a progress
+The leg records, per task, the last session that armed a restart, a progress
 value and a stall count. The progress value is the stage the restart targets
 plus the branch tip of the task's `worktree:` and of each entry in its
 `worktrees:`. When a restart from a new session leaves the progress value
@@ -157,11 +158,12 @@ stalls the next request waits in the ready list with the reason "no progress".
 A second arm from the same session changes nothing, and your own typed
 `/wb-continue` resets the count.
 
-The run closes when the lane reaches its next stopping stage, when the task's
+The leg closes when the lane reaches its next stopping stage, when the task's
 `track:` changes, and when the task is done (`wb done`). A task on the Fix track,
 a task with no track, and a lane you have not started keep the cap of 3.
 
-A crash can leave a run marker behind, which keeps the cap lifted for that task.
+A crash can leave a leg's marker behind (its file is still called the run
+marker), which keeps the cap lifted for that task.
 Remove it by hand. `<stem>` is the task file's name without `.md`, such as
 `dotfiles--lane-flow`:
 
@@ -329,7 +331,7 @@ start.
 | `/wb-continue-pickup <request-id>` | The skill the restart types as the fresh Claude's first prompt. Typed only |
 | `~/.local/state/wb/continue/<task>/` | The request: a frozen copy of the save entry, the instruction, the branch tip and working-tree hash at save time |
 | `~/.local/state/wb/continue.log` | One line per change: `<time> wbc event=… stem=… id=… state=… reason="…"` |
-| `~/.local/state/wb/continue/run/<task>` | The run marker: exists only while a run is open |
+| `~/.local/state/wb/continue/run/<task>` | The leg's marker (the path keeps the old word "run"): exists only while a leg is open |
 | `wb-continue-hook` plugin | The Stop and SessionStart hooks (`wb-continue-hook.sh`); never also wire them in `settings.json` |
 | Handoffs | Each restart adds one `wb continue (auto)` entry naming the old session; `claude --resume <old-id>` reopens it |
 
@@ -378,7 +380,7 @@ Known gaps, one line each; a gap reopens only on an incident:
 - Untested: a stage the definition no longer lists sends the request to the
   ready list.
 - Untested: a typed arm at a stop stage of a cap-none track whose definition
-  can't be read opens no run.
+  can't be read opens no leg.
 
 ## Next steps / reverting
 

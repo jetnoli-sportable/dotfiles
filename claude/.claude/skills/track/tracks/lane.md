@@ -48,7 +48,7 @@ cap: none
 - The next step needs a live cloud command or a Terraform write: put it on a command card instead.
 - A `/decide` surface for this task is open.
 - The auto-mode classifier blocks a push or a PR: ask Jet once with the exact command.
-- The no-progress brake stopped the run.
+- The no-progress brake stopped the leg.
 - At a stop condition, end the turn with `**Needs you:**` and the exact ask.
 
 ## Turn endings

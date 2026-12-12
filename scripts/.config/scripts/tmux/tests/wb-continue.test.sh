@@ -1164,6 +1164,7 @@ assert_eq "first session /track review: armed" armed "$(as_sess s6-a lane proj--
 assert_eq "second session, no commit: armed" armed "$(as_sess s6-b lane proj--u6 '/track review')"
 assert_eq "third session, no commit: ready" ready "$(as_sess s6-c lane proj--u6 '/track review')"
 assert "the reason says no progress" 'no progress' "$(wbc_get proj--u6 reason)"
+assert "  and calls the stretch a leg" 'starts the leg again' "$(wbc_get proj--u6 reason)"
 
 open_at proj--u7 review
 as_sess s7-a lane proj--u7 '/track review' >/dev/null
@@ -1238,6 +1239,7 @@ if [ "$(id -u)" != 0 ]; then
   assert_eq "a stall count that can't be saved: ready" ready "$(as_sess s10g-a lane proj--u10g '/track review')"
   chmod u+w "$RUN"
   assert "  with the save-failure reason, not no progress" "stall count could not be saved" "$(wbc_get proj--u10g reason)"
+  assert "  and calls the stretch a leg" 'stops the leg' "$(wbc_get proj--u10g reason)"
   refute "  and not the no-progress reason" "no progress" "$(wbc_get proj--u10g reason)"
 else
   echo "skip - stall write failure: running as root, the run directory stays writable"
