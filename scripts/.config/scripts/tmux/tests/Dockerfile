@@ -17,11 +17,15 @@ FROM ubuntu:24.04
 
 RUN apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-       bash zsh git tmux gawk mawk coreutils grep sed ca-certificates bsdextrautils jq locales neovim stow \
+       bash zsh git tmux gawk mawk coreutils grep sed ca-certificates bsdextrautils jq locales stow \
     && rm -rf /var/lib/apt/lists/*
 
 # en_US.UTF-8 for wb-frontmatter.test.sh's wb_tsv_split locale loop.
 RUN locale-gen en_US.UTF-8
+
+ADD --checksum=sha256:a74740047e73b2b380d63a474282814063d10650cd6cc95efa16d1713c7e616c \
+    https://github.com/neovim/neovim/releases/download/v0.11.4/nvim-linux-x86_64.tar.gz /tmp/nvim.tgz
+RUN tar -xzf /tmp/nvim.tgz -C /opt && ln -s /opt/nvim-linux-x86_64/bin/nvim /usr/local/bin/nvim && rm /tmp/nvim.tgz
 
 RUN git config --system --add safe.directory '*'
 
