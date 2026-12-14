@@ -48,7 +48,6 @@ target="$(review_target_repo "$args")"
 
 git -C "$cwd" rev-parse --is-inside-work-tree >/dev/null 2>&1 || exit 0
 git -C "$cwd" symbolic-ref -q HEAD >/dev/null 2>&1 || exit 0
-review_target_is_other "$cwd" "$args" && exit 0
 
 deny() {
   if [ "$event" = PreToolUse ]; then
@@ -60,11 +59,17 @@ deny() {
   exit 0
 }
 
+# Before the other-target exit: the session that wrote the code may not review
+# it under any target, a PR number or URL included. A writer session reviewing
+# an unrelated PR from its own worktree is refused too; it can do that from a
+# fresh session.
 sid="$(jq -r '.session_id // empty' <<<"$payload")"
 if [ -n "$sid" ]; then
   why="$("${WB_SH:-$here/wb.sh}" review-fresh "$cwd" "$sid" 2>/dev/null)"
   [ $? -eq 1 ] && [[ $why == "fresh-context review:"* ]] && deny "$why"
 fi
+
+review_target_is_other "$cwd" "$args" && exit 0
 
 base="$(review_target_default_branch "$cwd")"
 [ -n "$base" ] || exit 0

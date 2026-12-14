@@ -232,7 +232,10 @@ case "$reason" in *"fresh-context review"*"build"*) echo "ok   - deny reason nam
 esac
 check "typed review from the session that wrote the code" block "$(prompt_payload UserPromptSubmit-ce-code-review.json "$r" | writer)"
 check "a fresh session, branch swept" allow "$(skill_payload $CR "" "$r")"
-check "the writer reviewing a PR (another target)" allow "$(skill_payload $CR 123 "$r" | writer)"
+check "the writer reviewing by PR number is still the writer" deny "$(skill_payload $CR 123 "$r" | writer)"
+check "  by PR URL" deny "$(skill_payload $CR https://github.com/o/r/pull/45 "$r" | writer)"
+check "  typed, naming a PR" block "$(prompt_payload UserPromptSubmit-ce-code-review.json "$r" "/ce-code-review 123" | writer)"
+check "  a fresh session reviewing the PR passes" allow "$(skill_payload $CR 123 "$r")"
 (WB_SH="$ROOT/nope.sh" && check "wb.sh missing: the writer passes this check" allow "$(skill_payload $CR "" "$r" | writer)") || fail=1
 
 # --- cases the gate cannot evaluate pass -------------------------------
