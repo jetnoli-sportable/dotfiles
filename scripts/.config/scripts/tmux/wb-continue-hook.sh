@@ -250,6 +250,10 @@ wbch_stop() {
       new_state=ready
       event=hook-ready
       reason="Jet was looking at the pane"
+    elif ! wbch_armed_target_ok "$stem"; then
+      new_state=ready
+      event=hook-ready
+      reason="$WBCH_MOVE_REFUSAL"
     else
       new_state=claimed
       event=hook-claim
@@ -891,7 +895,8 @@ wbch_release_one() {
   local jet=0
   wb_jet_shell && jet=1
   if ! wbch_release_target "$stem" "$jet"; then
-    wbc_set release-refused "$stem" "$state" "$WBCH_MOVE_REFUSAL"
+    # Held for Jet: the session's next Stop must not claim it again unchecked.
+    wbc_set release-refused "$stem" ready "$WBCH_MOVE_REFUSAL"
     _wbc_unlock "$stem"
     wbch_pane_reason "$WBCH_MOVE_REFUSAL"
     echo "$stem: refused: $WBCH_MOVE_REFUSAL"
@@ -951,20 +956,7 @@ wbch_release_target() {
   local stem="$1" jet="$2" tf
   WBCH_MOVE_REFUSAL=""
   if [ "$(wbc_get "$stem" stage_by)" = release ]; then target_kv=(stage= stage_by=); fi
-  # The arm's target is checked again: the arm may have been refused by a
-  # check that still fails, and the pick-up writes the target unchecked.
-  local armed_to armed_track from
-  armed_to="$(wbc_get "$stem" stage)"; armed_track="$(wbc_get "$stem" track)"
-  tf="$(wbc_get "$stem" task_file)"
-  if [ -n "$armed_to" ] && [ "$(wbc_get "$stem" stage_by)" != release ] && [ -f "$tf" ] \
-    && [ "$armed_track" = "$(wb_get_frontmatter "$tf" track)" ]; then
-    from="$(wb_get_frontmatter "$tf" stage)"; read -r from <<<"$from"
-    if [ "$from" != "$armed_to" ] \
-      && ! WBCH_MOVE_REFUSAL="$(wb_stage_move_check "$tf" "$armed_track" "$from" "$armed_to")"; then
-      WBCH_MOVE_REFUSAL="the move to $armed_to is refused: $WBCH_MOVE_REFUSAL"
-      return 1
-    fi
-  fi
+  wbch_armed_target_ok "$stem" || return 1
   [ "$jet" = 1 ] || return 0
   wbch_at_stop "$stem" || return 0
   _wbc_track_target "$WBCH_STOP_TRACK" "$WBCH_STOP_STAGE" "$(wbc_command_full "$stem")" 0 || return 0
@@ -977,6 +969,25 @@ wbch_release_target() {
   target_kv=("track=$WBCH_STOP_TRACK" "stage=$WBC_TRACK_TARGET" stage_by=release)
   _wbc_jet_opens_run "$stem" "" "$WBCH_STOP_TRACK" "$WBCH_STOP_STAGE" \
     "$(_wbc_progress "$tf" "$WBC_TRACK_TARGET" "$(wbc_get "$stem" tip)")" || true
+}
+
+# wbch_armed_target_ok <stem> — CALLER HOLDS continue-<stem>. Re-runs the
+# stage-transition checks on the target an arm recorded, since the arm's check
+# may have failed, or the session may have changed what a check reads since
+# (a friction note, a plan edit), and the pick-up writes the target unchecked.
+# Returns 1 with the reason in WBCH_MOVE_REFUSAL when the checks refuse it.
+wbch_armed_target_ok() {
+  local stem="$1" tf armed_to armed_track from
+  WBCH_MOVE_REFUSAL=""
+  armed_to="$(wbc_get "$stem" stage)"; armed_track="$(wbc_get "$stem" track)"
+  tf="$(wbc_get "$stem" task_file)"
+  [ -n "$armed_to" ] && [ "$(wbc_get "$stem" stage_by)" != release ] && [ -f "$tf" ] || return 0
+  [ "$armed_track" = "$(wb_get_frontmatter "$tf" track)" ] || return 0
+  from="$(wb_get_frontmatter "$tf" stage)"; read -r from <<<"$from"
+  [ "$from" != "$armed_to" ] || return 0
+  WBCH_MOVE_REFUSAL="$(wb_stage_move_check "$tf" "$armed_track" "$from" "$armed_to")" && return 0
+  WBCH_MOVE_REFUSAL="the move to $armed_to is refused: $WBCH_MOVE_REFUSAL"
+  return 1
 }
 
 wbch_pane_task_file() {

@@ -681,6 +681,32 @@ wait_gone "$STEM" 15
 assert_eq "  once the check passes, the release moves the stage" review "$(wb_get_frontmatter "$(tf "$STEM")" stage)"
 end_case
 
+# The arm's check passed, then the session changed what a check reads before its
+# turn ended: the Stop hook checks the target again and holds it for Jet.
+new_case
+track_case haircut
+arm_req "/ce-code-review"
+assert_eq "a session arm of /ce-code-review at haircut whose check passes arms" armed "$(state_of "$STEM")"
+run_hook hook-stop "$PANE" "$(payload Stop-background-work.json "$SID" "$CLEAN")" BASH_ENV="$FIX/fail-check.sh"
+assert "  a check failing by the Stop: ready, naming the refusal" \
+  "^ready the move to review is refused: the page has an unpublished change$" "$(state_of "$STEM") $(reason_of "$STEM")"
+refute "  no claim" 'event=hook-claim' "$(log_text)"
+assert_eq "  the stage stays haircut" haircut "$(wb_get_frontmatter "$(tf "$STEM")" stage)"
+end_case
+
+# A refused release of an armed request holds it for Jet: the next Stop can't claim it.
+new_case
+track_case haircut
+arm_req "/ce-code-review"
+snap_req
+out="$(export CLAUDE_CODE_SESSION_ID=some-other-id; BASH_ENV="$FIX/fail-check.sh" wbc_release "$(tf "$STEM")" 2>&1)"
+assert "a refused release of an armed request says why" "^$STEM: refused: the move to review is refused" "$out"
+assert_eq "  the request goes to ready" ready "$(state_of "$STEM")"
+stop_clean
+refute "  the next Stop does not claim it" 'event=hook-claim' "$(log_text)"
+assert_eq "  the stage stays haircut" haircut "$(wb_get_frontmatter "$(tf "$STEM")" stage)"
+end_case
+
 # WB_TRACKS_DIR replaces the default lookup, so lane is copied beside capped;
 # the helper and the pick-up run from the tmux server, so it needs it too.
 CAPPED_TRACKS="$FIX/tracks-capped"
