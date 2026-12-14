@@ -55,6 +55,15 @@ move() { cmd_set "$1" stage "$2" 2>&1; }
 publish() { (cmd_summary_published "$1" "https://claude.ai/artifact/abc" "abc-slug") 2>&1; }
 page_hash() { sed 's/<!-- wb:volatile -->.*<!-- \/wb:volatile -->//' "$(D "$1")/execution-summary.html" | sha256sum | cut -d' ' -f1; }
 
+mk_task proj--j lane ''
+out="$( (move proj--j intake) )"; rc=$?
+assert_eq "joining Lane at its first stage needs no publish" 0 "$rc"
+assert_eq "  stage set" intake "$(wb_get_frontmatter "$TASKS_DIR/proj--j.md" stage)"
+mk_task proj--k lane ''
+out="$( (move proj--k plan) )"; rc=$?
+assert_eq "joining Lane past its first stage still needs a publish" 1 "$rc"
+assert "  telling the agent to publish first" "publish the execution summary first" "$out"
+
 mk_task proj--a lane intake
 out="$( (move proj--a plan) )"
 rc=$?
