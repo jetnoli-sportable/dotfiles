@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tests for the reply-log plugin wiring: the hooks-only skills-dir plugin at
-# claude/.claude/skills/reply-log/ parses, its Stop and SessionEnd hooks resolve (with
+# claude/.claude/skills/reply-log/ parses, its Stop, SessionEnd and UserPromptSubmit hooks resolve (with
 # REPLY_LOG_BIN pointed at this repo's scripts) to an executable script and a
 # verb claude-reply-log.sh dispatches, it is synchronous with timeout 5, there
 # is no SubagentStop hook (subagent turns write nothing), and the hook is not
@@ -34,9 +34,9 @@ assert_eq "manifest keys are name/description/author only" '["author","descripti
 
 # --- hooks.json shape -------------------------------------------------------
 jq -e . "$HOOKS" >/dev/null 2>&1 && ok "hooks.json parses" || bad "hooks.json parses"
-assert_eq "exactly Stop and SessionEnd" '["SessionEnd","Stop"]' "$(jq -c '.hooks | keys' "$HOOKS" 2>/dev/null)"
+assert_eq "exactly Stop, SessionEnd and UserPromptSubmit" '["SessionEnd","Stop","UserPromptSubmit"]' "$(jq -c '.hooks | keys' "$HOOKS" 2>/dev/null)"
 assert_eq "no SubagentStop hook" false "$(jq '.hooks | has("SubagentStop")' "$HOOKS" 2>/dev/null)"
-assert_eq "one hook entry per event, two in all" 2 "$(jq '[.hooks[][].hooks[]] | length' "$HOOKS" 2>/dev/null)"
+assert_eq "one hook entry per event, three in all" 3 "$(jq '[.hooks[][].hooks[]] | length' "$HOOKS" 2>/dev/null)"
 
 for pair in Stop:hook-stop SessionEnd:hook-session-end; do
   ev="${pair%%:*}" want="${pair#*:}"
@@ -62,10 +62,22 @@ for pair in Stop:hook-stop SessionEnd:hook-session-end; do
     && ok "$ev: claude-reply-log.sh dispatches $verb" || bad "$ev: claude-reply-log.sh dispatches $verb"
 done
 
+ev=UserPromptSubmit
+assert_eq "$ev: type command" command "$(jq -r ".hooks.$ev[0].hooks[0].type" "$HOOKS" 2>/dev/null)"
+assert_eq "$ev: timeout 5" 5 "$(jq -r ".hooks.$ev[0].hooks[0].timeout" "$HOOKS" 2>/dev/null)"
+assert_eq "$ev: synchronous" false "$(jq ".hooks.$ev[0].hooks[0].async == true" "$HOOKS" 2>/dev/null)"
+cmd="$(jq -r ".hooks.$ev[0].hooks[0].command" "$HOOKS" 2>/dev/null)"
+assert_eq "$ev: command uses the REPLY_LOG_BIN form" '"${REPLY_LOG_BIN:-$HOME/.config/scripts/tmux}/reply-format-hook.sh"' "$cmd"
+# shellcheck disable=SC2016
+path="$(REPLY_LOG_BIN="$TMUX_DIR" HOME=/nonexistent bash -c 'eval "set -- $1"; printf %s "$1"' _ "$cmd")"
+[ -x "$path" ] && ok "$ev: reply-format-hook.sh exists and is executable" || bad "$ev: script exists and is executable" "$path"
+
 # --- no duplicate wiring in settings ----------------------------------------
 jq -e . "$SETTINGS" >/dev/null 2>&1 && ok "settings.recommended.json parses" || bad "settings.recommended.json parses"
 assert_eq "no reply-log hook in settings.recommended.json" 0 \
   "$(jq '[.. | strings | select(test("claude-reply-log"))] | length' "$SETTINGS")"
+assert_eq "no reply-format hook in settings.recommended.json" 0 \
+  "$(jq '[.. | strings | select(test("reply-format-hook"))] | length' "$SETTINGS")"
 
 if [ "$fail" -eq 0 ]; then echo "ALL PASSED"; else echo "FAILED"; fi
 exit "$fail"
