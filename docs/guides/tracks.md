@@ -22,8 +22,9 @@ Two tracks ship.
 - **Lane** is for large work, from task creation to merge. Stages in order:
   `intake`, `research`, `design`, `plan`, `plan-approved`, `build`, `haircut`,
   `review`, `fix`, `cut-stack`, `summary`, `jet-review`, `fix-rebase`, `merge`.
-  It stops at `design` (you confirm the design record), `plan-approved`,
-  `jet-review` and `merge`. Its restart cap is lifted once you start a leg,
+  It stops at `plan-approved` (you approve the design record and the plan
+  together), `jet-review` and `merge`, and at `design` only when it has
+  questions for you. Its restart cap is lifted once you start a leg,
   the stretch from one stopping stage to the next (below), and two gates guard its stage moves (below).
 - **Fix** is for small work. Stages: `intake`, `design-plan`, `build`,
   `haircut`, `review`, `draft-pr`, `merge`. It stops at `merge`, and at
@@ -46,9 +47,8 @@ wb set <task> track lane && wb set <task> stage intake
 ```
 
 A new task starts at `intake`; an existing one with no stage needs it set. The session writes the brief, researches, grills you on
-what the docs leave open and stops at `design`. Release its waiting restart to
-go on to `plan`; it stops again at `plan-approved` with a review page of the
-plan. `wb set` refuses a track with no definition and a stage the track does
+what the docs leave open (it waits only for your answers), plans, and stops at
+`plan-approved` with a review page of the design record and the plan. `wb set` refuses a track with no definition and a stage the track does
 not list. Once a task has reached a stopping stage, only you, from your own
 shell, can switch its track; a session can switch it only before the first
 stop. Only you clear the stage at a stop, and a stage set from blank can't jump

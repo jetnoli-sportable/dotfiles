@@ -2,8 +2,8 @@
 
 Lane's `design` stage turns the brief into a design record Jet confirms before
 any plan is written. It grills with the docs: read what is written first, then
-ask only what the docs leave open. It is a stop, so it always ends waiting for
-Jet, even when it asked nothing.
+ask only what the docs leave open. It stops only to ask; Jet confirms the
+record on the `plan-approved` page.
 
 The format of `design-record.md` is in `records.md` ("design-record.md"), with
 a worked example in `fixtures/chain-task/`. Don't restate it here.
@@ -61,12 +61,13 @@ IDs are stable. Never renumber one; a dropped item leaves its number unused.
 The `plan` stage cites these IDs from its requirements, and `id-chain.py`
 blocks the move out of `plan` when a cited ID is missing.
 
-## 5. Stop for Jet
+## 5. Move on to plan
 
-`design` always stops, even when grilling found nothing to ask. End the turn
-with `**Needs you:**`: confirm the design record (its dossier path, and one line on
-what it settles), or say what to change. Jet's typed `/wb-continue`, or his
-release of the waiting restart, opens the leg into `plan`.
+`design` is not a stopping stage. Grilling's questions stop the turn until Jet
+answers them, and his answers are his review of the design. With the record
+written, arm `/wb-continue /track plan` so `plan` starts in a fresh session.
+Jet confirms the whole record once, on the `plan-approved` review page, which
+marks the items settled without asking him.
 
 ## Grilling at other stages
 

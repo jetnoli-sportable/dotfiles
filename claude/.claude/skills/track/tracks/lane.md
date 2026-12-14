@@ -1,6 +1,6 @@
 # Lane track
 
-The track for large work, from task creation to merge: intake, research, design and the plan, then a test-first build, haircut, a fresh-context review, one fix-and-cut session and a live summary. It halts only at its four stops (`design`, `plan-approved`, `jet-review`, `merge`) and at a stop condition.
+The track for large work, from task creation to merge: intake, research, design and the plan, then a test-first build, haircut, a fresh-context review, one fix-and-cut session and a live summary. It halts only at its three stops (`plan-approved`, `jet-review`, `merge`), at `design` when grilling has questions for Jet, and at a stop condition.
 
 ## Settings
 
@@ -10,7 +10,7 @@ cap: none
 
 - intake | auto | /track
 - research | auto
-- design | stop
+- design | auto
 - plan | auto | /ce-plan, /track
 - plan-approved | stop
 - build | auto | /ce-work, /track
@@ -37,6 +37,7 @@ cap: none
 ## Stop conditions
 
 - The task reached a stopping stage.
+- `design` has questions the docs leave open: ask them (up to three inline, four or more on one `/decide` page) and stop until Jet answers.
 - A design choice comes up that the design record, the plan and the decisions don't cover.
 - A finding from the build or the review breaks an agreed decision, convention or part of the plan. The exception is held to a high bar:
   - The fix has a clear direction and you are confident in it: apply it, record it `flagged-fix` in `## Findings`, and carry on.
@@ -77,9 +78,9 @@ Every stage, stops included: right after each stage move, republish the executio
 
 ### design
 
-Stopping stage, worked in the session that moves into it. Follow `references/design-stage.md`: read the docs first, grill on what they leave open (up to three questions inline, four or more on one `/decide` page with later rounds on the same page), and write `$dossier/design-record.md` with `DD`, `DI` and `DA` IDs. It stops even when grilling asked nothing, so Jet confirms the record.
+Worked in the session that moves into it. Follow `references/design-stage.md`: read the docs first, grill on what they leave open (up to three questions inline, four or more on one `/decide` page with later rounds on the same page), and write `$dossier/design-record.md` with `DD`, `DI` and `DA` IDs.
 
-End with `**Needs you:**`: confirm the design record (its dossier path, and one line on what it settles), or say what to change. Arm `/wb-continue /track plan` before you end; it waits for Jet, and his release opens the leg into `plan`.
+It stops only to ask: Jet's answers are his review of the design, and he confirms the whole record once, on the `plan-approved` page. With the record written, arm `/wb-continue /track plan` so `plan` starts in a fresh session.
 
 ### plan
 
@@ -92,7 +93,7 @@ End with `**Needs you:**`: confirm the design record (its dossier path, and one 
 
 ### plan-approved
 
-Stopping stage. Set `stage: plan-approved` from the plan session, then write a review page of the plan: a short view Jet reads in place of the plan file, with the goal capsule, a diagram of how the change works, the key decisions with their reasons, the ID chain from design decision to requirement to test (`id-chain.py` without `--check` prints it as JSON), the work units with their proof, the merge order, and `/verify-plan`'s open decisions with their defaults. Keep its source and the generated HTML in the task's dossier, and publish it as a private page. The plan file stays the plan of record, and the page says so.
+Stopping stage. Set `stage: plan-approved` from the plan session, then write a review page of the plan: a short view Jet reads in place of the plan file. It opens with the design record (each `DD`, `DI` and `DA` item, marking the ones `design` settled without asking him), since this is where he confirms it. Then the goal capsule, a diagram of how the change works, the key decisions with their reasons, the ID chain from design decision to requirement to test (`id-chain.py` without `--check` prints it as JSON), the work units with their proof, the merge order, and `/verify-plan`'s open decisions with their defaults. Keep its source and the generated HTML in the task's dossier, and publish it as a private page. The plan file stays the plan of record, and the page says so.
 
 End with `**Needs you:**`: approve the plan by typing `/wb-continue /ce-work <plan path>`, with the answers to the open decisions, and give the review page's link and dossier path. Jet's move off this stage stamps the approved plan.
 

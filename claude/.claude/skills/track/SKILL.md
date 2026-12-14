@@ -42,8 +42,8 @@ Look up the next stage in `## Stages`:
   Run `/wb-continue` with its first command. `/track` takes the stage id, as in
   `/wb-continue /track fix`. The pick-up moves `stage:` itself.
 - **Stop** (`- <id> | stop`): run `wb set "$task_file" stage <id>`, carry out
-  the stop's own notes (Lane's `design` grills and writes the design record
-  there), and end the turn with `**Needs you:**`. Setting a stop stage closes
+  the stop's own notes (Lane's `plan-approved` writes the review page there),
+  and end the turn with `**Needs you:**`. Setting a stop stage closes
   the leg.
 
 On Lane a move can be refused: while the execution summary has an unpublished

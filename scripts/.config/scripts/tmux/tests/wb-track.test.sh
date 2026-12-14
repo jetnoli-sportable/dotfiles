@@ -53,10 +53,10 @@ assert_eq "lane stages: exit 0" 0 "$rc"
 expected_lane="intake research design plan plan-approved build haircut review fix cut-stack summary jet-review fix-rebase merge"
 assert_eq "lane stages: the fourteen ids in order" "$expected_lane" "$(printf '%s' "$out" | tr '\n' ' ' | sed 's/ $//')"
 
-for s in design plan-approved jet-review merge; do
+for s in plan-approved jet-review merge; do
   assert_eq "lane $s reads as stop" stop "$(wb_track_stage_kind lane "$s")"
 done
-for s in intake research plan build haircut review fix cut-stack summary fix-rebase; do
+for s in intake research design plan build haircut review fix cut-stack summary fix-rebase; do
   assert_eq "lane $s reads as auto" auto "$(wb_track_stage_kind lane "$s")"
 done
 wb_track_stage_kind lane no-such-stage >/dev/null 2>&1; rc=$?
