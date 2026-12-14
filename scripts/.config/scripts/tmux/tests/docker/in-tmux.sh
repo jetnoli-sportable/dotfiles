@@ -7,7 +7,6 @@ if [ "${1:-}" = "--inner" ]; then
   log="$1" rc_file="$2"; shift 2
   setsid -w "$@" < /dev/null > "$log" 2>&1
   echo "$?" > "$rc_file"
-  tmux wait-for -S wb-tests-done
   exit 0
 fi
 
@@ -18,13 +17,13 @@ log="$run_dir/out" rc_file="$run_dir/rc"
 : > "$log"
 
 tmux new-session -d -s wb-tests-host "$0" --inner "$log" "$rc_file" "$@" || exit 1
-tmux wait-for wb-tests-done &
+while [ ! -s "$rc_file" ] && tmux has-session -t =wb-tests-host 2>/dev/null; do sleep 1; done &
 waiter=$!
 tail -n +1 -f "$log" --pid="$waiter"
 wait "$waiter"
 
 if [ ! -s "$rc_file" ]; then
-  echo "in-tmux.sh: the wrapper's tmux server went away before the command finished" >&2
+  echo "in-tmux.sh: the wrapper's tmux session went away before the command finished" >&2
   exit 1
 fi
 exit "$(cat "$rc_file")"
