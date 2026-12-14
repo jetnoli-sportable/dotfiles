@@ -7,8 +7,8 @@ export PATH=$PATH:/usr/local/go/bin
 export PATH=$PATH:~/go/bin
 # Cap Go build/test parallelism: the default (one per CPU, 22 here) let one
 # agent's `go test` reach 6.5G and set off an oomd kill (14 Dec 2026).
-# An inherited GOFLAGS is kept after it.
-export GOFLAGS="-p=4${GOFLAGS:+ $GOFLAGS}"
+# An inherited GOFLAGS that already sets -p is left alone.
+case " ${GOFLAGS:-} " in *" -p="*) ;; *) export GOFLAGS="-p=4${GOFLAGS:+ $GOFLAGS}" ;; esac
 export PATH=$PATH:/opt/nvim-linux-x86_64/bin
 
 if [[ -f "/opt/homebrew/bin/brew" ]] then
