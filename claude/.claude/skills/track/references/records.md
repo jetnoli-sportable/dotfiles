@@ -267,6 +267,10 @@ and is updated in place. It has these sections:
 ```markdown
 # <task title> - design record
 
+## Scope
+
+- DD2. In: labels for one shop's shelf printers. Out: stock counts. Size: one PR, about a day. (asked)
+
 ## Decisions
 
 - DD1. Labels are printed from one queue, oldest first, so a reprint never jumps ahead.
