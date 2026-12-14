@@ -1,7 +1,7 @@
 # The design stage
 
-Lane's `design` stage turns the brief into a design record Jet confirms before
-any plan is written. It grills with the docs: read what is written first, then
+Lane's `design` stage turns the brief into a design record, which Jet confirms
+with the plan on the `plan-approved` page. It grills with the docs: read what is written first, then
 ask only what the docs leave open. It stops only to ask; Jet confirms the
 record on the `plan-approved` page.
 
@@ -54,6 +54,9 @@ Write or update `$dossier/design-record.md` in place:
 
 - each choice as `DD<n>`, each invariant as `DI<n>`, each assumption as
   `DA<n>`, citing the decision file or doc it came from;
+- end an item with `(asked)` when it came from Jet's answer to a question.
+  An unmarked item was settled from the docs, and the `plan-approved` page
+  marks those for Jet to check;
 - the vocabulary, one line per term;
 - keep the Research section `research` wrote; add to it, don't rewrite it.
 

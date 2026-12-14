@@ -3,7 +3,7 @@
 ## Decisions
 
 - DD1. Labels are printed from one queue, oldest first, so a reprint never jumps ahead.
-- DD2. The label size is read from the printer, not configured.
+- DD2. The label size is read from the printer, not configured. (asked)
 
 ## Invariants
 

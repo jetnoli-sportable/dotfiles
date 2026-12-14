@@ -270,6 +270,7 @@ and is updated in place. It has these sections:
 ## Decisions
 
 - DD1. Labels are printed from one queue, oldest first, so a reprint never jumps ahead.
+- DD2. The label size is read from the printer, not configured. (asked)
 
 ## Invariants
 
@@ -289,7 +290,10 @@ and is updated in place. It has these sections:
 ```
 
 Each decision is `DD<n>`, each invariant `DI<n>` and each assumption `DA<n>`.
-An ID is defined by a line that starts `- <ID>. `, in any section. IDs are
+An ID is defined by a line that starts `- <ID>. `, in any section. An item
+that came from Jet's answer to a grilling question ends with `(asked)`; an
+unmarked item was settled from the docs without asking him, and the
+`plan-approved` page marks it for him to check. IDs are
 stable: never renumber one, and when an item is dropped, leave its number
 unused. Plain `D<n>` is a decision inside `verify.json`, never a design ID.
 `fixtures/chain-task/` holds a worked example.
