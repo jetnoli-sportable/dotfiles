@@ -4336,6 +4336,8 @@ _wb_page_record_get() {
 
 wb_stage_check_page() {
   _wb_track_has_live_page "$2" || return 0
+  # Joining the track at its first stage: that stage publishes the first page.
+  [ -z "$3" ] && [ "$4" = "$(wb_track_stages "$2" 2>/dev/null | head -n1)" ] && return 0
   local dossier rec stem now recorded changed
   dossier="$(_wb_dossier_dir "$1")"; rec="$dossier/summary/page.json"; stem="$(basename -- "$1" .md)"
   if [ ! -f "$rec" ]; then
