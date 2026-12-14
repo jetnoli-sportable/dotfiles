@@ -21,7 +21,8 @@
 # Run: bash scripts/.config/scripts/tmux/tests/decision-buffer-open.test.sh
 set -uo pipefail
 
-REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && git rev-parse --show-toplevel)"
+SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+REPO_ROOT="$(cd "$SELF_DIR/../../../.." && pwd)"
 SCRIPT="$REPO_ROOT/claude/.claude/skills/decide/scripts/open-buffer.sh"
 FIXTURE="$(mktemp -d -t decision-buffer-open-fixture.XXXXXX)"
 trap 'rm -rf "$FIXTURE"' EXIT
