@@ -47,6 +47,7 @@ SH
 cat >"$SHIM/wb.sh" <<'SH'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$WB_LOG"
+printf '%s\n' "${CLAUDE_CODE_SESSION_ID:-}" >>"$WB_LOG.sid"
 if [ -n "${WB_FAIL:-}" ]; then echo "$WB_FAIL" >&2; echo "second line" >&2; exit 1; fi
 echo "wb reviewed: $2 marked reviewed"
 SH
@@ -281,6 +282,26 @@ check "failing wb.sh: message says so, hook exits 0" 1 "failed"
 [ ! -e "$RUNS/$id/.wb-stamped" ] && ok "no marker after a failed stamp" || bad "marker written after failure"
 WB_FAIL="no task file for sess" run_hook "$(stop_payload "$ROOT/t12.jsonl")"
 check "failed stamp is reported once: next Stop makes no call, no output" 0
+
+newid
+id="$NID"
+mkrun "$id" feat-x
+transcript "$ROOT/t13.jsonl" "$id" skill ""
+: >"$WB_LOG.sid"
+run_hook "$(stop_payload "$ROOT/t13.jsonl" | jq '.session_id="sess-rev"')"
+check "a fresh session's review: stamped" 1 "stamped"
+[ "$(cat "$WB_LOG.sid")" = sess-rev ] && ok "wb reviewed is told the reviewing session's id" || bad "session id passed: $(cat "$WB_LOG.sid")"
+
+newid
+id="$NID"
+mkrun "$id" feat-x
+transcript "$ROOT/t14.jsonl" "$id" skill ""
+WB_FAIL="wb reviewed: fresh-context review: this session wrote the code (it entered build on proj--a)." \
+  run_hook "$(stop_payload "$ROOT/t14.jsonl" | jq '.session_id="sess-build"')"
+check "the session that wrote the code: not stamped" 1 "not stamped"
+[[ "$OUT" == *"entered build"* ]] && ok "message names the stage it wrote in" || bad "message: $OUT"
+[[ "$OUT" != *"yourself"* ]] && ok "message does not say to run wb reviewed yourself" || bad "message: $OUT"
+[ ! -e "$RUNS/$id/.wb-stamped" ] && ok "no stamped marker" || bad "marker written"
 
 # --- bad payloads -----------------------------------------------------------
 run_hook ""

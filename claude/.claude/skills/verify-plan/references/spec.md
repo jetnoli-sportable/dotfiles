@@ -70,7 +70,7 @@ Written by `record-run`; the shape is:
 }
 ```
 
-`revision` is the walkthrough revision the results were recorded against. `outcome` is `passed`, `failed`, `skipped` or `not-run`. **Checked**: every key under `steps` is a real step id and every `outcome` is allowed. A `run` whose `revision` differs from `walkthrough.revision` fails the check: it was recorded against another version of the walkthrough, so re-run and `record-run` again, or remove it. A document with no `run` passes.
+`revision` is the walkthrough revision the results were recorded against. `outcome` is `passed`, `failed`, `skipped` or `not-run`, or, from the step recorder (`step-start`, `step-finish`, `step-handover`), `running` or `handed-over` (a cloud step given to Jet; the entry also carries `by`: `agent` or `jet`). **Checked**: every key under `steps` is a real step id and every `outcome` is allowed. A `run` whose `revision` differs from `walkthrough.revision` fails the check: it was recorded against another version of the walkthrough, so re-run and `record-run` again, or remove it. A document with no `run` passes.
 
 ### Stored documents and the exported run state
 

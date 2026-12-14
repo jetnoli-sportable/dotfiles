@@ -558,7 +558,12 @@ RUN="$XDG_STATE_HOME/wb/continue/run"
 has_run() { [ -e "$RUN/$STEM" ] && echo yes || echo no; }
 # pickup_out — the first fresh Claude's pick-up output, once it has printed its last line
 pickup_out() { local _; for _ in $(seq 50); do /usr/bin/grep -q "^Picked up the save" "$FIX/claude-pickup-1.out" 2>/dev/null && break; sleep 0.1; done; cat "$FIX/claude-pickup-1.out" 2>/dev/null; }
-track_case() { wb_set_frontmatter "$(tf "$STEM")" track lane; wb_set_frontmatter "$(tf "$STEM")" stage "$1"; }
+TRACKS="$FIX/tracks-v1"
+mkdir -p "$TRACKS"
+cp "$SELF_DIR/tests/fixtures/tracks/stack.md" "$SELF_DIR/../../../../claude/.claude/skills/track/tracks/"{lane,fix}.md "$TRACKS/"
+export WB_TRACKS_DIR="$TRACKS"
+tm set-environment -g WB_TRACKS_DIR "$TRACKS"
+track_case() { wb_set_frontmatter "$(tf "$STEM")" track "${2:-stack}"; wb_set_frontmatter "$(tf "$STEM")" stage "$1"; }
 open_run() {
   track_case plan-approved
   { tr_assistant claude-opus-5-5; tr_user human "$(typed_prompt '/ce-work docs/p.md')"; } >"$T"
@@ -632,6 +637,74 @@ assert_eq "Jet's release of a plain save at plan-approved restarts it" 0 "$?"
 assert_eq "  and moves the stage on to build" build "$(wb_get_frontmatter "$(tf "$STEM")" stage)"
 assert_eq "  and opens the run, as a typed arm does" yes "$(has_run)"
 assert "  the pick-up says the stage moved on Jet's release" "Stage moved from plan-approved to build on Jet's release" "$(pickup_out)"
+assert "  the stage log names the move and the fresh session" \
+  $'\tstack\tplan-approved\tbuild\t[^\t]+$' "$(cat "$TASKS_DIR/dossiers/$STEM/summary/stages.log" 2>/dev/null)"
+end_case
+
+# A stage-transition check that fails refuses Jet's release. The release runs in
+# a child bash, so the check reaches it through BASH_ENV, sourced before wb.sh.
+SAVED_BODY="$ENTRY_BODY"
+ENTRY_BODY=$'\n**Done:** planned it\n\n**Next:** build the plan'
+new_case
+ENTRY_BODY="$SAVED_BODY"
+track_case plan-approved
+stage_req
+cat >"$FIX/fail-check.sh" <<'EOF2'
+fail_check() { echo "the page has an unpublished change"; return 1; }
+WB_STAGE_CHECKS=(fail_check)
+EOF2
+out="$(BASH_ENV="$FIX/fail-check.sh" as_jet wbc_release "$(tf "$STEM")" 2>&1)"
+assert "a failing check refuses Jet's release, naming its reason" "^$STEM: refused: the move to build is refused: the page has an unpublished change$" "$out"
+assert_eq "  the stage is unchanged" plan-approved "$(wb_get_frontmatter "$(tf "$STEM")" stage)"
+assert_eq "  the request stays ready, to release again once fixed" ready "$(state_of "$STEM")"
+assert "  logged as release-refused" "event=release-refused stem=$STEM .*the page has an unpublished change" "$(log_text)"
+assert_eq "  no stage-log line" no "$([ -e "$TASKS_DIR/dossiers/$STEM/summary/stages.log" ] && echo yes || echo no)"
+end_case
+
+# A session's arm the checks refused still records its target; every release
+# checks that target again, so the refusal holds until the check passes.
+new_case
+track_case haircut
+(. "$FIX/fail-check.sh"; arm_req "/ce-code-review")
+snap_req
+assert "a session arm of /ce-code-review at haircut that a check refuses: ready, naming the refusal" \
+  "^ready the move to review is refused: the page has an unpublished change$" "$(state_of "$STEM") $(reason_of "$STEM")"
+out="$(export CLAUDE_CODE_SESSION_ID=some-other-id; BASH_ENV="$FIX/fail-check.sh" wbc_release "$(tf "$STEM")" 2>&1)"
+assert "  a release from inside Claude is refused while the check still fails" "^$STEM: refused: the move to review is refused" "$out"
+out="$(BASH_ENV="$FIX/fail-check.sh" as_jet wbc_release "$(tf "$STEM")" 2>&1)"
+assert "  so is Jet's" "^$STEM: refused: the move to review is refused" "$out"
+assert_eq "  the stage stays haircut" haircut "$(wb_get_frontmatter "$(tf "$STEM")" stage)"
+assert_eq "  and the request stays ready" ready "$(state_of "$STEM")"
+echo pickup >"$FIX/claude-mode"
+as_jet wbc_release "$(tf "$STEM")" >/dev/null 2>&1
+wait_gone "$STEM" 15
+assert_eq "  once the check passes, the release moves the stage" review "$(wb_get_frontmatter "$(tf "$STEM")" stage)"
+end_case
+
+# The arm's check passed, then the session changed what a check reads before its
+# turn ended: the Stop hook checks the target again and holds it for Jet.
+new_case
+track_case haircut
+arm_req "/ce-code-review"
+assert_eq "a session arm of /ce-code-review at haircut whose check passes arms" armed "$(state_of "$STEM")"
+run_hook hook-stop "$PANE" "$(payload Stop-background-work.json "$SID" "$CLEAN")" BASH_ENV="$FIX/fail-check.sh"
+assert "  a check failing by the Stop: ready, naming the refusal" \
+  "^ready the move to review is refused: the page has an unpublished change$" "$(state_of "$STEM") $(reason_of "$STEM")"
+refute "  no claim" 'event=hook-claim' "$(log_text)"
+assert_eq "  the stage stays haircut" haircut "$(wb_get_frontmatter "$(tf "$STEM")" stage)"
+end_case
+
+# A refused release of an armed request holds it for Jet: the next Stop can't claim it.
+new_case
+track_case haircut
+arm_req "/ce-code-review"
+snap_req
+out="$(export CLAUDE_CODE_SESSION_ID=some-other-id; BASH_ENV="$FIX/fail-check.sh" wbc_release "$(tf "$STEM")" 2>&1)"
+assert "a refused release of an armed request says why" "^$STEM: refused: the move to review is refused" "$out"
+assert_eq "  the request goes to ready" ready "$(state_of "$STEM")"
+stop_clean
+refute "  the next Stop does not claim it" 'event=hook-claim' "$(log_text)"
+assert_eq "  the stage stays haircut" haircut "$(wb_get_frontmatter "$(tf "$STEM")" stage)"
 end_case
 
 # WB_TRACKS_DIR replaces the default lookup, so lane is copied beside capped;
@@ -655,8 +728,8 @@ wait_gone "$STEM" 15
 assert_eq "R6: Jet's release at a stop stage of a capped track restarts it" 0 "$?"
 assert_eq "  and moves the stage on to build" build "$(wb_get_frontmatter "$(tf "$STEM")" stage)"
 assert_eq "  but opens no run: the track keeps its chain cap" no "$(has_run)"
-unset WB_TRACKS_DIR
-tm set-environment -gu WB_TRACKS_DIR
+export WB_TRACKS_DIR="$TRACKS"
+tm set-environment -g WB_TRACKS_DIR "$TRACKS"
 end_case
 
 SAVED_BODY="$ENTRY_BODY"
@@ -712,6 +785,29 @@ assert_eq "  and opens the run, so the chain cap stops applying" yes "$(has_run)
 end_case
 
 new_case
+track_case design lane
+(cmd_summary_published "$STEM" "https://claude.ai/artifact/abc" abc-slug) >/dev/null 2>&1
+live_on
+arm_req "/track plan"
+assert_eq "a session arm at Lane's design (an auto stage) arms, target plan" "armed plan" "$(state_of "$STEM") $(wbc_get "$STEM" stage)"
+echo pickup >"$FIX/claude-mode"
+stop_clean
+wait_gone "$STEM" 15
+assert_eq "  the Stop hook restarts it and the stage moves to plan" plan "$(wb_get_frontmatter "$(tf "$STEM")" stage)"
+end_case
+
+new_case
+track_case design lane
+arm_req "/track plan"
+snap_req
+assert "with no recorded publish, the page gate holds the arm at design for Jet" \
+  "^ready the move to plan is refused: publish the execution summary first" "$(state_of "$STEM") $(reason_of "$STEM")"
+out="$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
+assert "  and refuses his release too" "refused: the move to plan is refused: publish the execution summary first" "$out"
+assert_eq "  the stage stays design" design "$(wb_get_frontmatter "$(tf "$STEM")" stage)"
+end_case
+
+new_case
 track_case plan-approved
 arm_req "/ce-work docs/p.md"
 snap_req
@@ -755,7 +851,7 @@ end_case
 new_case
 track_case plan-approved
 arm_req "/ce-work docs/p.md"
-(_wbc_lock "$STEM"; wbc_set test "$STEM" ready "tmux could not start the helper; release it again" track=lane stage=build stage_by=release; _wbc_unlock "$STEM") >/dev/null 2>&1
+(_wbc_lock "$STEM"; wbc_set test "$STEM" ready "tmux could not start the helper; release it again" track=stack stage=build stage_by=release; _wbc_unlock "$STEM") >/dev/null 2>&1
 snap_req
 echo pickup >"$FIX/claude-mode"
 (export CLAUDE_CODE_SESSION_ID="some-other-id"; wbc_release "$(tf "$STEM")") >/dev/null 2>&1

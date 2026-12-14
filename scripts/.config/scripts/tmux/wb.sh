@@ -51,8 +51,20 @@
 #                                    as wb status; status/created/closed/reviewed/claude_sessions/
 #                                    repo/worktree are refused (use their own verb instead)
 #                                    fields: @@WB_SET_FIELDS@@
+#   wb summary-published <task-ref> <link> <slug>
+#                                    record a publish of a Lane task's execution summary
+#                                    (summary/page.json); a stage move is refused while the
+#                                    page rebuilt from the records differs from the last one
+#   wb summary-check <task-ref>      exit 1, with the reason, while that page has an unpublished change
+#   wb friction <task-ref> <kind> "<note>"
+#                                    log a friction note in the dossier's friction/ (kind: unneeded,
+#                                    misled, spun or slowed); the summary page and the retro read them
 #   wb pr-open [<session>]           exit 0 if the session's branch has an open PR, 1 otherwise
-#   wb reviewed [<session>]          stamp a task's reviewed: field (marks /ce-code-review done)
+#   wb reviewed [<session>]          stamp a task's reviewed: field (marks /ce-code-review done);
+#                                    refused from a session that wrote the task's code
+#   wb review-fresh <dir> <session-id>
+#                                    exit 1, with the reason, when the task owning <dir> records
+#                                    <session-id> entering a code-writing stage (the haircut gate asks)
 #   wb task-file [--edit]            print the current session's task file path (via @task);
 #                                    --edit opens it in $EDITOR instead (what prefix+t runs)
 #   wb jira-set <repo>--<slug> <url> stamp a created Jira ticket URL into a task's jira: field
@@ -469,10 +481,18 @@ wb_needs_you_file() { printf '%s/wb/needs-you/%s' "${XDG_STATE_HOME:-$HOME/.loca
 wb_continue_state_root() { printf '%s/wb/continue' "${XDG_STATE_HOME:-$HOME/.local/state}"; }
 # wb_continue_log <event> <stem> <id> <state> <reason> — one line in wb/continue.log.
 wb_continue_log() {
-  local reason="${5//\"/\'}"
+  local reason="${5//\"/\'}" tracked="" tfile track stage
   mkdir -p "${XDG_STATE_HOME:-$HOME/.local/state}/wb" 2>/dev/null || return 0
-  printf '%s wbc event=%s stem=%s id=%s state=%s reason="%s"\n' "$(date '+%Y-%m-%dT%H:%M:%S%z')" \
-    "$1" "$2" "$3" "$4" "${reason//[$'\t\r\n']/ }" >> "${XDG_STATE_HOME:-$HOME/.local/state}/wb/continue.log" 2>/dev/null || true
+  tfile="$TASKS_DIR/$2.md"
+  if [ -f "$tfile" ]; then
+    track="$(wb_get_frontmatter "$tfile" track 2>/dev/null)"; read -r track <<<"$track"
+    if [ -n "$track" ]; then
+      stage="$(wb_get_frontmatter "$tfile" stage 2>/dev/null)"; read -r stage <<<"$stage"
+      tracked=" track=$track stage=$stage"
+    fi
+  fi
+  printf '%s wbc event=%s stem=%s id=%s state=%s reason="%s"%s\n' "$(date '+%Y-%m-%dT%H:%M:%S%z')" \
+    "$1" "$2" "$3" "$4" "${reason//[$'\t\r\n']/ }" "$tracked" >> "${XDG_STATE_HOME:-$HOME/.local/state}/wb/continue.log" 2>/dev/null || true
 }
 # wb_continue_drop_files <stem> [<event> [<reason>]] — remove <stem>'s request
 # files by name, then the directory; logs when a request existed. CALLER HOLDS
@@ -1949,6 +1969,19 @@ _wb_new_fast_forward() {
   return 0
 }
 
+# _wb_new_track <task-file> <track> — `wb new --track`: put a task that has no
+# track yet on <track> at intake. A task already on a track keeps it (wb set
+# track switches). CALLER HOLDS the task lock.
+_wb_new_track() {
+  [ -n "$2" ] || return 0
+  local cur; cur="$(wb_get_frontmatter "$1" track)"; read -r cur <<<"$cur"
+  if [ -n "$cur" ]; then
+    [ "$cur" = "$2" ] || echo "wb new: $(basename -- "$1") is already on track '$cur'; left as it is (wb set <task> track $2 switches it)" >&2
+    return 0
+  fi
+  wb_fm_write "$1" track "$2" stage intake
+}
+
 cmd_new() {
   # Index/shift case parser, not a single-token foreach: --parent takes
   # its value as a separate following argument, and --depends-on is
@@ -1956,9 +1989,9 @@ cmd_new() {
   # a foreach that only matches literal tokens (like --agent); the value
   # would fall into the else branch and corrupt the positional repo/slug
   # count.
-  local -r new_usage="usage: wb new [--agent|--planned|--prospective [--jira <url>] [--title <text>] [--body -|--body-file <path>]] [--parent <repo>--<slug>] [--depends-on <repo>--<slug>]... <slug> | wb new [--agent|--planned|--prospective [--jira <url>] [--title <text>] [--body -|--body-file <path>]] [--parent <repo>--<slug>] [--depends-on <repo>--<slug>]... <repo> <slug>"
+  local -r new_usage="usage: wb new [--agent|--planned|--prospective [--jira <url>] [--title <text>] [--body -|--body-file <path>]] [--parent <repo>--<slug>] [--depends-on <repo>--<slug>]... [--track <name>] <slug> | wb new [--agent|--planned|--prospective [--jira <url>] [--title <text>] [--body -|--body-file <path>]] [--parent <repo>--<slug>] [--depends-on <repo>--<slug>]... [--track <name>] <repo> <slug>"
   local agent_flag=0 parent_ref="" planned_flag=0 prospective_flag=0 jira_url="" title_override=""
-  local body_stdin=0 body_file=""
+  local body_stdin=0 body_file="" track_name=""
   local -a depends_on_stems=()
   local -a args=()
   while [ $# -gt 0 ]; do
@@ -2000,6 +2033,11 @@ cmd_new() {
           ''|--*) echo "wb new: --parent requires a value" >&2; exit 1 ;;
         esac
         parent_ref="$2"; shift 2 ;;
+      --track)
+        case "${2-}" in
+          ''|--*) echo "wb new: --track requires a value" >&2; exit 1 ;;
+        esac
+        track_name="$2"; shift 2 ;;
       --depends-on)
         case "${2-}" in
           ''|--*) echo "wb new: --depends-on requires a value" >&2; exit 1 ;;
@@ -2036,6 +2074,11 @@ cmd_new() {
 
   if [ -n "$body_file" ] && { [ ! -f "$body_file" ] || [ ! -r "$body_file" ]; }; then
     _wb_die "wb new: --body-file '$body_file' is not a readable file"
+  fi
+
+  if [ -n "$track_name" ] && ! _wb_track_parse "$track_name" >/dev/null 2>&1; then
+    local _wb_new_known; _wb_new_known="$(wb_track_list | tr '\n' ' ')"
+    _wb_die "wb new: track '$track_name' has no definition (known tracks: ${_wb_new_known% })"
   fi
 
   local repo slug
@@ -2128,6 +2171,7 @@ cmd_new() {
     # `wb new` reads to stack the branch on its blocker
     # (_wb_new_start_point), so dropping it here silently unstacks it.
     wb_fm_write "$task_file" ${depends_on_joined:+depends_on "$depends_on_joined"} ${jira_url:+jira "$jira_url"}
+    _wb_new_track "$task_file" "$track_name"
     # The ## Plan body comes ONLY from an explicit --body - (stdin) or
     # --body-file <path>; without either flag stdin is never touched (an
     # implicit read hung/swallowed input for non-tty callers such as a
@@ -2244,6 +2288,7 @@ cmd_new() {
   local seed_was_new=0; [ -f "$task_file" ] || seed_was_new=1
   task_file="$(wb_seed_task "$repo" "$slug" "$worktree_rel" "$parent_ref" "${_WB_TASK_FILE_OVERRIDE:-}" "$depends_on_joined")"
   [ "$seed_was_new" = 0 ] || _wb_new_seed "$task_file"
+  _wb_new_track "$task_file" "$track_name"
   # An unsafe worktree: was ignored above; fix the field too, since wb down /
   # wb done would otherwise build a teardown path from it.
   [ "$wt_unsafe" = 0 ] || wb_set_frontmatter "$task_file" worktree "$worktree_rel"
@@ -3080,11 +3125,26 @@ cmd_pause() {
 cmd_reviewed() {
   local session task_file
   _wb_resolve_session_and_task reviewed session task_file "${1:-}"
+  local why
+  why="$(wb_review_fresh_reason "$task_file" "${CLAUDE_CODE_SESSION_ID:-}")" && _wb_die "wb reviewed: $why"
 
   _wb_lock "$task_file"
   wb_set_frontmatter "$task_file" reviewed "$(date +%F)"
   wb_task_lock_release "$task_file"
   echo "wb reviewed: $session marked reviewed ($task_file)"
+}
+
+cmd_review_fresh() {
+  [ $# -eq 2 ] || _wb_die "usage: wb review-fresh <dir> <session-id>"
+  local top rel repo task why
+  top="$(git -C "$1" rev-parse --show-toplevel 2>/dev/null)" || return 0
+  rel="${top#"$CODE_DIR"/}"
+  [ "$rel" != "$top" ] || return 0
+  repo="${rel%%/*}"
+  task="$(wb_worktree_other_owner "$repo" "${rel#*/}" "")" || return 0
+  why="$(wb_review_fresh_reason "$task" "$2")" || return 0
+  echo "$why"
+  return 1
 }
 
 # cmd_jira_set <repo>--<slug> <url> — stamp a created Jira ticket's URL into
@@ -3270,6 +3330,12 @@ wb_jet_shell() {
 # those files; every function returns non-zero for an undefined or unreadable
 # track and prints nothing then, so a caller never acts on a shorter track.
 
+_wb_track_skill_path() {
+  local p="$HOME/.claude/skills/track/$1"
+  [ -e "$p" ] || p="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../../../../claude/.claude/skills/track/$1"
+  printf '%s\n' "$p"
+}
+
 # wb_track_dir — where track definitions live: WB_TRACKS_DIR when set (and
 # then only there: an empty directory means every track is undefined), else
 # the stowed ~/.claude/skills/track/tracks, else the same directory in the
@@ -3281,11 +3347,7 @@ wb_track_dir() {
     printf '%s\n' "$WB_TRACKS_DIR"
     return 0
   fi
-  dir="$HOME/.claude/skills/track/tracks"
-  if [ ! -d "$dir" ]; then
-    # scripts/.config/scripts/tmux/ -> four levels up is the repo root
-    dir="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../../../../claude/.claude/skills/track/tracks"
-  fi
+  dir="$(_wb_track_skill_path tracks)"
   [ -d "$dir" ] || return 1
   printf '%s\n' "$dir"
 }
@@ -4220,6 +4282,210 @@ _wb_tags_merge() {
   printf '[%s]' "$(_wb_tags_join "${result[@]}")"
 }
 
+# The stage-transition helper. Every stage move of a task on a track goes
+# through it where the move's target is decided: `wb set stage` (cmd_set), the
+# wb continue arm (_wbc_make) and any release (wbch_release_target), which
+# re-checks the arm's target. The restart pick-up (wbc_pickup) writes the move
+# the arm or release already checked, and only records it (wb_stage_record_move).
+#
+# WB_STAGE_CHECKS — the checks a move must pass, as function names called with
+# <task-file> <track> <from> <to>. A check that refuses prints its reason and
+# returns non-zero. Code sourced before this file may add to the list; nothing
+# here empties it. Lane's two gates are added below their definitions.
+declare -ga WB_STAGE_CHECKS
+WB_STAGE_CHECKS=("${WB_STAGE_CHECKS[@]}")
+
+wb_stage_move_check() {
+  local c out
+  for c in "${WB_STAGE_CHECKS[@]}"; do
+    if ! out="$("$c" "$@" 2>&1)"; then
+      out="${out//[$'\t\r\n']/ }"
+      printf '%s\n' "${out:-the check $c refused the move}"
+      return 1
+    fi
+  done
+  return 0
+}
+
+wb_stage_log_append() {
+  local dir; dir="$(_wb_dossier_dir "$1")/summary"
+  mkdir -p "$dir" 2>/dev/null || return 0
+  printf '%s\t%s\t%s\t%s\t%s\n' "$(date '+%Y-%m-%dT%H:%M:%S%z')" "$2" "$3" "$4" "$5" \
+    >> "$dir/stages.log" 2>/dev/null || true
+}
+
+_wb_track_has_live_page() { [ "$1" = lane ]; }
+
+_wb_track_script() { _wb_track_skill_path "scripts/$1"; }
+
+_wb_page_build() {
+  local page
+  page="$(python3 "$(_wb_track_script execution-summary.py)" "$1" 2>/dev/null)" && [ -f "$page" ] || return 1
+  printf '%s\n' "$page"
+}
+
+_wb_page_rebuild() {
+  local page
+  page="$(_wb_page_build "$1")" || return 1
+  sed 's/<!-- wb:volatile -->.*<!-- \/wb:volatile -->//' "$page" | sha256sum | cut -d' ' -f1
+}
+
+_wb_page_record_get() {
+  python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get(sys.argv[2],""))' "$1" "$2" 2>/dev/null
+}
+
+wb_stage_check_page() {
+  _wb_track_has_live_page "$2" || return 0
+  local dossier rec stem now recorded changed
+  dossier="$(_wb_dossier_dir "$1")"; rec="$dossier/summary/page.json"; stem="$(basename -- "$1" .md)"
+  if [ ! -f "$rec" ]; then
+    echo "publish the execution summary first, then record it: wb summary-published $stem <link> <slug>"
+    return 1
+  fi
+  if ! now="$(_wb_page_rebuild "$1")"; then
+    echo "the execution summary could not be rebuilt (run $(_wb_track_script execution-summary.py) $1 to see why)"
+    return 1
+  fi
+  recorded="$(_wb_page_record_get "$rec" sha256)"
+  [ "$now" != "$recorded" ] || return 0
+  changed="$( { [ "$1" -nt "$rec" ] && basename -- "$1"
+    find "$dossier" -type f -newer "$rec" ! -name execution-summary.html ! -path "$rec" -printf '%P\n' 2>/dev/null; } \
+    | sort | paste -sd, - | sed 's/,/, /g')"
+  echo "the execution summary changed since the last recorded publish${changed:+ (changed: $changed)}; republish it, then record it: wb summary-published $stem <link> <slug>"
+  return 1
+}
+
+
+_wb_stage_at_or_after() {
+  local s reached=0
+  while IFS= read -r s; do
+    [ "$s" = "$2" ] && reached=1
+    [ "$s" = "$3" ] && { [ "$reached" -eq 1 ]; return; }
+  done < <(wb_track_stages "$1" 2>/dev/null)
+  return 1
+}
+
+wb_stage_check_id_chain() {
+  [ "$2" = lane ] || return 0
+  _wb_stage_at_or_after "$2" plan "$3" || return 0
+  # A move back (say to design, to repair the record that broke the chain) is
+  # never refused by the chain it goes back to fix.
+  [ "$3" != "$4" ] && _wb_stage_at_or_after "$2" "$4" "$3" && return 0
+  local out rc
+  out="$(python3 "$(_wb_track_script id-chain.py)" --check "$1" 2>&1)"; rc=$?
+  case "$rc" in
+    0) return 0 ;;
+    1) echo "the ID chain is broken: $(grep -v '^warning:' <<<"$out" | paste -sd';' - | sed 's/;/; /g')" ;;
+    *) echo "the ID chain could not be read: ${out#id-chain: }" ;;
+  esac
+  return 1
+}
+
+wb_stage_record_move() {
+  wb_stage_log_append "$@"
+  if [ "$2" = lane ] && [ "$3" = plan-approved ] && [ "$4" != plan-approved ]; then
+    python3 "$(_wb_track_script id-chain.py)" --stamp "$1" >/dev/null 2>&1 \
+      || echo "wb: could not stamp the approved plan (id-chain.py --stamp $1)" >&2
+  fi
+  return 0
+}
+
+_wb_code_writing_stage() {
+  case "$1:$2" in
+    lane:build | lane:fix | lane:fix-rebase | fix:build) return 0 ;;
+  esac
+  return 1
+}
+
+wb_review_writer_stage() {
+  [ -n "$2" ] || return 1
+  local log hit="" t to sid line
+  log="$(_wb_dossier_dir "$1")/summary/stages.log"
+  [ -f "$log" ] || return 1
+  # Tabs are whitespace to read, so runs of them collapse and an empty field
+  # (a blank from-stage) would shift the rest: split on a non-space byte.
+  while IFS= read -r line; do
+    IFS=$'\x1f' read -r _ t _ to sid <<<"${line//$'\t'/$'\x1f'}"
+    [ "$sid" = "$2" ] && _wb_code_writing_stage "$t" "$to" && hit="$to"
+  done <"$log"
+  [ -n "$hit" ] && printf '%s\n' "$hit"
+}
+
+wb_review_fresh_reason() {
+  local stage
+  stage="$(wb_review_writer_stage "$1" "$2")" || return 1
+  echo "fresh-context review: this session wrote the code (it entered $stage on $(basename -- "$1" .md)). Run the review from a fresh session, for example a /wb-continue restart into review."
+}
+
+# A target the track doesn't list, such as a v1 stage a restart recorded before
+# a track changed, is never written as stage:.
+wb_stage_check_target() {
+  [ -n "$4" ] || return 0
+  local stages
+  stages="$(wb_track_stages "$2" 2>/dev/null)" || { echo "track '$2' has no definition"; return 1; }
+  _wb_stage_in_list "$stages" "$4" || { echo "'$4' is not a stage of track '$2'"; return 1; }
+}
+
+WB_STAGE_CHECKS+=(wb_stage_check_target wb_stage_check_page wb_stage_check_id_chain)
+
+wb_stage_after_move() {
+  _wb_track_has_live_page "$2" || return 0
+  _wb_page_build "$1" >/dev/null || true
+  echo "republish the execution summary ($(_wb_dossier_dir "$1")/execution-summary.html), then record it: wb summary-published $(basename -- "$1" .md) <link> <slug>"
+}
+
+cmd_summary_published() {
+  local query="${1:-}" link="${2:-}" slug="${3:-}"
+  [ -n "$query" ] && [ -n "$link" ] && [ -n "$slug" ] \
+    || _wb_die "usage: wb summary-published <task-ref> <link> <slug>"
+  local file sha dir
+  file="$(_wb_append_resolve_task "$query" "wb summary-published")" || exit 1
+  _wb_lock "$file"
+  if ! sha="$(_wb_page_rebuild "$file")"; then
+    wb_task_lock_release "$file"
+    _wb_die "wb summary-published: the execution summary could not be rebuilt"
+  fi
+  dir="$(_wb_dossier_dir "$file")/summary"
+  mkdir -p "$dir"
+  _wb_write_atomic "$dir/page.json" "$(python3 -c 'import json,sys; print(json.dumps({"link":sys.argv[1],"slug":sys.argv[2],"sha256":sys.argv[3],"recorded":sys.argv[4]}, indent=2))' \
+    "$link" "$slug" "$sha" "$(date '+%Y-%m-%dT%H:%M:%S%z')")"
+  wb_task_lock_release "$file"
+  echo "wb summary-published: $(basename -- "$file") page.json records $slug"
+}
+
+WB_FRICTION_KINDS="unneeded misled spun slowed"
+cmd_friction() {
+  local query="${1:-}" kind="${2:-}" note="${3:-}"
+  [ -n "$query" ] && [ -n "$kind" ] && [ -n "$note" ] \
+    || _wb_die "usage: wb friction <task-ref> <$(tr ' ' '|' <<<"$WB_FRICTION_KINDS")> \"<note>\""
+  [[ " $WB_FRICTION_KINDS " == *" $kind "* ]] \
+    || _wb_die "wb friction: unknown kind '$kind' (one of: ${WB_FRICTION_KINDS// /, })"
+  local file dir stage base id n=1 nl=$'\n'
+  file="$(_wb_append_resolve_task "$query" "wb friction")" || exit 1
+  _wb_lock "$file"
+  stage="$(wb_get_frontmatter "$file" stage 2>/dev/null)"; read -r stage <<<"$stage"
+  dir="$(_wb_dossier_dir "$file")/friction"
+  mkdir -p "$dir"
+  base="$(date '+%Y-%m-%d-%H%M')-$(_wb_slug "$note")"
+  id="$base"
+  while [ -e "$dir/$id.md" ]; do n=$((n + 1)); id="$base-$n"; done
+  _wb_write_atomic "$dir/$id.md" "---${nl}time: $(date '+%Y-%m-%dT%H:%M:%S%z')${nl}stage: ${stage:-none}${nl}kind: $kind${nl}---${nl}# $note"
+  wb_task_lock_release "$file"
+  echo "wb friction: wrote friction/$id.md in $(basename -- "$file")"
+}
+
+cmd_summary_check() {
+  [ -n "${1:-}" ] || _wb_die "usage: wb summary-check <task-ref>"
+  local file track stage reason
+  file="$(_wb_append_resolve_task "$1" "wb summary-check")" || exit 1
+  track="$(wb_get_frontmatter "$file" track)"; read -r track <<<"$track"
+  stage="$(wb_get_frontmatter "$file" stage)"; read -r stage <<<"$stage"
+  if ! reason="$(wb_stage_check_page "$file" "$track" "$stage" "$stage")"; then
+    echo "wb summary-check: $reason" >&2
+    exit 1
+  fi
+}
+
 # WB_SET_FIELDS — the field allowlist `wb set` accepts, one space-separated
 # literal so cmd_set's case statement and its own usage/error text can't
 # drift apart. Deliberately excludes every field owned by a dedicated verb
@@ -4235,28 +4501,63 @@ _wb_tags_merge() {
 # rung's `### ` heading, e.g. `wb done rework`); wb-store matches it case-
 # and punctuation-insensitively and the page server's Plan view groups
 # children by it. track: names a track definition (wb_track_list) and stage:
-# one of that track's stages; setting track clears stage, and either change
-# can close the task's open run (wb_run_marker_remove). A forward stage jump
+# one of that track's stages; setting track keeps the task's place where the
+# new track has one (_wb_track_switch_stage) and is refused once build has
+# started, and either change can close the task's open run
+# (wb_run_marker_remove). plan: names the task's plan file, a path in its repo. A forward stage jump
 # over a stop stage is refused (_wb_set_skipped_stop), and so is any forward
 # move off a stop stage from a Claude session (! wb_jet_shell).
-WB_SET_FIELDS="priority value size parent depends_on jira pr tags track stage branch rung"
+WB_SET_FIELDS="priority value size parent depends_on jira pr tags track stage branch rung plan"
 
-# _wb_set_track_clears_stage <file> <field> — a new track starts at no stage:
-# when <field> is track, blank a stage: that is set. CALLER HOLDS the task lock.
-_wb_set_track_clears_stage() {
+# _wb_set_track_stage <file> <field> <stage> — after a track write, set stage:
+# to <stage> (_wb_track_switch_stage's pick; blank clears it). Nothing for
+# another field. CALLER HOLDS the task lock.
+_wb_set_track_stage() {
   [ "$2" = track ] || return 0
-  [ -z "$(wb_get_frontmatter "$1" stage)" ] || wb_set_frontmatter "$1" stage ""
+  [ "$(wb_get_frontmatter "$1" stage)" = "$3" ] || wb_set_frontmatter "$1" stage "$3"
 }
+
+_wb_track_switch_stage() {
+  local old="$1" stage="$2" new="$3" stages
+  [ -n "$stage" ] || return 0
+  stages="$(wb_track_stages "$new" 2>/dev/null)" || return 0
+  local want="$stage"
+  if ! _wb_stage_in_list "$stages" "$want"; then
+    case "$old:$stage:$new" in
+      lane:research:fix|lane:design:fix|lane:plan:fix|lane:plan-approved:fix) want=design-plan ;;
+      fix:design-plan:lane) want=design ;;
+      *) return 0 ;;
+    esac
+  fi
+  ! _wb_stage_in_list "$stages" "$want" || printf '%s\n' "$want"
+}
+
+# _wb_stop_reached <track> <stage> — print the first stop stage at or before
+# <stage> in the track's order; nothing when <stage> comes before every stop.
+# An unreadable track or a stage it doesn't list prints <stage> (fail closed).
+_wb_stop_reached() {
+  local s stages
+  stages="$(wb_track_stages "$1" 2>/dev/null)" || { printf '%s\n' "$2"; return; }
+  _wb_stage_in_list "$stages" "$2" || { printf '%s\n' "$2"; return; }
+  while IFS= read -r s; do
+    [ "$(wb_track_stage_kind "$1" "$s" 2>/dev/null)" = stop ] && { printf '%s\n' "$s"; return; }
+    [ "$s" = "$2" ] && return
+  done <<<"$stages"
+}
+
+_wb_stage_in_list() { [[ $'\n'"$1"$'\n' == *$'\n'"$2"$'\n'* ]]; }
 
 # _wb_set_skipped_stop <track> <stages> <old> <new> — print the first stop stage
 # strictly between <old> and <new> when <new> comes after <old> in the track's
 # order, such as jet-review for summary -> fix-rebase; print nothing otherwise
-# (a backward move, no stop between, or an <old> the track doesn't list).
+# (a backward move, no stop between, or an <old> the track doesn't list). A
+# blank <old> counts as before the first stage.
 # <stages> is wb_track_stages' output.
 _wb_set_skipped_stop() {
   local track="$1" stages="$2" old="$3" new="$4" s after_old=0 stop=""
   read -r old <<<"$old"
-  [ -n "$old" ] || return 0
+  # A blank stage sits before the first stage, so no stop can be skipped from it.
+  [ -n "$old" ] || after_old=1
   while IFS= read -r s; do
     if [ "$after_old" -eq 0 ]; then
       [ "$s" = "$old" ] && after_old=1
@@ -4271,11 +4572,11 @@ _wb_set_skipped_stop() {
 
 # _wb_set_stage_forward <stages> <old> <new> — true when <new> comes after <old>
 # in <stages> (wb_track_stages' output); false for a backward move, the same
-# stage, or an <old> the track doesn't list.
+# stage, or an <old> the track doesn't list. A blank <old> is before every stage.
 _wb_set_stage_forward() {
   local s after_old=0 old new="$3"
   read -r old <<<"$2"
-  [ -n "$old" ] || return 1
+  [ -n "$old" ] || after_old=1
   while IFS= read -r s; do
     if [ "$after_old" -eq 0 ]; then
       [ "$s" = "$old" ] && after_old=1
@@ -4315,7 +4616,7 @@ cmd_set() {
     created|closed|reviewed|claude_sessions|repo|worktree|worktrees)
       _wb_die "wb set: '$field' is not settable via \`wb set\` (tooling-owned field)"
       ;;
-    priority|value|size|parent|depends_on|jira|pr|tags|track|stage|branch|rung)
+    priority|value|size|parent|depends_on|jira|pr|tags|track|stage|branch|rung|plan)
       ;;
     *)
       _wb_die "wb set: unknown field '$field' (allowed: $WB_SET_FIELDS)"
@@ -4412,7 +4713,7 @@ cmd_set() {
           _wb_die "wb set: track '$value' has no definition (known tracks: ${_wb_set_known% })"
         fi
         ;;
-      tags|stage|rung) ;;   # free text here — stage is checked against the task's track under the lock
+      tags|stage|rung|plan) ;;   # free text here — stage is checked against the task's track under the lock
     esac
   fi
   _wb_frontmatter_value_ok "wb set" "$field" "$value" || exit 1
@@ -4466,10 +4767,34 @@ cmd_set() {
     fi
   fi
 
+  # Only Jet clears the stage at a stop, or switches the track once the task
+  # has reached a stop: either would leave a stop behind without his say (a
+  # switch maps the stage onto the new track, so plan on Lane becomes Fix's
+  # auto design-plan; a cleared stage skips the checks below). A session may
+  # switch before the first stop, as at intake. An unreadable track refuses.
+  if { [ "$field" = stage ] && [ "$unset_req" -eq 1 ]; } \
+    || { [ "$field" = track ] && { [ "$unset_req" -eq 1 ] || [ "$(printf '%s' "$old" | tr -d '[:space:]')" != "$value" ]; }; }; then
+    local _wb_set_at_track _wb_set_at_stage _wb_set_held=""
+    _wb_set_at_track="$(wb_get_frontmatter "$file" track)"; read -r _wb_set_at_track <<< "$_wb_set_at_track"
+    _wb_set_at_stage="$(wb_get_frontmatter "$file" stage)"; read -r _wb_set_at_stage <<< "$_wb_set_at_stage"
+    if [ -n "$_wb_set_at_track" ] && [ -n "$_wb_set_at_stage" ] && ! wb_jet_shell; then
+      if [ "$field" = track ]; then
+        _wb_set_held="$(_wb_stop_reached "$_wb_set_at_track" "$_wb_set_at_stage")"
+      elif [ "$(wb_track_stage_kind "$_wb_set_at_track" "$_wb_set_at_stage" 2>/dev/null)" != auto ]; then
+        _wb_set_held="$_wb_set_at_stage"
+      fi
+    fi
+    if [ -n "$_wb_set_held" ]; then
+      echo "wb set: $(basename -- "$file") is at '$_wb_set_at_stage' on track '$_wb_set_at_track', past or at its stopping stage '$_wb_set_held'; only Jet changes its $field now (wb set from his own shell)" >&2
+      wb_task_lock_release "$file"
+      exit 1
+    fi
+  fi
+
   # stage: must be one of the task's track's stages, and a stop stage closes
   # the run. Read under the lock so the track can't change between the check
   # and the write.
-  local _wb_set_close_run=0
+  local _wb_set_close_run=0 _wb_set_log_move=0
   if [ "$field" = "stage" ] && [ "$unset_req" -eq 0 ]; then
     local _wb_set_track _wb_set_stages
     _wb_set_track="$(wb_get_frontmatter "$file" track)"; read -r _wb_set_track <<< "$_wb_set_track"
@@ -4516,6 +4841,29 @@ cmd_set() {
       wb_task_lock_release "$file"
       exit 1
     fi
+    if [ "$value" != "$_wb_set_old_stage" ]; then
+      local _wb_set_refusal
+      if ! _wb_set_refusal="$(wb_stage_move_check "$file" "$_wb_set_track" "$_wb_set_old_stage" "$value")"; then
+        echo "wb set: stage '$_wb_set_old_stage' -> '$value' refused: $_wb_set_refusal" >&2
+        wb_task_lock_release "$file"
+        exit 1
+      fi
+      _wb_set_log_move=1
+    fi
+  fi
+  local _wb_set_new_stage="" _wb_set_sw_old_stage="" _wb_set_sw_log=0
+  if [ "$field" = "track" ] && [ "$unset_req" -eq 0 ]; then
+    local _wb_set_old_track; read -r _wb_set_old_track <<< "$old"
+    _wb_set_sw_old_stage="$(wb_get_frontmatter "$file" stage)"; read -r _wb_set_sw_old_stage <<< "$_wb_set_sw_old_stage"
+    if [ -n "$_wb_set_old_track" ] && [ -n "$_wb_set_sw_old_stage" ]; then
+      if [ "$_wb_set_old_track" != "$value" ] && _wb_stage_at_or_after "$_wb_set_old_track" build "$_wb_set_sw_old_stage"; then
+        echo "wb set: $(basename -- "$file") is at '$_wb_set_sw_old_stage' on track '$_wb_set_old_track'; the track can't change once build has started" >&2
+        wb_task_lock_release "$file"
+        exit 1
+      fi
+      _wb_set_new_stage="$(_wb_track_switch_stage "$_wb_set_old_track" "$_wb_set_sw_old_stage" "$value")"
+      [ "$_wb_set_old_track" = "$value" ] || _wb_set_sw_log=1
+    fi
   fi
   [ "$field" != "track" ] || _wb_set_close_run=1
   local _wb_set_stem; _wb_set_stem="$(basename -- "$file" .md)"
@@ -4549,7 +4897,7 @@ cmd_set() {
   # even for the structural fields.
   if [ "$unset_req" -eq 1 ] && [ "$dup_count" -eq 0 ]; then
     wb_set_frontmatter "$file" "$field" "" "$after_key"
-    _wb_set_track_clears_stage "$file" "$field"
+    _wb_set_track_stage "$file" "$field" ""
     wb_task_lock_release "$file"
     [ "$_wb_set_close_run" -eq 0 ] || wb_run_marker_remove "$_wb_set_stem"
     echo "wb set: $(basename -- "$file") $field: key added (empty)"
@@ -4557,7 +4905,7 @@ cmd_set() {
   fi
 
   if [ "$old" = "$value" ] && [ "$dup_count" -le 1 ]; then
-    _wb_set_track_clears_stage "$file" "$field"
+    _wb_set_track_stage "$file" "$field" "$_wb_set_new_stage"
     wb_task_lock_release "$file"
     [ "$_wb_set_close_run" -eq 0 ] || wb_run_marker_remove "$_wb_set_stem"
     if [ "$unset_req" -eq 1 ]; then
@@ -4569,8 +4917,13 @@ cmd_set() {
   fi
 
   wb_set_frontmatter "$file" "$field" "$value" "$after_key"
-  _wb_set_track_clears_stage "$file" "$field"
+  _wb_set_track_stage "$file" "$field" "$_wb_set_new_stage"
+  [ "$_wb_set_sw_log" -eq 0 ] \
+    || wb_stage_log_append "$file" "$value" "$_wb_set_sw_old_stage" "$_wb_set_new_stage" "${CLAUDE_CODE_SESSION_ID:-}"
+  [ "$_wb_set_log_move" -eq 0 ] \
+    || wb_stage_record_move "$file" "$_wb_set_track" "$_wb_set_old_stage" "$value" "${CLAUDE_CODE_SESSION_ID:-}"
   wb_task_lock_release "$file"
+  [ "$_wb_set_log_move" -eq 0 ] || wb_stage_after_move "$file" "$_wb_set_track"
   [ "$_wb_set_close_run" -eq 0 ] || wb_run_marker_remove "$_wb_set_stem"
   if [ "$unset_req" -eq 1 ]; then
     echo "wb set: $(basename -- "$file") $field '$old' -> (cleared)"
@@ -6886,6 +7239,39 @@ _preview_continue() {
   printf '\n'
 }
 
+_track_line() {
+  local ref="${1:-}" track stage stem dossier wait="" line row st link="" reason=""
+  [ -f "$ref" ] || return 0
+  track="$(wb_get_frontmatter "$ref" track)"; read -r track <<<"$track"
+  [ -n "$track" ] || return 0
+  stage="$(wb_get_frontmatter "$ref" stage)"; read -r stage <<<"$stage"
+  stem="${ref##*/}"; stem="${stem%.md}"
+  dossier="$(_wb_dossier_dir "$ref")"
+  if [ -s "$(wb_needs_you_file "$stem")" ]; then wait="your answers"
+  elif IFS= read -r row 2>/dev/null < "${XDG_STATE_HOME:-$HOME/.local/state}/wb/continue/$stem/row"; then
+    st="${row%%$'\t'*}"
+    case "$st" in
+      armed) wait="restart armed" ;; ready) wait="your release" ;;
+      failed) wait="restart failed" ;; refused) wait="refused restart" ;;
+    esac
+  fi
+  if [ -z "$wait" ] && [ -n "$stage" ] && [ "$(wb_track_stage_kind "$track" "$stage" 2>/dev/null)" = stop ]; then
+    wait="you (a stop)"
+  fi
+  if [ "$stage" = intake ] && [ -f "$dossier/brief.md" ]; then
+    reason="$(sed -n 's/^\*\*Track:\*\*[[:space:]]*[a-z0-9-]*[[:space:]]*—[[:space:]]*//p' "$dossier/brief.md" | head -n 1)"
+  fi
+  if [ -f "$dossier/summary/page.json" ]; then
+    while IFS= read -r line; do
+      [[ "$line" =~ \"link\"[[:space:]]*:[[:space:]]*\"([^\"]*)\" ]] && { link="${BASH_REMATCH[1]}"; break; }
+    done < "$dossier/summary/page.json"
+  fi
+  line="$track${stage:+ · $stage}${wait:+ · waiting: $wait}${reason:+ · proposed: $reason}"
+  printf '%s\n' "$line"
+  [ -z "$link" ] || printf '%s\n' "$link"
+  printf '\n'
+}
+
 # _continue_release <task-ref> | --all — the picker's c and C keys: release,
 # and say what happened as a tmux message (execute-silent shows no output).
 _continue_release() {
@@ -7896,7 +8282,8 @@ _ctrl_x_confirm() {
 # follows it.
 # fzf runs it with $SHELL, so it stays plain sh that zsh also reads.
 wb_preview_cmd() {
-  printf '%s' "c=\$([ -n {7} ] && '$SCRIPT_DIR/claude-card.sh' {7}); rc=\$?;" \
+  printf '%s' "'$SELF' _track-line {9};" \
+    " c=\$([ -n {7} ] && '$SCRIPT_DIR/claude-card.sh' {7}); rc=\$?;" \
     " [ -n \"\$c\" ] && printf '%s\\n\\n' \"\$c\";" \
     " if [ -z \"\$c\" ] || [ \"\$rc\" = 3 ]; then" \
     " '$SELF' _preview {7} {9} {10}; fi"
@@ -8043,11 +8430,11 @@ if [ "${BASH_SOURCE[0]}" = "${0}" ]; then
     new resume restart reconcile "done" pause down pr-open reviewed
     task-file notes page review worktree jira-set unsafe-rewind append now
     decide-supersede followups followup-done family week status set
-    install-hooks
+    install-hooks summary-published summary-check review-fresh friction
   )
   picker_verbs=(
     _new _down _rename _break-out _ctrl-x _set-mode _toggle-view
-    _refresh-dormant _mode-header _initial-pos _next-needs _preview _preview-label
+    _refresh-dormant _mode-header _initial-pos _next-needs _preview _preview-label _track-line
   )
   case "${1:-}" in
     # Sourced only here: wb.sh is stowed file by file, so a top-level source

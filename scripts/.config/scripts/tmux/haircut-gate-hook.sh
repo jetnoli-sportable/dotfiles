@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Claude Code hook: stops a review of the current branch (/ce-code-review via
 # the Skill tool, or typed as a slash command) until /haircut has swept the
-# branch's latest code commit. One script for PreToolUse (matcher Skill) and
+# branch's latest code commit, and stops one from a session that wrote the
+# task's code (`wb review-fresh`). One script for PreToolUse (matcher Skill) and
 # UserPromptSubmit, told apart by hook_event_name. Anything it can't evaluate
 # passes: no output, exit 0.
 
@@ -47,6 +48,27 @@ target="$(review_target_repo "$args")"
 
 git -C "$cwd" rev-parse --is-inside-work-tree >/dev/null 2>&1 || exit 0
 git -C "$cwd" symbolic-ref -q HEAD >/dev/null 2>&1 || exit 0
+
+deny() {
+  if [ "$event" = PreToolUse ]; then
+    jq -n --arg r "$1" \
+      '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: $r}}'
+  else
+    jq -n --arg r "$1" '{decision: "block", reason: $r}'
+  fi
+  exit 0
+}
+
+# Before the other-target exit: the session that wrote the code may not review
+# it under any target, a PR number or URL included. A writer session reviewing
+# an unrelated PR from its own worktree is refused too; it can do that from a
+# fresh session.
+sid="$(jq -r '.session_id // empty' <<<"$payload")"
+if [ -n "$sid" ]; then
+  why="$("${WB_SH:-$here/wb.sh}" review-fresh "$cwd" "$sid" 2>/dev/null)"
+  [ $? -eq 1 ] && [[ $why == "fresh-context review:"* ]] && deny "$why"
+fi
+
 review_target_is_other "$cwd" "$args" && exit 0
 
 base="$(review_target_default_branch "$cwd")"
@@ -85,11 +107,4 @@ if [ -n "$clean_file" ] && [ -f "$clean_file" ]; then
   fi
 fi
 
-reason="haircut gate: the newest code commit has no /haircut sweep after it ($unswept). Run /haircut (it commits its trims, or records a nothing-to-trim sweep), then retry the review."
-if [ "$event" = PreToolUse ]; then
-  jq -n --arg r "$reason" \
-    '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: $r}}'
-else
-  jq -n --arg r "$reason" '{decision: "block", reason: $r}'
-fi
-exit 0
+deny "haircut gate: the newest code commit has no /haircut sweep after it ($unswept). Run /haircut (it commits its trims, or records a nothing-to-trim sweep), then retry the review."

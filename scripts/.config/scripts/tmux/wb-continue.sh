@@ -451,8 +451,8 @@ _wbc_run_brake() {
   [ "$stalls" -lt 2 ]
 }
 
-WBC_NO_PROGRESS_REASON="no progress: two restarts in a row left the stage and every branch tip unchanged; a typed /wb-continue starts the run again"
-WBC_STALL_WRITE_REASON="the run's stall count could not be saved, so the brake stops the run; a typed /wb-continue starts it again"
+WBC_NO_PROGRESS_REASON="no progress: two restarts in a row left the stage and every branch tip unchanged; a typed /wb-continue starts the leg again"
+WBC_STALL_WRITE_REASON="the leg's stall count could not be saved, so the brake stops the leg; a typed /wb-continue starts it again"
 
 # _wbc_tree_clean <dir> — the tree has no changes; a git error is not clean.
 _wbc_tree_clean() {
@@ -750,6 +750,11 @@ _wbc_make() {
     fi
   fi
 
+  local move_refusal=""
+  if [ -n "$target_stage" ] && [ "$target_stage" != "$cur_stage" ]; then
+    move_refusal="$(wb_stage_move_check "$task_file" "$track" "$cur_stage" "$target_stage")" || true
+  fi
+
   local state reason no_hook=0 cap
   cap="$(_wbc_chain_cap)"
   _wbc_hooked || no_hook=1
@@ -758,6 +763,7 @@ _wbc_make() {
     state=ready; reason="the wb-continue hooks are switched off (wb/disable-continue exists)"
   elif [ "$no_hook" = 1 ]; then state=ready; reason="$WBC_NO_HOOK_REASON"
   elif [ "$decline" = 1 ]; then state=ready; reason="the session declined an automatic restart"
+  elif [ -n "$move_refusal" ]; then state=ready; reason="the move to $target_stage is refused: $move_refusal"
   elif [ "$typed" = 1 ]; then state=armed; reason="typed by Jet"
   elif [ "$run_open" = 0 ] && [ "$depth" -ge "$cap" ]; then
     state=ready; reason="$(_wbc_cap_reason "$depth" "$cap")"
@@ -929,10 +935,12 @@ wbc_pickup() {
   fi
   # The restart is what moves a tracked task's stage. The target was recorded
   # at the arm; a task whose track changed since then keeps its stage.
-  local target from moved=""; target="$(wbc_get "$stem" stage)"
+  local target from moved="" moved_track=""; target="$(wbc_get "$stem" stage)"
   if [ -n "$target" ] && [ "$(wbc_get "$stem" track)" = "$(wb_get_frontmatter "$task_file" track)" ]; then
-    from="$(wb_get_frontmatter "$task_file" stage)"
+    from="$(wb_get_frontmatter "$task_file" stage)"; read -r from <<<"$from"
     wb_set_frontmatter "$task_file" stage "$target"
+    moved_track="$(wbc_get "$stem" track)"
+    wb_stage_record_move "$task_file" "$moved_track" "$from" "$target" "${CLAUDE_CODE_SESSION_ID:-}"
     [ "$(wbc_get "$stem" stage_by)" != release ] || moved="Stage moved from ${from:-none} to $target on Jet's release."
   fi
   wb_task_lock_release "$task_file"
@@ -951,6 +959,7 @@ wbc_pickup() {
   echo "=== End of frozen save entry ==="
   _wbc_track_block "$task_file"
   [ -z "$moved" ] || echo "$moved"
+  [ -z "$moved_track" ] || wb_stage_after_move "$task_file" "$moved_track"
   # A session-written command in plain words is the saving session's summary of
   # its plan; the entry's **Next:** holds the whole of it (29 Nov: a one-sentence
   # summary stood in for a multi-step Next).

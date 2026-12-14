@@ -61,6 +61,7 @@ make_fakeclaude "$FIXTURE/bin"
 # shellcheck disable=SC1090
 source "$WB"
 set +e   # wb.sh sets -e; this suite intentionally captures non-zero exits
+WB_STAGE_CHECKS=()
 
 mk_task() { # <file> <branch> [extra frontmatter lines...]
   local f="$TASKS_DIR/$1" branch="$2"
@@ -708,6 +709,10 @@ assert "track nosuch: names fix too" "fix" "$out"
 assert "track nosuch: field untouched" '^track: lane$' "$(cat "$TASKS_DIR/proj--set-tr.md")"
 
 out="$(as_jet cmd_set "set-tr" stage build 2>&1)"; rc=$?
+assert_eq "blank -> build (over plan-approved): refused, a blank stage is before the first" 1 "$rc"
+assert "  names plan-approved" "skips the stopping stage 'plan-approved'" "$out"
+(as_jet cmd_set "set-tr" stage plan-approved) >/dev/null 2>&1
+out="$(as_jet cmd_set "set-tr" stage build 2>&1)"; rc=$?
 assert_eq "stage build on lane task: exit 0" 0 "$rc"
 assert "stage build: frontmatter written" '^stage: build$' "$(cat "$TASKS_DIR/proj--set-tr.md")"
 
@@ -722,30 +727,41 @@ assert_eq "stage on a task with no track: exit 1" 1 "$rc"
 assert "stage on a task with no track: message" "no track" "$out"
 assert_not "stage on a task with no track: nothing written" '^stage:' "$(cat "$TASKS_DIR/proj--set-notrack.md")"
 
+(cmd_set "set-tr" stage plan-approved) >/dev/null 2>&1
+out="$(CLAUDE_CODE_SESSION_ID=sess-x cmd_set "set-tr" track fix 2>&1)"; rc=$?
+assert_eq "session: a track switch at a stop stage is refused" 1 "$rc"
+assert "  naming the stop" "stopping stage 'plan-approved'" "$out"
+assert "  track stays lane" '^track: lane$' "$(cat "$TASKS_DIR/proj--set-tr.md")"
+out="$(CLAUDE_CODE_SESSION_ID=sess-x cmd_set "set-tr" stage --unset 2>&1)"; rc=$?
+assert_eq "session: stage --unset at a stop stage is refused" 1 "$rc"
+assert "  stage stays plan-approved" '^stage: plan-approved$' "$(cat "$TASKS_DIR/proj--set-tr.md")"
 mk_marker proj--set-tr
-out="$(cmd_set "set-tr" track fix 2>&1)"; rc=$?
+out="$(as_jet cmd_set "set-tr" track fix 2>&1)"; rc=$?
 assert_eq "track change: exit 0" 0 "$rc"
 assert "track change: track written" '^track: fix$' "$(cat "$TASKS_DIR/proj--set-tr.md")"
-assert "track change: stage cleared" '^stage: ?$' "$(cat "$TASKS_DIR/proj--set-tr.md")"
+assert "track change: the stage the new track also has is kept" '^stage: plan-approved$' "$(cat "$TASKS_DIR/proj--set-tr.md")"
 [ ! -e "$RUN_DIR/proj--set-tr" ] && echo "ok   - track change: run marker removed" \
   || { echo "FAIL - track change: run marker still present"; fail=1; }
 
 (as_jet cmd_set "set-tr" stage build) >/dev/null 2>&1
 mk_marker proj--set-tr
 (cmd_set "set-tr" track fix) >/dev/null 2>&1
-assert "same track again: stage cleared" '^stage: ?$' "$(cat "$TASKS_DIR/proj--set-tr.md")"
+assert "same track again: stage kept" '^stage: build$' "$(cat "$TASKS_DIR/proj--set-tr.md")"
 [ ! -e "$RUN_DIR/proj--set-tr" ] && echo "ok   - same track again: run marker removed" \
   || { echo "FAIL - same track again: run marker still present"; fail=1; }
 
 (as_jet cmd_set "set-tr" stage build) >/dev/null 2>&1
 mk_marker proj--set-tr
-out="$(cmd_set "set-tr" track --unset 2>&1)"; rc=$?
+out="$(CLAUDE_CODE_SESSION_ID=sess-x cmd_set "set-tr" track --unset 2>&1)"; rc=$?
+assert_eq "session: track --unset past a stop is refused" 1 "$rc"
+out="$(as_jet cmd_set "set-tr" track --unset 2>&1)"; rc=$?
 assert_eq "track --unset: exit 0" 0 "$rc"
 assert "track --unset: stage cleared" '^stage: ?$' "$(cat "$TASKS_DIR/proj--set-tr.md")"
 [ ! -e "$RUN_DIR/proj--set-tr" ] && echo "ok   - track --unset: run marker removed" \
   || { echo "FAIL - track --unset: run marker still present"; fail=1; }
 
 (cmd_set "set-tr" track lane) >/dev/null 2>&1
+(as_jet cmd_set "set-tr" stage plan-approved) >/dev/null 2>&1
 mk_marker proj--set-tr
 (as_jet cmd_set "set-tr" stage build) >/dev/null 2>&1
 [ -e "$RUN_DIR/proj--set-tr" ] && echo "ok   - stage to an auto stage: run marker kept" \
@@ -799,6 +815,69 @@ assert_not "path: not in the allowed list" "allowed:.*\\bpath\\b" "$out"
 assert "path: existing value kept" '^path: plan$' "$(cat "$TASKS_DIR/proj--set-path.md")"
 assert "path: file with path: still reads" "^doing	proj	" "$(wb_read_task "$TASKS_DIR/proj--set-path.md")"
 assert "path: still listed in the store rows" "proj--set-path.md" "$(_wb_store_rows)"
+unset WB_TRACKS_DIR
+
+
+TRACKS_V2="$FIXTURE/tracks-v2"
+mkdir -p "$TRACKS_V2"
+mk_track_def() {
+  local n="$1"; shift
+  { printf '# %s\n\n## Settings\n\ncap: none\n\n## Stages\n\n' "$n"; printf -- '- %s\n' "$@"
+    printf '\n## Permissions\n\n- x\n\n## Stop conditions\n\n- x\n\n## Turn endings\n\n- x\n\n## Stage notes\n\n### intake\n\nx\n'; } > "$TRACKS_V2/$n.md"
+}
+mk_track_def lane 'intake | auto | /track' 'research | auto | /track' 'design | stop' 'plan | auto | /track' \
+  'plan-approved | stop' 'build | auto | /ce-work' 'review | auto | /ce-code-review' 'merge | stop'
+mk_track_def fix 'intake | auto | /track' 'design-plan | auto | /track' 'build | auto | /ce-work' 'review | auto | /ce-code-review' 'merge | stop'
+export WB_TRACKS_DIR="$TRACKS_V2"
+sw_task() { mk_task "proj--$1.md" "$1" "track: $2" "stage: $3"; }
+stage_of() { wb_get_frontmatter "$TASKS_DIR/proj--$1.md" stage; }
+
+sw_task sw-a lane design
+out="$(CLAUDE_CODE_SESSION_ID=sess-x cmd_set sw-a track fix 2>&1)"; rc=$?
+assert_eq "session: lane design -> fix refused (it would leave the design stop)" 1 "$rc"
+assert_eq "  stage stays design" design "$(stage_of sw-a)"
+out="$(as_jet cmd_set sw-a track fix 2>&1)"; rc=$?
+assert_eq "lane design -> fix: exit 0" 0 "$rc"
+assert_eq "  stage: design-plan" design-plan "$(stage_of sw-a)"
+sw_task sw-p lane plan
+out="$(CLAUDE_CODE_SESSION_ID=sess-x cmd_set sw-p track fix 2>&1)"; rc=$?
+assert_eq "session: lane plan -> fix refused (past the design stop, it would skip plan-approved)" 1 "$rc"
+assert "  naming design" "stopping stage 'design'" "$out"
+assert_eq "  stage stays plan" plan "$(stage_of sw-p)"
+sw_task sw-r lane research
+out="$(CLAUDE_CODE_SESSION_ID=sess-x cmd_set sw-r track fix 2>&1)"; rc=$?
+assert_eq "session: lane research -> fix allowed (before the first stop)" 0 "$rc"
+sw_task sw-b fix intake
+out="$(CLAUDE_CODE_SESSION_ID=sess-x cmd_set sw-b track lane 2>&1)"; rc=$?
+assert_eq "session: fix intake -> lane allowed" 0 "$rc"
+assert_eq "fix intake -> lane keeps intake" intake "$(stage_of sw-b)"
+sw_task sw-c lane plan-approved
+(as_jet cmd_set sw-c track fix) >/dev/null 2>&1
+assert_eq "lane plan-approved -> fix: design-plan" design-plan "$(stage_of sw-c)"
+sw_task sw-d fix design-plan
+(cmd_set sw-d track lane) >/dev/null 2>&1
+assert_eq "fix design-plan -> lane: design" design "$(stage_of sw-d)"
+sw_task sw-e lane build
+out="$(cmd_set sw-e track fix 2>&1)"; rc=$?
+assert_eq "lane build -> fix: refused" 1 "$rc"
+assert "  names build" "build" "$out"
+assert "  task unchanged" '^track: lane$' "$(cat "$TASKS_DIR/proj--sw-e.md")"
+assert_eq "  stage unchanged" build "$(stage_of sw-e)"
+sw_task sw-f lane review
+(cmd_set sw-f track fix) >/dev/null 2>&1
+assert_eq "lane review (after build) -> fix: refused" lane "$(wb_get_frontmatter "$TASKS_DIR/proj--sw-f.md" track)"
+sw_task sw-g lane design
+(cmd_set sw-g track lane) >/dev/null 2>&1
+assert_eq "the same track again keeps the stage" design "$(stage_of sw-g)"
+sw_task sw-h lane intake
+(CLAUDE_CODE_SESSION_ID=sess-h cmd_set sw-h track fix) >/dev/null 2>&1
+assert "a track switch logs a stage-log line under the new track" \
+  $'\tfix\tintake\tintake\tsess-h$' "$(cat "$TASKS_DIR/dossiers/proj--sw-h/summary/stages.log" 2>/dev/null)"
+
+mk_task "proj--plan-f.md" plan-f
+out="$(cmd_set plan-f plan docs/plans/x.md 2>&1)"; rc=$?
+assert_eq "plan: settable" 0 "$rc"
+assert "  written" '^plan: docs/plans/x.md$' "$(cat "$TASKS_DIR/proj--plan-f.md")"
 unset WB_TRACKS_DIR
 
 [ "$fail" -eq 0 ] && echo "ALL PASS" || echo "FAILURES"

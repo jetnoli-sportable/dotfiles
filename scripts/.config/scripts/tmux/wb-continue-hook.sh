@@ -250,6 +250,10 @@ wbch_stop() {
       new_state=ready
       event=hook-ready
       reason="Jet was looking at the pane"
+    elif ! wbch_armed_target_ok "$stem"; then
+      new_state=ready
+      event=hook-ready
+      reason="$WBCH_MOVE_REFUSAL"
     else
       new_state=claimed
       event=hook-claim
@@ -890,7 +894,14 @@ wbch_release_one() {
   # parent chain, and the mark and the target must agree.
   local jet=0
   wb_jet_shell && jet=1
-  wbch_release_target "$stem" "$jet"
+  if ! wbch_release_target "$stem" "$jet"; then
+    # Held for Jet: the session's next Stop must not claim it again unchecked.
+    wbc_set release-refused "$stem" ready "$WBCH_MOVE_REFUSAL"
+    _wbc_unlock "$stem"
+    wbch_pane_reason "$WBCH_MOVE_REFUSAL"
+    echo "$stem: refused: $WBCH_MOVE_REFUSAL"
+    return 1
+  fi
   if [ "$jet" = 1 ]; then
     wbc_set release "$stem" claimed "released by Jet" released=1 "${target_kv[@]}"
   else
@@ -937,18 +948,46 @@ wbch_at_stop() {
 # is dropped first, so it never carries over. On a cap-none track the release
 # also opens a run, as his typed arm does, so the chain cap stops applying. A
 # release with a session id or a Claude process among its parents records
-# nothing and opens no run: only Jet moves a task off a stop stage.
+# nothing and opens no run: only Jet moves a task off a stop stage. Returns 1,
+# with the reason in WBCH_MOVE_REFUSAL, when the stage-transition checks refuse
+# the move; the request then stays unreleased. Any release, Jet's or not, first
+# re-checks a target the arm recorded.
 wbch_release_target() {
   local stem="$1" jet="$2" tf
+  WBCH_MOVE_REFUSAL=""
   if [ "$(wbc_get "$stem" stage_by)" = release ]; then target_kv=(stage= stage_by=); fi
+  wbch_armed_target_ok "$stem" || return 1
   [ "$jet" = 1 ] || return 0
   wbch_at_stop "$stem" || return 0
   _wbc_track_target "$WBCH_STOP_TRACK" "$WBCH_STOP_STAGE" "$(wbc_command_full "$stem")" 0 || return 0
   [ -n "$WBC_TRACK_TARGET" ] || return 0
-  target_kv=("track=$WBCH_STOP_TRACK" "stage=$WBC_TRACK_TARGET" stage_by=release)
   tf="$(wbc_get "$stem" task_file)"
+  if ! WBCH_MOVE_REFUSAL="$(wb_stage_move_check "$tf" "$WBCH_STOP_TRACK" "$WBCH_STOP_STAGE" "$WBC_TRACK_TARGET")"; then
+    WBCH_MOVE_REFUSAL="the move to $WBC_TRACK_TARGET is refused: $WBCH_MOVE_REFUSAL"
+    return 1
+  fi
+  target_kv=("track=$WBCH_STOP_TRACK" "stage=$WBC_TRACK_TARGET" stage_by=release)
   _wbc_jet_opens_run "$stem" "" "$WBCH_STOP_TRACK" "$WBCH_STOP_STAGE" \
     "$(_wbc_progress "$tf" "$WBC_TRACK_TARGET" "$(wbc_get "$stem" tip)")" || true
+}
+
+# wbch_armed_target_ok <stem> — CALLER HOLDS continue-<stem>. Re-runs the
+# stage-transition checks on the target an arm recorded, since the arm's check
+# may have failed, or the session may have changed what a check reads since
+# (a friction note, a plan edit), and the pick-up writes the target unchecked.
+# Returns 1 with the reason in WBCH_MOVE_REFUSAL when the checks refuse it.
+wbch_armed_target_ok() {
+  local stem="$1" tf armed_to armed_track from
+  WBCH_MOVE_REFUSAL=""
+  armed_to="$(wbc_get "$stem" stage)"; armed_track="$(wbc_get "$stem" track)"
+  tf="$(wbc_get "$stem" task_file)"
+  [ -n "$armed_to" ] && [ "$(wbc_get "$stem" stage_by)" != release ] && [ -f "$tf" ] || return 0
+  [ "$armed_track" = "$(wb_get_frontmatter "$tf" track)" ] || return 0
+  from="$(wb_get_frontmatter "$tf" stage)"; read -r from <<<"$from"
+  [ "$from" != "$armed_to" ] || return 0
+  WBCH_MOVE_REFUSAL="$(wb_stage_move_check "$tf" "$armed_track" "$from" "$armed_to")" && return 0
+  WBCH_MOVE_REFUSAL="the move to $armed_to is refused: $WBCH_MOVE_REFUSAL"
+  return 1
 }
 
 wbch_pane_task_file() {

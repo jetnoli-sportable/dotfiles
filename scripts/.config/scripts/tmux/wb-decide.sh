@@ -473,7 +473,7 @@ cmd_decide_spec_check() {
   out="$(jq -r --slurpfile prev "$prev" '
     def nm($i): "item " + (if (.id | type) == "string" and .id != "" then .id else "#\($i + 1)" end);
     def sid: (.id | type) == "string" and .id != "";
-    def oids: [(.options // [])[]? | objects | .id];
+    def oids: if .answer == "yesno" then ["yes","no"] else [(.options // [])[]? | objects | .id] end;
     . as $s
     | ($s.layout) as $lay
     | ([($s.verdicts // [])[]? | objects | .id]) as $vids
@@ -496,8 +496,10 @@ cmd_decide_spec_check() {
                else $it | nm($i) as $n
                  | (if sid | not then "\($n): needs an id" else empty end),
                    (if (.title | type) != "string" or .title == "" then "\($n): needs a title" else empty end),
+                   (if has("answer") and ((["one","several","yesno","text"] | index($it.answer)) | not) then "\($n): unknown answer kind \"\(.answer)\"" else empty end),
                    (if $lay == "items" then
-                      (if (.options | type) != "array" or (.options | length) < 2 then "\($n): items layout needs at least two options"
+                      (if .answer == "yesno" or .answer == "text" then empty
+                       elif (.options | type) != "array" or (.options | length) < 2 then "\($n): items layout needs at least two options"
                        else
                          (.options | to_entries[] | select((.value | type) != "object" or (.value.id | type) != "string" or (.value.label | type) != "string") | "\($n): option #\(.key + 1) needs an id and a label"),
                          ([oids[] | select(. != null)] | group_by(.)[] | select(length > 1) | "\($n): option id \(.[0]) is not unique")
@@ -526,6 +528,9 @@ cmd_decide_spec_check() {
                     else empty end)
                end),
            ([$s.items[]? | objects | select(sid) | .id] | group_by(.)[] | select(length > 1) | "item \(.[0]): id is not unique"),
+           (($s.decided // []) | if type == "array" then . else [] end | to_entries[] | .value as $d
+             | select(($d | type) == "object" and ($d.round // null) != null and (($d.decision | type) != "string" or $d.decision == ""))
+             | "decided \(if ($d.id | type) == "string" and $d.id != "" then $d.id else "#\(.key + 1)" end): has a round but no answer (decision)"),
            (if ($prev | length) > 0 and ($prev[0].items | type) == "array" then
               ($prev[0].items | map(select(type == "object" and sid) | {key: .id, value: .}) | from_entries) as $old
               | ($s.items[]? | objects | select(sid) | . as $it | $old[$it.id] as $o | select($o != null)

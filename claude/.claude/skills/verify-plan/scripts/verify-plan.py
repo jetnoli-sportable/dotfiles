@@ -2,22 +2,38 @@
 """verify-plan.py - tools for a task's verification document (verify.json).
 
 Subcommands:
-  check <file>   validate the document; silent and exit 0 when it is sound,
-                 otherwise one line per problem and exit 1.
+  check <file> [--plan <plan.md>]
+                 validate the document; silent and exit 0 when it is sound,
+                 otherwise one line per problem and exit 1. With --plan, also
+                 report when the plan's Verification section differs from what
+                 the document would render.
+  render <file> <plan.md>
+                 validate, then write the Verification section (tests and walkthrough
+                 steps with the requirement ids they cite) between markers in the plan.
   build <file>   validate, then write the pages (shaping.html, map.html) beside the source;
                  each is one self-contained file, identical on every build.
   record-run <file> <state-dir>
                  replace the document's `run` section from the page's exported store
                  (<state-dir>/steps/<stepId>.json); validates, then writes atomically.
+  step-start <file> <step-id>
+                 record a local step as running. Refused for a step that touches the cloud,
+                 and while the task's live page has an unpublished change (`wb summary-check`).
+  step-finish <file> <step-id> --outcome passed|failed [--output-file <f>]
+                 record the step's result and the output it printed.
+  step-handover <file> <step-id>
+                 record a step as handed to Jet, print its command card; never runs anything.
 
 Python 3, standard library only. The contract is in references/spec.md.
 """
 import argparse
+import datetime
 import html
 import importlib.util
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
 
 LANES = ("unit", "integration", "e2e", "walkthrough")
@@ -26,7 +42,8 @@ STAGES = ("shaping", "map", "run", "results")
 ID_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 TEST_STATUSES = ("proposed", "planned", "built")
 DECISION_STATUSES = ("open", "answered")
-OUTCOMES = ("passed", "failed", "skipped", "not-run")
+AGENT_NOTE = "run by the agent"
+OUTCOMES = ("passed", "failed", "skipped", "not-run", "running", "handed-over")
 
 
 def blank(v):
@@ -243,8 +260,86 @@ def load(path):
         sys.exit(f"verify-plan.py: {path} is not valid JSON: {e}")
 
 
+BEGIN_MARK = "<!-- verify-plan:begin -->"
+END_MARK = "<!-- verify-plan:end -->"
+DONE_HEADING = re.compile(r"^## Definition of Done[ \t]*\r?$", re.M)
+
+
+def one_line(text):
+    return " ".join(str(text).split())
+
+
+def render_section(doc):
+    """The marked Verification section for the plan, ending in the end marker (no trailing newline)."""
+    cites = lambda item: " (" + ", ".join(item.get("requirements") or []) + ")" if item.get("requirements") else ""
+    out = [BEGIN_MARK, "## Verification", "",
+           "Generated from verify.json by `verify-plan.py render`. Change verify.json and render again; "
+           "do not edit this section by hand.", "", "### Tests", ""]
+    tests = doc.get("tests") or []
+    out += [f"- **{t['id']}** [{t['lane']}, {t['status']}] {one_line(t['name'])}{cites(t)}" for t in tests] or ["- None."]
+    out += ["", "### Walkthrough", ""]
+    steps = (doc.get("walkthrough") or {}).get("steps") or []
+    for n, st in enumerate(steps, 1):
+        what = one_line(st.get("command") or st.get("instruction"))
+        out.append(f"{n}. **{st['id']}** {one_line(st['title'])}: {what}{cites(st)}")
+    if not steps:
+        out.append("None.")
+    gaps = [r for r in doc.get("requirements") or [] if not blank(r.get("accepted_gap"))]
+    if gaps:
+        out += ["", "### Accepted gaps", ""]
+        out += [f"- **{r['id']}** {one_line(r['accepted_gap'])}" for r in gaps]
+    out.append(END_MARK)
+    return "\n".join(out)
+
+
+def read_plan(path):
+    try:
+        with open(path, encoding="utf-8", newline="") as fh:
+            return fh.read()
+    except OSError as e:
+        sys.exit(f"verify-plan.py: cannot read {path}: {e.strerror}")
+
+
+def current_section(text):
+    """(start, end) offsets of the marked block in the plan, or None."""
+    a = text.find(BEGIN_MARK)
+    b = text.find(END_MARK, a + 1) if a >= 0 else -1
+    return (a, b + len(END_MARK)) if b >= 0 else None
+
+
+def cmd_render(args):
+    doc = load(args.file)
+    errs = check_document(doc)
+    if errs:
+        return fail(errs, "verify-plan.py: not rendering an invalid document")
+    text = read_plan(args.plan)
+    block = render_section(doc)
+    span = current_section(text)
+    if span:
+        new = text[:span[0]] + block + text[span[1]:]
+    else:
+        m = DONE_HEADING.search(text)
+        if m:
+            new = text[:m.start()] + block + "\n\n" + text[m.start():]
+        else:
+            new = text + ("" if text.endswith("\n") or not text else "\n") + ("\n" if text else "") + block + "\n"
+    if new != text:
+        with open(args.plan, "w", encoding="utf-8", newline="") as fh:
+            fh.write(new)
+    return 0
+
+
 def cmd_check(args):
-    errs = check_document(load(args.file))
+    doc = load(args.file)
+    errs = check_document(doc)
+    if args.plan and not errs:
+        text = read_plan(args.plan)
+        span = current_section(text)
+        if not span:
+            errs.append(f"{args.plan}: no verification section; run 'verify-plan.py render'")
+        elif text[span[0]:span[1]] != render_section(doc):
+            errs.append(f"{args.plan}: the verification section differs from {args.file}; "
+                        f"run 'verify-plan.py render' (and change verify.json, not the section, to edit it)")
     for line in errs:
         print(line)
     return 1 if errs else 0
@@ -349,6 +444,27 @@ def submit_warnings(state_dir, revision, known, recorded):
     return out
 
 
+def write_document(path, doc):
+    """Write the document as JSON (2-space indent, trailing newline) via a temp file and rename.
+    False, with the reason on stderr, when it cannot be written; the source is then unchanged."""
+    text = json.dumps(doc, indent=2, ensure_ascii=False) + "\n"
+    target = os.path.abspath(path)
+    tmp = target + ".tmp"
+    try:
+        with open(tmp, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        os.replace(tmp, target)
+    except OSError as e:
+        fail([], f"verify-plan.py: cannot write {target}: {e.strerror}; the source is unchanged")
+        return False
+    finally:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+    return True
+
+
 def cmd_record_run(args):
     doc = load(args.file)
     # The run section is about to be replaced, so a stale one must not block recording.
@@ -396,30 +512,138 @@ def cmd_record_run(args):
     errs = check_document(new)
     if errs:
         return fail(errs, "verify-plan.py: the recorded run is invalid; the source is unchanged")
-    text = json.dumps(new, indent=2, ensure_ascii=False) + "\n"
-    target = os.path.abspath(args.file)
-    tmp = target + ".tmp"
-    try:
-        with open(tmp, "w", encoding="utf-8") as fh:
-            fh.write(text)
-        os.replace(tmp, target)
-    except OSError as e:
-        return fail([], f"verify-plan.py: cannot write {target}: {e.strerror}; the source is unchanged")
-    finally:
-        try:
-            os.remove(tmp)
-        except OSError:
-            pass
+    if not write_document(args.file, new):
+        return 1
     print(f"recorded {len(recorded)} step(s); ignored {ignored} document(s) from another walkthrough revision")
+    return 0
+
+
+def step_context(path, sid):
+    """(doc, step) for a recorder command, or (None, error line) when the document or step is unusable."""
+    doc = load(path)
+    errs = check_document(doc)
+    if errs:
+        return None, "\n".join(errs + ["verify-plan.py: not recording into an invalid document"])
+    step = next((x for x in (doc.get("walkthrough") or {}).get("steps", []) if x.get("id") == sid), None)
+    if step is None:
+        return None, f"verify-plan.py: no walkthrough step {sid}"
+    return doc, step
+
+
+def is_local(step):
+    return step.get("access") == ["local"]
+
+
+def wb_command():
+    """`wb` on PATH, else wb.sh in the repo this skill is stowed from."""
+    found = shutil.which("wb")
+    if found:
+        return [found]
+    sh = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "..", "..", "..",
+                      "scripts", ".config", "scripts", "tmux", "wb.sh")
+    return ["bash", sh] if os.path.isfile(sh) else None
+
+
+def page_gate(path):
+    """The reason the task's live page has an unpublished change, or None.
+    A verify.json outside <tasks>/dossiers/<stem>/verify/ has no task, so no gate."""
+    verify_dir = os.path.dirname(os.path.abspath(path))
+    stem_dir = os.path.dirname(verify_dir)
+    task = os.path.join(os.path.dirname(os.path.dirname(stem_dir)), os.path.basename(stem_dir) + ".md")
+    if os.path.basename(verify_dir) != "verify" or os.path.basename(os.path.dirname(stem_dir)) != "dossiers" \
+            or not os.path.isfile(task):
+        return None
+    wb = wb_command()
+    if wb is None:
+        return "wb was not found, so the live page could not be checked"
+    done = subprocess.run(wb + ["summary-check", task], capture_output=True, text=True)
+    return None if done.returncode == 0 else (done.stderr.strip() or done.stdout.strip() or "the live page check failed")
+
+
+def record_step(path, doc, sid, entry):
+    """Put one step's result into `run` (a run recorded against another revision starts over) and write."""
+    rev = (doc.get("walkthrough") or {}).get("revision")
+    run = doc.get("run")
+    if not isinstance(run, dict) or run.get("revision") != rev or not isinstance(run.get("steps"), dict):
+        run = {"revision": rev, "steps": {}}
+    steps = dict(run["steps"])
+    steps[sid] = {"outcome": "not-run", "skip_reason": "", "output": "", "note": "", **entry,
+                  "time": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
+    known = [x.get("id") for x in (doc.get("walkthrough") or {}).get("steps", [])]
+    new = dict(doc)
+    new["run"] = {"revision": rev, "steps": {k: steps[k] for k in known if k in steps}}
+    errs = check_document(new)
+    if errs:
+        return fail(errs, "verify-plan.py: the recorded run is invalid; the source is unchanged")
+    return 0 if write_document(path, new) else 1
+
+
+def cmd_step_start(args):
+    doc, step = step_context(args.file, args.step)
+    if doc is None:
+        return fail([], step)
+    if not is_local(step):
+        return fail([], f"verify-plan.py: step {args.step} touches the cloud ({', '.join(step['access'])}); "
+                        f"it is never run here. Use: verify-plan.py step-handover <file> {args.step}")
+    reason = page_gate(args.file)
+    if reason:
+        return fail([], f"verify-plan.py: not starting step {args.step}: {reason}")
+    rc = record_step(args.file, doc, args.step, {"outcome": "running", "note": AGENT_NOTE, "by": "agent"})
+    if rc == 0:
+        print(f"step {args.step} running; republish the execution summary now so Jet sees it")
+    return rc
+
+
+def cmd_step_finish(args):
+    doc, step = step_context(args.file, args.step)
+    if doc is None:
+        return fail([], step)
+    output = ""
+    if args.output_file:
+        try:
+            with open(args.output_file, encoding="utf-8", errors="replace") as fh:
+                output = fh.read()
+        except OSError as e:
+            return fail([], f"verify-plan.py: cannot read {args.output_file}: {e.strerror}")
+    rc = record_step(args.file, doc, args.step,
+                     {"outcome": args.outcome, "output": output, "note": AGENT_NOTE, "by": "agent"})
+    if rc == 0:
+        print(f"step {args.step} {args.outcome}; republish the execution summary before starting the next step")
+    return rc
+
+
+def cmd_step_handover(args):
+    doc, step = step_context(args.file, args.step)
+    if doc is None:
+        return fail([], step)
+    rc = record_step(args.file, doc, args.step,
+                     {"outcome": "handed-over", "note": "handed to Jet: needs " + ", ".join(step["access"]),
+                      "by": "jet"})
+    if rc:
+        return rc
+    access = step["access"]
+    effect = "mutating" if any(a in ("cloud-write", "prod") for a in access) else \
+        "read-only" if access == ["cloud-read"] else "needs Jet's permission"
+    card = [("Step", f"{step['id']} {step.get('title', '')}".strip()), ("Command", step.get("command") or step.get("instruction")),
+            ("What it does", step.get("why")), ("Kind", f"{effect} ({', '.join(access)})"),
+            ("Where", step.get("where")), ("Risk", step.get("risk")), ("Paste back", step.get("expected"))]
+    for label, value in card:
+        if not blank(value):
+            print(f"{label}: {one_line(value)}")
     return 0
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="verify-plan.py", description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
-    p = sub.add_parser("check", help="validate a verify.json")
+    p = sub.add_parser("check", help="validate a verify.json (and, with --plan, the plan's section)")
     p.add_argument("file")
+    p.add_argument("--plan", help="a plan file whose Verification section must match the document")
     p.set_defaults(func=cmd_check)
+    p = sub.add_parser("render", help="write the Verification section into a plan, between markers")
+    p.add_argument("file")
+    p.add_argument("plan")
+    p.set_defaults(func=cmd_render)
     p = sub.add_parser("build", help="validate a verify.json, then write its pages beside it")
     p.add_argument("file")
     p.set_defaults(func=cmd_build)
@@ -427,6 +651,20 @@ def main(argv=None):
     p.add_argument("file")
     p.add_argument("state_dir")
     p.set_defaults(func=cmd_record_run)
+    p = sub.add_parser("step-start", help="record a local step as running (refused while the live page is stale)")
+    p.add_argument("file")
+    p.add_argument("step")
+    p.set_defaults(func=cmd_step_start)
+    p = sub.add_parser("step-finish", help="record a step's result and output")
+    p.add_argument("file")
+    p.add_argument("step")
+    p.add_argument("--outcome", required=True, choices=("passed", "failed"))
+    p.add_argument("--output-file")
+    p.set_defaults(func=cmd_step_finish)
+    p = sub.add_parser("step-handover", help="record a step as handed to Jet and print its command card")
+    p.add_argument("file")
+    p.add_argument("step")
+    p.set_defaults(func=cmd_step_handover)
     args = ap.parse_args(argv)
     return args.func(args)
 

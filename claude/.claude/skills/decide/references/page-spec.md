@@ -20,9 +20,9 @@ linked from the item.
 | `task` | no | The task stem, shown above the title. |
 | `name` | no | The two-to-four-word artifact name. The skill copies it into the page's `<title>` (see Title). |
 | `links` | no | `[{ "label", "href" }]` evidence-page chips under the intro, such as a compare page. |
-| `prior` | no | The previous-round callout: `{ "round"?, "note"?, "reply"? }`, Jet's earlier note and the answer to it. |
+| `prior` | no | The page-wide previous-round callout: `{ "round"?, "note"?, "reply"? }`, Jet's earlier note and the answer to it. A re-asked item carries its own `prior` instead (see An item). |
 | `sections` | no | Collapsible panels above the questions, such as a glossary or directions: `[{ "title", "text", "open"? }]`. Closed unless `open` is true. `text` follows the text rules below. |
-| `decided` | no | Already-decided items, shown read-only in a closed panel: `[{ "id"?, "title", "decision", "date"?, "note"? }]`. They are not answered and not counted. |
+| `decided` | no | Already-decided items: `[{ "id"?, "title", "decision", "round"?, "date"?, "note"? }]`. `decision` is the recorded answer. They are not answered and not counted. See Rounds. |
 | `global_note` | no | The whole-batch note box shows by default. `false` hides it; `{ "label"?, "placeholder"? }` renames it. |
 
 Text fields (`intro`, `context`, section `text`, text blocks): blank lines split
@@ -45,6 +45,8 @@ mark code. Everything is set as text, never as HTML.
 | `fields` | no | `[{ "key", "label", "value", "placeholder"?, "wide"? }]`: editable text inputs, such as a task's slug, goal, size and depends_on. |
 | `links` | no | `[{ "label", "href" }]` chips inside the fold. |
 | `kind` | no | `"triage"` marks a code-review finding (see Triage items). |
+| `answer` | no, `items` layout | The answer kind: `"one"` (pick one option, the default), `"several"` (tick any number of options), `"yesno"` (Yes or No; the page supplies the two options, so give none, and a `default` is `yes` or `no`), `"text"` (a free-text box on the card; no options). Any other value is rejected. |
+| `prior` | no | This item's previous-round callout, `{ "round"?, "note"?, "reply"? }`, shown on its card. Use it when the item is re-asked. |
 
 Jet asks for options, their pros and cons, and a recommendation on every item.
 A row with only a title gets "need more info" back.
@@ -56,6 +58,16 @@ verdict or option buttons. The buttons stay on the collapsed card, so a row is
 answered without opening it. Context, blocks, fields, links and the note sit in
 one `<details>` fold. Colour appears only on a chosen verdict (its `tone`), with
 a check mark and the word "chosen", and on amber "suggested" hints.
+
+### Rounds
+
+One page carries every round of a batch and reads as one continuing page. For
+round N+1, move each settled item into `decided` with `round: N` and its
+recorded answer in `decision`, keep its id, and add the new questions to
+`items`. The page shows each round's entries in an open, read-only panel
+("Round 1, settled"), oldest first, above the open questions, then the heading
+"Round N+1: open questions". A `decided` entry with no `round` goes in the
+closed "Already decided" panel, as before.
 
 ### Triage items
 
@@ -82,7 +94,7 @@ use the same rules.
 
 | Status | When | Value applied |
 |---|---|---|
-| `chosen` | Jet picked an option or verdict. | His choice. |
+| `chosen` | Jet picked an option or verdict, ticked at least one option on a `several` item, or wrote in a `text` item's box. | His choice: a list of option ids for `several`, the text for `text`. |
 | `noted` | Jet wrote a note (not blank) and picked nothing. The note is his answer, whichever layout and whatever the accept box says. | Nothing from the page: the session reads the note. No default or suggestion is applied to the row. |
 | `suggestion` | `verdicts` layout, "accept the remaining suggestions" ticked, row has a `suggested`, no choice and no note. | The suggestion. |
 | `default` | `items` layout, at least one other item is `chosen`, and this item has a valid `default` and no choice or note. | The default, recorded as "default taken". |
@@ -116,7 +128,7 @@ All writes use the `db` capability. The session reads them with `ArtifactData`.
 { "choice": "fix", "note": "", "fields": { "slug": "fixture-audit" }, "fields_changed": false, "rev": "2", "updatedAt": "2026-11-14T10:00:00.000Z" }
 ```
 
-`choice` is `""` when none is picked. `fields` is present (possibly `{}`), `fields_changed` is true when any value differs from the spec's. A note can exist without a choice.
+`choice` is `""` when none is picked. A `several` item adds `"choices": ["build", "review"]` and leaves `choice` empty. A `text` item's answer is its `note`. `fields` is present (possibly `{}`), `fields_changed` is true when any value differs from the spec's. A note can exist without a choice.
 
 `meta/submitted`:
 
@@ -144,15 +156,16 @@ An edit that affects answers (an item's question or options) gets new item ids o
 
 1. Required: `title`, `layout` (`items` or `verdicts`), `items` (a list).
 2. Every item has `id` and `title`; item ids are unique.
-3. `items` layout: every item has at least two `options`, each with an `id` and `label`, option ids unique within the item.
+3. `items` layout: every item other than `yesno` and `text` has at least two `options`, each with an `id` and `label`, option ids unique within the item. An `answer` is one of `one`, `several`, `yesno`, `text`.
 4. `verdicts` layout: `verdicts` has at least two entries, each with `id` and `label`, ids unique. A `tone`, when present, is one of `neutral`, `good`, `bad`, `info`, `warn`.
 5. A `suggested` must be one of the verdict ids.
 6. A `verdicts` item that has a `suggested` but no non-empty `reason` is rejected.
-7. An item `default` must be one of that item's option ids.
+7. An item `default` must be one of that item's option ids (`yes` or `no` on a `yesno` item).
 8. Block `type` must be one of `text`, `code`, `table`, `svg`, `mermaid`, `links`; any other is rejected.
 9. An `svg` block containing a `<script` tag, an `on*=` attribute, `foreignObject` (any case) or a `javascript:` URL is rejected.
 10. A `kind: "triage"` item must be in the `items` layout, have exactly one `recommended` option whose id is not `defer` or `skip`, at least one other option besides `defer` and `skip`, and `defer` then `skip` as its last two options.
-11. With `--previous <spec>`: an item id present in both is rejected when its `title` or its option ids (the set, per layout: `options[].id`) changed. Context-only changes pass. Items new in this spec and items dropped from it pass.
+11. A `decided` entry with a `round` needs a non-empty `decision` (the recorded answer).
+12. With `--previous <spec>`: an item id present in both is rejected when its `title` or its option ids (the set, per layout: `options[].id`) changed. Context-only changes pass. Items new in this spec and items dropped from it pass.
 
 ## Example
 

@@ -1,8 +1,9 @@
 # Track records
 
 The execution summary generator
-(`claude/.claude/skills/track/scripts/execution-summary.py`) parses these
-records exactly. Write each one as it happens, never in a batch at the end. Use
+(`claude/.claude/skills/track/scripts/execution-summary.py`) and the ID-chain
+check (`claude/.claude/skills/track/scripts/id-chain.py`) parse these records
+exactly. Write each one as it happens, never in a batch at the end. Use
 the verbs shown, and never edit the task file by hand.
 
 ## `## Built`
@@ -10,28 +11,75 @@ the verbs shown, and never edit the task file by hand.
 One line per unit.
 
 ```bash
-wb append "$task_file" Built "- U3 | 1a2b3c4 | Track-aware restart classing"
+wb append "$task_file" Built "- U3 | 1a2b3c4 | Track-aware restart classing | R4, R7"
 ```
 
-Format: `- <unit id> | <short commit sha> | <unit title>`. Fields are split on
-the first two ` | `, and the title is the rest of the line.
+Format: `- <unit id> | <short commit sha> | <unit title> | <R-IDs>`. The last
+field lists the plan requirements the unit implements, comma-separated
+(`R4, R7`). The ID-chain check reads only that last field, and only when the
+line has four fields or more, so an R-ID inside the title is not a citation. A
+v1 line, `- <unit id> | <short commit sha> | <unit title>`, cites nothing, and
+the check refuses it by naming the unit. The execution summary reads the same
+last field, shows it in its own column, and reads a v1 line as citing nothing.
 
 ## `## Findings`
 
 One line per finding.
 
 ```bash
-wb append "$task_file" Findings "- fixed | 5d6e7f8 | Arm path ignores a missing definition"
-wb append "$task_file" Findings "- parked | dotfiles--wb-brake-window | Brake counts a typed arm twice"
+wb append "$task_file" Findings "- fixed | 5d6e7f8 | Arm path ignores a missing definition | U2"
+wb append "$task_file" Findings "- parked | dotfiles--wb-brake-window | Brake counts a typed arm twice | R9"
 ```
 
-Format: `- <outcome> | <ref> | <finding>`. `<outcome>` is one of these:
+Format: `- <outcome> | <ref> | <finding> | <cites>`. `<cites>` is the unit
+id the finding is about (`U1`) or the R-IDs it bears on (`R2, R5`). A line
+without it (the v1 format) cites nothing; the check does not refuse it. The
+ID-chain data lists a finding under each requirement it cites, directly or
+through its unit. `<outcome>` is one of these:
 
-- `fixed`: fixed in the fix-findings stage. `<ref>` is the short commit sha.
+- `fixed`: one of the review's own fixes (Lane's `fix` stage, Fix's
+  `review`). `<ref>` is the short commit sha.
 - `fixed-now`: passed the fix-now test and was fixed. `<ref>` is the short
   commit sha.
-- `parked`: failed the fix-now test. `<ref>` is the stem of the task it was
+- `parked`: failed the fix-now test (Fix's `review`; Lane files these as
+  `follow-up`). `<ref>` is the stem of the task it was
   parked to (`<repo>--<slug>`, the task file name without `.md`).
+
+At `fix`, each finding left after the review's own fixes takes one of the R28
+outcomes. `fixed` (above) is the first; the other three are:
+
+- `hardened`: made into a lint rule, test or hook, because it bit in use or
+  weakens a stop. `<ref>` is the short commit sha.
+- `follow-up`: worth fixing but fails the fix-now test, so filed as its own
+  task. `<ref>` is that task's stem, as for `parked`.
+- `known-gap`: judged not worth fixing. `<ref>` is `-`; the finding text says
+  why.
+
+The summary page groups findings under their outcome, in the order fixed,
+fixed now, hardened, follow-ups filed, parked, known gaps.
+
+### R10 items
+
+A finding the run settled itself under R10 and flags for Jet at
+`jet-review` takes one of two outcomes and one extra field, the alternative it
+rejected, just before `<cites>`:
+
+```bash
+wb append "$task_file" Findings "- flagged-fix | 8091a2b | Friction notes sort by file name, not time | prefer the note's time: field and sort on it | U4"
+wb append "$task_file" Findings "- flagged-choice | 91a2b3c | Waiting-on reads the restart row, not the log | read wb/continue.log for the last state | R2"
+```
+
+Format: `- <flagged-fix|flagged-choice> | <short commit sha> | <what was done> | <rejected alternative> | <cites>`.
+
+- `flagged-fix`: a fix with a clear direction and high confidence, applied.
+- `flagged-choice`: a decision, settled by taking an easily reversible option
+  after an evaluation (`ce-pov`, a bake-off or similar). Name the evaluation
+  in the rejected-alternative field when it helps Jet judge it.
+
+Both need all five fields, `<cites>` included; a shorter line is listed under
+"Could not read". The ID-chain check reads `<ref>` and `<cites>` as for any
+finding. The summary page shows each R10 item in its own block under
+"Flagged for your review", with the alternative it rejected.
 
 ## `## Merge order`
 
@@ -205,3 +253,235 @@ the line "run is for revision 1; walkthrough is now at revision 2", and each
 step the old run recorded shows a "stale" chip whose tooltip keeps the old
 outcome ("passed in revision 1"). A step it never reached still reads "not
 run". A missing or non-integer revision on either side counts as not stale.
+
+Under each step the page shows the step's `command` (or `instruction`), what
+it checks (`why`), the `expected` result and, once run, the run step's
+`output`. A run step whose `outcome` is `running` shows a "running" chip with
+its output so far. Each field is optional.
+
+## `design-record.md`
+
+The design record lives in the task's dossier, at `$dossier/design-record.md`,
+and is updated in place. It has these sections:
+
+```markdown
+# <task title> - design record
+
+## Decisions
+
+- DD1. Labels are printed from one queue, oldest first, so a reprint never jumps ahead.
+- DD2. The label size is read from the printer, not configured. (asked)
+
+## Invariants
+
+- DI1. A label is never printed twice for one book.
+
+## Assumptions
+
+- DA1. Every shelf printer reports its label size.
+
+## Vocabulary
+
+- **Queue**: labels waiting for the printer, oldest first.
+
+## Research
+
+- <a finding from `research`, with its source>
+```
+
+Each decision is `DD<n>`, each invariant `DI<n>` and each assumption `DA<n>`.
+An ID is defined by a line that starts `- <ID>. `, in any section. An item
+that came from Jet's answer to a grilling question ends with `(asked)`; an
+unmarked item was settled from the docs without asking him, and the
+`plan-approved` page marks it for him to check. IDs are
+stable: never renumber one, and when an item is dropped, leave its number
+unused. Plain `D<n>` is a decision inside `verify.json`, never a design ID.
+`fixtures/chain-task/` holds a worked example.
+
+## `summary/stages.log`
+
+Every stage move appends one tab-separated line to `$dossier/summary/stages.log`
+(wb writes it; never by hand):
+
+```
+<ISO time>\t<track>\t<from stage>\t<to stage>\t<session id>
+```
+
+The time looks like `2026-12-12T15:10:02+0200`. `<from stage>` is blank for
+the first line, and `<session id>` is blank when Jet's shell made the move.
+The last line's `<to stage>` is the current stage; without the log the page
+falls back to the task file's `stage:` field. The summary's stage timeline
+lists the lines in log order and shows each time as `YYYY-MM-DD HH:MM`. A line
+that does not have this shape is listed under "Could not read".
+
+Who writes the lines:
+
+- `wb set <task> stage <s>` writes a line with the setting session's id.
+- A wb continue restart writes its line at the pick-up, with the fresh
+  session's id, never the arming session's. A restart that stays on the same
+  stage (a `build` carrying on in a new session) still writes one, so each
+  session that worked in a stage is on record.
+- `wb set <task> track <t>` writes a line under the new track when the task had
+  a stage, from the old stage to the one the switch kept or mapped.
+
+The summary's timeline, the retro numbers and the fresh-context review check
+all read this file.
+
+## `summary/page.json`
+
+`wb summary-published <task> <link> <slug>` writes this file after each publish
+of the execution summary; never write it by hand.
+
+```json
+{
+  "link": "https://claude.ai/artifact/…",
+  "slug": "…",
+  "sha256": "<hash of the page as rebuilt at the publish>",
+  "recorded": "2026-12-12T15:10:02+0200"
+}
+```
+
+On Lane, a stage move rebuilds the page and is refused while its hash differs
+from `sha256`, or while the file is missing (the live-page gate). The hash
+leaves out the page's `<!-- wb:volatile -->` span. A successful move prints
+that the page must be republished, so publish and record it right after every
+move. The picker shows `link` on the task's track line.
+
+## The track proposal in the brief
+
+At `intake` the brief (`$dossier/brief.md`) proposes the track in one line:
+
+```
+**Track:** fix — two files, no design questions
+```
+
+The picker shows the reason beside the stage while the task is at `intake`.
+
+## Friction notes: `friction/`
+
+`wb friction` writes one file per note under `$dossier/friction/`, the same
+pattern as `decisions/`: the file name is `<YYYY-MM-DD>-<HHMM>-<slug>.md`, and
+the file is front matter, a `# ` title line, and an optional body.
+
+```markdown
+---
+time: 2026-12-02T17:00:00+0200
+stage: build
+kind: misled
+---
+# The build note names an old flag
+
+The note says `--strict`; the script only takes `--check`.
+```
+
+`time` is the ISO time the note was written, `stage` the stage it was
+written in, and `kind` one of `unneeded` (a step that wasn't needed), `misled`
+(a note or doc pointed the wrong way), `spun` (effort went round in circles)
+or `slowed` (Jet's part slowed the run). The title is the note in one line; the body adds detail and is
+Markdown. The summary page lists notes by file name with their stage, time,
+title and body. A note without `stage:` or a `# ` title is listed under
+"Could not read". `retro.py` groups the notes by stage with their kind. A
+friction note never becomes a question to Jet mid-run.
+
+## What the summary is waiting on
+
+The page's "Waiting on" reads two wb state files, read-only, from
+`${XDG_STATE_HOME:-~/.local/state}/wb/`:
+
+- `needs-you/<task stem>`: one line per open `/decide` surface
+  (`page <url> <rev>` or `buffer <file> …`); each shows as Jet's to answer.
+- `continue/<task stem>/row`: `state<TAB>reason<TAB>done-line<TAB>command`.
+  `ready`, `failed` and `refused` show as Jet's; `armed`, `claimed` and
+  `restarting` show as a restart under way. Other states show nothing.
+
+With neither, the page says the run is with the agent. These files sit outside
+the dossier and change on every save, arm and release, so the page wraps this
+section between `<!-- wb:volatile -->` and `<!-- /wb:volatile -->`, and the
+live-page gate (`summary/page.json`) leaves that span out of the hash it
+compares.
+
+## The plan: IDs and `### Plan changes`
+
+The task file's `plan:` frontmatter field names the plan's path, relative to
+the repo (`plan: docs/plans/2026-12-01-0900-feat-shelf-labels-plan.md`).
+
+Under the plan's `### Requirements`, each requirement is a line
+`- R<n>. <text>`, and indented lines below it continue it. A requirement cites
+the design IDs it serves anywhere in its text, by convention at the end:
+`- R2. Labels print in request order. (DD1, DI1)`. Tests and walkthrough steps
+in `verify.json` cite requirements through their `requirements` list. A
+requirement no test or step can prove carries an `accepted_gap` reason on its
+entry in `verify.json`'s `requirements`. An open `verify.json` decision that
+names a requirement does not count as its test.
+
+Every edit to the plan after `plan-approved` adds one line under the plan's
+`### Plan changes` heading:
+
+```markdown
+### Plan changes
+
+- 2026-12-02 10:00 | Reworded R2 to match the printer screen | R2
+```
+
+Format: `- <YYYY-MM-DD HH:MM> | <what changed and why> | <IDs it touches>`.
+Lines are only added, never edited. The check counts the lines that start
+with `- `. The summary page lists them under "Plan changes after approval"; a
+`- ` line that is not this shape is listed under "Could not read".
+
+## The ID-chain check
+
+`scripts/id-chain.py <task-file>` reads the records above and prints the
+chain as JSON, one row per requirement:
+
+```json
+{
+  "task": "chain-task",
+  "plan": "<plan path>",
+  "design_record": "<dossier>/design-record.md",
+  "requirements": [
+    {"id": "R3", "design": ["DD2"], "tests": [], "steps": [], "units": [],
+     "findings": [], "gap": true, "gap_reason": "No printer in the test lab reports a size; ..."}
+  ],
+  "units": [{"id": "U1", "requirements": ["R1", "R2"]}],
+  "broken": [],
+  "warnings": []
+}
+```
+
+`gap` is true when only an `accepted_gap` covers the requirement.
+
+The summary page runs the check in its own process and draws one row per
+requirement. Planned: the design IDs it cites. Built: the units whose `## Built`
+line cites it, or "not built". Tested: the tests and walkthrough steps in
+`verify.json` that cite it, "accepted gap" with the reason as a tooltip, or
+"no test". Reviewed: how many `## Findings` lines cite it, directly or through
+a unit built for it, with their refs as a tooltip, or "no finding". Reviewed
+counts findings, so a requirement the review found nothing on reads
+"no finding". Broken links and warnings follow the table. With no `plan:`
+field yet, or a plan the check can't read, the section reads
+"Nothing recorded" with the reason. With
+`--check` it prints one line per broken link instead and exits 1 when there is
+any. The broken links are: a requirement that cites no design ID, or one the
+design record lacks; a requirement no test or step cites and with no accepted
+gap; a built unit that cites no requirement of the plan; and a plan with no
+R-IDs ("plan carries no IDs"). Exit 2 means the task file or plan can't be
+read, or the task has no `plan:` field.
+
+The plan path resolves against `--repo <dir>` when given, else
+`$CODE_DIR/<repo>/<worktree>` when that folder exists, else
+`$CODE_DIR/<repo>` (`CODE_DIR` defaults to `~/code`).
+
+On Lane, wb runs `--check` on every stage move out of `plan` or a later
+stage, and refuses the move while it exits non-zero, naming the broken links
+(or, for exit 2, what could not be read). A move on another track is never
+checked.
+
+`id-chain.py --stamp <task-file>` runs by itself when Lane's move off
+`plan-approved` is written (Jet's `wb set`, or the pick-up of his release or
+typed `/wb-continue`); run it by hand only to re-stamp. It writes
+`$dossier/plan-approved.json` with the plan's sha256 and its count of
+`### Plan changes` lines. From then on, when the plan's hash differs and the
+count has not grown, every run prints
+`warning: plan changed after plan-approved with no new line under ### Plan changes`
+to stderr. The warning never changes the exit code. Without the file, no
+warning is printed.

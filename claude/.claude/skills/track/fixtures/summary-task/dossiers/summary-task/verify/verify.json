@@ -2,14 +2,50 @@
   "walkthrough": {
     "revision": 1,
     "steps": [
-      {"id": "S1", "title": "Run the track reader tests", "access": ["local"]},
-      {"id": "S2", "title": "Open the page and read it", "access": ["local"]}
+      {
+        "id": "S1",
+        "title": "Run the track reader tests",
+        "access": [
+          "local"
+        ],
+        "command": "bash scripts/track.test.sh",
+        "why": "The reader parses every track file",
+        "expected": "all passed, exit 0",
+        "requirements": [
+          "R1"
+        ]
+      },
+      {
+        "id": "S2",
+        "title": "Open the page and read it",
+        "access": [
+          "local"
+        ],
+        "instruction": "Open execution-summary.html in a browser",
+        "why": "The page reads well end to end",
+        "expected": "every section renders",
+        "requirements": [
+          "R2"
+        ]
+      }
     ]
   },
   "run": {
     "revision": 1,
     "steps": {
-      "S1": {"outcome": "passed", "skip_reason": "", "output": "ok", "note": "run by the agent", "time": "2026-12-03T10:00:00Z"}
+      "S1": {
+        "outcome": "passed",
+        "skip_reason": "",
+        "output": "PASS: lane parses\nPASS: fix parses\nall passed",
+        "note": "run by the agent",
+        "time": "2026-12-03T10:00:00Z"
+      }
     }
-  }
+  },
+  "requirements": [
+    {
+      "id": "R3",
+      "accepted_gap": "No slow dossier to time against; checked by eye."
+    }
+  ]
 }

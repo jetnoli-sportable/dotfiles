@@ -282,6 +282,11 @@ no_transcript
 rm -f "$BORN"
 assert_eq "not restart-born: depth 0, review -> armed" "armed 0" "$(lane proj--l1 '/ce-code-review') $(wbc_get proj--l1 chain_depth)"
 
+V1_TRACKS="$FIX/v1-tracks"
+mkdir -p "$V1_TRACKS"
+cp "$SELF_DIR/tests/fixtures/tracks/stack.md" "$SELF_DIR/../../../../claude/.claude/skills/track/tracks/fix.md" "$V1_TRACKS/"
+export WB_TRACKS_DIR="$V1_TRACKS"
+
 mk_tracked() { # <stem> <track> <stage>
   mk_task "$1"
   wb_set_frontmatter "$(tf "$1")" track "$2"
@@ -297,84 +302,103 @@ arm_pick() {
   pickup_as "$SID_NEW" "$(id_of "$s")" >/dev/null
   printf '%s %s %s\n' "$st" "$tg" "$(stage_of "$s")"
 }
-mk_tracked proj--k1 lane haircut
-assert_eq "lane at haircut, session /ce-code-review apply:local: ready" ready "$(lane proj--k1 '/ce-code-review apply:local')"
+mk_tracked proj--k1 stack haircut
+assert_eq "stack at haircut, session /ce-code-review apply:local: ready" ready "$(lane proj--k1 '/ce-code-review apply:local')"
 assert_eq "  with the existing read-only review reason" "the review command has arguments that are not read-only review options" "$(wbc_get proj--k1 reason)"
 assert_eq "  and no target stage" "" "$(wbc_get proj--k1 stage)"
 assert_eq "  and the stage stays haircut" haircut "$(stage_of proj--k1)"
-assert_eq "lane at haircut, session /ce-code-review: armed for the next stage, review" "armed review" \
+assert_eq "stack at haircut, session /ce-code-review: armed for the next stage, review" "armed review" \
   "$(lane proj--k1 '/ce-code-review') $(wbc_get proj--k1 stage)"
-assert_eq "  the request records the track" lane "$(wbc_get proj--k1 track)"
-assert_eq "  wb continue status shows track and stage" "track=lane stage=review" \
+assert_eq "  the request records the track" stack "$(wbc_get proj--k1 track)"
+assert_eq "  wb continue status shows track and stage" "track=stack stage=review" \
   "$(wbc_status "$(tf proj--k1)" | grep -E '^(track|stage)=' | paste -sd' ')"
 assert_eq "  the stage is still haircut before the pick-up" haircut "$(stage_of proj--k1)"
-mk_tracked proj--k2 lane build
-assert_eq "lane at build, session /haircut: ready" ready "$(lane proj--k2 '/haircut')"
+mk_tracked proj--k2 stack build
+assert_eq "stack at build, session /haircut: ready" ready "$(lane proj--k2 '/haircut')"
 assert "  the reason names the next stage, draft-prs" 'draft-prs' "$(wbc_get proj--k2 reason)"
 assert_eq "  no target stage" "" "$(wbc_get proj--k2 stage)"
-mk_tracked proj--k3 lane draft-prs
-assert_eq "lane at draft-prs, session /haircut: armed, target haircut, stage moves at the pick-up" \
+mk_tracked proj--k3 stack draft-prs
+assert_eq "stack at draft-prs, session /haircut: armed, target haircut, stage moves at the pick-up" \
   "armed haircut haircut" "$(arm_pick proj--k3 '/haircut')"
-mk_tracked proj--k3b lane draft-prs
+mk_tracked proj--k3b stack draft-prs
 lane proj--k3b '/haircut' >/dev/null
 assert_eq "  stage: still reads draft-prs until the pick-up" draft-prs "$(stage_of proj--k3b)"
-mk_tracked proj--k4 lane build
-assert_eq "lane at build, session /track build: armed, stage stays build" "armed build build" "$(arm_pick proj--k4 '/track build')"
-mk_tracked proj--k5 lane review
-assert_eq "lane at review, session /track fix-findings: armed" "armed fix-findings" \
+mk_tracked proj--k4 stack build
+assert_eq "stack at build, session /track build: armed, stage stays build" "armed build build" "$(arm_pick proj--k4 '/track build')"
+mk_tracked proj--k5 stack review
+assert_eq "stack at review, session /track fix-findings: armed" "armed fix-findings" \
   "$(lane proj--k5 '/track fix-findings') $(wbc_get proj--k5 stage)"
-assert_eq "lane at review, session /track summary: ready" ready "$(lane proj--k5 '/track summary')"
+assert_eq "stack at review, session /track summary: ready" ready "$(lane proj--k5 '/track summary')"
 assert "  the reason names the next stage, fix-findings" 'fix-findings' "$(wbc_get proj--k5 reason)"
 echo 3 > "$BORN"
 mk_tracked proj--k6 fix build
 assert_eq "fix task at build, depth 3: ready with the existing cap reason" \
   "ready the restart chain reached its cap (depth 3, cap 3); a release starts a new chain" \
   "$(lane proj--k6 '/track build') $(wbc_get proj--k6 reason)"
-mk_tracked proj--k6b lane build
+mk_tracked proj--k6b stack build
 lane proj--k6b '/track build' >/dev/null
-assert_eq "a lane task at depth 3 is capped too (an open run lifts it)" ready "$(state_of proj--k6b)"
+assert_eq "a stack task at depth 3 is capped too (an open run lifts it)" ready "$(state_of proj--k6b)"
 wbc_drop "$(tf proj--k6)" >/dev/null 2>&1
 assert_eq "a capped request that is dropped leaves stage unchanged" build "$(stage_of proj--k6)"
 rm -f "$BORN"
-mk_tracked proj--k7 lane jet-review
-assert_eq "lane at jet-review, session /track fix-rebase: ready" ready "$(lane proj--k7 '/track fix-rebase')"
+mk_tracked proj--fx fix intake
+(CLAUDE_CODE_SESSION_ID="$SID_OLD" cmd_set proj--fx stage design-plan) >/dev/null 2>&1
+assert_eq "fix intake -> design-plan in the same session" design-plan "$(stage_of proj--fx)"
+assert_eq "fix design-plan, session /ce-work: armed into build at depth 0" "armed build 0" \
+  "$(lane proj--fx '/ce-work docs/p.md') $(wbc_get proj--fx stage) $(wbc_get proj--fx chain_depth)"
+wbc_drop "$(tf proj--fx)" >/dev/null 2>&1
+wb_set_frontmatter "$(tf proj--fx)" stage build
+echo 1 > "$BORN"
+assert_eq "fix build session (depth 1), /haircut: armed" "armed haircut" "$(lane proj--fx '/haircut') $(wbc_get proj--fx stage)"
+wbc_drop "$(tf proj--fx)" >/dev/null 2>&1
+wb_set_frontmatter "$(tf proj--fx)" stage haircut
+echo 2 > "$BORN"
+assert_eq "fix haircut session (depth 2), /ce-code-review: armed into review" "armed review" \
+  "$(lane proj--fx '/ce-code-review') $(wbc_get proj--fx stage)"
+wbc_drop "$(tf proj--fx)" >/dev/null 2>&1
+rm -f "$BORN"
+mk_tracked proj--fy fix design-plan
+out="$(CLAUDE_CODE_SESSION_ID="$SID_OLD" cmd_set proj--fy stage build 2>&1)"
+assert_eq "fix design-plan is not a stop: a session moves it to build" "0 build" "$? $(stage_of proj--fy)"
+mk_tracked proj--k7 stack jet-review
+assert_eq "stack at jet-review, session /track fix-rebase: ready" ready "$(lane proj--k7 '/track fix-rebase')"
 assert "  the reason says stopping stage" 'stopping stage' "$(wbc_get proj--k7 reason)"
-assert_eq "lane at jet-review, session /haircut: ready, stopping stage" "ready 1" \
+assert_eq "stack at jet-review, session /haircut: ready, stopping stage" "ready 1" \
   "$(lane proj--k7 '/haircut') $(wbc_get proj--k7 reason | grep -c 'stopping stage')"
-assert_eq "lane at jet-review, session /ce-code-review: ready" ready "$(lane proj--k7 '/ce-code-review')"
-mk_tracked proj--k8 lane build
+assert_eq "stack at jet-review, session /ce-code-review: ready" ready "$(lane proj--k7 '/ce-code-review')"
+mk_tracked proj--k8 stack build
 assert_eq "/track build extra words: ready" ready "$(lane proj--k8 '/track build extra words')"
 assert "  the reason says /track takes one stage id and nothing else" '/track command must be followed by exactly one stage id' "$(wbc_get proj--k8 reason)"
 assert_eq "/track with no stage id: ready" ready "$(lane proj--k8 '/track')"
 assert_eq "/track naming another stage than build or draft-prs: ready" ready "$(lane proj--k8 '/track review')"
-mk_tracked proj--k9 lane build
+mk_tracked proj--k9 stack build
 assert_eq "track set, definition unreadable: ready" ready "$(WB_TRACKS_DIR="$FIX/no-tracks" lane proj--k9 '/track build')"
 assert "  the reason names the definition" 'definition' "$(wbc_get proj--k9 reason)"
 mk_tracked proj--k10 nosuchtrack build
 assert_eq "track names no definition: ready, naming it" "ready 1" \
   "$(lane proj--k10 '/haircut') $(wbc_get proj--k10 reason | grep -c 'nosuchtrack')"
-mk_tracked proj--k11 lane ""
+mk_tracked proj--k11 stack ""
 assert_eq "track with no stage recorded: ready" ready "$(lane proj--k11 '/ce-work')"
 assert "  the reason says no stage is recorded" 'no stage' "$(wbc_get proj--k11 reason)"
-mk_tracked proj--k12 lane build
-assert_eq "lane at build, session /ce-work docs/p.md: armed, stage stays build" "armed build build" "$(arm_pick proj--k12 '/ce-work docs/p.md')"
-mk_tracked proj--k12b lane build
-assert_eq "lane at build, session /ce-work with a free word: ready, existing /ce-work reason" \
+mk_tracked proj--k12 stack build
+assert_eq "stack at build, session /ce-work docs/p.md: armed, stage stays build" "armed build build" "$(arm_pick proj--k12 '/ce-work docs/p.md')"
+mk_tracked proj--k12b stack build
+assert_eq "stack at build, session /ce-work with a free word: ready, existing /ce-work reason" \
   "ready the /ce-work command has arguments other than one plan path" "$(lane proj--k12b '/ce-work build the rest') $(wbc_get proj--k12b reason)"
-mk_tracked proj--k13 lane plan-approved
-assert_eq "lane at plan-approved, session /ce-work: ready (stopping stage)" "ready 1" \
+mk_tracked proj--k13 stack plan-approved
+assert_eq "stack at plan-approved, session /ce-work: ready (stopping stage)" "ready 1" \
   "$(lane proj--k13 '/ce-work docs/p.md') $(wbc_get proj--k13 reason | grep -c 'stopping stage')"
-mk_tracked proj--k14 lane build
+mk_tracked proj--k14 stack build
 wbc_stage "$(tf proj--k14)" >/dev/null 2>&1
 git -C "$WT" commit -q --allow-empty -m k-moved
 assert_eq "a moved branch still holds a tracked arm (stage not moved)" "ready build" "$(lane proj--k14 '/track build') $(stage_of proj--k14)"
 no_transcript
 { tr_assistant claude-opus-5-5; tr_user human "$(typed_prompt '/ce-work docs/p.md')"; } > "$T"; use_transcript
-mk_tracked proj--k15 lane plan-approved
-assert_eq "typed /ce-work on a lane at plan-approved: armed, target build" "armed build" "$(lane proj--k15 'ignored') $(wbc_get proj--k15 stage)"
+mk_tracked proj--k15 stack plan-approved
+assert_eq "typed /ce-work on a stack at plan-approved: armed, target build" "armed build" "$(lane proj--k15 'ignored') $(wbc_get proj--k15 stage)"
 { tr_assistant claude-opus-5-5; tr_user human "$(typed_prompt 'go on with the next part')"; } > "$T"
-mk_tracked proj--k16 lane build
-assert_eq "typed free text on a lane at build: armed as before, no target" "armed " "$(lane proj--k16 'ignored') $(wbc_get proj--k16 stage)"
+mk_tracked proj--k16 stack build
+assert_eq "typed free text on a stack at build: armed as before, no target" "armed " "$(lane proj--k16 'ignored') $(wbc_get proj--k16 stage)"
 # stacked <wbc-origin> <typed text> <inner command> <inner args> [promptId of the wbc line]:
 # the two lines a typed /wb-continue /<skill> writes (see _wbc_typed_stacked).
 stacked() {
@@ -384,20 +408,20 @@ stacked() {
     message:{content:("<command-message>" + ($c | ltrimstr("/")) + "</command-message>\n<command-name>" + $c + "</command-name>\n<command-args>" + $a + "</command-args>")}}'
 }
 { tr_assistant claude-opus-5-5; stacked human '/wb-continue /ce-work docs/plans/p.md' /compound-engineering:ce-work docs/plans/p.md; } > "$T"; use_transcript
-mk_tracked proj--k18 lane plan-approved
+mk_tracked proj--k18 stack plan-approved
 assert_eq "stacked /wb-continue /ce-work at plan-approved: armed, typed, target build" "armed 1 build" \
   "$(lane proj--k18 'ignored') $(wbc_get proj--k18 typed) $(wbc_get proj--k18 stage)"
 assert_eq "  the instruction keeps the inner command" "/ce-work docs/plans/p.md" "$(wbc_get proj--k18 command)"
 { tr_assistant claude-opus-5-5; stacked human '/wb-continue /ce-work docs/plans/p.md' /compound-engineering:ce-work docs/plans/p.md other; } > "$T"
-mk_tracked proj--k19 lane plan-approved
+mk_tracked proj--k19 stack plan-approved
 assert_eq "a stacked expansion with no /wb-continue line of its promptId: not typed, refused at the stop" "ready 0" \
   "$(lane proj--k19 '/ce-work docs/p.md') $(wbc_get proj--k19 typed)"
 { tr_assistant claude-opus-5-5; stacked peer '/wb-continue /ce-work docs/plans/p.md' /compound-engineering:ce-work docs/plans/p.md; } > "$T"
-mk_tracked proj--k20 lane plan-approved
+mk_tracked proj--k20 stack plan-approved
 assert_eq "a stacked /wb-continue line not of human origin: not typed" "ready 0" \
   "$(lane proj--k20 '/ce-work docs/p.md') $(wbc_get proj--k20 typed)"
 { tr_assistant claude-opus-5-5; stacked human '/wb-continue-pickup x@1' /compound-engineering:ce-work docs/plans/p.md; } > "$T"
-mk_tracked proj--k21 lane plan-approved
+mk_tracked proj--k21 stack plan-approved
 assert_eq "stackedOriginalInput naming another command is not /wb-continue: not typed" "ready 0" \
   "$(lane proj--k21 '/ce-work docs/p.md') $(wbc_get proj--k21 typed)"
 no_transcript
@@ -1078,10 +1102,9 @@ out="$(tracked_pickup proj--t4)"
 assert "unreadable definition: one-line notice naming the track" '^Track: nosuch, stage build; its definition could not be read' "$out"
 refute "unreadable definition: no permission text" 'PERM-ONE|Permissions' "$out"
 assert "unreadable definition: still ends on the Picked up line" '^Picked up the save of ' "$(printf '%s\n' "$out" | tail -n 1)"
-unset WB_TRACKS_DIR
+export WB_TRACKS_DIR="$V1_TRACKS"
 
 echo "# opening a run, the cap and the brake"
-# The shipped lane (cap none, plan-approved and jet-review stop) and fix (cap default) definitions.
 git -C "$WT" checkout -q -- . 2>/dev/null; rm -f "$WT/untracked.txt"
 RUN="$XDG_STATE_HOME/wb/continue/run"
 has_run() { [ -e "$RUN/$1" ] && echo yes || echo no; }
@@ -1091,31 +1114,30 @@ typed_arm() { # <stem> <typed args> — Jet types /wb-continue <args> in SID_OLD
   { tr_assistant claude-opus-5-5; tr_user human "$(typed_prompt "$2")"; } > "$T"; use_transcript
   lane "$1" 'ignored' >/dev/null; no_transcript
 }
-# open_at <stem> <stage> — a lane task whose run Jet opened at plan-approved, now at <stage>
 open_at() {
-  mk_tracked "$1" lane plan-approved
+  mk_tracked "$1" stack plan-approved
   typed_arm "$1" '/ce-work docs/plans/x-plan.md'
   wb_set_frontmatter "$(tf "$1")" stage "$2"
 }
 
-mk_tracked proj--u1 lane plan-approved
+mk_tracked proj--u1 stack plan-approved
 typed_arm proj--u1 '/ce-work docs/plans/x-plan.md'
 assert_eq "typed /ce-work at plan-approved: armed, target build" "armed build" "$(state_of proj--u1) $(wbc_get proj--u1 stage)"
 assert_eq "the run marker is written" yes "$(has_run proj--u1)"
 restarting proj--u1 "$SID_NEW"
 pickup_as "$SID_NEW" "$(id_of proj--u1)" >/dev/null
 assert_eq "the pick-up writes stage build" build "$(stage_of proj--u1)"
-mk_tracked proj--u1 lane draft-prs
+mk_tracked proj--u1 stack draft-prs
 mkdir -p "$XDG_STATE_HOME/wb/continue/born"; echo 3 > "$XDG_STATE_HOME/wb/continue/born/sess-u1b"
 assert_eq "at draft-prs, a session-written /haircut at depth 3 on the open run: armed" "armed 3 haircut" \
   "$(as_sess sess-u1b lane proj--u1 '/haircut') $(wbc_get proj--u1 chain_depth) $(wbc_get proj--u1 stage)"
 rm -f "$XDG_STATE_HOME/wb/continue/born/sess-u1b"
 
-mk_tracked proj--u2 lane plan-approved
+mk_tracked proj--u2 stack plan-approved
 assert_eq "session-written /ce-work at plan-approved: ready" ready "$(lane proj--u2 '/ce-work docs/plans/x-plan.md')"
 assert_eq "no run marker" no "$(has_run proj--u2)"
 
-mk_tracked proj--u3 lane build
+mk_tracked proj--u3 stack build
 typed_arm proj--u3 '/ce-work docs/plans/x-plan.md'
 assert_eq "typed at build (not a stop stage), no marker: armed, no marker written" "armed no" "$(state_of proj--u3) $(has_run proj--u3)"
 
@@ -1125,7 +1147,7 @@ for st in build merge; do
   assert_eq "typed on a Fix task at $st: armed, no marker (cap default)" "armed no" "$(state_of "proj--u4-$st") $(has_run "proj--u4-$st")"
 done
 
-mk_tracked proj--u5 lane jet-review
+mk_tracked proj--u5 stack jet-review
 typed_arm proj--u5 'go on with the fixes'
 assert_eq "typed free text at stop stage jet-review targets the next stage, fix-rebase" "armed fix-rebase yes" \
   "$(state_of proj--u5) $(wbc_get proj--u5 stage) $(has_run proj--u5)"
@@ -1135,6 +1157,7 @@ assert_eq "first session /track review: armed" armed "$(as_sess s6-a lane proj--
 assert_eq "second session, no commit: armed" armed "$(as_sess s6-b lane proj--u6 '/track review')"
 assert_eq "third session, no commit: ready" ready "$(as_sess s6-c lane proj--u6 '/track review')"
 assert "the reason says no progress" 'no progress' "$(wbc_get proj--u6 reason)"
+assert "  and calls the stretch a leg" 'starts the leg again' "$(wbc_get proj--u6 reason)"
 
 open_at proj--u7 review
 as_sess s7-a lane proj--u7 '/track review' >/dev/null
@@ -1197,7 +1220,7 @@ assert_eq "  an untrimmed 'jet-review ' stage is still a stop: refused" 1 "$rc"
 out="$(as_jet cmd_set proj--u10e stage fix-rebase 2>&1)"; rc=$?
 assert_eq "  from Jet's own shell (no session id, no Claude parent) the move goes through" "0 fix-rebase" "$rc $(stage_of proj--u10e)"
 
-mk_tracked proj--u10f lane jet-review
+mk_tracked proj--u10f stack jet-review
 typed_arm proj--u10f 'go on with the fixes'
 restarting proj--u10f "$SID_NEW"
 pickup_as "$SID_NEW" "$(id_of proj--u10f)" >/dev/null
@@ -1209,12 +1232,13 @@ if [ "$(id -u)" != 0 ]; then
   assert_eq "a stall count that can't be saved: ready" ready "$(as_sess s10g-a lane proj--u10g '/track review')"
   chmod u+w "$RUN"
   assert "  with the save-failure reason, not no progress" "stall count could not be saved" "$(wbc_get proj--u10g reason)"
+  assert "  and calls the stretch a leg" 'stops the leg' "$(wbc_get proj--u10g reason)"
   refute "  and not the no-progress reason" "no progress" "$(wbc_get proj--u10g reason)"
 else
   echo "skip - stall write failure: running as root, the run directory stays writable"
 fi
 
-mk_tracked proj--u11 lane build
+mk_tracked proj--u11 stack build
 mkdir -p "$RUN"; : > "$RUN/proj--u11"
 wb_set_frontmatter "$(tf proj--u11)" track fix
 echo 3 > "$XDG_STATE_HOME/wb/continue/born/s11-a"

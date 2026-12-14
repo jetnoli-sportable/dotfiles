@@ -1,0 +1,23 @@
+{
+  "task": "chain-repo--shelf-labels",
+  "stage": "map",
+  "requirements": [
+    {"id": "R1", "label": "Print a label", "sentence": "A librarian can print a spine label from the record page."},
+    {"id": "R2", "label": "Queue order", "sentence": "Labels print in request order, once per book."},
+    {"id": "R3", "label": "Label size", "sentence": "The label fits the printer's size.", "accepted_gap": "No printer in the test lab reports a size; checked by hand at the branch."},
+    {"id": "R4", "label": "No size refused", "sentence": "A printer with no size is refused."}
+  ],
+  "tests": [
+    {"id": "T1", "name": "Print from the record page", "test_name": "test_print_label", "lane": "unit", "requirements": ["R1", "R2"], "status": "planned"},
+    {"id": "T2", "name": "A sizeless printer is refused", "test_name": "test_refuse_sizeless", "lane": "unit", "requirements": ["R4"], "status": "planned"}
+  ],
+  "walkthrough": {
+    "revision": 1,
+    "steps": [
+      {"id": "S1", "title": "Print two labels and check their order", "instruction": "Ask for two labels and read the order they come out.", "access": ["local"], "requirements": ["R2"]}
+    ]
+  },
+  "decisions": [
+    {"id": "D1", "question": "Test the label size on a real printer?", "options": [{"id": "a", "label": "Yes"}, {"id": "b", "label": "No"}], "recommended": "b", "answer": null, "status": "open", "requirements": ["R3"]}
+  ]
+}
