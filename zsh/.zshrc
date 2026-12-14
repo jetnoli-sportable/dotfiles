@@ -5,6 +5,10 @@ export XDG_CONFIG_HOME="$HOME/.config"
 export PATH=$PATH:$HOME/.local/bin
 export PATH=$PATH:/usr/local/go/bin
 export PATH=$PATH:~/go/bin
+# Cap Go build/test parallelism: the default (one per CPU, 22 here) let one
+# agent's `go test` reach 6.5G and set off an oomd kill (14 Dec 2026).
+# An inherited GOFLAGS is kept after it.
+export GOFLAGS="-p=4${GOFLAGS:+ $GOFLAGS}"
 export PATH=$PATH:/opt/nvim-linux-x86_64/bin
 
 if [[ -f "/opt/homebrew/bin/brew" ]] then

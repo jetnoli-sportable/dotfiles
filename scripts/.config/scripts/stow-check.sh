@@ -48,7 +48,7 @@ dry() { # dry <stow flags...> -- <pkgs...>
 dry -t "$HOME" "${plain[@]}"
 [ ${#nofold[@]} -gt 0 ] && for p in "${nofold[@]}"; do dry --no-folding -t "$HOME" "$p"; done
 [ -n "$missing" ] && note "Links stow would add (no live link yet):
-$missing  fix: cd $D && stow -t \$HOME ${plain[*]}   (claude and imagemagick also need --no-folding)"
+$missing  fix: cd $D && stow -t \$HOME ${plain[*]}   (claude, systemd and imagemagick also need --no-folding)"
 [ -n "$conflict" ] && note "Stow conflicts:
 $conflict  fix: resolve by hand (the existing target is stowed from elsewhere, or is a real file)"
 
