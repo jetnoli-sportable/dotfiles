@@ -29,7 +29,13 @@ Write down, for yourself:
 - the design choices no doc settles;
 - the assumptions the work rests on (a fact taken as true but not checked);
 - the invariants it must keep (a rule that holds before and after every step);
-- the terms it uses that a reader could take two ways.
+- the terms it uses that a reader could take two ways;
+- the scope: what is in, what is out, and how much Jet will spend on it.
+
+Scope is always on the list. The brief leaves it open on purpose, or states
+only the parts that are firm, because research and design tend to move it.
+Confirm what the brief states and ask what it leaves open; never carry a
+scope over from the brief unasked.
 
 An item the docs settle goes into the record with its source, not into a
 question. An assumption or invariant becomes a question only when it is in
@@ -57,6 +63,8 @@ Write or update `$dossier/design-record.md` in place:
 - end an item with `(asked)` when it came from Jet's answer to a question.
   An unmarked item was settled from the docs, and the `plan-approved` page
   marks those for Jet to check;
+- the scope under `## Scope`, each line a `DD<n>`: what is in, what is out,
+  and the size Jet agreed to, so the plan can cite them;
 - the vocabulary, one line per term;
 - keep the Research section `research` wrote; add to it, don't rewrite it.
 
