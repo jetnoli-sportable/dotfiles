@@ -29,6 +29,10 @@ stow -t "$HOME" zsh git ohmyposh tmux scripts nvim ghostty run-or-raise
 # todos/, /decide buffer state files) that a folded dir-symlink would shadow.
 stow --no-folding -t "$HOME" claude
 
+# systemd needs --no-folding: ~/.config/systemd/user also holds units and
+# drop-ins written by systemctl, which a folded dir-symlink would put in the repo.
+stow --no-folding -t "$HOME" systemd
+
 # imagemagick needs --no-folding too: ~/.local/bin holds other tools' binaries.
 stow --no-folding -t "$HOME" imagemagick
 
