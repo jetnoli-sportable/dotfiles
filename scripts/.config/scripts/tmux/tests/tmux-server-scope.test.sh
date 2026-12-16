@@ -1,10 +1,5 @@
 #!/usr/bin/env bash
 # Coverage for tmux-server-scope.sh and the tmux.conf line that runs it.
-# busctl and logger are stubbed on PATH and /proc is a fixture tree
-# (TMUX_SCOPE_PROC). The live scenarios need a systemd --user manager and skip
-# without one.
-#
-# Run: bash scripts/.config/scripts/tmux/tests/tmux-server-scope.test.sh
 set -uo pipefail
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -29,7 +24,6 @@ bad() {
 }
 
 mkdir -p "$T/bin" "$T/proc/4242" "$T/proc/4343"
-# Records its args and performs the move the way the real manager would.
 cat >"$T/bin/busctl" <<EOF
 #!/usr/bin/env bash
 printf '%s\n' "\$@" >"$T/busctl.args"
@@ -45,7 +39,6 @@ echo '0::/user.slice/user-1000.slice/user@1000.service/app.slice/tmux-server-434
 
 run() { PATH="$T/bin:$PATH" TMUX_SCOPE_PROC="$T/proc" bash "$SCRIPT" "$@"; }
 
-# 1. A server in the Ghostty window's scope is moved, with avoid set.
 rm -f "$T/busctl.args" "$T/logger.msg"
 run 4242
 rc=$?
@@ -56,25 +49,21 @@ args="$(tr '\n' ' ' <"$T/busctl.args" 2>/dev/null)"
 [[ "$args" == *"ManagedOOMPreference s avoid "* ]] && ok "sets ManagedOOMPreference=avoid" || bad "avoid: $args"
 [[ ! -e "$T/logger.msg" ]] && ok "logs nothing on success" || bad "logged on success: $(cat "$T/logger.msg")"
 
-# 2. Already in its scope (a config reload): no call.
 rm -f "$T/busctl.args"
 run 4343
 [[ ! -e "$T/busctl.args" ]] && ok "no-op when already in its scope" || bad "called busctl on reload"
 
-# 3. Process gone: no call, exit 0.
 rm -f "$T/busctl.args"
 run 9999
 rc=$?
 [[ $rc -eq 0 && ! -e "$T/busctl.args" ]] && ok "quiet when the pid is gone" || bad "pid gone: rc=$rc"
 
-# 4. Bad argument: usage error.
 run abc 2>/dev/null
 rc=$?
 [[ $rc -eq 2 ]] && ok "rejects a non-numeric pid" || bad "non-numeric pid gave $rc"
 
 ghostty='0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-ghostty-surface-transient-1.scope'
 
-# 5. busctl succeeds but the move never lands: exits 0, logs it.
 printf '#!/usr/bin/env bash\nexit 0\n' >"$T/bin/busctl"
 echo "$ghostty" >"$T/proc/4242/cgroup"
 rm -f "$T/logger.msg"
@@ -83,7 +72,6 @@ rc=$?
 msg="$(cat "$T/logger.msg" 2>/dev/null)"
 [[ $rc -eq 0 && "$msg" == *"move still pending"* ]] && ok "logs a move that never lands" || bad "pending move: rc=$rc log='$msg'"
 
-# 6. busctl failing (no user manager) exits 0 but leaves a journal line.
 printf '#!/usr/bin/env bash\necho "Failed to connect to bus" >&2\nexit 1\n' >"$T/bin/busctl"
 rm -f "$T/logger.msg"
 run 4242
@@ -98,8 +86,6 @@ if ! busctl --user status >/dev/null 2>&1; then
   exit $fail
 fi
 
-# 7. Live: a real process lands in a real avoid scope, and the cgroup carries
-# the xattr oomd reads (not just the manager's view of the property).
 tail -f /dev/null &
 live_pid=$!
 bash "$SCRIPT" "$live_pid"
@@ -119,8 +105,6 @@ fi
 kill "$live_pid" 2>/dev/null
 live_pid=""
 
-# 8. Live: the tmux.conf line moves the server before the first pane is forked,
-# so the first pane is born in the server's scope too.
 if command -v tmux >/dev/null 2>&1; then
   line="$(grep -E "^run-shell .*tmux-server-scope\.sh" "$CONF")"
   printf '%s\n' "${line//\~\/.config\/scripts\/tmux\/tmux-server-scope.sh/$SCRIPT}" >"$T/tmux.conf"

@@ -1,14 +1,8 @@
 #!/usr/bin/env bash
 # tmux-server-scope.sh <server-pid> — move the tmux server into its own
 # systemd --user scope with ManagedOOMPreference=avoid.
-#
-# The server starts inside the Ghostty window's scope, which Ghostty marks
-# ManagedOOMMemoryPressure=kill; oomd killing that scope kills every pane.
 # avoid, not omit: panes forked after the move are born in this scope, and omit
 # would exempt every pane workload from oomd.
-#
-# Never fails the caller: a server that can't be moved stays where it is, and
-# the reason goes to the journal (journalctl --user -t tmux-server-scope).
 set -uo pipefail
 
 pid="${1:-}"
@@ -17,7 +11,7 @@ pid="${1:-}"
   exit 2
 }
 
-proc="${TMUX_SCOPE_PROC:-/proc}" # tests point this at a fixture tree
+proc="${TMUX_SCOPE_PROC:-/proc}"
 cg="$(cat "$proc/$pid/cgroup" 2>/dev/null)" || exit 0
 case "$cg" in
   */tmux-server-*.scope) exit 0 ;;
