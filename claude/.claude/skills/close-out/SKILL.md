@@ -88,6 +88,11 @@ doing it now instead of filing it"). Commit it with the session's other work.
 It then gets no task and no park line. When any axis fails or is unclear,
 route it below.
 
+A review leftover that isn't worth doing and never bit in use is a **known
+gap**: one line in the file's header comment or its guide saying why, and no
+task or park line. It reopens only on an incident. This is the coordinator's
+rule for review leftovers (16 Dec 2026): fix now, harden, follow-up or known gap.
+
 Each remaining thread gets one of two homes. When genuinely unsure, use the
 lighter one, `/park`; task-file sprawl has its own cost.
 
