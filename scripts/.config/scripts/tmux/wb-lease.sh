@@ -97,3 +97,169 @@ wb_lease_state_dir() {
   (umask 077 && mkdir -p "$root/$1") || return 1
   printf '%s/%s\n' "$root" "$1"
 }
+
+# --- wb lease <resource> (-- <cmd...> | --cmd-stdin) --------------------------
+# Holds one of the resource's slots for the run: slot-<n>.lock is flock'd for
+# as long as this process lives (the kernel frees it if we die), and
+# slot-<n>.info (written by tmp+rename) says who holds it. The command runs as
+# the capped scope unit wb-lease-<resource>-<session>-<pid>, bound to the
+# agent's scope so it stops when the agent does. A waiter leaves a wait-<pid>
+# marker and polls every 1-2 s. A slot whose lock is free still counts as held
+# while the unit named in its info file is active, so a wrapper killed with
+# SIGKILL can't hand its slot on while its run still holds memory.
+# WB_LEASE_MAX_SEC (seconds) overrides max= and WB_LEASE_CGROUP the cgroup
+# file read for the agent scope; both are for tests.
+
+wb_lease_main() {
+  local res="${1-}"
+  if [ -z "$res" ]; then
+    echo "usage: wb lease <resource> -- <command...> | wb lease <resource> --cmd-stdin" >&2
+    return 2
+  fi
+  shift
+  local -a argv
+  case "${1-}" in
+    --) shift; argv=("$@") ;;
+    --cmd-stdin) local text; text="$(cat; printf x)"; argv=(bash -c "${text%x}") ;;
+    *) echo "usage: wb lease <resource> -- <command...> | wb lease <resource> --cmd-stdin" >&2; return 2 ;;
+  esac
+  [ "${#argv[@]}" -gt 0 ] || { echo "wb lease: no command given" >&2; return 2; }
+  wb_lease_conf_load
+  [ -n "${WBL_SLOTS[$res]-}" ] || { echo "wb lease: unknown resource $res (resources: ${WBL_NAMES[*]})" >&2; return 2; }
+  case ",${WB_LEASE_HELD-}," in *",$res,"*) "${argv[@]}"; return ;; esac
+  _wbl_run "$res" "${argv[@]}"
+}
+
+_wbl_systemd_ok() {
+  command -v systemd-run >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1
+}
+
+# _wbl_agent_scope — the wb-agent-*.scope this process runs under, if any.
+_wbl_agent_scope() {
+  if [ -n "${WB_AGENT_SCOPE-}" ]; then printf '%s\n' "$WB_AGENT_SCOPE"; return; fi
+  local cg
+  cg="$(sed -n 's|^0::.*/||p' "${WB_LEASE_CGROUP:-/proc/self/cgroup}" 2>/dev/null | head -n 1)"
+  case "$cg" in wb-agent-*.scope) printf '%s\n' "$cg" ;; esac
+}
+
+# _wbl_session <scope> — the wb session name the agent scope carries
+# (wb-agent-<session>-<pid>-<ns>.scope), else "terminal".
+_wbl_session() {
+  local s="${1%.scope}"
+  if [ -n "$s" ]; then
+    s="${s#wb-agent-}"
+    s="${s%-*}"
+    printf '%s\n' "${s%-*}"
+  else
+    echo terminal
+  fi
+}
+
+# _wbl_info_get <file> <key> — one key=value field (cmd= is the first line).
+_wbl_info_get() { sed -n "s/^$2=//p" "$1" 2>/dev/null | head -n 1; }
+
+_wbl_unit_active() { [ -n "$1" ] && systemctl --user is-active -q "$1" 2>/dev/null; }
+
+# _wbl_try_slot <dir> <n> — take slot n: on success its lock stays open on
+# _WBL_FD. A free lock whose info names a still-active unit is not free.
+_wbl_try_slot() {
+  local fd
+  exec {fd}<>"$1/slot-$2.lock" || return 1
+  if flock -n "$fd" && ! _wbl_unit_active "$(_wbl_info_get "$1/slot-$2.info" unit)"; then
+    _WBL_FD=$fd _WBL_SLOT=$2
+    return 0
+  fi
+  exec {fd}>&-
+  return 1
+}
+
+# _wbl_write <file> — stdin to <file> by tmp+rename, so readers never see half.
+_wbl_write() { cat >"$1.tmp.$$" && mv -f "$1.tmp.$$" "$1"; }
+
+_wbl_run() {
+  local res="$1"; shift
+  local dir scope session unit n i start text="$*"
+  dir="$(wb_lease_state_dir "$res")" || { echo "wb lease: cannot create the lease state dir" >&2; return 1; }
+  scope="$(_wbl_agent_scope)"
+  session="$(_wbl_session "$scope")"
+  unit="$(printf '%s' "wb-lease-$res-$session" | tr -c 'A-Za-z0-9_-' '-')"
+  unit="${unit:0:80}-$$.scope"
+  [ "${1-}" = bash ] && [ "${2-}" = -c ] && text="$3"
+  n="${WBL_SLOTS[$res]}"
+  _WBL_DIR="$dir" _WBL_UNIT="" _WBL_FD="" _WBL_WAIT="$dir/wait-$$"
+  trap '_wbl_signal 129' HUP
+  trap '_wbl_signal 130' INT
+  trap '_wbl_signal 143' TERM
+  start="$(date +%s)"
+  while :; do
+    for ((i = 1; i <= n; i++)); do _wbl_try_slot "$dir" "$i" && break 2; done
+    [ -e "$_WBL_WAIT" ] || printf 'pid=%s\nresource=%s\nsession=%s\nstart=%s\ncmd=%s\n' \
+      "$$" "$res" "$session" "$start" "$text" | _wbl_write "$_WBL_WAIT"
+    sleep "1.$((RANDOM % 10))"
+  done
+  rm -f "$_WBL_WAIT"
+  start="$(date +%s)"
+
+  local -a sr=()
+  if _wbl_systemd_ok; then
+    _WBL_UNIT="$unit"
+    sr=(systemd-run --user --scope --quiet --unit="$unit"
+      -p MemoryMax="${WBL_MEM[$res]}" -p MemorySwapMax=0
+      -p RuntimeMaxSec="${WB_LEASE_MAX_SEC:-$((WBL_MAX[$res] * 60))}"
+      -p TimeoutStopSec=10s -p OOMPolicy=stop)
+    [ -z "$scope" ] || sr+=(-p "BindsTo=$scope" -p "After=$scope")
+    sr+=(--)
+  else
+    echo "wb lease: systemd-run is unavailable; running $res without its caps" >&2
+  fi
+  printf 'unit=%s\npid=%s\nresource=%s\nsession=%s\nstart=%s\ncmd=%s\n' \
+    "$_WBL_UNIT" "$$" "$res" "$session" "$start" "$text" | _wbl_write "$dir/slot-$_WBL_SLOT.info"
+
+  local rc=0 pid
+  export WB_LEASE_HELD="${WB_LEASE_HELD:+$WB_LEASE_HELD,}$res"
+  [ -z "$scope" ] || export WB_AGENT_SCOPE="$scope"
+  "${sr[@]}" "$@" {_WBL_FD}>&- &
+  pid=$!
+  wait "$pid" || rc=$?
+  _wbl_report "$res" "$rc"
+  _wbl_release
+  return "$rc"
+}
+
+# _wbl_report <resource> <rc> — stop the unit (leftover daemons die with it),
+# say in plain words why a capped run stopped, then free the unit's name.
+_wbl_report() {
+  local unit="$_WBL_UNIT" result
+  [ -n "$unit" ] || return 0
+  systemctl --user stop "$unit" 2>/dev/null || true
+  result="$(systemctl --user show -p Result --value "$unit" 2>/dev/null || true)"
+  if [ -e "$_WBL_DIR/cancel-$unit" ]; then
+    echo "wb lease: cancelled with wb lease cancel; don't retry unless asked" >&2
+  elif [ "$result" = timeout ]; then
+    echo "wb lease: stopped: ran past the ${WB_LEASE_MAX_SEC:+${WB_LEASE_MAX_SEC}s}${WB_LEASE_MAX_SEC:-${WBL_MAX[$1]} min} limit for $1" >&2
+  elif [ "$result" = oom-kill ]; then
+    echo "wb lease: stopped: used more than the ${WBL_MEM[$1]} memory cap for $1" >&2
+  elif [ "$2" -gt 128 ]; then
+    echo "wb lease: $unit was killed (signal $(($2 - 128))); see journalctl --user -u $unit" >&2
+  fi
+  systemctl --user reset-failed "$unit" 2>/dev/null || true
+  return 0
+}
+
+# _wbl_release — drop the holder info and marker, then the lock.
+_wbl_release() {
+  [ -z "$_WBL_FD" ] || rm -f "$_WBL_DIR/slot-$_WBL_SLOT.info"
+  rm -f "$_WBL_WAIT" "$_WBL_DIR/cancel-$_WBL_UNIT"
+  [ -z "$_WBL_FD" ] || exec {_WBL_FD}>&-
+  _WBL_FD=""
+}
+
+# _wbl_signal <rc> — TERM/HUP/INT: stop the run first, so the slot is never
+# free while the run still holds memory, then let go and exit.
+_wbl_signal() {
+  trap '' HUP INT TERM
+  [ -z "$_WBL_UNIT" ] || [ -z "$_WBL_FD" ] || systemctl --user stop "$_WBL_UNIT" 2>/dev/null || true
+  [ -z "$_WBL_UNIT" ] || [ -z "$_WBL_FD" ] || systemctl --user reset-failed "$_WBL_UNIT" 2>/dev/null || true
+  _wbl_release
+  exit "$1"
+}
