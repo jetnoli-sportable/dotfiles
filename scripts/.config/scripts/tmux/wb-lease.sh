@@ -112,6 +112,11 @@ wb_lease_state_dir() {
 
 wb_lease_main() {
   local res="${1-}"
+  if [ "$res" = cancel ]; then
+    shift
+    wb_lease_cancel "$@"
+    return
+  fi
   if [ -z "$res" ]; then
     echo "usage: wb lease <resource> -- <command...> | wb lease <resource> --cmd-stdin" >&2
     return 2
@@ -258,6 +263,10 @@ _wbl_release() {
 # free while the run still holds memory, then let go and exit.
 _wbl_signal() {
   trap '' HUP INT TERM
+  if [ -e "$_WBL_DIR/cancel-wait-$$" ]; then
+    rm -f "$_WBL_DIR/cancel-wait-$$"
+    echo "wb lease: cancelled with wb lease cancel; don't retry unless asked" >&2
+  fi
   [ -z "$_WBL_UNIT" ] || [ -z "$_WBL_FD" ] || systemctl --user stop "$_WBL_UNIT" 2>/dev/null || true
   [ -z "$_WBL_UNIT" ] || [ -z "$_WBL_FD" ] || systemctl --user reset-failed "$_WBL_UNIT" 2>/dev/null || true
   _wbl_release
@@ -291,4 +300,86 @@ wb_lease_free_slot() {
     exec {fd}>&-
   done
   return 1
+}
+
+# --- wb leases ----------------------------------------------------------------
+# Per resource: each slot whose lock is held (session, the command's first
+# line, start and elapsed time, and the cancel command), then each live
+# waiter. Holder info shows only while its slot's lock is held.
+wb_leases_main() {
+  wb_lease_conf_load 2>/dev/null
+  local root="${XDG_RUNTIME_DIR:-/tmp}/wb-leases" res dir i fd info lines=() any=0 m
+  [ -n "${XDG_RUNTIME_DIR-}" ] || root="/tmp/wb-leases-$(id -u)"
+  for res in "${WBL_NAMES[@]}"; do
+    dir="$root/$res"
+    [ -d "$dir" ] || continue
+    lines=()
+    for ((i = 1; i <= WBL_SLOTS[$res]; i++)); do
+      [ -e "$dir/slot-$i.lock" ] || continue
+      exec {fd}<>"$dir/slot-$i.lock" || continue
+      if flock -n "$fd"; then exec {fd}>&-; continue; fi
+      exec {fd}>&-
+      info="$dir/slot-$i.info"
+      if [ -f "$info" ]; then
+        lines+=("$(_wbl_view_line "  slot $i" "$info" since)    wb lease cancel $(_wbl_info_get "$info" unit)")
+      else
+        lines+=("  slot $i  starting")
+      fi
+    done
+    while IFS= read -r m; do
+      [ -n "$m" ] || continue
+      lines+=("$(_wbl_view_line "  waiting" "$m" "waiting since")    wb lease cancel wait-${m##*/wait-}")
+    done < <(_wbl_live_waiters "$dir")
+    [ "${#lines[@]}" -gt 0 ] || continue
+    any=1
+    echo "$res (${WBL_SLOTS[$res]} slots)"
+    printf '%s\n' "${lines[@]}"
+  done
+  [ "$any" = 1 ] || echo "no leases"
+  grep -qs 'lease-hook\.sh' "$HOME/.claude/settings.json" ||
+    echo "The lease hook is not in ~/.claude/settings.json, so agents' test runs are not queued (see claude/README.md)."
+  return 0
+}
+
+# _wbl_view_line <label> <info-file> <since-word> — label, session, the
+# command's first line (cut to 60 chars), start clock and elapsed minutes.
+_wbl_view_line() {
+  local start cmd now
+  start="$(_wbl_info_get "$2" start)"
+  cmd="$(_wbl_info_get "$2" cmd)"
+  [ "${#cmd}" -le 60 ] || cmd="${cmd:0:57}..."
+  now="$(date +%s)"
+  printf '%s  %s  %s  %s %s (%sm)' "$1" "$(_wbl_info_get "$2" session)" "$cmd" "$3" \
+    "$(date -d "@${start:-$now}" +%H:%M)" "$(((now - ${start:-$now}) / 60))"
+}
+
+# --- wb lease cancel <wb-lease-*.scope | wait-<pid>> ----------------------------
+# Stops a held run (its wrapper then prints the cancelled line and frees the
+# slot) or ends a waiter. Only ids `wb leases` prints are accepted.
+wb_lease_cancel() {
+  local id="${1-}" root dir info m
+  root="${XDG_RUNTIME_DIR:-/tmp}/wb-leases"
+  [ -n "${XDG_RUNTIME_DIR-}" ] || root="/tmp/wb-leases-$(id -u)"
+  if [[ $id =~ ^wb-lease-[A-Za-z0-9_-]+\.scope$ ]]; then
+    for info in "$root"/*/slot-*.info; do
+      [ -f "$info" ] || continue
+      [ "$(_wbl_info_get "$info" unit)" = "$id" ] || continue
+      dir="${info%/*}"
+      : >"$dir/cancel-$id"
+      systemctl --user stop "$id" 2>/dev/null || true
+      echo "wb lease cancel: stopped $id"
+      return 0
+    done
+  elif [[ $id =~ ^wait-[0-9]+$ ]]; then
+    for m in "$root"/*/"$id"; do
+      [ -f "$m" ] || continue
+      kill -0 "${id#wait-}" 2>/dev/null || continue
+      : >"${m%/*}/cancel-$id"
+      kill -TERM "${id#wait-}"
+      echo "wb lease cancel: ended waiter ${id#wait-}"
+      return 0
+    done
+  fi
+  echo "wb lease cancel: no lease or waiter '$id' (use an id from wb leases: wb-lease-<...>.scope or wait-<pid>)" >&2
+  return 2
 }

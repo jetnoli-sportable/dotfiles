@@ -249,6 +249,83 @@ lease unit-tests -- bash -c "sleep 30 & echo \$! >'$FIXTURE/daemon'"
 assert_eq "a daemon the command leaves behind does not keep the slot" "free" "$(lock_free 1 && echo free)"
 kill "$(cat "$FIXTURE/daemon")" 2>/dev/null
 
+# --- wb leases and wb lease cancel ------------------------------------------
+leases() { bash "$WB" leases; }
+reset_units
+rm -rf "$XDG_RUNTIME_DIR/wb-leases"
+out="$(leases 2>&1)"
+rc=$?
+assert "no state dir: says there are no leases" '^no leases' "$out"
+assert_eq "no state dir: exit 0" "0" "$rc"
+assert "settings without the hook: the closing line names it" 'lease hook is not in ~/.claude/settings.json' "$out"
+mkdir -p "$HOME/.claude"
+# shellcheck disable=SC2016  # a literal $HOME, as settings.json holds it
+printf '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"$HOME/.config/scripts/tmux/lease-hook.sh"}]}]}}\n' >"$HOME/.claude/settings.json"
+refute "settings with the hook: no closing line" 'lease hook is not' "$(leases 2>&1)"
+
+slots 2
+reset_units
+bash "$WB" lease unit-tests -- sleep 30 2>"$FIXTURE/h1.err" &
+h1=$!
+printf 'sleep 30 # first line\n# second line\n' | bash "$WB" lease unit-tests --cmd-stdin &
+h2=$!
+for _ in $(seq 50); do [ "$(units | grep -c .)" = 2 ] && break; sleep 0.1; done
+bash "$WB" lease unit-tests -- echo waiter-one >"$FIXTURE/w1.out" 2>&1 &
+w1=$!
+bash "$WB" lease unit-tests -- echo waiter-two &
+w2=$!
+for _ in $(seq 50); do [ "$(find "$state" -name 'wait-*' ! -name '*.tmp.*' | grep -c .)" = 2 ] && break; sleep 0.1; done
+out="$(leases 2>&1)"
+for u in $(units); do
+  assert "two held: each run shows its cancel command" "wb lease cancel $u" "$out"
+done
+assert "two held: the session shows" 'mysess' "$out"
+assert "a multi-line command shows its first line" 'sleep 30 # first line' "$out"
+refute "a multi-line command hides the rest" 'second line' "$out"
+assert "a waiter shows its cancel command" "wb lease cancel wait-$w1" "$out"
+assert "a waiter shows when it started waiting" "waiting since [0-9]{2}:[0-9]{2}" "$out"
+assert "the second waiter shows too" "wb lease cancel wait-$w2" "$out"
+
+out="$(bash "$WB" lease cancel "wait-$w1" 2>&1)"
+wait "$w1"
+assert_eq "cancel wait-<pid>: the waiter exits" "143" "$?"
+assert_eq "cancel wait-<pid>: its marker is gone" "" "$(find "$state" -name "wait-$w1")"
+assert "cancel wait-<pid>: the waiter says it was cancelled" "cancelled with wb lease cancel" "$(cat "$FIXTURE/w1.out")"
+
+u1="$(grep -l "^pid=$h1\$" "$state"/slot-*.info | xargs sed -n 's/^unit=//p')"
+out="$(bash "$WB" lease cancel "$u1" 2>&1)"
+assert_eq "cancel <unit>: exit 0" "0" "$?"
+wait "$h1"
+assert "cancel <unit>: the holder prints the cancelled message" "cancelled with wb lease cancel; don't retry unless asked" "$(cat "$FIXTURE/h1.err")"
+wait "$w2"
+kill "$h2" 2>/dev/null
+wait "$h2" 2>/dev/null
+
+for bad in wb-agent-x.scope 'wb-lease-*' wb-lease-nosuch-1.scope wait-999999 bogus; do
+  out="$(bash "$WB" lease cancel "$bad" 2>&1)"
+  rc=$?
+  assert "cancel $bad: refused with a message" 'wb lease cancel: ' "$out"
+  assert_eq "cancel $bad: exits non-zero" "2" "$rc"
+done
+
+# Stale state: info present but lock free is not held; lock held without
+# info yet shows as starting; a dead waiter's marker is not shown.
+reset_units
+rm -rf "$XDG_RUNTIME_DIR/wb-leases"
+mkdir -p "$state"
+printf 'unit=wb-lease-unit-tests-old-1.scope\npid=1\nresource=unit-tests\nsession=oldsess\nstart=1\ncmd=old run\n' >"$state/slot-1.info"
+flock "$state/slot-2.lock" sleep 30 &
+locker=$!
+sleep 0.3
+printf 'pid=999999\nresource=unit-tests\nsession=ghost\nstart=1\ncmd=ghost run\n' >"$state/wait-999999"
+out="$(leases 2>&1)"
+refute "info with a free lock: not shown as held" 'oldsess' "$out"
+assert "lock held without info: shown as starting" 'starting' "$out"
+refute "a dead waiter's marker: not shown" 'ghost' "$out"
+assert_eq "a dead waiter's marker is dropped" "" "$(find "$state" -name 'wait-999999')"
+kill "$locker"
+wait "$locker" 2>/dev/null
+
 # --- systemd-run missing -----------------------------------------------------
 NOSD="$FIXTURE/nosd"
 mkdir -p "$NOSD"

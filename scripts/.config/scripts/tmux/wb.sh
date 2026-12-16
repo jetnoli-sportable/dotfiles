@@ -8467,11 +8467,11 @@ if [ "${BASH_SOURCE[0]}" = "${0}" ]; then
       source "$SCRIPT_DIR/wb-continue.sh"
       wbc_main "$@" ;;
     # Same lazy source as continue, for the same reason: wb-lease.sh is new.
-    lease)
-      shift
+    lease|leases)
+      _wb_lcmd="$1"; shift
       # shellcheck source=wb-lease.sh
       source "$SCRIPT_DIR/wb-lease.sh"
-      wb_lease_main "$@" ;;
+      if [ "$_wb_lcmd" = leases ]; then wb_leases_main; else wb_lease_main "$@"; fi ;;
     # Same lazy source as continue, for the same reason: wb-decide.sh is new.
     decide-path|decide-buffer|decide-open|decide-clear|decision|decide-spec-check)
       _wb_dcmd="$1"; shift
