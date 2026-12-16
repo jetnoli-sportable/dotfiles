@@ -52,7 +52,8 @@ fi
 # only thing that notices. Blocks; `git commit --no-verify` is the escape.
 # One line per suite: <staged-path regex> <suite path, repo-relative>.
 suites='
-^scripts/\.config/scripts/tmux/(risky-command-guard\.sh|tests/risky-command-guard\.test\.sh)$ scripts/.config/scripts/tmux/tests/risky-command-guard.test.sh
+^scripts/\.config/scripts/tmux/(risky-command-guard\.sh|lib-cmd-split\.sh|tests/risky-command-guard\.test\.sh)$ scripts/.config/scripts/tmux/tests/risky-command-guard.test.sh
+^scripts/\.config/scripts/tmux/(lib-cmd-split\.sh|tests/lib-cmd-split\.test\.sh)$ scripts/.config/scripts/tmux/tests/lib-cmd-split.test.sh
 ^\.githooks/pre-commit$|^scripts/\.config/scripts/tmux/tests/precommit-denylist\.test\.sh$ scripts/.config/scripts/tmux/tests/precommit-denylist.test.sh
 '
 while read -r re suite; do

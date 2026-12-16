@@ -7,7 +7,8 @@
 # convention as tasks-agent-hook.test.sh. Needs jq.
 #
 # Run: bash scripts/.config/scripts/tmux/tests/risky-command-guard.test.sh
-# GUARD=/path/to/copy.sh runs the same cases against another copy of the hook.
+# GUARD=/path/to/copy.sh runs the same cases against another copy of the hook
+# (with lib-cmd-split.sh beside it, or a symlink to one that has it).
 set -uo pipefail
 # Run from a git hook, GIT_DIR and GIT_INDEX_FILE point at the outer repo,
 # and `git init` below would re-init it (setting core.bare=true there).
