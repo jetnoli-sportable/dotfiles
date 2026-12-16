@@ -234,7 +234,6 @@ assert "child: restored and pre-typed" 'OK    proj--kid' "$out"
 assert_eq "child: exit 0" 0 "$rc"
 assert "child: proj--mom's agent window holds the command" 'claude "/wb-resume"' "$(pane proj--mom)"
 
-# --- a worktree path with a slash: .worktrees/feat/x is session proj--feat-x ---------
 rm -f "${FIXTURE_TASKS:?}"/*.md
 mkdir -p "$FIXTURE_CODE/proj/.worktrees/feat/x"
 printf -- '---\nstatus: doing\nrepo: proj\nbranch: feat/x\nworktree: .worktrees/feat/x\ntags: []\ncreated: 2026-10-01\nclosed:\n---\n# x\n' > "$FIXTURE_TASKS/proj--pin-x.md"

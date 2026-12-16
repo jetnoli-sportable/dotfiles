@@ -3723,9 +3723,6 @@ _wb_record_parse() {
     _R_BODY="$(_wb_trim_blank_lines "$rest")"
     return 0
   fi
-  # Not canonical: still give a plain title. A heading line (leading #s, with
-  # or without a no-time date) is the title and leaves the body; a leading
-  # **bold** span is the title and the body keeps the whole text.
   local title="$first"
   local re_day='^###[[:space:]]+([0-9]{4}-[0-9]{2}-[0-9]{2})[[:space:]]*(—|–|-)[[:space:]]*(.*)$'
   if [[ "$first" =~ $re_day ]]; then

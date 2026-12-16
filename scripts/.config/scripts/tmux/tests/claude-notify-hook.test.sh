@@ -242,14 +242,12 @@ printf '%s' "$PERM" | env -u TMUX_PANE -u TMUX PATH="$NOJQBIN" "$(command -v bas
 assert_eq "no jq: exits 0" 0 "$?"
 assert_eq "no jq: nothing logged" 0 "$(wc -l <"$PERMISSION_PROMPT_LOG")"
 
-# Inside tmux: logged once, as outside, and the pane is still marked.
 : >"$PERMISSION_PROMPT_LOG"; reset_pane
 run needs-input "$PERM"
 assert_eq "inside tmux: one line logged" 1 "$(wc -l <"$PERMISSION_PROMPT_LOG")"
 assert_eq "inside tmux: the line has the session id" sid-7 "$(cut -f2 "$PERMISSION_PROMPT_LOG")"
 assert_eq "inside tmux: the pane is marked needs-input" needs-input "$(opt @claude_blocked)"
 
-# Without lib.sh beside it the hook exits 0 at once, so it never fails Claude.
 mkdir -p "$ROOT/nolib"; cp "$SCRIPT" "$ROOT/nolib/claude-notify-hook.sh"
 CALLS="$ROOT/calls-nolib"; : >"$CALLS"
 printf '{"session_id":"sid-1"}' | env PATH="$FAKEBIN:$PATH" TMUX=fake,1,0 TMUX_PANE=%7 FAKE_TMUX_CALLS="$CALLS" \

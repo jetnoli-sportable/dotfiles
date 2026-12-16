@@ -75,7 +75,6 @@ assert "no heading: file named <now>-<slug>" '^[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{
 slugpart="${newest#????-??-??-????-}"; slugpart="${slugpart%.md}"
 if [ "${#slugpart}" -le 50 ]; then echo "ok   - slug at most 50 chars (${#slugpart})"; else echo "FAIL - slug too long (${#slugpart})"; fail=1; fi
 
-# malformed first lines still give a plain title (no #s, no **bold**)
 mk_layout_task proj--lay-m
 MD="$TASKS_DIR/dossiers/proj--lay-m/decisions"
 printf '### 2026-11-12 — Pick X\nWe chose X.\n' | cmd_append proj--lay-m Decisions - >/dev/null 2>&1

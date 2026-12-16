@@ -520,7 +520,6 @@ out="$(new proj own-offline-planned)"
 has_branch own-offline-planned && echo "ok   - gate-failing branch, origin unreachable: branch cut offline" || { echo "FAIL - gate-failing branch, origin unreachable: branch cut offline"; fail=1; }
 git -C "$PROJ" remote set-url origin "$BARE"
 
-# origin has the branch but the refresh fetch fails: say so, create nothing
 TIP_F="$(mkremote own-fetchfail)"; task proj--own-fetchfail doing proj own-fetchfail
 echo own-fetchfail > "$FETCH_FAIL"
 out="$(new proj own-fetchfail)"

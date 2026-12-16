@@ -221,7 +221,6 @@ assert_eq "timed-out git step: turn unchanged" "$T0" "$(ref turn)"
 assert_eq "timed-out git step: turn-start unchanged" "$S0" "$(ref turn-start)"
 rm -f "$FIX/hangadd"
 
-# --- a stop whose turn-start move fails moves neither ref -----------------------
 hook prompt; idle
 T0="$(ref turn)"; OTHER="$(git -C "$WT" rev-parse HEAD)"
 echo "half-moved edit" >"$WT/h.go"

@@ -54,8 +54,6 @@ set -uo pipefail
 input=""
 [ -t 0 ] || input="$(cat 2>/dev/null || true)"
 
-# lib.sh holds the done threshold (CLAUDE_DONE_MIN_SECS), the subagent-marker
-# lifetime (CLAUDE_AGENT_TTL_SECS) and the per-pane lock (claude_pane_lock).
 case "${BASH_SOURCE[0]}" in */*) CNH_DIR="${BASH_SOURCE[0]%/*}" ;; *) CNH_DIR=. ;; esac
 # shellcheck source=lib.sh
 source "$CNH_DIR/lib.sh" 2>/dev/null || exit 0

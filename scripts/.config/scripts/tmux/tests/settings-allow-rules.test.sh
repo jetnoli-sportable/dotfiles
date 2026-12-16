@@ -75,7 +75,7 @@ done
 # A chained command is allowed only when every part is: Claude Code splits a
 # Bash command on &&, ||, ; and | and checks each part against the rules. A
 # plain split is enough here, as no case below quotes an operator.
-allowed_chain() { # <command>
+allowed_chain() {
   local part
   while IFS= read -r part; do
     part="${part#"${part%%[![:space:]]*}"}"; part="${part%"${part##*[![:space:]]}"}"
