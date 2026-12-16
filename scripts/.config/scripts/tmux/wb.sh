@@ -1969,10 +1969,10 @@ _wb_new_fast_forward() {
   return 0
 }
 
-# _wb_new_track <task-file> <track> — `wb new --track`: put a task that has no
+# _wb_new_track_locked <task-file> <track> — `wb new --track`: put a task that has no
 # track yet on <track> at intake. A task already on a track keeps it (wb set
-# track switches). CALLER HOLDS the task lock.
-_wb_new_track() {
+# track switches).
+_wb_new_track_locked() {
   [ -n "$2" ] || return 0
   local cur; cur="$(wb_get_frontmatter "$1" track)"; read -r cur <<<"$cur"
   if [ -n "$cur" ]; then
@@ -2171,7 +2171,7 @@ cmd_new() {
     # `wb new` reads to stack the branch on its blocker
     # (_wb_new_start_point), so dropping it here silently unstacks it.
     wb_fm_write "$task_file" ${depends_on_joined:+depends_on "$depends_on_joined"} ${jira_url:+jira "$jira_url"}
-    _wb_new_track "$task_file" "$track_name"
+    _wb_new_track_locked "$task_file" "$track_name"
     # The ## Plan body comes ONLY from an explicit --body - (stdin) or
     # --body-file <path>; without either flag stdin is never touched (an
     # implicit read hung/swallowed input for non-tty callers such as a
@@ -2288,7 +2288,7 @@ cmd_new() {
   local seed_was_new=0; [ -f "$task_file" ] || seed_was_new=1
   task_file="$(wb_seed_task "$repo" "$slug" "$worktree_rel" "$parent_ref" "${_WB_TASK_FILE_OVERRIDE:-}" "$depends_on_joined")"
   [ "$seed_was_new" = 0 ] || _wb_new_seed "$task_file"
-  _wb_new_track "$task_file" "$track_name"
+  _wb_new_track_locked "$task_file" "$track_name"
   # An unsafe worktree: was ignored above; fix the field too, since wb down /
   # wb done would otherwise build a teardown path from it.
   [ "$wt_unsafe" = 0 ] || wb_set_frontmatter "$task_file" worktree "$worktree_rel"
@@ -4511,10 +4511,10 @@ cmd_summary_check() {
 # move off a stop stage from a Claude session (! wb_jet_shell).
 WB_SET_FIELDS="priority value size parent depends_on jira pr tags track stage branch rung plan"
 
-# _wb_set_track_stage <file> <field> <stage> — after a track write, set stage:
+# _wb_set_track_stage_locked <file> <field> <stage> — after a track write, set stage:
 # to <stage> (_wb_track_switch_stage's pick; blank clears it). Nothing for
-# another field. CALLER HOLDS the task lock.
-_wb_set_track_stage() {
+# another field.
+_wb_set_track_stage_locked() {
   [ "$2" = track ] || return 0
   [ "$(wb_get_frontmatter "$1" stage)" = "$3" ] || wb_set_frontmatter "$1" stage "$3"
 }
@@ -4899,7 +4899,7 @@ cmd_set() {
   # even for the structural fields.
   if [ "$unset_req" -eq 1 ] && [ "$dup_count" -eq 0 ]; then
     wb_set_frontmatter "$file" "$field" "" "$after_key"
-    _wb_set_track_stage "$file" "$field" ""
+    _wb_set_track_stage_locked "$file" "$field" ""
     wb_task_lock_release "$file"
     [ "$_wb_set_close_run" -eq 0 ] || wb_run_marker_remove "$_wb_set_stem"
     echo "wb set: $(basename -- "$file") $field: key added (empty)"
@@ -4907,7 +4907,7 @@ cmd_set() {
   fi
 
   if [ "$old" = "$value" ] && [ "$dup_count" -le 1 ]; then
-    _wb_set_track_stage "$file" "$field" "$_wb_set_new_stage"
+    _wb_set_track_stage_locked "$file" "$field" "$_wb_set_new_stage"
     wb_task_lock_release "$file"
     [ "$_wb_set_close_run" -eq 0 ] || wb_run_marker_remove "$_wb_set_stem"
     if [ "$unset_req" -eq 1 ]; then
@@ -4919,7 +4919,7 @@ cmd_set() {
   fi
 
   wb_set_frontmatter "$file" "$field" "$value" "$after_key"
-  _wb_set_track_stage "$file" "$field" "$_wb_set_new_stage"
+  _wb_set_track_stage_locked "$file" "$field" "$_wb_set_new_stage"
   [ "$_wb_set_sw_log" -eq 0 ] \
     || wb_stage_log_append "$file" "$value" "$_wb_set_sw_old_stage" "$_wb_set_new_stage" "${CLAUDE_CODE_SESSION_ID:-}"
   [ "$_wb_set_log_move" -eq 0 ] \
