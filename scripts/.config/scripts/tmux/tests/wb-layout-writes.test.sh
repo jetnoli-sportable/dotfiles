@@ -75,6 +75,27 @@ assert "no heading: file named <now>-<slug>" '^[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{
 slugpart="${newest#????-??-??-????-}"; slugpart="${slugpart%.md}"
 if [ "${#slugpart}" -le 50 ]; then echo "ok   - slug at most 50 chars (${#slugpart})"; else echo "FAIL - slug too long (${#slugpart})"; fail=1; fi
 
+# malformed first lines still give a plain title (no #s, no **bold**)
+mk_layout_task proj--lay-m
+MD="$TASKS_DIR/dossiers/proj--lay-m/decisions"
+printf '### 2026-11-12 — Pick X\nWe chose X.\n' | cmd_append proj--lay-m Decisions - >/dev/null 2>&1
+MF="$(ls "$MD" 2>/dev/null | grep -- '-pick-x\.md$' | head -1)"
+assert "dated heading, no time: file dated from the heading" '^2026-11-12-[0-9]{4}-pick-x\.md$' "$MF"
+assert "dated heading, no time: plain H1" '^# Pick X$' "$(cat "$MD/$MF" 2>/dev/null)"
+assert_eq "dated heading, no time: heading not repeated in the body" 1 "$(grep -c 'Pick X' "$MD/$MF" 2>/dev/null)"
+rm -f "$MD"/*
+printf '**Pick Y** (12 Nov). We chose Y because it works.\n' | cmd_append proj--lay-m Decisions - >/dev/null 2>&1
+MF="$(ls "$MD" 2>/dev/null | head -1)"
+assert "bold lead: slug from the bold text" '^[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{4}-pick-y\.md$' "$MF"
+assert "bold lead: H1 is the bold text" '^# Pick Y$' "$(cat "$MD/$MF" 2>/dev/null)"
+assert "bold lead: body keeps the full paragraph" '^\*\*Pick Y\*\* \(12 Nov\)\. We chose Y because it works\.$' "$(cat "$MD/$MF" 2>/dev/null)"
+rm -f "$MD"/*
+printf '# ## Pick Z\nbecause.\n' | cmd_append proj--lay-m Decisions - >/dev/null 2>&1
+MF="$(ls "$MD" 2>/dev/null | head -1)"
+assert "stray #s: H1 is plain" '^# Pick Z$' "$(cat "$MD/$MF" 2>/dev/null)"
+assert_eq "stray #s: heading not repeated in the body" 1 "$(grep -c 'Pick Z' "$MD/$MF" 2>/dev/null)"
+assert "stray #s: body kept" '^because\.$' "$(cat "$MD/$MF" 2>/dev/null)"
+
 # --- Follow-ups ---------------------------------------------------------------
 printf 'Check the migration on a store copy\n' | cmd_append proj--lay-a Follow-ups - >/dev/null 2>&1
 OI="$(ls "$D/open-items" 2>/dev/null | head -1)"

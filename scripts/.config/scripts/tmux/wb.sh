@@ -3721,9 +3721,23 @@ _wb_record_parse() {
     _R_HM="${BASH_REMATCH[2]}${BASH_REMATCH[3]}"
     _R_TITLE="${BASH_REMATCH[5]}"
     _R_BODY="$(_wb_trim_blank_lines "$rest")"
-  else
-    _R_TITLE="$first"
+    return 0
   fi
+  # Not canonical: still give a plain title. A heading line (leading #s, with
+  # or without a no-time date) is the title and leaves the body; a leading
+  # **bold** span is the title and the body keeps the whole text.
+  local title="$first"
+  local re_day='^###[[:space:]]+([0-9]{4}-[0-9]{2}-[0-9]{2})[[:space:]]*(—|–|-)[[:space:]]*(.*)$'
+  if [[ "$first" =~ $re_day ]]; then
+    _R_DATE="${BASH_REMATCH[1]}"
+    title="${BASH_REMATCH[3]}"
+  fi
+  if [[ "$first" == \#* ]]; then
+    while [[ "$title" =~ ^[#[:space:]]+(.*)$ ]]; do title="${BASH_REMATCH[1]}"; done
+    _R_BODY="$(_wb_trim_blank_lines "$rest")"
+  fi
+  if [[ "$title" =~ ^\*\*([^*]+)\*\* ]]; then title="${BASH_REMATCH[1]}"; fi
+  _R_TITLE="$title"
 }
 
 # _wb_write_atomic <dest> <content> — temp file in the same directory (a
