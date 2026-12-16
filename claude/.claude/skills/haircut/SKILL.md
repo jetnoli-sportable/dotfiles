@@ -1,6 +1,6 @@
 ---
 name: haircut
-description: "Use when Jet types /haircut or says \"comment sweep\", \"trim the comments\" or \"clean up comments before review\". Also run it unasked after implementation and any simplification pass, before any code review starts."
+description: "Use when Jet types /haircut or says \"comment sweep\", \"trim the comments\", \"clean up comments before review\", \"drop unnecessary tests\" or \"trim the tests\". Also run it unasked after implementation and any simplification pass, before any code review starts."
 ---
 
 # haircut
@@ -11,9 +11,11 @@ is a strict pass: no comment is the default. It keeps a comment only when
 a reader could make a wrong change without it that nothing else would catch,
 and flags code that is only
 understandable with its comment. Every kept comment is more text each later
-reader and agent has to reason about.
-It is a comment-only sweep. It never edits code, so it is safe to run
-unasked.
+reader and agent has to reason about. Tests the branch added get the same
+scrutiny. A redundant test is more code to read and maintain.
+It edits code only to delete tests the branch added that clearly meet the
+bar, in their own commit after a passing test run. Everything else it
+touches is a comment, so it is safe to run unasked.
 
 ## Scope
 
@@ -38,7 +40,7 @@ unasked.
   guessed `main`.
 - **A branch stacked on a blocker's branch** starts from that branch, not
   from the default, so the default merge base would also sweep the
-  blocker's commits. In a wb session (step 6 shows how to find the task
+  blocker's commits. In a wb session (step 7 shows how to find the task
   file), for each stem in the task file's `depends_on:`, read the blocker's
   `branch:` from `~/code/tasks/<stem>.md`. For each ref of that branch that
   exists (`refs/heads/<branch>` and `refs/remotes/origin/<branch>`; the two
@@ -48,11 +50,14 @@ unasked.
   has already merged into the default gives no newer candidate, so the
   default merge base stands. Name the base you used in the report.
 - **Committed work:** `git diff "$mb" HEAD`. **Uncommitted work:**
-  `git diff HEAD`. Take the `+` lines that are comments from both.
+  `git diff HEAD`. Take the `+` lines that are comments from both. The test
+  sweep takes the added test functions and table cases from the same diffs,
+  with the same base.
 - **Skip these files:** `*.md` and other prose (skill text is writing, not
   code comments), generated files, vendored dirs, lock files
   (`package-lock.json`, `go.sum`).
-- **Never edits code.** If a comment can only go by changing code, flag it.
+- **Edits code only to delete added tests** (see Test rules). The comment
+  sweep never edits code. If a comment can only go by changing code, flag it.
 
 ## Rules
 
@@ -178,12 +183,71 @@ not a way to keep a comment you are unsure about.
 - A shebang (`#!/usr/bin/env bash`) and an encoding line
   (`# -*- coding: utf-8 -*-`) stay.
 
+## Test rules
+
+Only test functions or table-driven cases the branch added. A test that
+predates the branch is never touched. Each added test gets one outcome. When
+unsure, flag. A flagged test stays.
+
+### Delete when clear-cut unnecessary
+
+| What | Example |
+|------|---------|
+| Duplicate: asserts a behaviour another test already asserts | `TestParseEmpty` repeats the empty-input case of `TestParse` |
+| Tests how the code is written, not what it does: asserts a private helper was called, counts mock calls on internals, greps source or skill text | `assert helper.called` on a private `_normalize` |
+| Trivial wiring: a constructor sets a field, a getter returns it, a constant equals itself | `assert NewUser("a").Name == "a"` |
+| No assertion, unless "it does not crash/panic" is the behaviour under test | a test that calls `Run()` and checks nothing |
+
+### Never delete
+
+| What | Example |
+|------|---------|
+| Regression test: pins a bug that was fixed | `TestNoPanicOnNilConfig` added in a fix commit |
+| Small edge-case test for a case that can really happen | an empty list, a zero timeout |
+| The only test covering a behaviour | the one test of the retry path |
+
+### Flag
+
+Anything not clearly in the delete table is flagged, not deleted. It may pin
+an edge case, or you cannot tell whether another test covers it. Flagged
+tests go in the report and become follow-ups (step 7).
+
 ## What to do
 
-### 1. Collect
+### 1. Sweep tests
+
+Resolve the base as in Scope and list the test functions and table cases the
+branch added, with file and line. Only committed tests (`git diff "$mb"
+HEAD`) can be deleted. A test that exists only in uncommitted work is
+flagged at most, so a failed run can never erase it. For each, check the
+delete table, then the never-delete table. If one does not qualify clearly,
+flag it. In a group of duplicates, keep one and delete only the others, then
+check the never-delete table against the tests that would remain. Leave the
+code under test and any helpers or imports that other tests still use.
+
+Run the affected test files or packages before deleting anything, and again
+after. Never use `pytest -n auto`; use `-n 4` or less, and `-p=4` for Go. A
+test that fails before the sweep is never deleted. Delete nothing and flag
+the candidates when any of these hold: the first run fails, you cannot find
+or run the repo's test command, or the second run fails. Before deleting,
+copy each file you will edit to the session's scratch directory. If the
+second run fails, copy them back, never `git checkout`. Then say so in the
+report and go on to step 2: the comment sweep still runs.
+
+Commit only the deletions, with the index checks of step 5: only the
+sweep's hunks, never `git stash`, never `--no-verify`, never a pathspec
+commit. Subject `test: drop redundant tests (haircut)`, with the attribution
+lines the session requires. If nothing
+qualifies, make no commit.
+
+This commit lands before the comment sweep's commit, or its recorded clean
+sweep, so the review gate works unchanged. The gate
+wants a haircut commit or a clean record after the newest code commit.
+
+### 2. Collect
 
 Run the commands in Scope. List each added or changed comment line with its
-file and line number. If there are none, or step 2 removes none, the sweep
+file and line number. If there are none, or step 3 removes none, the sweep
 found nothing to trim. Say "nothing to trim", record the sweep, and stop
 there: make no commit, empty or otherwise. Recording it lets the
 review-start gate see that the sweep ran:
@@ -205,7 +269,7 @@ Run `/haircut`, commit its result, then retry. The gate only sees commits:
 code edited after the last haircut and left uncommitted passes it unswept,
 so still run `/haircut` first.
 
-### 2. Decide
+### 3. Decide
 
 Give each comment one outcome: remove, keep, or flag. Apply the Rules in
 order: not a comment, tool-read, keep list, remove list, flag. Keep comes
@@ -219,16 +283,18 @@ line so a person can decide whether it still belongs there:
 # see ABC-1234                                           <- removed: nothing but a reference
 ```
 
-### 3. Edit
+### 4. Edit
 
 Delete the removed comment lines. When the comment is trailing on a code
 line, delete only the comment and its leading whitespace. Change nothing
 else: not the code, not blank lines around it, not comments that predate the
 branch.
 
-### 4. Commit only the sweep's hunks
+### 5. Commit only the sweep's hunks
 
-The commit holds the haircut's own edits and nothing else. The tree may hold
+The commit holds the haircut's own edits and nothing else. Step 1's test
+commit follows the same rules, with its deleted test hunks in place of
+removed comments. The tree may hold
 uncommitted code edits, including in a file the sweep touched. Those stay
 uncommitted and unstaged.
 
@@ -262,22 +328,24 @@ uncommitted and unstaged.
 - Commit message: `chore: trim comments (haircut)`, with the attribution
   lines the session requires.
 
-### 5. Report
+### 6. Report
 
 Short, grouped by outcome, each with `file:line`. Each keep names its
 wrong change, `file:line (change X breaks Y)`, so it can be audited:
 
 ```
 Haircut: 3 removed, 3 kept, 1 flagged (base: origin/development)
+Tests:      2 dropped (lib/b_test.go:40 duplicate of :12, ...), 1 flagged (lib/c_test.go:8 unsure: may pin an edge case)
 Removed:    scripts/a.sh:12 (restates), scripts/a.sh:30 (task ref), lib/b.py:8 (commented-out code)
 Kept:       lib/b.py:21 (reordering the calls breaks the cache warm-up), tmux/keys.conf:4 (docgen reads it), lib/d.py:40 (removing the retry breaks deploys)
 Flagged:    lib/c.py:15 (dense regex, needs its comment; rework candidate)
 References: lib/d.py:40 cites ABC-1234 (check it still belongs)
 ```
 
-Omit the `References:` line when no kept comment cites anything.
+Omit the `References:` line when no kept comment cites anything. Omit the
+`Tests:` line when the sweep found no added tests.
 
-### 6. Follow-ups in a wb session
+### 7. Follow-ups in a wb session
 
 Find the task file the way `/wb-save` does:
 
@@ -286,12 +354,13 @@ tmux show -t "=$(tmux display-message -p '#S'):" -v @task
 ```
 
 If it is empty, this is not a wb session: report only. Otherwise run one
-append per flagged spot (rework candidates only; `References:` entries
-never become follow-ups). Skip a spot whose `file:line` already appears in
-the task's `## Follow-ups`, so a rerun does not append it again:
+append per flagged spot (rework candidates and flagged tests; `References:`
+entries never become follow-ups). Skip a spot whose `file:line` already
+appears in the task's `## Follow-ups`, so a rerun does not append it again:
 
 ```bash
 wb append <task> Follow-ups - "lib/c.py:15: dense date regex needs its comment; consider a named helper"
+wb append <task> Follow-ups - "lib/c_test.go:8: unsure whether this test pins an edge case; check, then keep or drop"
 ```
 
 ## Test scenarios
@@ -367,6 +436,22 @@ wb append <task> Follow-ups - "lib/c.py:15: dense date regex needs its comment; 
     flagged and kept until the code or a test carries it.
 25. A branch adds `# empty means "all"` or `# caller holds the lock`:
     flagged, suggesting `allowAll` or a `Locked` suffix.
+26. A branch adds a test that duplicates another added test's assertion:
+    deleted in a `test: drop redundant tests (haircut)` commit that lands
+    before the comment commit. The gate then allows a review.
+27. A branch adds a regression test for a fixed bug: kept, never deleted.
+28. A branch adds a test that may pin an edge case, and the sweep cannot
+    tell: flagged, not deleted, and in a wb session a `Follow-ups` entry is
+    appended (once per `file:line`).
+29. A test that predates the branch and looks redundant: untouched.
+30. The affected tests fail after the deletions: the saved copies are put
+    back, nothing is committed, the report says so, and the comment sweep
+    still runs.
+31. The branch adds no tests: no test commit, and no `Tests:` line.
+32. An added test already fails before the sweep, or the test command
+    cannot be found: nothing is deleted and the candidates are flagged.
+33. Two added tests duplicate each other: one is deleted, one stays.
+34. A redundant test exists only in uncommitted work: flagged, not deleted.
 
 ## Notes
 
@@ -375,4 +460,5 @@ wb append <task> Follow-ups - "lib/c.py:15: dense date regex needs its comment; 
 - Prose files are out of scope on purpose: `.md` and skill text are writing,
   not code comments.
 - This skill does not rewrite code to make it self-describing. It flags the
-  code and leaves the rework to a person.
+  code and leaves the rework to a person. Its only code edit is deleting
+  added tests that clearly meet the bar.
