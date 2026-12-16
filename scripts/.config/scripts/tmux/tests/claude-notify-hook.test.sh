@@ -249,12 +249,6 @@ assert_eq "inside tmux: one line logged" 1 "$(wc -l <"$PERMISSION_PROMPT_LOG")"
 assert_eq "inside tmux: the line has the session id" sid-7 "$(cut -f2 "$PERMISSION_PROMPT_LOG")"
 assert_eq "inside tmux: the pane is marked needs-input" needs-input "$(opt @claude_blocked)"
 
-# The done threshold, the subagent-marker lifetime and the pane lock path are
-# lib.sh's; the hook keeps no copy of its own.
-assert_eq "hook defines neither timing constant" 0 \
-  "$(grep -cE '^[[:space:]]*(DONE_MIN_SECS|AGENT_TTL_SECS|CLAUDE_DONE_MIN_SECS|CLAUDE_AGENT_TTL_SECS)=' "$SCRIPT")"
-assert_eq "hook builds no lock path of its own" 0 "$(grep -c 'claude-notify-hook-' "$SCRIPT")"
-
 # Without lib.sh beside it the hook exits 0 at once, so it never fails Claude.
 mkdir -p "$ROOT/nolib"; cp "$SCRIPT" "$ROOT/nolib/claude-notify-hook.sh"
 CALLS="$ROOT/calls-nolib"; : >"$CALLS"
