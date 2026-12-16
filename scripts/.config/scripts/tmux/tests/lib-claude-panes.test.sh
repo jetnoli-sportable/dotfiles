@@ -59,11 +59,14 @@ assert_eq() { # <desc> <expected> <actual>
 # shellcheck disable=SC1090
 source "$LIB"
 
-tmux new-session -d -s "$SESSION" -c /tmp 2>/dev/null
+# The stub is the pane's own command, not keys typed into a shell: under load a
+# fresh shell can swallow keys sent before it settles, leaving no claude pane.
+tmux new-session -d -s "$SESSION" -c /tmp "exec '$CLAUDE_STUB_DIR/claude' 300" 2>/dev/null
 PANE="$(tmux list-panes -t "=$SESSION" -F '#{session_name}:#{window_index}.#{pane_index}')"
-sleep 2   # let the fresh window's shell settle before send-keys (see handoff-poller.test.sh)
-tmux send-keys -t "$PANE" "PATH=\"$CLAUDE_STUB_DIR:\$PATH\" claude 300" Enter
-sleep 2   # give tmux a beat to report the updated pane_current_command
+for _ in $(seq 1 100); do
+  [ "$(tmux display -p -t "$PANE" '#{pane_current_command}')" = claude ] && break
+  sleep 0.1
+done
 
 set_title() { tmux select-pane -t "$PANE" -T "$1"; }
 set_opt()   { tmux set-option -p -t "$PANE" "$1" "$2" >/dev/null; }
