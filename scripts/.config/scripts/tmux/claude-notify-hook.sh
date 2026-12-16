@@ -54,10 +54,6 @@ set -uo pipefail
 input=""
 [ -t 0 ] || input="$(cat 2>/dev/null || true)"
 
-case "${BASH_SOURCE[0]}" in */*) CNH_DIR="${BASH_SOURCE[0]%/*}" ;; *) CNH_DIR=. ;; esac
-# shellcheck source=lib.sh
-source "$CNH_DIR/lib.sh" 2>/dev/null || exit 0
-
 # json_field <name> — a top-level string field of the hook input, or empty.
 json_field() {
   if command -v jq >/dev/null 2>&1; then
@@ -104,6 +100,10 @@ log_permission_prompt() {
 
 [ -n "${TMUX_PANE:-}" ] || exit 0
 P="$TMUX_PANE"
+
+case "${BASH_SOURCE[0]}" in */*) CNH_DIR="${BASH_SOURCE[0]%/*}" ;; *) CNH_DIR=. ;; esac
+# shellcheck source=lib.sh
+source "$CNH_DIR/lib.sh" 2>/dev/null || exit 0
 
 # agent_opt — this hook's subagent marker name, or empty when the input carries
 # no usable agent_id. Ids are hex today; anything else is stripped so the name
