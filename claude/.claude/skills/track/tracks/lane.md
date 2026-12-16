@@ -124,6 +124,7 @@ Runs in a fresh session that wrote none of the code. Run `/ce-code-review` on th
   - It bit in use or weakens a stop: make it a lint rule, test or hook, `hardened`.
   - Worth fixing but fails the test: park it to its own task, `follow-up`.
   - Not worth fixing: `known-gap`, with why.
+  - Tests: a `fixed-now` bug fix gets a regression test that fails before the fix. Add an edge-case test when the case can happen and the test is small; leave it as a `known-gap` only when it needs a lot of setup for an unlikely case.
 - A finding that breaks an agreed decision is a stop condition, with its `flagged-fix` and `flagged-choice` exceptions.
 - Push. Run `wb set "$task_file" stage cut-stack` and carry on in this session.
 
