@@ -79,7 +79,7 @@ if [ "${#slugpart}" -le 50 ]; then echo "ok   - slug at most 50 chars (${#slugpa
 mk_layout_task proj--lay-m
 MD="$TASKS_DIR/dossiers/proj--lay-m/decisions"
 printf '### 2026-11-12 — Pick X\nWe chose X.\n' | cmd_append proj--lay-m Decisions - >/dev/null 2>&1
-MF="$(ls "$MD" 2>/dev/null | grep -- '-pick-x\.md$' | head -1)"
+MF="$(cd "$MD" 2>/dev/null && printf '%s\n' *-pick-x.md | head -1)"
 assert "dated heading, no time: file dated from the heading" '^2026-11-12-[0-9]{4}-pick-x\.md$' "$MF"
 assert "dated heading, no time: plain H1" '^# Pick X$' "$(cat "$MD/$MF" 2>/dev/null)"
 assert_eq "dated heading, no time: heading not repeated in the body" 1 "$(grep -c 'Pick X' "$MD/$MF" 2>/dev/null)"
