@@ -10,7 +10,10 @@ live_pid=""
 sock="tmux-server-scope-test-$$"
 # shellcheck disable=SC2317 # called by the EXIT trap
 cleanup() {
-  [[ -n "$live_pid" ]] && kill "$live_pid" 2>/dev/null
+  if [[ -n "$live_pid" ]]; then
+    kill "$live_pid" 2>/dev/null
+    systemctl --user stop "tmux-server-$live_pid.scope" 2>/dev/null
+  fi
   tmux -L "$sock" kill-server 2>/dev/null
   rm -rf "$T"
 }
@@ -23,11 +26,15 @@ bad() {
   fail=1
 }
 
-mkdir -p "$T/bin" "$T/proc/4242" "$T/proc/4343"
+mkdir -p "$T/bin" "$T/proc/4242" "$T/proc/4343" "$T/proc/4444"
 cat >"$T/bin/busctl" <<EOF
 #!/usr/bin/env bash
 printf '%s\n' "\$@" >"$T/busctl.args"
-echo "0::/user.slice/user-1000.slice/user@1000.service/app.slice/tmux-server-4242.scope" >"$T/proc/4242/cgroup"
+for a in "\$@"; do
+  [[ "\$a" =~ ^tmux-server-([0-9]+)\.scope$ ]] &&
+    echo "0::/user.slice/user-1000.slice/user@1000.service/app.slice/\$a" >"$T/proc/\${BASH_REMATCH[1]}/cgroup"
+done
+exit 0
 EOF
 cat >"$T/bin/logger" <<EOF
 #!/usr/bin/env bash
@@ -52,6 +59,12 @@ args="$(tr '\n' ' ' <"$T/busctl.args" 2>/dev/null)"
 rm -f "$T/busctl.args"
 run 4343
 [[ ! -e "$T/busctl.args" ]] && ok "no-op when already in its scope" || bad "called busctl on reload"
+
+echo '0::/user.slice/user-1000.slice/user@1000.service/app.slice/tmux-server-4343.scope' >"$T/proc/4444/cgroup"
+rm -f "$T/busctl.args"
+run 4444
+args="$(tr '\n' ' ' <"$T/busctl.args" 2>/dev/null)"
+[[ "$args" == *"tmux-server-4444.scope"* ]] && ok "moves a server born in another server's scope" || bad "server in another server's scope: '$args'"
 
 rm -f "$T/busctl.args"
 run 9999
@@ -103,6 +116,7 @@ else
   bad "live: process still in $(cat "/proc/$live_pid/cgroup")"
 fi
 kill "$live_pid" 2>/dev/null
+systemctl --user stop "tmux-server-$live_pid.scope" 2>/dev/null
 live_pid=""
 
 if command -v tmux >/dev/null 2>&1; then

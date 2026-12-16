@@ -14,7 +14,7 @@ pid="${1:-}"
 proc="${TMUX_SCOPE_PROC:-/proc}"
 cg="$(cat "$proc/$pid/cgroup" 2>/dev/null)" || exit 0
 case "$cg" in
-  */tmux-server-*.scope) exit 0 ;;
+  */tmux-server-"$pid".scope) exit 0 ;;
 esac
 
 warn() { logger -t tmux-server-scope "tmux server $pid not moved; oomd can still kill it with its window: $1" 2>/dev/null; }
@@ -24,7 +24,7 @@ command -v busctl >/dev/null 2>&1 || {
   exit 0
 }
 
-err="$(busctl --user call org.freedesktop.systemd1 /org/freedesktop/systemd1 \
+err="$(busctl --user --timeout=3 call org.freedesktop.systemd1 /org/freedesktop/systemd1 \
   org.freedesktop.systemd1.Manager StartTransientUnit 'ssa(sv)a(sa(sv))' \
   "tmux-server-$pid.scope" fail 4 \
   PIDs au 1 "$pid" \
