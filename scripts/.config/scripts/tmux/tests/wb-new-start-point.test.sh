@@ -24,12 +24,17 @@ cat > "$FIXTURE_BIN/tmux" <<EOF
 exec "$REAL_TMUX" -L "$SOCK" "\$@"
 EOF
 chmod +x "$FIXTURE_BIN/tmux"
-# git shim: log every `ls-remote --heads` (the branch-exists-on-origin check)
+# git shim: log every `ls-remote --heads` (the branch-exists-on-origin check),
+# and fail a fetch of refs/heads/<branch> when FETCH_FAIL names that branch
 REAL_GIT="$(command -v git)"
 LS_LOG="$FIXTURE_GIT/lsremote.log"
+FETCH_FAIL="$FIXTURE_GIT/fetch-fail"
 cat > "$FIXTURE_BIN/git" <<EOF
 #!/usr/bin/env bash
 case " \$* " in *" ls-remote "*" --heads "*) echo "\$*" >> "$LS_LOG" ;; esac
+if [ -s "$FETCH_FAIL" ]; then
+  case " \$* " in *" fetch "*"+refs/heads/\$(cat "$FETCH_FAIL"):"*) exit 1 ;; esac
+fi
 exec "$REAL_GIT" "\$@"
 EOF
 chmod +x "$FIXTURE_BIN/git"
@@ -514,6 +519,20 @@ task proj--own-offline-planned planned proj own-offline-planned
 out="$(new proj own-offline-planned)"
 has_branch own-offline-planned && echo "ok   - gate-failing branch, origin unreachable: branch cut offline" || { echo "FAIL - gate-failing branch, origin unreachable: branch cut offline"; fail=1; }
 git -C "$PROJ" remote set-url origin "$BARE"
+
+# origin has the branch but the refresh fetch fails: say so, create nothing
+TIP_F="$(mkremote own-fetchfail)"; task proj--own-fetchfail doing proj own-fetchfail
+echo own-fetchfail > "$FETCH_FAIL"
+out="$(new proj own-fetchfail)"
+: > "$FETCH_FAIL"
+assert "fetch fails after ls-remote: names the failed fetch" "has branch 'own-fetchfail' but refreshing origin/own-fetchfail failed" "$out"
+if printf '%s' "$out" | grep -q "couldn't reach origin"; then
+  echo "FAIL - fetch fails after ls-remote: does not say origin was unreachable"; fail=1
+else
+  echo "ok   - fetch fails after ls-remote: does not say origin was unreachable"
+fi
+[ -d "$PROJ/.worktrees/own-fetchfail" ] && { echo "FAIL - fetch fails after ls-remote: no worktree created"; fail=1; } || echo "ok   - fetch fails after ls-remote: no worktree created"
+has_branch own-fetchfail && { echo "FAIL - fetch fails after ls-remote: no local branch cut"; fail=1; } || echo "ok   - fetch fails after ls-remote: no local branch cut"
 
 # --- could not check origin for the pre-set branch: abort, create nothing ---
 git -C "$PROJ" remote set-url origin "$FIXTURE_GIT/gone.git"

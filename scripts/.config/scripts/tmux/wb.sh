@@ -1849,8 +1849,11 @@ _wb_new_add_worktree() {
       # a push from another clone, and both the merged check below and the
       # attach base read it; a stale tip that sits inside the default branch
       # would read as merged and cut a divergent branch under the same name.
-      GIT_TERMINAL_PROMPT=0 "${to[@]}" git -C "$repo_dir" fetch -q origin \
-        "+refs/heads/$branch:refs/remotes/origin/$branch" >/dev/null 2>&1 || lsrc=1
+      if ! GIT_TERMINAL_PROMPT=0 "${to[@]}" git -C "$repo_dir" fetch -q origin \
+        "+refs/heads/$branch:refs/remotes/origin/$branch" >/dev/null 2>&1; then
+        echo "wb new: origin has branch '$branch' but refreshing origin/$branch failed (a concurrent \`wb new\` in this repo can cause this); retry" >&2
+        return 1
+      fi
     fi
     if [ "$lsrc" -ne 0 ] && [ "$lsrc" -ne 2 ]; then
       echo "wb new: couldn't reach origin to check for branch '$branch'; retry when online, or clear branch: / set it to a new name (\`wb set <task> branch <name>\`)" >&2
