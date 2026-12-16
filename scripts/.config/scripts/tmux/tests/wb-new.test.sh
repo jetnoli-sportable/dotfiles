@@ -350,6 +350,19 @@ pane="$(tmux capture-pane -p -t "=proj--feat-warm:agent" 2>/dev/null)"
 assert "resume with a transcript: pre-types claude --resume <id>" 'claude --resume warm-id-123' "$pane"
 tmux kill-session -t "=proj--feat-warm" 2>/dev/null
 
+# _wb_task_session (what wb restart looks for) names the session the real
+# cmd_resume creates; cmd_new builds that name itself, so only a real run
+# catches the two drifting. A slash in the worktree path is the case to pin.
+printf -- '---\nstatus: doing\nrepo: proj\nbranch: feat/x\nworktree: .worktrees/feat/x\nparent:\ntags: []\ncreated: 2026-07-01\nclosed:\n---\n# Pin X\n' \
+  > "$FIXTURE_TASKS/proj--pin-x.md"
+git -C "$FIXTURE_CODE/proj" worktree add -q -b feat/x "$FIXTURE_CODE/proj/.worktrees/feat/x" >/dev/null 2>&1
+( cmd_resume proj--pin-x ) >/dev/null 2>&1
+pin_name="$(_wb_task_session "$FIXTURE_TASKS/proj--pin-x.md")"
+assert_eq "session name: slash worktree gives proj--feat-x" "proj--feat-x" "$pin_name"
+if tmux has-session -t "=$pin_name" 2>/dev/null; then echo "ok   - session name: cmd_resume created the session _wb_task_session names"
+else echo "FAIL - session name: cmd_resume created the session _wb_task_session names (have: $(tmux ls -F '#S' 2>/dev/null | tr '\n' ' '))"; fail=1; fi
+tmux kill-session -t "=$pin_name" 2>/dev/null
+
 # Regression (post-PR#52): an existing task with a Handoffs entry from an
 # AUTO verb (wb pause stamps "### ... (auto)"; older files also carry the
 # retired wb set/wb status stamps) but NO claude_sessions: field and NO

@@ -234,6 +234,19 @@ assert "child: restored and pre-typed" 'OK    proj--kid' "$out"
 assert_eq "child: exit 0" 0 "$rc"
 assert "child: proj--mom's agent window holds the command" 'claude "/wb-resume"' "$(pane proj--mom)"
 
+# --- a worktree path with a slash: .worktrees/feat/x is session proj--feat-x ---------
+rm -f "${FIXTURE_TASKS:?}"/*.md
+mkdir -p "$FIXTURE_CODE/proj/.worktrees/feat/x"
+printf -- '---\nstatus: doing\nrepo: proj\nbranch: feat/x\nworktree: .worktrees/feat/x\ntags: []\ncreated: 2026-10-01\nclosed:\n---\n# x\n' > "$FIXTURE_TASKS/proj--pin-x.md"
+out="$(cmd_restart --dry-run --crashed 2>&1)"
+assert "slash worktree: listed as crashed" 'WOULD proj--pin-x:' "$out"
+out="$(cmd_restart --crashed 2>&1 </dev/null)"
+assert "slash worktree: restored" 'OK    proj--pin-x' "$out"
+has proj--feat-x && echo "ok   - slash worktree: session proj--feat-x is up" || { echo "FAIL - slash worktree: session proj--feat-x is up"; fail=1; }
+out="$(cmd_restart --dry-run --crashed 2>&1)"
+refute "slash worktree: not crashed once its session is up" 'proj--pin-x' "$out"
+tmux kill-session -t =proj--feat-x 2>/dev/null
+
 # --- exact stem resolution in the real cmd_resume -----------------------------------------
 NEWCALL="$FIXTURE_BIN/newcall"
 cmd_new() { printf '%s' "$*" > "$NEWCALL"; }
