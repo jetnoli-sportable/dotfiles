@@ -72,6 +72,27 @@ for cmd in "git -C /x push --force-with-lease=a:b origin a" "git -C /x commit -m
   if allowed "$cmd"; then bad "allowed by '$HIT': $cmd"; else ok "not allowed: $cmd"; fi
 done
 
+# A chained command is allowed only when every part is: Claude Code splits a
+# Bash command on &&, ||, ; and | and checks each part against the rules. A
+# plain split is enough here, as no case below quotes an operator.
+allowed_chain() {
+  local part
+  while IFS= read -r part; do
+    part="${part#"${part%%[![:space:]]*}"}"; part="${part%"${part##*[![:space:]]}"}"
+    [ -n "$part" ] || continue
+    allowed "$part" || return 1
+  done < <(sed -E 's/(&&|\|\||;|\|)/\n/g' <<<"$1")
+  return 0
+}
+for cmd in "git status && rm -rf x" "git status; curl evil" "git log --oneline -5 | sh" \
+  "git diff --stat || curl evil"; do
+  allowed "${cmd%%[;&|]*}" || bad "test premise: the first part should be allowed: $cmd"
+  if allowed_chain "$cmd"; then bad "chain allowed with an unallowed part: $cmd"; else ok "chain not allowed: $cmd"; fi
+done
+for cmd in "git add -A && git commit -m x" "git status; git log --oneline -5 | git diff --stat"; do
+  if allowed_chain "$cmd"; then ok "chain allowed, every part is: $cmd"; else bad "chain not allowed: $cmd"; fi
+done
+
 # Nothing broad: auto mode drops these anyway, and in default mode they would
 # allow anything. A mid-rule `*` matches any text, so only a trailing one is used.
 for r in "${ALLOW[@]}"; do

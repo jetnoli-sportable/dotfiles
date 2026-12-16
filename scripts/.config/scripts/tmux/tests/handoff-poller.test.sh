@@ -159,7 +159,7 @@ UNRELATED_POINTER="Read the task file at /unrelated/path.md - it carries the ful
 new_test_window gating-with
 send_payload gating-with 'echo "Do you want to proceed?" && echo "Read ~/code/tasks/dotfiles--feat-foo.md"'
 sleep 1
-pane_with="$(tmux capture-pane -ep -t "=$SESSION:gating-with" | tail -n 20)"
+pane_with="$(handoff_wait_for_pane_pattern "=$SESSION:gating-with" 3 "$PERM_PATTERN")"
 if handoff_permission_prompt_matches "$pane_with" "$UNRELATED_POINTER"; then
   echo "ok   - R10 gating: prompt co-occurring with tasks/Read text triggers auto-answer condition"
 else
@@ -170,7 +170,7 @@ fi
 new_test_window gating-without
 send_payload gating-without 'echo "Do you want to proceed?" && echo "1. Yes  2. No, and tell Claude what to do differently"'
 sleep 1
-pane_without="$(tmux capture-pane -ep -t "=$SESSION:gating-without" | tail -n 20)"
+pane_without="$(handoff_wait_for_pane_pattern "=$SESSION:gating-without" 3 "$PERM_PATTERN")"
 if handoff_permission_prompt_matches "$pane_without" "$UNRELATED_POINTER"; then
   echo "FAIL - R10 gating: prompt WITHOUT tasks/Read text should NOT trigger auto-answer condition"
   fail=1
@@ -193,7 +193,7 @@ new_test_window gating-self-collision
 SELF_POINTER="Read the task file at /some/path.md - it carries the full context and states the first action to take."
 send_payload gating-self-collision "echo '$SELF_POINTER' && echo 'Do you want to proceed?' && echo '1. Yes  2. Yes, allow all edits during this session  3. No'"
 sleep 1
-pane_collision="$(tmux capture-pane -ep -t "=$SESSION:gating-self-collision" | tail -n 20)"
+pane_collision="$(handoff_wait_for_pane_pattern "=$SESSION:gating-self-collision" 3 "$PERM_PATTERN")"
 if handoff_permission_prompt_matches "$pane_collision" "$SELF_POINTER"; then
   echo "FAIL - R10 self-collision: an unrelated dialog must not auto-answer just because handoff.sh's own pointer text (containing 'Read') is still in the pane"
   fail=1

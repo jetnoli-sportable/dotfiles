@@ -1849,8 +1849,11 @@ _wb_new_add_worktree() {
       # a push from another clone, and both the merged check below and the
       # attach base read it; a stale tip that sits inside the default branch
       # would read as merged and cut a divergent branch under the same name.
-      GIT_TERMINAL_PROMPT=0 "${to[@]}" git -C "$repo_dir" fetch -q origin \
-        "+refs/heads/$branch:refs/remotes/origin/$branch" >/dev/null 2>&1 || lsrc=1
+      if ! GIT_TERMINAL_PROMPT=0 "${to[@]}" git -C "$repo_dir" fetch -q origin \
+        "+refs/heads/$branch:refs/remotes/origin/$branch" >/dev/null 2>&1; then
+        echo "wb new: origin has branch '$branch' but refreshing origin/$branch failed (a concurrent \`wb new\` in this repo can cause this); retry" >&2
+        return 1
+      fi
     fi
     if [ "$lsrc" -ne 0 ] && [ "$lsrc" -ne 2 ]; then
       echo "wb new: couldn't reach origin to check for branch '$branch'; retry when online, or clear branch: / set it to a new name (\`wb set <task> branch <name>\`)" >&2
@@ -3718,9 +3721,25 @@ _wb_record_parse() {
     _R_HM="${BASH_REMATCH[2]}${BASH_REMATCH[3]}"
     _R_TITLE="${BASH_REMATCH[5]}"
     _R_BODY="$(_wb_trim_blank_lines "$rest")"
-  else
-    _R_TITLE="$first"
+    return 0
   fi
+  local title="$first"
+  local re_day='^###[[:space:]]+([0-9]{4}-[0-9]{2}-[0-9]{2})[[:space:]]*(—|–|-)[[:space:]]*(.*)$'
+  if [[ "$first" =~ $re_day ]]; then
+    _R_DATE="${BASH_REMATCH[1]}"
+    title="${BASH_REMATCH[3]}"
+  fi
+  # A Markdown heading (#s then a space), not a "#123 ..." lead. The heading
+  # leaves the body, so its bold markers go but none of its text does.
+  local heading_re='^#+([[:space:]]+|$)(.*)$'
+  if [[ "$first" =~ $heading_re ]]; then
+    while [[ "$title" =~ $heading_re ]]; do title="${BASH_REMATCH[2]}"; done
+    title="${title//\*\*/}"
+    _R_BODY="$(_wb_trim_blank_lines "$rest")"
+  elif [[ "$title" =~ ^\*\*([^*]+)\*\* ]]; then
+    title="${BASH_REMATCH[1]}"
+  fi
+  _R_TITLE="$title"
 }
 
 # _wb_write_atomic <dest> <content> — temp file in the same directory (a

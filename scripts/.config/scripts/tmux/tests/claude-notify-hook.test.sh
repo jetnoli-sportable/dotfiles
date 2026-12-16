@@ -232,4 +232,27 @@ assert_eq "log line keeps the message" "Claude needs your permission to use Bash
 assert_eq "no transcript: tool left empty, line still written" $'sid-8\t\tClaude needs your permission to use Edit' \
   "$(sed -n 2p "$PERMISSION_PROMPT_LOG" | cut -f2-)"
 
+PERM='{"session_id":"sid-7","notification_type":"permission_prompt","message":"Claude needs your permission to use Bash"}'
+# No jq: the log is skipped and the hook still exits 0. Every other tool the
+# hook uses stays on PATH, so only the jq check keeps the line out.
+NOJQBIN="$ROOT/nojqbin"; mkdir -p "$NOJQBIN"
+for t in cat date dirname mkdir tr cut tail grep sed head; do ln -s "$(command -v "$t")" "$NOJQBIN/$t"; done
+: >"$PERMISSION_PROMPT_LOG"
+printf '%s' "$PERM" | env -u TMUX_PANE -u TMUX PATH="$NOJQBIN" "$(command -v bash)" "$SCRIPT" needs-input
+assert_eq "no jq: exits 0" 0 "$?"
+assert_eq "no jq: nothing logged" 0 "$(wc -l <"$PERMISSION_PROMPT_LOG")"
+
+: >"$PERMISSION_PROMPT_LOG"; reset_pane
+run needs-input "$PERM"
+assert_eq "inside tmux: one line logged" 1 "$(wc -l <"$PERMISSION_PROMPT_LOG")"
+assert_eq "inside tmux: the line has the session id" sid-7 "$(cut -f2 "$PERMISSION_PROMPT_LOG")"
+assert_eq "inside tmux: the pane is marked needs-input" needs-input "$(opt @claude_blocked)"
+
+mkdir -p "$ROOT/nolib"; cp "$SCRIPT" "$ROOT/nolib/claude-notify-hook.sh"
+CALLS="$ROOT/calls-nolib"; : >"$CALLS"
+printf '{"session_id":"sid-1"}' | env PATH="$FAKEBIN:$PATH" TMUX=fake,1,0 TMUX_PANE=%7 FAKE_TMUX_CALLS="$CALLS" \
+  timeout 10 bash "$ROOT/nolib/claude-notify-hook.sh" "done"
+assert_eq "no lib.sh: exits 0" 0 "$?"
+assert_eq "no lib.sh: touches no pane" 0 "$(wc -l <"$CALLS")"
+
 [ "$fail" = 0 ] && echo "ALL PASSED" || { echo "FAILED"; exit 1; }
