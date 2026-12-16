@@ -3729,11 +3729,16 @@ _wb_record_parse() {
     _R_DATE="${BASH_REMATCH[1]}"
     title="${BASH_REMATCH[3]}"
   fi
-  if [[ "$first" == \#* ]]; then
-    while [[ "$title" =~ ^[#[:space:]]+(.*)$ ]]; do title="${BASH_REMATCH[1]}"; done
+  # A Markdown heading (#s then a space), not a "#123 ..." lead. The heading
+  # leaves the body, so its bold markers go but none of its text does.
+  local heading_re='^#+([[:space:]]+|$)(.*)$'
+  if [[ "$first" =~ $heading_re ]]; then
+    while [[ "$title" =~ $heading_re ]]; do title="${BASH_REMATCH[2]}"; done
+    title="${title//\*\*/}"
     _R_BODY="$(_wb_trim_blank_lines "$rest")"
+  elif [[ "$title" =~ ^\*\*([^*]+)\*\* ]]; then
+    title="${BASH_REMATCH[1]}"
   fi
-  if [[ "$title" =~ ^\*\*([^*]+)\*\* ]]; then title="${BASH_REMATCH[1]}"; fi
   _R_TITLE="$title"
 }
 

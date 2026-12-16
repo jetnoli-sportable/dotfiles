@@ -94,6 +94,14 @@ MF="$(ls "$MD" 2>/dev/null | head -1)"
 assert "stray #s: H1 is plain" '^# Pick Z$' "$(cat "$MD/$MF" 2>/dev/null)"
 assert_eq "stray #s: heading not repeated in the body" 1 "$(grep -c 'Pick Z' "$MD/$MF" 2>/dev/null)"
 assert "stray #s: body kept" '^because\.$' "$(cat "$MD/$MF" 2>/dev/null)"
+rm -f "$MD"/*
+printf '### 2026-11-13 — **Pick W** over V\nbecause.\n' | cmd_append proj--lay-m Decisions - >/dev/null 2>&1
+MF="$(ls "$MD" 2>/dev/null | head -1)"
+assert "heading with a bold lead: H1 keeps the whole title" '^# Pick W over V$' "$(cat "$MD/$MF" 2>/dev/null)"
+rm -f "$MD"/*
+printf '#123 fixed the flaky test\nbecause.\n' | cmd_append proj--lay-m Decisions - >/dev/null 2>&1
+MF="$(ls "$MD" 2>/dev/null | head -1)"
+assert "issue-number lead: not a heading, first line stays in the body" '^#123 fixed the flaky test$' "$(cat "$MD/$MF" 2>/dev/null)"
 
 # --- Follow-ups ---------------------------------------------------------------
 printf 'Check the migration on a store copy\n' | cmd_append proj--lay-a Follow-ups - >/dev/null 2>&1
