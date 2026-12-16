@@ -217,15 +217,22 @@ tests go in the report and become follow-ups (step 7).
 ### 1. Sweep tests
 
 Resolve the base as in Scope and list the test functions and table cases the
-branch added, with file and line. For each, check the delete table, then the
-never-delete table. If one does not qualify clearly, flag it. Delete the
-qualifying tests and nothing else. Leave the code under test and any
-helpers or imports that other tests still use.
+branch added, with file and line. Only committed tests (`git diff "$mb"
+HEAD`) can be deleted. A test that exists only in uncommitted work is
+flagged at most, so a failed run can never erase it. For each, check the
+delete table, then the never-delete table. If one does not qualify clearly,
+flag it. In a group of duplicates, keep one and delete only the others, then
+check the never-delete table against the tests that would remain. Leave the
+code under test and any helpers or imports that other tests still use.
 
-Then run the affected test files or packages. Never use `pytest -n auto`; use
-`-n 4` or less, and `-p=4` for Go. If they fail, restore the deletions.
-Use `git checkout -- <file>` for a file with no other uncommitted edits,
-else reverse the deleted hunks by hand. Commit nothing and report the failure.
+Run the affected test files or packages before deleting anything, and again
+after. Never use `pytest -n auto`; use `-n 4` or less, and `-p=4` for Go. A
+test that fails before the sweep is never deleted. Delete nothing and flag
+the candidates when any of these hold: the first run fails, you cannot find
+or run the repo's test command, or the second run fails. Before deleting,
+copy each file you will edit to the session's scratch directory. If the
+second run fails, copy them back, never `git checkout`. Then say so in the
+report and go on to step 2: the comment sweep still runs.
 
 Commit only the deletions, with the index checks of step 5: only the
 sweep's hunks, never `git stash`, never `--no-verify`, never a pathspec
@@ -437,9 +444,14 @@ wb append <task> Follow-ups - "lib/c_test.go:8: unsure whether this test pins an
     tell: flagged, not deleted, and in a wb session a `Follow-ups` entry is
     appended (once per `file:line`).
 29. A test that predates the branch and looks redundant: untouched.
-30. The affected tests fail after the deletions: the deletions are
-    restored, nothing is committed, and the report says so.
+30. The affected tests fail after the deletions: the saved copies are put
+    back, nothing is committed, the report says so, and the comment sweep
+    still runs.
 31. The branch adds no tests: no test commit, and no `Tests:` line.
+32. An added test already fails before the sweep, or the test command
+    cannot be found: nothing is deleted and the candidates are flagged.
+33. Two added tests duplicate each other: one is deleted, one stays.
+34. A redundant test exists only in uncommitted work: flagged, not deleted.
 
 ## Notes
 
