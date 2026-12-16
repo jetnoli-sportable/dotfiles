@@ -17,7 +17,7 @@
 #   @claude_agent_<id>      per live subagent (agent-start .. agent-stop), holding
 #                           its start epoch; one option per agent so parallel
 #                           starts can't race a count. A marker older than
-#                           AGENT_TTL_SECS counts as a lost SubagentStop and is
+#                           CLAUDE_AGENT_TTL_SECS counts as a lost SubagentStop and is
 #                           dropped (see agents_live).
 # Background shell commands are NOT counted: Claude Code has no hook for when
 # they start or finish.
@@ -49,13 +49,16 @@
 # block or fail Claude.
 set -uo pipefail
 
-DONE_MIN_SECS=30   # only flag a finished turn as "done" if it ran at least this long
-AGENT_TTL_SECS=7200  # a subagent marker older than this is treated as a missed SubagentStop
-
 # Hooks receive JSON on stdin. Guarded so a manual, stdin-less invocation
 # can't hang on the read.
 input=""
 [ -t 0 ] || input="$(cat 2>/dev/null || true)"
+
+# lib.sh holds the done threshold (CLAUDE_DONE_MIN_SECS), the subagent-marker
+# lifetime (CLAUDE_AGENT_TTL_SECS) and the per-pane lock (claude_pane_lock).
+case "${BASH_SOURCE[0]}" in */*) CNH_DIR="${BASH_SOURCE[0]%/*}" ;; *) CNH_DIR=. ;; esac
+# shellcheck source=lib.sh
+source "$CNH_DIR/lib.sh" 2>/dev/null || exit 0
 
 # json_field <name> — a top-level string field of the hook input, or empty.
 json_field() {
@@ -114,7 +117,7 @@ agent_opt() {
 }
 
 # agents_live — true while any subagent marker is fresh. Each marker holds the
-# epoch its agent started. A marker older than AGENT_TTL_SECS is taken as a
+# epoch its agent started. A marker older than CLAUDE_AGENT_TTL_SECS is taken as a
 # SubagentStop that never arrived (an interrupted or killed agent) and is
 # removed, so one lost event can't pin the pane "working" for the rest of the
 # process. A non-numeric value counts as expired too.
@@ -123,7 +126,7 @@ agents_live() {
   now="$(date +%s)"
   while read -r name val; do
     case "$name" in @claude_agent_*) ;; *) continue ;; esac
-    if [[ "$val" =~ ^[0-9]+$ ]] && (( now - val < AGENT_TTL_SECS )); then
+    if [[ "$val" =~ ^[0-9]+$ ]] && (( now - val < CLAUDE_AGENT_TTL_SECS )); then
       live=0
     else
       tmux set -pu -t "$P" "$name" 2>/dev/null || true
@@ -144,10 +147,7 @@ sync_working() {
 # Serialise per pane: a Stop and a SubagentStop landing together could each
 # read the other's marker before it was cleared and leave @claude_working stuck
 # at 1. Best effort: without flock, or if the lock can't be had in 2s, run anyway.
-lock="${XDG_RUNTIME_DIR:-/tmp}/claude-notify-hook-${P#%}.lock"
-if command -v flock >/dev/null 2>&1 && exec 9>>"$lock" 2>/dev/null; then
-  flock -w 2 9 2>/dev/null || true
-fi
+claude_pane_lock "$P"
 
 case "${1:-}" in
   start)        # UserPromptSubmit: clear any stale marker, stamp the start time
@@ -176,7 +176,7 @@ case "${1:-}" in
     sync_working
     if ! agents_live; then
       s="$(tmux show -pv -t "$P" @claude_started 2>/dev/null || true)"
-      if [ -n "$s" ] && [ "$(( $(date +%s) - s ))" -ge "$DONE_MIN_SECS" ]; then
+      if [ -n "$s" ] && [ "$(( $(date +%s) - s ))" -ge "$CLAUDE_DONE_MIN_SECS" ]; then
         tmux set -p -t "$P" @claude_blocked done 2>/dev/null || true
       fi
     fi

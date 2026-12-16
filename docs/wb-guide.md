@@ -1033,7 +1033,9 @@ still step files.
   otherwise the record is the single-repo one.
 - **Last turn per repo.** The turn snapshot records every worktree of the
   task, so each tab's Last turn shows what the last turn changed in that
-  repo. A repo the turn didn't touch keeps its earlier turn.
+  repo. A repo the turn didn't touch keeps its earlier turn. The record is
+  per worktree, not per pane, so two Claude panes in one worktree share one
+  Last turn.
 - **Missing worktrees.** A tab whose worktree is gone says so. When the
   primary is gone, the page opens on the first repo that's still there.
 

@@ -46,9 +46,16 @@ assert_has() { [[ "$3" == *"$2"* ]] && ok "$1" || bad "$1" "expected [$2] in [$3
 #   hangadd      `add` hangs (when the file holds text, only for git calls whose
 #                arguments contain it, e.g. one worktree's path)
 #   slowtree     `write-tree` prints its tree, touches $FIX/treedone, then sleeps
+#   stalestart   the first `update-ref` first moves turn-start to the sha the
+#                file holds (another writer got there first), once
 cat >"$FIX/bin/git" <<EOF2
 #!/usr/bin/env bash
 case " \$* " in
+  *" update-ref "*)
+    if [ -s "$FIX/stalestart" ]; then
+      "$REAL_GIT" "\$1" "\$2" update-ref refs/worktree/wb/turn-start "\$(cat "$FIX/stalestart")"
+      rm -f "$FIX/stalestart"
+    fi ;;
   *" add "*)
     [ -e "$FIX/failadd" ] && exit 1
     if [ -e "$FIX/hangadd" ]; then
@@ -213,6 +220,17 @@ assert_eq "timed-out git step: exit 0" 0 "$rc"
 assert_eq "timed-out git step: turn unchanged" "$T0" "$(ref turn)"
 assert_eq "timed-out git step: turn-start unchanged" "$S0" "$(ref turn-start)"
 rm -f "$FIX/hangadd"
+
+# --- a stop whose turn-start move fails moves neither ref -----------------------
+hook prompt; idle
+T0="$(ref turn)"; OTHER="$(git -C "$WT" rev-parse HEAD)"
+echo "half-moved edit" >"$WT/h.go"
+printf '%s' "$OTHER" >"$FIX/stalestart"
+hook stop "$(stop_in 'h.go')"
+assert_eq "stale turn-start: turn not moved" "$T0" "$(ref turn)"
+assert_eq "stale turn-start: turn-start left as the other writer set it" "$OTHER" "$(ref turn-start)"
+[ -e "$GD/wb-turn-open" ] && ok "stale turn-start: open-turn marker kept" || bad "stale turn-start: open-turn marker kept"
+rm -f "$FIX/stalestart"; hook stop ""
 
 # --- several worktrees: the task's primary and extras (R12, KTD9) ----------------
 # Repos live under $CODE_DIR; the pane's @task names a task file listing them.

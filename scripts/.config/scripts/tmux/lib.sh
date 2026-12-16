@@ -250,10 +250,11 @@ tmux_settle() {
   done
 }
 
-# The two rules below mirror claude-notify-hook.sh (its lock, its agent marker
-# lifetime and its "done" rule); keep them in step with it.
-CLAUDE_DONE_MIN_SECS=30     # claude-notify-hook.sh's DONE_MIN_SECS
-CLAUDE_AGENT_TTL_SECS=7200  # claude-notify-hook.sh's AGENT_TTL_SECS
+# claude-notify-hook.sh reads these and claude_pane_lock, so the hook and the
+# helpers below share one definition of its "done" rule, agent marker lifetime
+# and lock.
+CLAUDE_DONE_MIN_SECS=30     # only a turn that ran at least this long is flagged "done"
+CLAUDE_AGENT_TTL_SECS=7200  # a subagent marker older than this is a missed SubagentStop
 
 # claude_pane_lock <pane> — take claude-notify-hook.sh's per-pane lock on fd 9
 # for the rest of the calling shell (run it in a subshell to scope it). Best

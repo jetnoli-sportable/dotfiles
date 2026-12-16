@@ -123,24 +123,29 @@ wbts_reply() {
   printf '%s' "$WBTS_INPUT" | jq -r '(.last_assistant_message // "") | tostring | split("\n")[0] | .[0:200]' 2>/dev/null
 }
 
-# wbts_record <tree> <interrupted:0|1> — when <tree> differs from turn-start's,
-# write the turn ref (the reply line comes from WBTS_INPUT). Returns nonzero on
-# a git failure.
-wbts_record() {
-  local tree="$1" intr="$2" head msg c subject="wb turn"
+# wbts_end_turn <tree> <interrupted:0|1> — close the turn turn-start opened.
+# When <tree> differs from turn-start's, write the turn commit (the reply line
+# comes from WBTS_INPUT) and a new turn-start, and move both refs in one
+# update-ref transaction against the values read here, so a failure or a kill
+# moves neither. With no turn-start yet, only write it. Nonzero on a git failure.
+wbts_end_turn() {
+  local tree="$1" intr="$2" head msg turn start old_turn subject="wb turn"
   wbts_read_start || return 1
-  [ -n "$WBTS_START" ] || return 0
+  [ -n "$WBTS_START" ] || { wbts_move_start "$tree"; return; }
   [ "$WBTS_START_TREE" = "$tree" ] && return 0
   head="$(git_ rev-parse -q --verify HEAD 2>/dev/null)"
   [ "$intr" = 1 ] && subject="wb turn (interrupted)"
   msg="$subject"$'\n\n'"head $head"$'\n'"reply $(wbts_reply)"
-  c="$(wbts_commit "$tree" "$WBTS_START" "$msg")" && [ -n "$c" ] || return 1
-  wbts_set "$REF_TURN" "$c"
+  turn="$(wbts_commit "$tree" "$WBTS_START" "$msg")" && [ -n "$turn" ] || return 1
+  start="$(wbts_commit "$tree" "" "wb turn start")" && [ -n "$start" ] || return 1
+  old_turn="$(git_ rev-parse -q --verify "$REF_TURN" 2>/dev/null)" || old_turn="$ZERO"
+  printf 'update %s %s %s\nupdate %s %s %s\n' "$REF_TURN" "$turn" "$old_turn" \
+    "$REF_START" "$start" "$WBTS_START" | git_ update-ref --stdin >/dev/null 2>&1
 }
 
 # wbts_move_start <tree> — turn-start becomes a parentless commit of <tree>; left
 # alone when it already holds that tree (nothing reads its date). Needs
-# WBTS_START_TREE, which wbts_record has just read.
+# WBTS_START_TREE, read just before.
 wbts_move_start() {
   local c
   [ -n "$WBTS_START_TREE" ] && [ "$WBTS_START_TREE" = "$1" ] && return 0
@@ -168,11 +173,11 @@ wbts_run_prompt() {
   local tree
   tree="$(wbts_snapshot)" && [ -n "$tree" ] || return 0
   if [ -e "$GD/wb-turn-open" ] || wbts_review_open; then
-    wbts_record "$tree" 1 || return 0
+    wbts_end_turn "$tree" 1 || return 0
   else
     wbts_read_start || WBTS_START_TREE=""
+    wbts_move_start "$tree" || return 0
   fi
-  wbts_move_start "$tree" || return 0
   : >"$GD/wb-turn-open"
 }
 
@@ -180,8 +185,7 @@ wbts_run_prompt() {
 wbts_run_stop() {
   local tree
   tree="$(wbts_snapshot)" && [ -n "$tree" ] || return 0
-  wbts_record "$tree" 0 || return 0
-  wbts_move_start "$tree" || return 0
+  wbts_end_turn "$tree" 0 || return 0
   rm -f "$GD/wb-turn-open"
 }
 

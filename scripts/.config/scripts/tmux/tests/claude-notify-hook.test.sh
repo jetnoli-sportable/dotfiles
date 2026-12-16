@@ -232,4 +232,18 @@ assert_eq "log line keeps the message" "Claude needs your permission to use Bash
 assert_eq "no transcript: tool left empty, line still written" $'sid-8\t\tClaude needs your permission to use Edit' \
   "$(sed -n 2p "$PERMISSION_PROMPT_LOG" | cut -f2-)"
 
+# The done threshold, the subagent-marker lifetime and the pane lock path are
+# lib.sh's; the hook keeps no copy of its own.
+assert_eq "hook defines neither timing constant" 0 \
+  "$(grep -cE '^[[:space:]]*(DONE_MIN_SECS|AGENT_TTL_SECS|CLAUDE_DONE_MIN_SECS|CLAUDE_AGENT_TTL_SECS)=' "$SCRIPT")"
+assert_eq "hook builds no lock path of its own" 0 "$(grep -c 'claude-notify-hook-' "$SCRIPT")"
+
+# Without lib.sh beside it the hook exits 0 at once, so it never fails Claude.
+mkdir -p "$ROOT/nolib"; cp "$SCRIPT" "$ROOT/nolib/claude-notify-hook.sh"
+CALLS="$ROOT/calls-nolib"; : >"$CALLS"
+printf '{"session_id":"sid-1"}' | env PATH="$FAKEBIN:$PATH" TMUX=fake,1,0 TMUX_PANE=%7 FAKE_TMUX_CALLS="$CALLS" \
+  timeout 10 bash "$ROOT/nolib/claude-notify-hook.sh" "done"
+assert_eq "no lib.sh: exits 0" 0 "$?"
+assert_eq "no lib.sh: touches no pane" 0 "$(wc -l <"$CALLS")"
+
 [ "$fail" = 0 ] && echo "ALL PASSED" || { echo "FAILED"; exit 1; }
