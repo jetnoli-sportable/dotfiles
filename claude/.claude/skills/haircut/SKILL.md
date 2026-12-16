@@ -230,7 +230,7 @@ else reverse the deleted hunks by hand. Commit nothing and report the failure.
 Commit only the deletions, with the index checks of step 5: only the
 sweep's hunks, never `git stash`, never `--no-verify`, never a pathspec
 commit. Subject `test: drop redundant tests (haircut)`, with the attribution
-line `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. If nothing
+lines the session requires. If nothing
 qualifies, make no commit.
 
 This commit lands before the comment sweep's commit, or its recorded clean
