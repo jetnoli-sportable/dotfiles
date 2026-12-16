@@ -263,3 +263,32 @@ _wbl_signal() {
   _wbl_release
   exit "$1"
 }
+
+# _wbl_live_waiters <dir> — print the wait-<pid> markers whose process lives,
+# and drop the rest.
+_wbl_live_waiters() {
+  local m
+  for m in "$1"/wait-*; do
+    [ -f "$m" ] || continue
+    case "$m" in *.tmp.*) continue ;; esac
+    if kill -0 "${m##*/wait-}" 2>/dev/null; then printf '%s\n' "$m"; else rm -f "$m"; fi
+  done
+}
+
+# wb_lease_free_slot <resource> — 0 when a slot is free and no one waits for
+# one (what the lease hook needs to run a call in the foreground). Assumes
+# wb_lease_conf_load has run.
+wb_lease_free_slot() {
+  local dir i fd
+  dir="$(wb_lease_state_dir "$1")" || return 1
+  [ -z "$(_wbl_live_waiters "$dir")" ] || return 1
+  for ((i = 1; i <= ${WBL_SLOTS[$1]:-0}; i++)); do
+    exec {fd}<>"$dir/slot-$i.lock" || continue
+    if flock -n "$fd" && ! _wbl_unit_active "$(_wbl_info_get "$dir/slot-$i.info" unit)"; then
+      exec {fd}>&-
+      return 0
+    fi
+    exec {fd}>&-
+  done
+  return 1
+}
