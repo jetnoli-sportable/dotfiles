@@ -181,7 +181,7 @@ expect deny  "rm -rf '/'"
 expect deny  'rm -rf /*'
 expect deny  'rm --recursive ~'
 expect deny  'cd /tmp && rm -fr ~/.claude'
-expect ask   'rm -rf "$tmpdir"'
+expect deny  'rm -rf "$tmpdir"'
 expect ask   "rm -rf 'build'"
 expect ask   "rm -rf 'build dir'"
 expect ask   'rm -r build'
@@ -1137,6 +1137,28 @@ expect deny  'git diff --name-only | xargs git restore'
 expect deny  'git ls-files -m | xargs -I{} git checkout -- {}'
 expect none  'git checkout -- docs/build/review docs/build/shots'
 expect none  'git diff --name-only | xargs git add'
+# markdown backticks inside double-quoted --body / -m text run as commands:
+# denied with the rewrite (--body-file, git commit -F)
+expect deny  'gh pr create --title x --body "Runs `wb reviewed` after review"'
+expect deny  'gh pr create --title x --body="see `foo`"'
+expect deny  'git commit -m "fix `guard` parse"'
+expect deny  'git commit --message "fix `guard` parse"'
+expect deny  "zsh -ic 'pgh pr create --title x --body \"uses \`wb\` now\"'"
+expect none  "gh pr create --title x --body 'Runs \`wb reviewed\` after review'"
+expect none  'gh pr create --title x --body "Runs \`wb reviewed\` after review"'
+expect none  'gh pr create --title x --body-file /tmp/claude-1000/body.md'
+# rm -r of a variable the command never assigns: empty in a fresh Bash call
+expect deny  'rm -rf "$S/x"'
+expect deny  'rm -rf $BUILD_DIR/*'
+expect deny  'rm -r "${OUT}/cache"'
+expect deny  'cd /x && rm -rf "$tmpdir"'
+expect ask   'rm -rf "${S:?}/x"'
+expect ask   'S=$(mktemp -d); rm -rf "$S"'
+expect ask   'for d in a b; do rm -rf "$d"; done'
+expect ask   'ls | while read -r d; do rm -rf "$d"; done'
+expect ask   'f() { local d=$1; rm -rf "$d"; }'
+expect ask   'rm -rf "$1"'
+expect deny  'rm -rf $HOME/code'
 
 unset DECIDE_CWD DECIDE_PROJECT
 

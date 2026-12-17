@@ -9,6 +9,7 @@
 #   filtered    every command text the guard judges: the quote-processed
 #               command, then the code pulled out of $( ) and backticks
 #   main_text   the quote-processed command alone, without that code
+#   code_text   cmd with data heredoc bodies dropped, quotes as typed
 #   tmux_spans  quoted spans tmux runs or types, each SUB \037 TEXT \006
 #   segments    filtered split on ; & | && || ( ) $( and backticks
 #   seg_lifted  parallel to segments: 1 when the segment was lifted out of
@@ -448,6 +449,7 @@ cmd_split() {
   # or types them; that code gets the same pass (nesting, up to 5 deep)
   pending="$(printf '%s\n' "$cmd" | mask_quoted_heredocs | drop_data_heredocs)"
   pending="${pending//$'\003'/<}"
+  code_text="$pending"
   marked="" main_text="" tmux_spans=""
   for _ in 1 2 3 4 5; do
     [[ "$pending" == *[![:space:]]* ]] || break

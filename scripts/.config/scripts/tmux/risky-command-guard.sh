@@ -52,6 +52,13 @@
 #   deny (blocked, reason fed back to the agent; only the kill switch passes it):
 #     git checkout -- / restore fed its paths by xargs, outside scratch:
 #       denied with the rewrite (name the paths), which always exists
+#     markdown backticks inside double-quoted --body or -m/--message text
+#       (also inside `zsh -ic '…'`): bash runs each span as a command;
+#       denied with the rewrite (--body-file, git commit -F)
+#     rm -r of a variable the command never assigns (not set in the
+#       environment either): shell variables don't carry between Bash
+#       calls, so it expands empty; denied with the rewrite ("${S:?}/x",
+#       or assign the literal path first)
 #     tmux kill-server, or kill-session -a, without a literal -L/-S socket
 #     pkill/killall aimed at tmux, claude, a shell, ghostty, node, or a user
 #     kill with -1 as a target (every process you own); `kill -1 PID` is a
@@ -420,6 +427,24 @@ assign_count() {
   local t="$filtered" n=0
   while [[ "$t" =~ (^|[^[:alnum:]_\$])$1(\[[^]]*\])?\+?=(.*) ]]; do n=$((n + 1)); t="${BASH_REMATCH[3]}"; done
   printf '%s' "$n"
+}
+
+# unassigned_var WORD: print the first variable WORD expands that the
+# command never assigns (no NAME=, loop, read, local...) and the environment
+# doesn't set; ${S:?} and ${S?} stop the command instead of expanding empty
+unassigned_var() {
+  local t="$1" n rest rp_re
+  while [[ "$t" =~ \$(\{?)([A-Za-z_][A-Za-z0-9_]*)(.*) ]]; do
+    n="${BASH_REMATCH[2]}" rest="${BASH_REMATCH[3]}" t="${BASH_REMATCH[3]}"
+    [ -n "${BASH_REMATCH[1]}" ] && [[ "$rest" == '?'* || "$rest" == ':?'* ]] && continue
+    [ -n "${!n+set}" ] && continue
+    [ "$(assign_count "$n")" = 0 ] || continue
+    [ -n "${LOOPS[$n]+set}" ] && continue
+    rp_re='(^|[^[:alnum:]_])('"$REPOINT_WORDS"')[^;&|'$'\n'']*[[:space:]]'"$n"'([^[:alnum:]_]|$)'
+    [[ "$filtered" =~ $rp_re ]] && continue
+    printf '%s' "$n"; return 0
+  done
+  return 1
 }
 
 # expand_vars WORD: WORD with every scratch variable ($S, ${S}) replaced by
@@ -1038,9 +1063,10 @@ check_segment() {
         esac
       done
       if [ $recursive = 1 ]; then
-        local hit=0 scratch=1
+        local hit=0 scratch=1 unset_v=""
         for a in "${targets[@]}"; do
           rm_target_is_catastrophic "$a" && hit=1
+          [ -z "$unset_v" ] && unset_v="$(unassigned_var "$a")"
           # a $( ) in the target adds or reshapes targets after the guard
           # has read the text
           [[ "$a" == *"$SUBST"* ]] && scratch=0
@@ -1049,6 +1075,8 @@ check_segment() {
         [ ${#targets[@]} -eq 0 ] || [ $via_xargs = 1 ] || [ $mv_scratch = 1 ] && scratch=0
         if [ $hit = 1 ]; then
           flag deny "rm -r of /, home, ~/code, the task/notes store, dotfiles, ~/.claude, ~/.config, /tmp or the tmux socket dir"
+        elif [ -n "$unset_v" ]; then
+          flag deny "rm -r of \$$unset_v, which this command never assigns: shell variables don't carry between Bash calls, so it expands empty and the delete lands on the path around it. Write \"\${$unset_v:?}/...\" or assign the literal path first in the same command; that named form is the sanctioned rewrite, so send it without asking"
         elif [ $scratch = 1 ]; then
           :
         else
@@ -1343,6 +1371,14 @@ fi
 # the tmux server runs a #() format as a shell command in any subcommand's text
 if [[ "$cmd" =~ (^|[[:space:]\;\&\|\(/])tmux[[:space:]] && "$cmd" == *'#('* ]]; then
   tmux_hands_release "" "$cmd"
+fi
+
+# Markdown backticks in double-quoted --body / -m text (`zsh -ic '…'` too):
+# bash runs each span as a command. The same text always fits in a file, so
+# deny with that rewrite. `"$(cat <<'EOF' … EOF)"` keeps its backticks as text.
+body_re='(^|[[:space:]])(--body|--message|-[A-Za-z]*m)(=|[[:space:]]+)"([^"\\`$]|\\.|\$[^(])*`'
+if [[ "$code_text" =~ $body_re ]]; then
+  flag deny "backticks inside double-quoted ${BASH_REMATCH[2]} text run as commands before gh or git sees them. Write the text to a file and pass --body-file <file> (gh) or git commit -F <file>; that named form is the sanctioned rewrite, so send it without asking"
 fi
 
 backstop=0
