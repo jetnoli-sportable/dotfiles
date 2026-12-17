@@ -2660,18 +2660,18 @@ wb_repo_worktrees() {
 }
 
 # _wb_gh_pr_list <repo_dir> <branch> <state> — raw `gh pr list --json
-# number` output for <branch>/<state>. Falls back from `gh` to a personal
-# PAT (mirroring the `pgh` shell function in ~/.zshrc — reimplemented
-# inline since wb.sh is bash and pgh is a zsh function, not a standalone
-# binary an agent's Bash tool could see) when the work-org-scoped token
-# can't see the repo. Prints the raw gh output and returns gh's own final
-# exit code — callers decide how to read it. Shared by wb_pr_merge_status
-# and wb_branch_has_open_pr (U3/KTD6) so the fallback lives in one place.
+# number` output for <branch>/<state>. Runs the gh router stowed beside
+# wb.sh (gh-bin/gh) by path, since the tmux server's PATH can predate the
+# router's PATH entry; the router picks the token by the repo's owner. Falls
+# back to the personal PAT when the token can't see the repo. Prints the raw
+# gh output and returns gh's own final exit code — callers decide how to
+# read it. Shared by wb_pr_merge_status and wb_branch_has_open_pr (U3/KTD6).
 _wb_gh_pr_list() {
-  local repo_dir="$1" branch="$2" state="$3" out rc
-  out="$(cd "$repo_dir" && timeout 10 gh pr list --head "$branch" --state "$state" --json number 2>&1)"; rc=$?
+  local repo_dir="$1" branch="$2" state="$3" out rc gh="$SCRIPT_DIR/gh-bin/gh"
+  [ -x "$gh" ] || gh=gh
+  out="$(cd "$repo_dir" && timeout 10 "$gh" pr list --head "$branch" --state "$state" --json number 2>&1)"; rc=$?
   if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -qi 'could not resolve to a repository'; then
-    out="$(cd "$repo_dir" && GH_TOKEN="$(secret-tool lookup service gh account personal 2>/dev/null)" timeout 10 gh pr list --head "$branch" --state "$state" --json number 2>&1)"; rc=$?
+    out="$(cd "$repo_dir" && GH_TOKEN="$(secret-tool lookup service gh account personal 2>/dev/null)" timeout 10 "$gh" pr list --head "$branch" --state "$state" --json number 2>&1)"; rc=$?
   fi
   printf '%s' "$out"
   return "$rc"
