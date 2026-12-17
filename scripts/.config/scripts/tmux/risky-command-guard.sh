@@ -89,8 +89,9 @@
 #     any other kill/pkill/killall, any other rm -r, find -delete
 #     SQL DROP TABLE|DATABASE|SCHEMA, TRUNCATE TABLE (not in git/gh/echo
 #       text)
-#     psql that writes (-f, < file, a heredoc or -c with INSERT, UPDATE,
-#       DELETE, DROP, TRUNCATE, ALTER or CREATE), and psql to any host that
+#     psql that writes (-f, < file, a heredoc, or INSERT, UPDATE, DELETE,
+#       DROP, TRUNCATE, ALTER or CREATE anywhere in the command text, where a
+#       variable or function argument may carry the SQL), and psql to any host that
 #       isn't local (Jet runs SQL against shared databases)
 #     git stash, stash pop, stash clear, stash branch (a pop), an untagged
 #       stash push, and a stash drop the same command didn't find by tag:
@@ -766,6 +767,10 @@ check_psql() {
       -h|--host) host="$a" ;;
       -c|--command|-v|--set|--variable) prev="$a"; continue ;;
     esac
+    # a cluster of flags ends in the option that takes a value: `-Atc "$1"`
+    # is -A -t -c, and "$1" is the SQL, not the database
+    [[ "$a" =~ ^-[AabeEHlnqsStwWxX01z]+([cdfFhLopPRTUv].*)$ ]] && a="-${BASH_REMATCH[1]}"
+    case "$a" in -c?*|--command=*|-v?*|--set=*|--variable=*) prev="$a"; continue ;; esac
     case "$a" in --dbname=*) a="${a#--dbname=}" ;; -d?*) a="${a#-d}" ;; esac
     # the connection comes from a variable or $( ): no telling where it goes
     [[ "$a" == *'$'* || "$a" == *"$SUBST"* ]] && unknown="$a"
@@ -798,8 +803,8 @@ check_psql() {
   [[ "$filtered" =~ $pipe_re ]] && file=1
   local rd_re='[[:space:]]0?<[[:space:]]*[^<&([:space:]]'
   if [ $file = 1 ] || [ $sqlw = 1 ] || [[ "$text" =~ $rd_re ]] \
-    || [[ "${text,,}" =~ $SQL_WRITE_RE ]]; then
-    flag ask "psql runs a write script or statement (-f, < file, or INSERT/UPDATE/DELETE/DROP/TRUNCATE/ALTER/CREATE): writes are confirmed every time, read-only queries pass"
+    || [[ "${code_text,,}" =~ $SQL_WRITE_RE ]]; then
+    flag ask "psql runs a write script or statement (-f, < file, or INSERT/UPDATE/DELETE/DROP/TRUNCATE/ALTER/CREATE anywhere in the command, since the SQL may arrive through a variable or a function argument): writes are confirmed every time, read-only queries pass"
   fi
 }
 

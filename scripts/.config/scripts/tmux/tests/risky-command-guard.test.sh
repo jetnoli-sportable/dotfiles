@@ -1051,6 +1051,15 @@ expect none  'psql -h localhost -c "select * from t where id = $ID"'
 # SQL piped in is a script
 expect ask   'echo "drop table t" | psql'
 expect ask   'cat migrations/001.sql | docker exec -i db psql -U postgres'
+# -Atc takes the SQL, not the database: a function's "$1" is the query
+expect none  'q(){ docker exec db psql -U postgres -d appdb -Atc "$1"; }; q "select count(*) from sessions"'
+expect none  'docker exec db psql -U postgres -Atc "select 1"'
+expect none  'docker exec db psql -U postgres -Atc"select 1"'
+# the SQL may sit anywhere in the command, so a write keyword anywhere asks
+expect ask   'q(){ docker exec db psql -Atc "$1"; }; q "delete from sessions"'
+expect ask   'SQL="drop table t"; docker exec db psql -c "$SQL"'
+expect ask   'docker exec db psql -h prod.example.com -Atc "select 1"'
+expect ask   'docker exec db psql -Atc "select 1" -d "$DB"'
 
 # leeway: `name=($(cmd))` is an array assignment, not a command word
 expect none  "py=(\$(git status --short | awk '{print \$NF}' | grep '\\.py\$')) && ruff format \"\${py[@]}\""
