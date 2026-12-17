@@ -77,7 +77,7 @@ for _w in "${!TMUX_RUN_VALS[@]}"; do TMUX_RUN_RE+="${TMUX_RUN_RE:+|}$_w"; done
 # strip_prefixes WORDS... — echo the words with leading assignments, shell
 # keywords and wrapper commands (plus the wrappers' own options) removed.
 strip_prefixes() {
-  local w vals long last
+  local w vals long last i
   while [ $# -gt 0 ]; do
     case "$1" in
       [A-Za-z_]*=*|if|then|else|elif|do|while|until|'!'|'{'|'}') shift; continue ;;
@@ -118,8 +118,16 @@ strip_prefixes() {
         --*=*) shift ;;
         --*) if [[ "$long" == *" $1 "* ]] && [ $# -ge 2 ]; then shift 2; else shift; fi ;;
         -?*)
-          last="${1: -1}"
-          if [[ "$1" =~ ^-[A-Za-z]+$ ]] && [ -n "$vals" ] && [[ "$vals" == *"$last"* ]] && [ $# -ge 2 ]; then
+          # the first option in the cluster that takes a value takes the rest
+          # of the word (`-ujet`), or the next word when it ends the cluster
+          # (`-iu jet`)
+          last=""
+          if [[ "$1" =~ ^-[A-Za-z]+$ ]] && [ -n "$vals" ]; then
+            for ((i = 1; i < ${#1}; i++)); do
+              [[ "$vals" == *"${1:i:1}"* ]] && { last="${1:i:1}"; break; }
+            done
+          fi
+          if [ -n "$last" ] && [ "$i" -eq $((${#1} - 1)) ] && [ $# -ge 2 ]; then
             shift 2
           else
             shift

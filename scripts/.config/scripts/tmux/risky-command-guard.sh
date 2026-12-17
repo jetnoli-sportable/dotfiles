@@ -38,7 +38,8 @@
 #      command; `# comments` are dropped;
 #   4. split into simple commands (on ; & | newlines);
 #   5. per simple command: leading VAR=x, shell keywords (if/then/do/{/!,
-#      `function f`) and wrappers with their options are stripped, by the one
+#      `function f`) and wrappers with their options (an option's value
+#      attached, `sudo -ujet`, or as the next word) are stripped, by the one
 #      wrapper table below (env, sudo, nice, timeout N, xargs, watch, exec,
 #      eval, flock FILE, systemd-run --unit X, parallel --jobs N, coproc,
 #      direnv exec DIR, mise exec … --, asdf exec...), a leading backslash
@@ -146,10 +147,8 @@
 # (2026-12-03: the threat is an accident, not an adversary, and terraform
 # writes are also denied in settings): a heredoc fed to `docker exec -i CTR
 # bash` or kubectl exec is read as data; escape-decoded words
-# (`$'\x74erraform' apply`); tmux's global `-c 'cmd'` and `mise exec -c`; an
-# attached short-option value hiding the command word (`sudo -ujet
-# terraform apply`); terragrunt global options outside its list hiding the
-# verb; process_quotes' lifts() keeping its own wrapper list; $( ) nested
+# (`$'\x74erraform' apply`); tmux's global `-c 'cmd'` and `mise exec -c`;
+# terragrunt global options outside its list hiding the verb; process_quotes' lifts() keeping its own wrapper list; $( ) nested
 # more than five deep; quote tracking inside $( ); shell aliases. Also left
 # open (2026-12-05, no use or harm in two weeks of calls): state a command
 # changes before a later git (`git switch main && git push` is judged on the

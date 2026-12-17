@@ -39,6 +39,12 @@ run go test ./... first
 EOF
 git status"
 expect 'go/0' 'timeout 60 nice FOO=1 go test'
+# an option's value attached to it (-ujet) is not the next word
+expect 'terraform/0' 'sudo -ujet terraform apply'
+expect 'terraform/0' 'sudo -iujet terraform apply'
+expect 'terraform/0' 'sudo -iu jet terraform apply'
+expect 'go/0' 'timeout -k5 10 go test'
+expect 'go/0' 'nice -n5 go test'
 # shellcheck disable=SC2016 # $p is the loop variable, left for the splitter
 expect 'for/0 go/0 done/0' 'for p in a b; do go test ./$p; done'
 expect 'ssh/0 go/1' "ssh host 'go test'"

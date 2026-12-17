@@ -138,6 +138,10 @@ expect deny  'rm -rf \
 # --- wrappers, xargs, find (finding 7) ------------------------------------
 expect deny  'sudo reboot'
 expect deny  'sudo -u root reboot'
+expect deny  'sudo -ujet terraform apply'
+expect deny  'sudo -iujet terraform apply'
+expect deny  'doas -ujet terraform destroy'
+expect deny  'timeout -k5 60 terraform apply'
 expect deny  'sudo -n rm -rf ~/code'
 expect deny  'nice -n 19 rm -rf ~/code'
 expect deny  'timeout 30 tmux kill-server'
