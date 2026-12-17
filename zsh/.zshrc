@@ -190,6 +190,7 @@ claude() {
   # selection) keeps the scope's cgroup non-empty, so the unit stays ACTIVE
   # long after claude exits and --collect (inactive/failed only) never fires.
   # Verified live: an orphaned wl-copy-only scope blocked a same-pane relaunch.
+  unset WB_LEASE_HELD
   systemd-run --user --scope --quiet --collect \
     --unit="wb-agent-${sess}-$$-$(date +%s%N)" \
     -p MemoryHigh="$WB_AGENT_MEM_HIGH" -p MemoryMax="$WB_AGENT_MEM_MAX" \

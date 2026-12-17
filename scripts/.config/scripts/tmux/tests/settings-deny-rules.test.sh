@@ -95,6 +95,7 @@ else bad "allow lost the task-store Read rule"; fi
 TMUX_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 for entry in 'PreToolUse|Bash|tasks-git-hooks/pretooluse-guard.sh' \
   'PreToolUse|Bash|risky-command-guard.sh' \
+  'PreToolUse|Bash|lease-hook.sh' \
   'PreToolUse|Edit|Write|MultiEdit|tasks-git-hooks/pretooluse-guard.sh' \
   'PreToolUse|Skill|haircut-gate-hook.sh' \
   'UserPromptSubmit||haircut-gate-hook.sh' \

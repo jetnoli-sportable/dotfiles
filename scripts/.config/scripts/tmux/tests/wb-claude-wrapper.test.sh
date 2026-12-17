@@ -162,6 +162,18 @@ units="$(grep -E '^--unit=' "$LOG_DIR/systemd-run.argv")"
 assert_eq "unique unit: two launches from one shell both went through systemd-run" "2" "$(printf '%s\n' "$units" | grep -c .)"
 assert_eq "unique unit: two launches from one shell get distinct unit names" "2" "$(printf '%s\n' "$units" | sort -u | grep -c .)"
 
+cat > "$FIXTURE_BIN/claude" <<'STUB'
+#!/usr/bin/env bash
+echo "real-claude-ran $*" >> "$WB_TEST_LOG_DIR/claude.log"
+echo "held=${WB_LEASE_HELD-unset}" >> "$WB_TEST_LOG_DIR/claude.log"
+STUB
+run_claude TMUX=1 FAKE_WB_REPO=dotfiles WB_LEASE_HELD=unit-tests
+assert_contains "lease: WB_LEASE_HELD is unset in the launched agent" "$LOG_DIR/claude.log" "held=unset"
+cat > "$FIXTURE_BIN/claude" <<'STUB'
+#!/usr/bin/env bash
+echo "real-claude-ran $*" >> "$WB_TEST_LOG_DIR/claude.log"
+STUB
+
 # --- Env override (R8) -------------------------------------------------------
 run_claude TMUX=1 FAKE_WB_REPO=dotfiles WB_AGENT_MEM_MAX=4G
 assert_contains "env override: MemoryMax reflects WB_AGENT_MEM_MAX=4G" "$LOG_DIR/systemd-run.argv" "MemoryMax=4G"

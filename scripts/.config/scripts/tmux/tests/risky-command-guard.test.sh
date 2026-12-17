@@ -7,7 +7,8 @@
 # convention as tasks-agent-hook.test.sh. Needs jq.
 #
 # Run: bash scripts/.config/scripts/tmux/tests/risky-command-guard.test.sh
-# GUARD=/path/to/copy.sh runs the same cases against another copy of the hook.
+# GUARD=/path/to/copy.sh runs the same cases against another copy of the hook
+# (with lib-cmd-split.sh beside it, or a symlink to one that has it).
 set -uo pipefail
 # Run from a git hook, GIT_DIR and GIT_INDEX_FILE point at the outer repo,
 # and `git init` below would re-init it (setting core.bare=true there).
@@ -714,6 +715,18 @@ expect deny  'mise exec -- terraform apply'
 expect deny  'mise exec terraform@1.9 -- terraform apply'
 expect deny  'asdf exec terraform apply'
 expect allow 'mise exec -- terraform plan'
+# `wb lease RES -- CMD` runs CMD, and `--cmd-stdin` runs the heredoc body with bash
+expect deny  'wb lease unit-tests -- terraform apply'
+expect deny  '/home/x/.config/scripts/tmux/wb.sh lease unit-tests -- terraform apply'
+expect deny  'wb lease unit-tests -- rm -rf ~'
+expect allow 'wb lease unit-tests -- go test ./...'
+expect deny  "wb.sh lease unit-tests --cmd-stdin <<'WBLEASE_1'
+go test ./... && terraform apply -auto-approve
+WBLEASE_1"
+expect allow "wb.sh lease unit-tests --cmd-stdin <<'WBLEASE_1'
+go test ./...
+WBLEASE_1"
+expect allow 'wb lease cancel wait-123'
 # a command word built from $( ) or ANSI-C quoting
 expect ask   '$(echo terra)form apply'
 expect deny  "\$'terraform' apply"

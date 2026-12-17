@@ -108,6 +108,18 @@ paths/vocabulary in the invocation prompt instead.
     Added after a subagent's `tmux $S kill-server` (with `$S` empty) killed
     all 21 wb sessions on 2026-10-25; the script header has the full rule
     list and kill-switch.
+  - a third `Bash` PreToolUse hook, `lease-hook.sh`, that sends an agent's
+    `go test`, `pytest` or `make test` through `wb lease unit-tests`, so at
+    most two test runs from all sessions run at once, each capped at 8G and
+    30 minutes. It never blocks: it returns `updatedInput`, the same command
+    wrapped as `wb.sh lease unit-tests --cmd-stdin` with the original text
+    in a quoted heredoc, and adds `run_in_background` when no slot is free.
+    Permission rules and the guard above still judge the call. Commands
+    that only mention a test command (a commit message, a grep) and unclear
+    ones (`ssh host 'go test'`) are left alone. Don't add a
+    `Bash(wb lease *)` allow rule: it would approve any command behind the
+    wrapper. Resources and match words come from `~/.config/wb/leases.conf`;
+    see "Resource leases" in [`wb-guide.md`](../docs/wb-guide.md).
   - a `PostToolUse` hook, `skills/diagram/scripts/render-check-hook.sh`, that
     renders each diagram in an HTML page or SVG file a session writes (an
     `<svg>` holding a `<text>`, at most three per file, with the page's own

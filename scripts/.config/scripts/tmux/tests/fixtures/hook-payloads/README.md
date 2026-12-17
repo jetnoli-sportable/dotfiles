@@ -15,6 +15,7 @@ Because plugin skills did not load, the Skill call used the bundled `simplify` s
 | `PostToolUse-Write.json` | PostToolUse | Write |
 | `PostToolUse-Edit.json` | PostToolUse | Edit |
 | `PreToolUse-Skill.json` | PreToolUse | Skill (`skill: simplify`, `args: base:development`) |
+| `PreToolUse-Bash.json` | PreToolUse | Bash, from a subagent (`agent_id`, `agent_type`). Not a verbatim capture: assembled from the fields the resource-leases spike (2026-12-17) saw on Bash calls; `tool_input` may also carry `run_in_background` |
 | `UserPromptSubmit-ce-code-review.json` | UserPromptSubmit | typed `/ce-code-review` |
 | `UserPromptSubmit-ce-code-review-base-development.json` | UserPromptSubmit | typed `/compound-engineering:ce-code-review base:development` |
 | `Stop.json` | Stop | main agent finished (from the write/edit run) |
