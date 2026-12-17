@@ -73,9 +73,13 @@ _wbl_conf_line() {
   WBL_SLOTS[$name]="$slots" WBL_MEM[$name]="$mem" WBL_MAX[$name]="$max" WBL_MATCH[$name]="$match"
 }
 
+_wbl_root() {
+  if [ -n "${XDG_RUNTIME_DIR-}" ]; then echo "$XDG_RUNTIME_DIR/wb-leases"; else echo "/tmp/wb-leases-$(id -u)"; fi
+}
+
 wb_lease_state_dir() {
-  local root="${XDG_RUNTIME_DIR:-/tmp}/wb-leases"
-  [ -n "${XDG_RUNTIME_DIR-}" ] || root="/tmp/wb-leases-$(id -u)"
+  local root
+  root="$(_wbl_root)"
   (umask 077 && mkdir -p "$root/$1") || return 1
   printf '%s/%s\n' "$root" "$1"
 }
@@ -256,24 +260,23 @@ _wbl_live_waiters() {
 # one (what the lease hook needs to run a call in the foreground). Assumes
 # wb_lease_conf_load has run.
 wb_lease_free_slot() {
-  local dir i fd
+  local dir i
   dir="$(wb_lease_state_dir "$1")" || return 1
   [ -z "$(_wbl_live_waiters "$dir")" ] || return 1
   for ((i = 1; i <= ${WBL_SLOTS[$1]:-0}; i++)); do
-    exec {fd}<>"$dir/slot-$i.lock" || continue
-    if flock -n "$fd" && ! _wbl_unit_active "$(_wbl_info_get "$dir/slot-$i.info" unit)"; then
-      exec {fd}>&-
+    if _wbl_try_slot "$dir" "$i" 2>/dev/null; then
+      exec {_WBL_FD}>&-
+      _WBL_FD="" _WBL_SLOT=""
       return 0
     fi
-    exec {fd}>&-
   done
   return 1
 }
 
 wb_leases_main() {
   wb_lease_conf_load 2>/dev/null
-  local root="${XDG_RUNTIME_DIR:-/tmp}/wb-leases" res dir i fd info lines=() any=0 m
-  [ -n "${XDG_RUNTIME_DIR-}" ] || root="/tmp/wb-leases-$(id -u)"
+  local root res dir i fd info lines=() any=0 m
+  root="$(_wbl_root)"
   for res in "${WBL_NAMES[@]}"; do
     dir="$root/$res"
     [ -d "$dir" ] || continue
@@ -324,8 +327,7 @@ _wbl_view_line() {
 # slot) or ends a waiter. Only ids `wb leases` prints are accepted.
 wb_lease_cancel() {
   local id="${1-}" root dir info m
-  root="${XDG_RUNTIME_DIR:-/tmp}/wb-leases"
-  [ -n "${XDG_RUNTIME_DIR-}" ] || root="/tmp/wb-leases-$(id -u)"
+  root="$(_wbl_root)"
   if [[ $id =~ ^wb-lease-[A-Za-z0-9_-]+\.scope$ ]]; then
     for info in "$root"/*/slot-*.info; do
       [ -f "$info" ] || continue
