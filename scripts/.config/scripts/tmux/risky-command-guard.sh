@@ -119,6 +119,8 @@
 #       branch that can't be read; and any push in a repo whose pre-push hook
 #       runs dvc (a cloud write)
 #     systemctl stop|kill|restart
+#     git commit/push --no-verify, git commit -n (push -n is a dry run and
+#       passes) and git -c core.hooksPath=…: each skips the repo's hooks
 #     gh pr merge/review/comment/close/reopen/edit/ready and gh issue
 #       create/comment/close/edit (pgh too), unless the owner file
 #       (~/.config/gh-router/owners, read through lib-gh-owner.sh) marks the
@@ -819,6 +821,44 @@ tmux_hands_release() {
   fi
 }
 
+# Skipping git hooks (2026-12-17): the pre-commit hook holds the work-name
+# denylist and the guard's own test suite, so commit/push --no-verify, commit
+# -n (push -n is a dry run) and `git -c core.hooksPath=…` ask.
+check_git_hookskip() { # <git args...>
+  local a sub="" val i c
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      -c) val="${2:-}"; [ $# -gt 0 ] && shift ;;
+      -c?*) val="${1#-c}" ;;
+      -C|--git-dir|--work-tree|--namespace|--super-prefix|--config-env) shift ;;
+      -*) ;;
+      *) sub="$1"; shift; break ;;
+    esac
+    [[ "${val:-}" == [Cc][Oo][Rr][Ee].[Hh][Oo][Oo][Kk][Ss][Pp][Aa][Tt][Hh]=* ]] && {
+      flag ask "git -c core.hooksPath=… skips the repo's hooks (the work-name denylist and test suites in pre-commit)"
+      return
+    }
+    val=""
+    [ $# -gt 0 ] && shift
+  done
+  case "$sub" in commit|push) ;; *) return ;; esac
+  for a in "$@"; do
+    [ "$a" = -- ] && break
+    if [ "$a" = --no-verify ]; then
+      flag ask "git $sub --no-verify skips the repo's hooks (the work-name denylist and test suites in pre-commit); fix what the hook reports instead"
+      return
+    fi
+    # commit's -n is --no-verify, also in a cluster (-anm), up to the first
+    # option that takes a value (-mn is the message "n")
+    if [ "$sub" = commit ] && [[ "$a" =~ ^-[A-Za-z]+$ ]]; then
+      for ((i = 1; i < ${#a}; i++)); do
+        c="${a:i:1}"
+        case "$c" in n) flag ask "git commit -n is --no-verify: it skips the repo's hooks (the work-name denylist and test suites in pre-commit)"; return ;; m|F|c|C|t|u|S) break ;; esac
+      done
+    fi
+  done
+}
+
 # gh write actions (2026-12-17): merging, reviewing, commenting on, closing or
 # editing a PR or issue speaks for Jet on someone's repo. They ask unless the
 # owner file marks the repo's owner `own`; an owner the guard can't read asks.
@@ -1259,6 +1299,7 @@ check_segment() {
           flag ask "this repo's pre-push hook runs dvc, which writes to cloud storage; each dvc push needs Jet's approval"
         fi
       fi
+      check_git_hookskip "$@"
       check_git_target "$@"
       ;;
     psql) check_psql "${prefix[@]}" -- "$@" ;;

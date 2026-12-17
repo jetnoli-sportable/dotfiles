@@ -1104,6 +1104,27 @@ expect ask   'GH_REPO=workorg/x gh pr merge 1'
 expect ask   "cd $FIXTURE_HOME/gh-workorg && gh pr merge 1"
 expect none  "cd $FIXTURE_HOME/gh-workorg && gh pr merge 1 -R mine/x"
 
+# --- skipping git hooks: --no-verify, commit -n, core.hooksPath --------------
+DECIDE_CWD="$FIXTURE_HOME/feat"
+expect ask   'git commit --no-verify -m x'
+expect ask   'git commit -m x --no-verify'
+expect ask   'git commit -n -m x'
+expect ask   'git commit -anm x'
+expect ask   'git push --no-verify'
+expect ask   'git push origin feat/x --no-verify'
+expect ask   'git -C . push --no-verify origin feat/x'
+expect ask   'git -c core.hooksPath=/dev/null commit -m x'
+expect ask   'git -c core.hookspath=x push origin feat/x'
+expect ask   'git -c user.name=t -c core.hooksPath= commit -m x'
+expect none  'git push -n origin feat/x'
+expect none  'git push --dry-run origin feat/x'
+expect none  'git commit -m n'
+expect none  'git commit -mn'
+expect none  'git commit -am "use -n for a dry run"'
+expect none  'git commit -m "--no-verify is now asked"'
+expect none  'git -c user.name=t commit -m x'
+expect none  'git log --grep=--no-verify'
+
 unset DECIDE_CWD DECIDE_PROJECT
 
 # --- Edit/Write: settings.json and the top-level task files ---------------
