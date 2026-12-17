@@ -146,6 +146,14 @@
 #                                    Jet's own release of a ready, failed or armed request: the same
 #                                    checks as the Stop hook, then the restart (live even in shadow
 #                                    mode), started detached; one line per task released or refused
+#   wb lease <resource> -- <cmd...> | wb lease <resource> --cmd-stdin
+#                                    run <cmd> (or the command text on stdin) holding one of the
+#                                    resource's slots from ~/.config/wb/leases.conf (built in:
+#                                    unit-tests, 2 slots), waiting when none is free, as a capped
+#                                    systemd unit; the lease hook routes agents' test runs here
+#   wb leases                        who holds each slot and who waits, with a cancel command each
+#   wb lease cancel <wb-lease-...scope | wait-<pid>>
+#                                    stop a leased run or end a waiter; its slot frees
 #   wb family <task> [--sessions|--reseed|--concepts]
 #                                    print <task>'s family stems (top parent first, then every
 #                                    descendant), read-only and tmux-free; --sessions prints

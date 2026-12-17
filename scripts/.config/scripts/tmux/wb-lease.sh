@@ -1,5 +1,5 @@
+# wb-lease.sh — resource leases: `wb lease`, `wb leases`, `wb lease cancel`, and the leases.conf parser lease-hook.sh shares.
 # shellcheck shell=bash
-# wb-lease.sh — resource leases: the leases.conf parser and state dir shared by `wb lease`, `wb leases` and lease-hook.sh.
 # Sourced lazily by wb.sh's dispatch (like wb-continue.sh) and by lease-hook.sh,
 # so this file only defines functions; nothing runs just by sourcing it.
 #

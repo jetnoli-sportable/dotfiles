@@ -1114,6 +1114,7 @@ List them with systemd directly:
 
 ```
 systemctl --user list-units 'wb-agent-*'    # every wb-agent-* scope
+systemctl --user list-units 'wb-lease-*'    # every leased run (see Resource leases)
 systemctl --user status <unit>              # what's still running inside one
 systemctl --user stop <unit>                # stop it, once you've checked
 ```
@@ -1121,6 +1122,69 @@ systemctl --user stop <unit>                # stop it, once you've checked
 A scope with no `claude` process left in its `status` tree is an orphan.
 Check before stopping it, because its leftover might be a dev server you
 still want running.
+
+### Resource leases
+
+The agent cap above contains one agent, but several agents running tests at
+once still add up: on 2026-12-14 one agent's `go test` reached 6.5G and
+`systemd-oomd` killed gnome-shell and two agents. Resource leases queue that
+work. A resource has a number of slots, and `wb lease` runs a command only
+while it holds one:
+
+```
+wb lease unit-tests -- go test ./...       # runs now, or waits for a slot
+wb leases                                   # who holds each slot, who waits
+wb lease cancel wb-lease-unit-tests-<...>.scope   # stop a run (ids from wb leases)
+wb lease cancel wait-<pid>                  # end a waiter
+```
+
+Each leased run is its own scope unit, `wb-lease-<resource>-<session>-<pid>`,
+with a memory cap (no swap) and a run-time limit. It is bound to the agent's
+scope, so stopping the agent (`wb down`, `wb done`, a crash) stops its runs.
+A run that hits a cap says so in plain words ("stopped: ran past the 30 min
+limit for unit-tests", "stopped: used more than the 8G memory cap for
+unit-tests"), and the command's exit code passes through. A slot stays held
+until its run is dead, and the kernel frees the lock of a killed holder. A
+lease inside a leased run for the same resource runs straight through, so a
+leased `make test` that calls `go test` can't deadlock.
+
+Agents don't type `wb lease`. The lease hook (`lease-hook.sh`, see
+`claude/README.md`) rewrites an agent's `go test`, `pytest` or `make test`
+call to go through it. When a slot is free and nobody waits, the call runs
+in the foreground as usual; otherwise it runs in the background and the
+agent is told it was queued. Your own terminal is never gated.
+
+Resources live in `~/.config/wb/leases.conf`, which is never committed. One
+line per resource, `#` comments:
+
+```
+unit-tests slots=2 mem=8G max=30 match=go test,pytest,make test
+replay slots=1
+```
+
+`slots` is how many runs at once, `mem` the memory cap per run, `max` the
+run-time limit in minutes, and `match` the command phrases the hook sends
+there (it takes the rest of the line). A missing key takes the default
+(`slots=1 mem=8G max=30`, no match); a resource with no `match` is leased
+only when called by name. `unit-tests` always exists with the values shown;
+a missing file or line falls back to them. A bad line is skipped with a
+warning.
+
+| Env var | Controls |
+|---|---|
+| `WB_LEASES_CONF` | Path of the conf instead of `~/.config/wb/leases.conf` (tests set it). |
+| `WB_LEASE_HELD` | Set inside a leased run to the resources it holds; a lease for one of them runs straight through, and the hook leaves the call alone. |
+| `WB_AGENT_SCOPE` | Set inside a leased run to the agent's scope, so a nested lease binds to the agent, not the run. |
+
+Known limits:
+
+- Tests run inside Docker are outside every cap: the container's processes
+  belong to the Docker daemon, not the leased unit.
+- An agent scope kept alive by an orphaned child (`wl-copy`, `gopls`; see
+  above) keeps its leased runs going until their run-time limit. `wb lease
+  cancel` stops one sooner.
+- No strict arrival order: waiters poll every 1-2 s, and whichever finds a
+  free slot first takes it.
 
 ## Known rough edges (not blocking, worth knowing)
 
