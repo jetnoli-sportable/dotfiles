@@ -123,13 +123,6 @@ alias wb="~/.config/scripts/tmux/wb.sh"
 # capture window's verdict.
 [ -f ~/code/notes-tui/scripts/note.sh ] && source ~/code/notes-tui/scripts/note.sh
 
-# Personal-account gh: the default `gh` uses the work-org-scoped PAT in the
-# keyring; `pgh ...` runs gh against the personal-account PAT instead (e.g. for
-# repos owned by your personal user). Token is read from the system keyring at
-# call time (never stored here). Set it up once with:
-#   secret-tool store --label='gh personal PAT' service gh account personal
-pgh() { GH_TOKEN="$(secret-tool lookup service gh account personal)" command gh "$@"; }
-
 # wb agent isolation (docs/plans/2026-08-24-001-feat-wb-session-cgroup-isolation-plan.md):
 # every wb launch site (wb.sh, handoff.sh, ask.sh) types the bare word `claude`
 # into a pane's zsh, so gating one shell function here is the single chokepoint
@@ -232,6 +225,13 @@ if [[ -o interactive && -f $HOME/google-cloud-sdk/completion.zsh.inc ]]; then . 
 export PATH="$HOME/.tfenv/bin:$PATH"
 
 export PATH="$HOME/.config/tmux/plugins/tpm/bin:$PATH"
+
+# gh-router:begin
+# The gh router goes first, after every other PATH edit: plain `gh` (and `pgh`,
+# a link to it) picks the GitHub token by the repo's owner from
+# ~/.config/gh-router/owners, then runs the real gh. See gh-bin/gh.
+[[ -d $HOME/.config/scripts/tmux/gh-bin ]] && export PATH="$HOME/.config/scripts/tmux/gh-bin:$PATH"
+# gh-router:end
 if [[ -o interactive ]]; then
 ###-begin-npm-completion-###
 #
