@@ -1030,6 +1030,30 @@ expect ask   'kill $(cat /tmp/claude-1000/x/../../run/srv.pid)'
 expect ask   'kill %1 12345'
 expect ask   'kill $(lsof -t -iTCP:18920)'
 expect ask   'kill 2952868'
+# $! is this shell's own last background job
+expect none  'sleep 100 & p=$!; kill $p'
+expect none  'sleep 100 & p=$!; sleep 1; kill "$p"'
+expect none  'sleep 100 & kill -TERM "$!"'
+expect none  'sleep 100 & p=$!; kill -TERM "${p}"'
+expect ask   'sleep 100 & p=$!; p=1; kill $p'
+expect ask   'kill $p'
+# a relative pid file after a literal cd into scratch
+expect none  'cd /tmp/claude-1000/s/x/scratchpad && kill $(cat srv.pid)'
+expect ask   'cd /home/x && kill $(cat srv.pid)'
+expect ask   'cd "$D" && kill $(cat srv.pid)'
+# a bare pid in this session's own cgroup (the claude() wrapper's
+# wb-agent-*.scope), never claude itself or a process between it and the hook
+sleep 60 & own_pid=$!
+if [[ "$(cat /proc/self/cgroup)" == */wb-agent-*.scope ]]; then
+  expect none  "kill $own_pid"
+  expect none  "kill -TERM $own_pid"
+else
+  echo "note - not in a wb-agent scope: own-cgroup kills ask here"
+  expect ask   "kill $own_pid"
+fi
+expect ask   "kill $$"
+expect ask   "kill $own_pid 1"
+kill "$own_pid" 2>/dev/null
 expect ask   'pkill -f "$d/poll.sh"'
 expect ask   'pkill -f /tmp/claude-1000/s/x/.*'
 expect ask   'pkill -f poll.sh'

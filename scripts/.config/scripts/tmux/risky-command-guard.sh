@@ -150,8 +150,12 @@
 #     Never when a target holds a space, brace, /./ or a $( ), when rm runs
 #     under xargs, or when the command also mv's something into scratch: each
 #     adds or reshapes targets after the guard has read the text.
-#   allowed without asking: kill %N, kill $(jobs -p), kill $(cat <scratch
-#     path>.pid) and pkill -f "<full scratch path>" (the agent's own jobs)
+#   allowed without asking: kill %N, kill $(jobs -p), kill $!, kill $p with
+#     p=$! the variable's only assignment, kill $(cat <scratch path>.pid)
+#     (a relative pid file after a literal cd into scratch too), kill PID of
+#     a process in the session's own wb-agent-*.scope cgroup other than
+#     claude and the processes between it and the hook, and pkill -f
+#     "<full scratch path>" (the agent's own jobs)
 #   tmux kill-server WITH a literal -L/-S socket is allowed (a private server).
 #
 # Out of reach by design: commands inside a file run later (`bash t.sh`),
@@ -854,17 +858,48 @@ check_psql() {
 # shell's own job list, or a pid file in agent scratch. process_quotes turns
 # `$(jobs -p)` and `$(cat FILE.pid)` into $SUBST stand-ins that say so.
 kill_target_is_own() {
-  local t="$1" pf
+  local t="$1" pf n
   [[ "$t" =~ ^%[0-9]+$ ]] && return 0
   [ "$t" = "${SUBST}jobs" ] && return 0
+  # $!, or a variable assigned only from it: this shell's last background job
+  t="${t#\"}"; t="${t%\"}"
+  [[ "$t" == '$!' || "$t" == '${!}' ]] && return 0
+  if [[ "$t" =~ ^\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?$ ]]; then
+    n="${BASH_REMATCH[1]}"
+    [[ "$filtered" =~ (^|[^[:alnum:]_])$n=\$!([^[:alnum:]_]|$) ]] && [ "$(assign_count "$n")" = 1 ] && return 0
+    return 1
+  fi
+  [[ "$t" =~ ^[0-9]+$ ]] && { pid_in_own_scope "$t"; return; }
   if [[ "$t" == "${SUBST}pidfile:"* ]]; then
     pf="$(expand_vars "${t#"${SUBST}pidfile:"}")"
+    # a relative pid file sits in the directory the cd's before it lead to
+    [[ "$pf" != /* && "$pf" != '~'* && "$cur_dir" != "$UNKNOWN_DIR" ]] && pf="$cur_dir/$pf"
     [[ "$pf" == *'$'* || "$pf" == *..* || "$pf" == *"$SEP"* || "$pf" == *"$SUBST"* ]] && return 1
     scratch_text "$pf" && scratch_text "$(realpath -m -- "$pf" 2>/dev/null)"
     return
   fi
   return 1
 }
+# A bare pid in this session's own cgroup: the claude() wrapper starts each
+# session in its own wb-agent-*.scope, and everything the session starts
+# stays there, even after setsid or nohup. Never claude itself or a process
+# between it and this hook. Outside such a scope (claude run without the
+# wrapper) nothing counts.
+pid_in_own_scope() {
+  local pid="$1" mine theirs p line
+  read -r mine </proc/self/cgroup 2>/dev/null || return 1
+  [[ "$mine" == */wb-agent-*.scope ]] || return 1
+  read -r theirs <"/proc/$pid/cgroup" 2>/dev/null || return 1
+  [ "$theirs" = "$mine" ] || return 1
+  p=$$
+  while [[ "$p" =~ ^[0-9]+$ ]] && [ "$p" -gt 1 ]; do
+    [ "$p" = "$pid" ] && return 1
+    read -r line <"/proc/$p/stat" 2>/dev/null || return 1
+    line="${line##*) }"; read -r _ p _ <<<"$line"
+  done
+  return 0
+}
+
 # pkill -f "<full agent-scratch path>" matches only processes started from it
 pkill_own_scratch() {
   local a pat="" f=0
@@ -1095,7 +1130,7 @@ check_segment() {
       if [ $hit = 1 ]; then
         flag deny "kill with target -1 signals every process you own"
       elif [ $own = 0 ] || [ $n = 0 ]; then
-        flag ask "kill: process kills are confirmed every time (no ask for the agent's own jobs: kill %N, kill \$(jobs -p), kill \$(cat <agent-scratch>/x.pid))"
+        flag ask "kill: process kills are confirmed every time (no ask for the agent's own jobs: kill %N, kill \$(jobs -p), kill \$!, p=\$!; kill \$p, kill \$(cat <agent-scratch>/x.pid), or a pid in this session's own cgroup)"
       fi
       ;;
     rm)
