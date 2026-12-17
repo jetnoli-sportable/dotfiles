@@ -316,6 +316,18 @@ reset_units
 out="$(PATH="$NOSD" bash "$WB" lease unit-tests -- echo uncapped 2>"$FIXTURE/err")"
 assert_eq "systemd-run missing: the command still runs" "uncapped" "$out"
 assert "systemd-run missing: a warning on stderr" 'without (its )?caps' "$(cat "$FIXTURE/err")"
+PATH="$NOSD" bash "$WB" lease unit-tests -- bash -c 'echo $$ >"$0"; exec sleep 37' "$FIXTURE/nosd-child" 2>/dev/null &
+holder=$!
+for _ in $(seq 50); do [ -s "$FIXTURE/nosd-child" ] && break; sleep 0.1; done
+child="$(cat "$FIXTURE/nosd-child")"
+kill -TERM "$holder"
+wait "$holder" 2>/dev/null
+if kill -0 "$child" 2>/dev/null; then
+  kill -9 "$child"
+  assert_eq "systemd-run missing: a signal stops the run before the slot frees" "stopped" "still running"
+else
+  assert_eq "systemd-run missing: a signal stops the run before the slot frees" "stopped" "stopped"
+fi
 
 export PATH="$REAL_PATH"
 unset WB_LEASE_CGROUP

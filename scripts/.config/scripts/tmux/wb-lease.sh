@@ -156,7 +156,7 @@ _wbl_run() {
   unit="${unit:0:80}-$$.scope"
   [ "${1-}" = bash ] && [ "${2-}" = -c ] && text="$3"
   n="${WBL_SLOTS[$res]}"
-  _WBL_DIR="$dir" _WBL_UNIT="" _WBL_FD="" _WBL_WAIT="$dir/wait-$$"
+  _WBL_DIR="$dir" _WBL_UNIT="" _WBL_FD="" _WBL_PID="" _WBL_WAIT="$dir/wait-$$"
   trap '_wbl_signal 129' HUP
   trap '_wbl_signal 130' INT
   trap '_wbl_signal 143' TERM
@@ -185,12 +185,12 @@ _wbl_run() {
   printf 'unit=%s\npid=%s\nresource=%s\nsession=%s\nstart=%s\ncmd=%s\n' \
     "$_WBL_UNIT" "$$" "$res" "$session" "$start" "$text" | _wbl_write "$dir/slot-$_WBL_SLOT.info"
 
-  local rc=0 pid
+  local rc=0
   export WB_LEASE_HELD="${WB_LEASE_HELD:+$WB_LEASE_HELD,}$res"
   [ -z "$scope" ] || export WB_AGENT_SCOPE="$scope"
   "${sr[@]}" "$@" {_WBL_FD}>&- &
-  pid=$!
-  wait "$pid" || rc=$?
+  _WBL_PID=$!
+  wait "$_WBL_PID" || rc=$?
   _wbl_report "$res" "$rc"
   _wbl_release
   return "$rc"
@@ -234,6 +234,11 @@ _wbl_signal() {
   fi
   [ -z "$_WBL_UNIT" ] || [ -z "$_WBL_FD" ] || systemctl --user stop "$_WBL_UNIT" 2>/dev/null || true
   [ -z "$_WBL_UNIT" ] || [ -z "$_WBL_FD" ] || systemctl --user reset-failed "$_WBL_UNIT" 2>/dev/null || true
+  # no unit to stop (systemd-run unavailable): end the child ourselves
+  if [ -z "$_WBL_UNIT" ] && [ -n "$_WBL_PID" ]; then
+    kill -TERM "$_WBL_PID" 2>/dev/null
+    wait "$_WBL_PID" 2>/dev/null
+  fi
   _wbl_release
   exit "$1"
 }
