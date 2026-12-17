@@ -16,6 +16,7 @@ Map the work as a **design tree**: every decision branches into the decisions th
 Before each round, check every recommendation you are about to give against what is already written:
 
 - the task's recorded Decisions, the files in `decisions/` in the task's dossier, in force and superseded;
+- the repo's glossary, so each question uses its terms and a new term doesn't duplicate one;
 - the code the question is about.
 
 When a recommendation would contradict a recorded decision or the code, the contradiction becomes the question. Cite the decision or the file, and ask whether to change it. Never recommend over it silently.

@@ -18,7 +18,9 @@ pin() {
 }
 
 pin "$SKILL" "wb decision" "each answer is recorded with wb decision"
-pin "$SKILL" "/decide" "four or more questions go on a /decide page"
+pin "$SKILL" "**One to three questions:** in chat" "one to three questions go in chat"
+pin "$SKILL" "**Four or more:** on one \`/decide\` page" "four or more questions go on a /decide page"
+pin "$SKILL" "the repo's glossary, so" "read first includes the glossary"
 pin "$SKILL" "same page" "later rounds go on the same page"
 pin "$SKILL" "_Avoid_" "glossary entries name rejected synonyms"
 pin "$SKILL" "Sonnet" "the review round uses a Sonnet reviewer"
