@@ -16,31 +16,54 @@
 # routing logic — safe because the actual run is guarded by
 # `[ "${BASH_SOURCE[0]}" = "${0}" ]` (handoff.sh, added in U2, mirroring the
 # same guard wb.sh already carries at its own end) — false when sourced.
+# Isolation: every tmux call (this file's, the sourced handoff.sh functions',
+# and the handoff.sh subprocesses') goes through a PATH-shadowed `tmux`
+# wrapper that runs the real binary on a private server
+# (`-L handoff-poller-test-$$ -f /dev/null`), never the live one; $TMUX is a
+# fake value so handoff.sh's in-tmux guard still passes. The wrapper turns
+# `switch-client`/`attach` into a no-op (the private server has no client to
+# switch), and `wl-copy`/`wl-paste` are stubbed into a fixture file, so the
+# suite never touches the real clipboard either.
 # Run: bash scripts/.config/scripts/tmux/tests/handoff-poller.test.sh
 set -uo pipefail
 
 HANDOFF="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/handoff.sh"
 SESSION="handoff-poller-test-$$"
 FIXTURE="$(mktemp -d -t handoff-poller-fixture.XXXXXX)"
+STUBDIR="$(mktemp -d -t handoff-poller-stub.XXXXXX)"
+REAL_TMUX="$(command -v tmux)"
+SOCK="handoff-poller-test-$$"
+SOCK_FILE="${TMUX_TMPDIR:-/tmp}/tmux-$(id -u)/$SOCK"   # kill-server leaves it behind
 
-# Extra throwaway tmux sessions/dirs created by the U2 tri-state
-# characterization section further down (each fixture session there is
-# named after its own repo/slug pair, unlike the single shared $SESSION
-# above) — tracked here so cleanup() tears every one of them down, however
-# far the script got before failing.
-E2E_SESSIONS=()
-E2E_STUBDIR=""
 CLAUDE_STUB_DIR=""
 
 cleanup() {
-  tmux kill-session -t "=$SESSION" 2>/dev/null || true
-  local s
-  for s in "${E2E_SESSIONS[@]}"; do
-    tmux kill-session -t "=$s" 2>/dev/null || true
-  done
-  rm -rf "$FIXTURE" "$E2E_STUBDIR" "$CLAUDE_STUB_DIR"
+  "$REAL_TMUX" -L "$SOCK" kill-server 2>/dev/null || true
+  rm -f "$SOCK_FILE"
+  rm -rf "$FIXTURE" "$STUBDIR" "$CLAUDE_STUB_DIR"
 }
 trap cleanup EXIT
+
+# Private-server tmux wrapper and clipboard stubs — see header comment.
+cat > "$STUBDIR/tmux" <<EOF
+#!/usr/bin/env bash
+case "\$1" in
+  switch-client|attach) exit 0 ;;
+esac
+exec "$REAL_TMUX" -L "$SOCK" -f /dev/null "\$@"
+EOF
+cat > "$STUBDIR/wl-copy" <<EOF
+#!/usr/bin/env bash
+cat > "$FIXTURE/.clipboard"
+EOF
+cat > "$STUBDIR/wl-paste" <<EOF
+#!/usr/bin/env bash
+cat "$FIXTURE/.clipboard"
+EOF
+chmod +x "$STUBDIR/tmux" "$STUBDIR/wl-copy" "$STUBDIR/wl-paste"
+export PATH="$STUBDIR:$PATH"
+export TMUX="fake,1,0"
+unset TMUX_PANE
 
 fail=0
 assert() { # <desc> <expected-regex> <actual>
@@ -100,7 +123,7 @@ new_test_window() {
 # etc. well before an anchor shows, so `tail -n 20` (both production and
 # this poller) lands on genuinely recent lines. A bare fixture shell's pane
 # starts almost empty, so without padding, `capture-pane`'s FULL pane height
-# (this session's windows are ~39 lines tall) piped through `tail -n 20`
+# (a detached session's windows are 24 lines tall) piped through `tail -n 20`
 # grabs mostly-BLANK trailing rows below the actual content instead of the
 # anchor line — a real gap found live while writing this suite (see the
 # final report). Every fixture below runs this filler immediately before
@@ -327,27 +350,9 @@ fi
 # this file) — this is the only way to reach the switch-path branch, which
 # lives inside the `[ "${BASH_SOURCE[0]}" = "${0}" ]`-guarded block at the
 # bottom of handoff.sh and never runs when the file is merely sourced (per
-# this file's own header, deliberately). That branch calls tmux_focus
-# (lib.sh), which issues a REAL `tmux switch-client` whenever $TMUX is set
-# — true in any shell already inside tmux, including the one running this
-# suite — and that would hijack this machine's actual attached tmux client
-# if allowed through for real (confirmed live: switch-client against a
-# throwaway, never-attached fixture session still errors/affects real
-# client resolution rather than being a harmless no-op). Same fix
-# handoff.test.sh already uses for exactly this reason: a PATH-shadowed
-# `tmux` wrapper that intercepts only switch-client/attach (a no-op) and
-# forwards every other subcommand straight to the real binary.
+# this file's own header, deliberately). That branch calls tmux_focus and
+# wl-copy, both stubbed at the top of this file.
 # ----------------------------------------------------------------------------
-REAL_TMUX_BIN="$(command -v tmux)"
-E2E_STUBDIR="$(mktemp -d -t handoff-poller-e2e-stub.XXXXXX)"
-cat > "$E2E_STUBDIR/tmux" <<EOF
-#!/usr/bin/env bash
-case "\$1" in
-  switch-client|attach) exit 0 ;;
-esac
-exec "$REAL_TMUX_BIN" "\$@"
-EOF
-chmod +x "$E2E_STUBDIR/tmux"
 
 # claude stub — tmux's pane_current_command reports the kernel's `comm` for
 # the pane's foreground process, which for a `#!/usr/bin/env bash` script
@@ -375,8 +380,7 @@ seed_e2e_task() {
     "$repo" "$slug" > "$file"
 }
 
-# run_handoff_e2e <repo> <slug> — real subprocess with the shadowed tmux
-# wrapper on PATH; stdout/stderr captured SEPARATELY (unlike this file's
+# run_handoff_e2e <repo> <slug> — real subprocess; stdout/stderr captured SEPARATELY (unlike this file's
 # other assert() calls, which read one combined stream) because which
 # stream each switch-path message lands on is itself part of what's being
 # characterized (the alive message is a plain echo on stdout; the not-alive
@@ -385,7 +389,7 @@ run_handoff_e2e() {
   local outfile errfile
   outfile="$(mktemp -t handoff-e2e-out.XXXXXX)"
   errfile="$(mktemp -t handoff-e2e-err.XXXXXX)"
-  PATH="$E2E_STUBDIR:$PATH" bash "$HANDOFF" "$@" >"$outfile" 2>"$errfile"
+  bash "$HANDOFF" "$@" >"$outfile" 2>"$errfile"
   e2e_rc=$?
   e2e_out="$(cat "$outfile")"
   e2e_err="$(cat "$errfile")"
@@ -415,7 +419,6 @@ E2E_SLUG_UNKNOWN="feat-unknown"
 E2E_SESSION_UNKNOWN="${E2E_REPO_UNKNOWN}--$(wb_sanitize "$E2E_SLUG_UNKNOWN")"
 seed_e2e_task "$E2E_REPO_UNKNOWN" "$E2E_SLUG_UNKNOWN"
 tmux new-session -d -s "$E2E_SESSION_UNKNOWN" 2>/dev/null
-E2E_SESSIONS+=("$E2E_SESSION_UNKNOWN")
 tmux new-window -t "=$E2E_SESSION_UNKNOWN" -n agent 2>/dev/null   # plain shell, no claude
 
 run_handoff_e2e "$E2E_REPO_UNKNOWN" "$E2E_SLUG_UNKNOWN"
@@ -436,7 +439,6 @@ E2E_SLUG_ALIVE="feat-alive"
 E2E_SESSION_ALIVE="${E2E_REPO_ALIVE}--$(wb_sanitize "$E2E_SLUG_ALIVE")"
 seed_e2e_task "$E2E_REPO_ALIVE" "$E2E_SLUG_ALIVE"
 tmux new-session -d -s "$E2E_SESSION_ALIVE" 2>/dev/null
-E2E_SESSIONS+=("$E2E_SESSION_ALIVE")
 tmux new-window -t "=$E2E_SESSION_ALIVE" -n agent 2>/dev/null
 sleep 2   # let the fresh window's shell settle before send-keys (see new_test_window above)
 tmux send-keys -t "=$E2E_SESSION_ALIVE:agent" "PATH=\"$CLAUDE_STUB_DIR:\$PATH\" claude 300" Enter

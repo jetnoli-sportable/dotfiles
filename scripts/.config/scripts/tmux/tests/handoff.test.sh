@@ -5,19 +5,14 @@
 # values via wb_sanitize/wb_task_file, and exercise handoff.sh itself as a
 # real subprocess (it has no such guard — it's meant to run directly).
 #
-# One deliberate deviation from "never mock tmux": handoff.sh's switch path
-# calls tmux_focus (lib.sh), which — whenever $TMUX is set, as it is in any
-# shell already running inside tmux, including the one running this test —
-# issues a REAL `tmux switch-client`. That repoints whatever real client is
-# attached to THIS machine's tmux server (its actual visible terminal) to
-# the throwaway fixture session, with no code path in this test to point it
-# back. That's a real disruptive side effect on the live terminal, not a
-# test artifact, so it's the one tmux operation these tests must not let
-# through for real. A minimal PATH-shadowed `tmux` wrapper intercepts only
-# `switch-client`/`attach` (records the call, exits 0) and forwards every
-# other subcommand straight to the real binary — has-session, new-session,
-# kill-session all still hit the real tmux server exactly like the rest of
-# this suite.
+# Isolation: every tmux call (this file's and handoff.sh's) goes through a
+# PATH-shadowed `tmux` wrapper that runs the real binary on a private server
+# (`-L handoff-test-$$ -f /dev/null`), never the live one, and $TMUX is a fake
+# value so handoff.sh's in-tmux guard still passes. The wrapper also turns
+# `switch-client`/`attach` into a logged no-op: tmux_focus (lib.sh) calls
+# switch-client on the switch path, and the private server has no client to
+# switch. `wl-copy`/`wl-paste` are stubbed the same way (see below), so the
+# suite never touches the real clipboard.
 # Run: bash scripts/.config/scripts/tmux/tests/handoff.test.sh
 set -uo pipefail
 
@@ -26,20 +21,19 @@ WB="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/wb.sh"
 REAL_TMUX="$(command -v tmux)"
 FIXTURE="$(mktemp -d -t handoff-fixture.XXXXXX)"
 STUBDIR="$(mktemp -d -t handoff-stub.XXXXXX)"
+SOCK="handoff-test-$$"
+SOCK_FILE="${TMUX_TMPDIR:-/tmp}/tmux-$(id -u)/$SOCK"   # kill-server leaves it behind
 FOCUS_LOG="$FIXTURE/.focus-calls"
 : > "$FOCUS_LOG"
 
-SESSIONS_TO_KILL=()
 cleanup() {
-  local s
-  for s in "${SESSIONS_TO_KILL[@]}"; do
-    tmux kill-session -t "=$s" 2>/dev/null || true
-  done
+  "$REAL_TMUX" -L "$SOCK" kill-server 2>/dev/null || true
+  rm -f "$SOCK_FILE"
   rm -rf "$FIXTURE" "$STUBDIR"
 }
 trap cleanup EXIT
 
-# Shadow `tmux switch-client`/`tmux attach` only — see header comment.
+# Private-server tmux wrapper — see header comment.
 cat > "$STUBDIR/tmux" <<EOF
 #!/usr/bin/env bash
 case "\$1" in
@@ -48,9 +42,27 @@ case "\$1" in
     exit 0
     ;;
 esac
-exec "$REAL_TMUX" "\$@"
+exec "$REAL_TMUX" -L "$SOCK" -f /dev/null "\$@"
 EOF
 chmod +x "$STUBDIR/tmux"
+export PATH="$STUBDIR:$PATH"
+export TMUX="fake,1,0"
+unset TMUX_PANE
+
+# wl-copy/wl-paste stubs: handoff.sh's switch path copies the pointer with
+# wl-copy, and the real one can block waiting for keyboard focus a background
+# run never gives it, besides overwriting the real clipboard. The stubs keep
+# the "clipboard" in a file.
+CLIP_FILE="$FIXTURE/.clipboard"
+cat > "$STUBDIR/wl-copy" <<EOF
+#!/usr/bin/env bash
+cat > "$CLIP_FILE"
+EOF
+cat > "$STUBDIR/wl-paste" <<EOF
+#!/usr/bin/env bash
+cat "$CLIP_FILE"
+EOF
+chmod +x "$STUBDIR/wl-copy" "$STUBDIR/wl-paste"
 
 fail=0
 assert() { # <desc> <expected-regex> <actual>
@@ -82,11 +94,10 @@ export TASKS_DIR="$FIXTURE"   # both this test's own wb_* calls and the
                                # handoff.sh subprocess (inherits via export)
                                # resolve task files against the same fixture
 
-# run_handoff <repo> <slug> — invokes handoff.sh as a real subprocess with
-# the tmux-shadow PATH prepended. Combines stdout+stderr (same convention as
+# run_handoff <repo> <slug> — invokes handoff.sh as a real subprocess. Combines stdout+stderr (same convention as
 # wb-resume.test.sh's run_resume).
 run_handoff() {
-  out="$(PATH="$STUBDIR:$PATH" bash "$HANDOFF" "$@" 2>&1)"
+  out="$(bash "$HANDOFF" "$@" 2>&1)"
   rc=$?
 }
 
@@ -105,14 +116,13 @@ printf -- '---\nstatus: doing\nrepo: %s\nbranch: %s\nworktree: .worktrees/x\ncre
   "$REPO" "$SLUG" > "$TASK_FILE"
 
 tmux new-session -d -s "$SESSION" 2>/dev/null
-SESSIONS_TO_KILL+=("$SESSION")
 
 run_handoff "$REPO" "$SLUG"
 assert_eq "happy path: exits 0" "0" "$rc"
 if [ "$rc" -ne 0 ]; then echo "       (out: $out)"; fi
 
 expected_pointer="Read the task file at $TASK_FILE - it carries the full context and states the first action to take."
-clip="$(wl-paste 2>/dev/null || true)"
+clip="$(cat "$CLIP_FILE" 2>/dev/null)"
 assert_eq "happy path: clipboard holds exact pointer string" "$expected_pointer" "$clip"
 
 if printf '%s' "$out" | grep -q 'handoff: spawned'; then
@@ -151,7 +161,6 @@ printf -- '---\nstatus: doing\nrepo: %s\nbranch: %s\nworktree: .worktrees/x\ncre
 
 tmux new-session -d -s "$SESSION2B" 2>/dev/null
 tmux new-window -t "=$SESSION2B" -n agent 2>/dev/null   # plain shell, no claude
-SESSIONS_TO_KILL+=("$SESSION2B")
 
 run_handoff "$REPO2B" "$SLUG2B"
 assert_eq "idle agent window: exits 0 (still switches)" "0" "$rc"
@@ -167,14 +176,13 @@ TASK_FILE2="$(wb_task_file "$REPO2" "$DISP_SLUG2")"
 # deliberately do NOT create $TASK_FILE2
 
 tmux new-session -d -s "$SESSION2" 2>/dev/null
-SESSIONS_TO_KILL+=("$SESSION2")
 
 run_handoff "$REPO2" "$SLUG2"
 assert_eq "missing task file: exits 0 (does not fail)" "0" "$rc"
 assert "missing task file: warns to stderr" "warning.*$TASK_FILE2.*does not exist" "$out"
 
 expected_pointer2="Read the task file at $TASK_FILE2 - it carries the full context and states the first action to take."
-clip2="$(wl-paste 2>/dev/null || true)"
+clip2="$(cat "$CLIP_FILE" 2>/dev/null)"
 assert_eq "missing task file: still switches and clipboards" "$expected_pointer2" "$clip2"
 
 # --- error path: no live session -> takes the spawn branch, not switch ----
@@ -191,11 +199,11 @@ assert_eq "no live session: exits non-zero (repo3 has no real git checkout)" "1"
 assert "no live session: takes the spawn branch, not the switch path" "wb new:.*not a git repo" "$out"
 
 # --- error path: zero positional args --------------------------------------
-printf 'sentinel-before-error-test' | wl-copy
+printf 'sentinel-before-error-test' > "$CLIP_FILE"
 run_handoff
 assert_eq "zero args: exits non-zero" "1" "$rc"
 assert "zero args: usage message on stderr" "usage: handoff\.sh <repo> <slug>" "$out"
-clip_after_zero="$(wl-paste 2>/dev/null || true)"
+clip_after_zero="$(cat "$CLIP_FILE" 2>/dev/null)"
 assert_eq "zero args: clipboard untouched (no session/clipboard logic attempted)" \
   "sentinel-before-error-test" "$clip_after_zero"
 
@@ -203,7 +211,7 @@ assert_eq "zero args: clipboard untouched (no session/clipboard logic attempted)
 run_handoff "onlyrepo"
 assert_eq "one arg: exits non-zero" "1" "$rc"
 assert "one arg: usage message on stderr" "usage: handoff\.sh <repo> <slug>" "$out"
-clip_after_one="$(wl-paste 2>/dev/null || true)"
+clip_after_one="$(cat "$CLIP_FILE" 2>/dev/null)"
 assert_eq "one arg: clipboard untouched (no session/clipboard logic attempted)" \
   "sentinel-before-error-test" "$clip_after_one"
 
@@ -229,7 +237,7 @@ assert_eq "invalid slug (colon): exits non-zero" "1" "$rc"
 assert "invalid slug (colon): error message" "invalid slug" "$out"
 
 # --- error path: must run from inside a tmux client -------------------------
-out_no_tmux="$(env -u TMUX PATH="$STUBDIR:$PATH" bash "$HANDOFF" "testrepo" "feat/x" 2>&1)"
+out_no_tmux="$(env -u TMUX bash "$HANDOFF" "testrepo" "feat/x" 2>&1)"
 rc_no_tmux=$?
 assert_eq "no \$TMUX: exits non-zero" "1" "$rc_no_tmux"
 assert "no \$TMUX: error message" "must run from inside a tmux client" "$out_no_tmux"
