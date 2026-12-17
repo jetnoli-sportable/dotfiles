@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-# Pins the rules of the grilling skill (claude/.claude/skills/grilling) so an
-# edit can't silently drop one. The scenarios they come from are in
-# claude/.claude/skills/grilling/references/scenarios.md.
-#
-# Run: bash scripts/.config/scripts/tmux/tests/grilling-skill.test.sh
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../../.." && pwd)"
@@ -18,7 +13,7 @@ bad() {
   fail=1
 }
 
-pin() { # <file> <fixed string> <rule it pins>
+pin() {
   if grep -qF -- "$2" "$1"; then ok "$3"; else bad "$3 (no \"$2\" in ${1#"$REPO"/})"; fi
 }
 
@@ -35,7 +30,6 @@ pin "$SKILL" "every fact looked up" "done waits for every lookup"
 pin "$LICENSE" "MIT" "LICENSE keeps the MIT text"
 pin "$LICENSE" "Matt Pocock" "LICENSE keeps the credit to Matt Pocock"
 
-# grilling's review round briefs a reviewer with these two files.
 for f in sequencing-checks.md sizing-test.md; do
   if [ -f "$SKILLS/pragmatic-review/references/$f" ]; then
     ok "pragmatic-review/references/$f exists"
