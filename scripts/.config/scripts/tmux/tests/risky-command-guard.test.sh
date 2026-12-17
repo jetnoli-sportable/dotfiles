@@ -876,7 +876,8 @@ expect none  'git restore --staged .'
 expect ask   'git clean -fd .'
 expect ask   'git clean -fdx -- .'
 expect ask   'git checkout -- $(git diff --name-only)'
-expect ask   'git diff --name-only | xargs git checkout --'
+# xargs feeding a discard is denied with the named rewrite
+expect deny  'git diff --name-only | xargs git checkout --'
 expect ask   'git checkout -f feat/x'
 rm -f "$OWN/wip.txt"
 
@@ -1128,6 +1129,14 @@ expect none  'git commit -am "use -n for a dry run"'
 expect none  'git commit -m "--no-verify is now asked"'
 expect none  'git -c user.name=t commit -m x'
 expect none  'git log --grep=--no-verify'
+
+# --- deny with a named rewrite ------------------------------------------------
+DECIDE_PROJECT="$FIXTURE_HOME/feat"
+expect deny  'git ls-files -m docs/build | xargs -r git checkout --'
+expect deny  'git diff --name-only | xargs git restore'
+expect deny  'git ls-files -m | xargs -I{} git checkout -- {}'
+expect none  'git checkout -- docs/build/review docs/build/shots'
+expect none  'git diff --name-only | xargs git add'
 
 unset DECIDE_CWD DECIDE_PROJECT
 

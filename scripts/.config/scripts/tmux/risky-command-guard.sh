@@ -50,6 +50,8 @@
 #      checked as a command too.
 #
 #   deny (blocked, reason fed back to the agent; only the kill switch passes it):
+#     git checkout -- / restore fed its paths by xargs, outside scratch:
+#       denied with the rewrite (name the paths), which always exists
 #     tmux kill-server, or kill-session -a, without a literal -L/-S socket
 #     pkill/killall aimed at tmux, claude, a shell, ghostty, node, or a user
 #     kill with -1 as a target (every process you own); `kill -1 PID` is a
@@ -622,6 +624,16 @@ check_git_target() {
       done ;;
   esac
   git_kind "$dir"
+  # paths from xargs are invisible to the guard, and naming them is always
+  # possible: deny with the rewrite instead of asking (check_segment's
+  # via_xargs, in scope here)
+  if [ "${via_xargs:-0}" = 1 ] && [ "$class" = discard ] && [[ "$sub" == checkout || "$sub" == restore ]]; then
+    case "$gk_kind" in
+      scratch|norepo) ;;
+      *) flag deny "$what with paths from xargs: the guard can't see which files it discards. Name the paths instead, git $sub -- <path>...; that named form is the sanctioned rewrite, so run it without asking"
+         return ;;
+    esac
+  fi
   case "$gk_kind" in
     scratch|norepo) ;;
     unknown) flag ask "$what in a directory the guard can't resolve (a cd or -C from a variable or \$( )), so it can't tell whose work it touches" ;;
