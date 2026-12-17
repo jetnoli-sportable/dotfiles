@@ -25,18 +25,22 @@
 # when the file is sourced (that is exactly what lets the sibling
 # handoff-poller.test.sh source it to reach the helper functions). This suite
 # therefore exercises the pane branch by running handoff.sh as a real
-# subprocess. $TMUX is inherited from the suite's own tmux client; $TMUX_PANE is
-# overridden per call to point at a throwaway fixture pane so a split can never
-# land in the real window.
+# subprocess. $TMUX_PANE is overridden per call to point at a throwaway fixture
+# pane so a split can never land in the real window.
+#
+# Isolation: every tmux call (this file's and handoff.sh's) goes through a
+# PATH-shadowed `tmux` wrapper that runs the real binary on a private server
+# (`-L handoff-pane-test-$$ -f /dev/null`), never the live one, and $TMUX is a
+# fake value so handoff.sh's in-tmux guard still passes. The wrapper also turns
+# `switch-client`/`attach` into a no-op: the private server has no client.
 # Run: bash scripts/.config/scripts/tmux/tests/handoff-pane.test.sh
 set -uo pipefail
 
 HANDOFF="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/handoff.sh"
 
-if [ -z "${TMUX:-}" ]; then
-  echo "FAIL - this suite must run from inside a tmux client (it exercises real tmux sessions)" >&2
-  exit 1
-fi
+REAL_TMUX="$(command -v tmux)"
+SOCK="handoff-pane-test-$$"
+SOCK_FILE="${TMUX_TMPDIR:-/tmp}/tmux-$(id -u)/$SOCK"   # kill-server leaves it behind
 
 # Fast, bounded timeouts — every booting scenario matches its anchor within a
 # second or two; the deliberate-timeout scenarios override these even shorter
@@ -47,20 +51,25 @@ export HANDOFF_PERMISSION_TIMEOUT=3
 STUBROOT="$(mktemp -d -t handoff-pane-stub.XXXXXX)"
 WTROOT="$(mktemp -d -t handoff-pane-wt.XXXXXX)"     # git-worktree fixtures live here
 NONGIT="$(mktemp -d -t handoff-pane-nongit.XXXXXX)" # a dir that is NOT a git worktree
+SHIMDIR="$(mktemp -d -t handoff-pane-shim.XXXXXX)"
+
+# Private-server tmux wrapper - see header comment.
+cat > "$SHIMDIR/tmux" <<EOF
+#!/usr/bin/env bash
+case "\$1" in
+  switch-client|attach) exit 0 ;;
+esac
+exec "$REAL_TMUX" -L "$SOCK" -f /dev/null "\$@"
+EOF
+chmod +x "$SHIMDIR/tmux"
+export PATH="$SHIMDIR:$PATH"
+export TMUX="fake,1,0"
+unset TMUX_PANE
 
 cleanup() {
-  # Fixture sessions are created inside mk_pane_session, which runs in a
-  # command-substitution subshell (it echoes the new pane id) — so a
-  # parent-scoped array populated there never reaches this EXIT trap, and an
-  # earlier array-based cleanup silently leaked every session. Kill by this
-  # run's own name pattern instead: every fixture session is hp-<scenario>-$$
-  # where $$ is this test process's PID, so this both catches them all and
-  # never touches another run's (or a real) session.
-  local s
-  for s in $(tmux list-sessions -F '#{session_name}' 2>/dev/null | grep -E "^hp-.*-$$\$"); do
-    tmux kill-session -t "=$s" 2>/dev/null || true
-  done
-  rm -rf "$STUBROOT" "$WTROOT" "$NONGIT"
+  "$REAL_TMUX" -L "$SOCK" kill-server 2>/dev/null || true
+  rm -f "$SOCK_FILE"
+  rm -rf "$STUBROOT" "$WTROOT" "$NONGIT" "$SHIMDIR"
 }
 trap cleanup EXIT
 
@@ -193,7 +202,7 @@ assert "no args: usage message preserves the switch/spawn line" "usage: handoff\
 assert "no args: usage message also documents --pane" "handoff\.sh --pane \[--await-perm\] <payload>" "$out"
 
 # --pane with no payload -> pane usage, exit 1, before any split.
-out="$(bash "$HANDOFF" --pane 2>&1)"; rc=$?
+out="$(TMUX_PANE=%0 bash "$HANDOFF" --pane 2>&1)"; rc=$?
 assert_eq "--pane, no payload: exits non-zero" "1" "$rc"
 assert "--pane, no payload: pane usage message" "usage: handoff\.sh --pane" "$out"
 
