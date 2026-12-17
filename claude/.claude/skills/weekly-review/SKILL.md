@@ -11,7 +11,7 @@ short process retro.
 
 ## Evidence, in this fixed order
 
-Gather all four before classifying anything — later steps route items collected in
+Gather all five before classifying anything — later steps route items collected in
 earlier ones, so order matters. Call `wb` (the stowed command on PATH), never a
 worktree's own `scripts/…/wb.sh`. Why: `wb week`/`wb reconcile` find the store by
 absolute path from any cwd, so a worktree session is fine, but the command that
@@ -67,6 +67,14 @@ gone, so the counts' first-seen dates show the real window; state it.
 
 A zero count is NOT DETECTED, never "unused" — carry that caveat forward if you cite a
 count in a suggestion.
+
+**5. Reader-lens stats** — how often the reader lens blocked a reply's closing ask this week:
+
+```bash
+~/.config/scripts/tmux/reader-lens.py stats --week
+```
+
+Carry any `KILL:` line into the Retro as a one-line item: that check goes log-only.
 
 ## Classify each capture entry
 
