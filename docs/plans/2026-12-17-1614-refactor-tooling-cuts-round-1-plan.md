@@ -9,7 +9,7 @@ execution: code
 
 # Tooling cuts round 1 - Plan
 
-**Target repos:** this repo (dotfiles) for PRs 1, 2, 3 and 5; `wb-store` (`~/code/wb-store`) for PR 4, with paths in U15 relative to that repo.
+**Target repos:** this repo (dotfiles) for PRs 1, 2, 3 and 5; `wb-store` (`~/code/wb-store`) for PR 4, with paths in U15 relative to that repo; the tasks store (`~/code/tasks`) for U11's one-line AGENTS.md edit, committed in that repo and in none of the five PRs.
 
 ---
 
@@ -28,7 +28,7 @@ execution: code
 
 ### Summary
 
-Cut, merge or shrink the tooling the 2026-12-17 audit found unused, as Jet decided item by item. Hooks merge into one plugin, six skills are cut or merged, two `wb` verbs change, the docgen pipeline and its outputs go, and the review page loses its Last turn view.
+Cut, merge or shrink the tooling the 2026-12-17 audit found unused, as Jet decided item by item. Hooks merge into one plugin, four skills are cut or merged and two shrink, two `wb` verbs change, the docgen pipeline and its outputs go, and the review page loses its Last turn view.
 
 ### Problem Frame
 
@@ -95,9 +95,9 @@ Each skill, hook and generated page costs context on every run and edits on ever
 - KTD1. **Five PRs, stacked.** PR 1 (U1 to U4) on `development`; PR 2 (U5 to U9) on PR 1; PR 3 (U10, U11) on PR 2; PR 5 (U12 to U14) on PR 2; PR 4 (U15) in wb-store on its `main`. (session-settled: user-directed — chosen over one PR: the hooks.json edits must share a PR, and splitting the rest keeps each review readable.)
 - KTD2. **The merged plugin is `claude/.claude/skills/session-hooks/`, with one `SESSION_HOOKS_BIN` override.** It replaces the five `*_BIN` variables. It keeps the skills-dir plugin shape: `.claude-plugin/plugin.json` with name, description and author only, `hooks/hooks.json`, no SKILL.md. Two of the five hooks are not wb-specific, so the name avoids the wb- prefix.
 - KTD3. **No new kill-switch mechanism.** Hooks keep their existing `disable-<name>` files (`disable-review`, `disable-continue`, `reader-lens/off`, reply log `.disabled`). The cuts list's "env flag per hook" line was a guess at what the merge loses, not a decision.
-- KTD4. **compare-page's generator moves into decide unchanged.** `compare-page.py`, its template, fixture and test move under `claude/.claude/skills/decide/`. decide's SKILL.md gains a "compare" page shape that runs the generator and links its output from a decide item. The other routes were emitting diagrams as svg blocks, which loses the layout Jet likes, or porting 584 lines of routing to JS, which is the deferred decide rework. (session-settled: user-directed — Jet's answer "merge only, keeping compare-page's layout".)
+- KTD4. **compare-page's generator moves into decide with its behaviour and output unchanged; only its path constants change.** `compare-page.py`, its template, fixture and test move under `claude/.claude/skills/decide/`. decide's SKILL.md gains a "compare" page shape that runs the generator and links its output from a decide item. The other routes were emitting diagrams as svg blocks, which loses the layout Jet likes, or porting 584 lines of routing to JS, which is the deferred decide rework. (session-settled: user-directed — Jet's answer "merge only, keeping compare-page's layout".)
 - KTD5. **A shared skills lib at `claude/.claude/skills/_lib/`.** It holds `mdpage.py` with its page template and `pagekit.py`. Callers find it via `Path(__file__).resolve().parents[2] / "_lib"`, the realpath pattern pragmatic-review already uses. compare-page's `kit.js`, `kit.css` and `page-kit.test.sh` have no consumer and are deleted.
-- KTD6. **`/wb-continue` with no instruction means save and stay.** wb-save's steps 1 to 5 and its entry examples move to `wb-continue/references/save-steps.md` and `references/entry-examples.md`. The entry heading keeps the `— wb-save` token that `wb-continue.sh` and wb-resume match. (session-settled: user-directed — keep the token, chosen over renaming it.)
+- KTD6. **Save-and-stay is `/wb-continue stay`; a bare `/wb-continue` keeps its current meaning.** The context nudge and the track tell the model to run a bare `/wb-continue` to hand off to a fresh session, so that meaning cannot change. wb-save's Scope section, steps 1 to 5 and its entry examples move to `wb-continue/references/save-steps.md` and `references/entry-examples.md`. The entry heading keeps the `— wb-save` token that `wb-continue.sh` and wb-resume match. (session-settled: user-directed — keep the token, chosen over renaming it.)
 - KTD7. **`wb down --pause` keeps the "wb pause" stamp.** The handoff entry source stays `wb pause` and its text `Session paused via \`wb pause\`.`, so wb-resume, the wb-store fixtures and the `(auto)` parser need no change. The status flip moves inside cmd_down's lock, which removes cmd_pause's lock-release hand-off. `--no-status-flip` goes, since only cmd_pause used it.
 - KTD8. **`wb set … jira` refuses under the lock.** It refuses when the field already holds a different value, using cmd_jira_set's message shape. `--unset` stays as the escape.
 - KTD9. **`wb append` warns, then appends.** It warns to stderr and exits 0 when the heading is not one of Now, Plan, Handoffs, Decisions, Follow-ups, Built or Findings and the file has no such heading yet.
@@ -138,6 +138,10 @@ The merged plugin's hooks after PR 1. Order within an event does not matter, sin
 
 - A folder under `claude/.claude/skills/` with no SKILL.md and no `.claude-plugin/` (the `_lib` of KTD5) is ignored by Claude Code's skill loader. U5 checks this in a fresh session before relying on it. If it isn't ignored, the lib moves to `claude/.claude/lib/`.
 - The coordinator keeps the live roadmap page updated as stages move; this task does not publish it.
+
+### Risks
+
+- PR 3 and PR 5 both stack on PR 2 and both edit `docs/wb-guide.md` and `docs/guides/wb-resume.md`. Whichever merges second needs a rebase; the edits are on different lines (verb rename against link and bind edits).
 
 ---
 
@@ -182,12 +186,12 @@ The merged plugin's hooks after PR 1. Order within an event does not matter, sin
 **Patterns to follow:** `pane-status/hooks/hooks.json` (many events) and `reply-log/hooks/hooks.json` (several hooks per event); the common block of the existing `*-plugin.test.sh` files.
 **Test scenarios:**
 - The manifest parses, its name equals the folder, its keys are exactly author, description and name, and there is no SKILL.md.
-- hooks.json's event set equals the HTD table's events, and each event's hooks match the table's script, verb and timeout, all `type: command`, none async.
+- Every script and verb the five plugins registered is registered in hooks.json with its old timeout, all `type: command`, none async. (U4, the last PR 1 unit, tightens this to an exact match with the HTD table once U2 to U4 have removed their hooks.)
 - Each command matches the `SESSION_HOOKS_BIN` form, its script resolves executable with `HOME=/nonexistent`, and its verb is a dispatch arm in the script.
 - `settings.recommended.json` names none of the plugin's scripts.
 - No file under `claude/.claude/skills/` names any of the five old `*_BIN` variables.
 
-**Verification:** the new test passes, and `rg` finds none of the five old plugin names outside `docs/plans` and `docs/archive`.
+**Verification:** the new test passes, and the reference check (Verification Contract) finds no `skills/(context-nudge-hook|pane-status|reply-log|wb-continue-hook|wb-review-hook)/` path and none of the five old `*_BIN` names outside the allowed paths.
 
 ### U2. Trim the review queue hook
 
@@ -240,8 +244,9 @@ The merged plugin's hooks after PR 1. Order within an event does not matter, sin
 - Modify `tmux/.config/tmux/tmux.conf` (the prefix+v block and comments naming it).
 - Modify `docs/guides/reply-log.md` (cut "Moving between answers", the prefix+v lines and the viewer reference rows; keep "The context card").
 - Test: delete `reply-log-viewer.test.sh` and `reply-navigation.test.sh`; remove the view sections of `claude-reply-log.test.sh`.
-- If Q1 is answered "cut": remove `wbch_unseen_scan` and `wbch_unseen_write` from `wb-continue-hook.sh`; remove the unseen sum and picker label from `wb.sh` and the status segment from `tmux.conf`; remove their tests in `wb-continue-hook.test.sh` and the picker tests.
-- If Q1 is answered "clear on prompt": `claude-notify-hook.sh start` unsets the pane's `@wb_unseen`.
+- If Q1 is answered "cut": remove `wbch_unseen_scan` and `wbch_unseen_write` from `wb-continue-hook.sh`; remove the unseen sum and picker label from `wb.sh` and the status segment from `tmux.conf`; remove their tests in `wb-continue-hook.test.sh`, the picker tests and `claude-status.test.sh`.
+- If Q1 is answered "clear on prompt": `claude-notify-hook.sh start` removes the task's unseen state file and unsets the pane's `@wb_unseen`, as `take_unseen` does today.
+- Test: extend `session-hooks-plugin.test.sh` to assert hooks.json matches the HTD table exactly.
 
 **Approach:**
 - Keep `cmd_chain` only if something outside the viewer calls it; otherwise remove it and its tests.
@@ -316,12 +321,12 @@ The merged plugin's hooks after PR 1. Order within an event does not matter, sin
 **Dependencies:** U1.
 **Files:**
 - Create `claude/.claude/skills/wb-continue/references/save-steps.md` (wb-save steps 1-5) and `claude/.claude/skills/wb-continue/references/entry-examples.md`.
-- Modify `claude/.claude/skills/wb-continue/SKILL.md`: the frontmatter description drops "Not for a plain save" and gains wb-save's triggers ("save my progress", "checkpoint this", "save state before I clear"); the body cites the new references and says no instruction means save and stay.
+- Modify `claude/.claude/skills/wb-continue/SKILL.md`: the frontmatter description drops "Not for a plain save" and gains wb-save's triggers ("save my progress", "checkpoint this", "save state before I clear"), which map to `/wb-continue stay`; the body cites the new references, and a bare `/wb-continue` still saves and restarts.
 - Delete `claude/.claude/skills/wb-save/` and `docs/guides/wb-save.md`, folding anything still true into `docs/guides/wb-continue.md`.
 - Modify `scripts/.config/scripts/tmux/wb-continue.sh` (the error text and comments naming /wb-save; keep the `— wb-save` match) and `scripts/.config/scripts/tmux/wb.sh` (the default Now text and comments).
 - Modify the skills that cite /wb-save: `close-out`, `haircut`, `wb-resume`, `decide` and `wb-decide`.
 - Modify the docs: `docs/wb-guide.md`, `docs/glossary.md`, and `docs/guides/{wb-resume,wb-decide,decide,tracks,reply-log}.md`.
-- Test: `scripts/.config/scripts/tmux/tests/wb-continue.test.sh` (the error-text assertion) and `scripts/.config/scripts/tmux/tests/wb-append.test.sh` (the skill-file loop names wb-continue instead of wb-save).
+- Test: `scripts/.config/scripts/tmux/tests/wb-continue.test.sh` (the error-text assertion) and `scripts/.config/scripts/tmux/tests/wb-append.test.sh` (the skill-file loop checks `wb-continue/references/save-steps.md` instead of `wb-save/SKILL.md`, since that file now holds the `wb append` steps).
 
 **Approach:**
 - Where a skill says "resolve the task file the way /wb-save does", point it at `wb-continue/references/save-steps.md` step 1.
@@ -330,7 +335,8 @@ The merged plugin's hooks after PR 1. Order within an event does not matter, sin
 **Test scenarios:**
 - `wb continue` on a task whose newest Handoffs entry ends `— wb-save` proceeds as before.
 - On a task without such an entry it refuses with the reworded message naming /wb-continue.
-- The wb-append heading-shape cases pass unchanged.
+- The wb-append heading-shape cases pass unchanged, and its skill-file loop finds `wb append` in `save-steps.md`.
+- The context nudge's message still names a bare `/wb-continue` for the fresh-session hand-off (`context-nudge-hook.test.sh` unchanged).
 
 **Verification:** both suites pass, and `rg "/wb-save"` finds only `docs/plans`, `docs/archive` and the kept heading token.
 
@@ -419,7 +425,7 @@ The merged plugin's hooks after PR 1. Order within an event does not matter, sin
 - Items touching different files are CLEAR.
 - Uncommitted overlap is reported as before.
 
-**Verification:** `lanes-check.test.sh` passes, and `rg "docgen|INDEX\.md|help\.sh|where-we-are|HUB\.html"` finds only `docs/plans`, `docs/archive`, `docs/brainstorms` and docs/roadmap.md's history rows.
+**Verification:** `lanes-check.test.sh` passes, and `rg "docgen|INDEX\.md|help\.sh|where-we-are|HUB\.html"` finds only the allowed paths, docs/roadmap.md's history rows and references to the kept docgen repo (the `wb-done.test.sh` fixture, `quick-wins/learnings.md`).
 
 ### U13. Rewrite .html links
 
@@ -429,7 +435,7 @@ The merged plugin's hooks after PR 1. Order within an event does not matter, sin
 **Files:** live docs only: `docs/*.md`, `docs/guides/*.md`, `readme.md`, `claude/README.md` and `zsh/.zshrc`. That is about 104 references, 41 of them in `docs/roadmap.md`'s raw HTML anchors.
 **Approach:**
 - Rewrite each `X.html` target to `X.md` where `X.md` exists.
-- Drop or re-point links to guides deleted in PR 2.
+- Drop or re-point links to targets deleted in PR 2 or PR 5.
 - Leave links into other repos (`notes-tui/notes-guide.html`) alone.
 
 **Test scenarios:** Test expectation: none -- text only. Verification below is the check.
@@ -456,7 +462,7 @@ The merged plugin's hooks after PR 1. Order within an event does not matter, sin
 **Requirements:** R16; KTD10.
 **Dependencies:** none in code. Merge after PR 1 is live, so the view never shows a stale snapshot.
 **Files (wb-store repo):**
-- Modify `internal/review/content.go` (drop `KindTurn` from `knownKind`), `internal/review/diff.go` (`readsRevision`), `internal/review/git.go` (`turnRef`, `LastTurn`, the `Turn` type if now unused), `internal/review/page.go` (the turn branch and the page-text uses), `internal/review/templates/page.html` (the key-5 control and help line), `internal/review/templates/review.js` (key 5), `internal/review/state_routes.go` (the "commit and turn views" error text) and `README.md` (the views paragraph).
+- Modify `internal/review/content.go` (drop `KindTurn` from `knownKind`), `internal/review/diff.go` (`readsRevision`), `internal/review/git.go` (`turnRef`, `LastTurn`, the `Turn` type if now unused), `internal/review/page.go` (the turn branch and the page-text uses), `internal/review/templates/page.html` (the key-5 control and help line), `internal/review/templates/review.js` (key 5), `internal/review/state_routes.go` (the "commit and turn views" error text), `internal/review/context.go` (the `KindTurn` case and the Last turn link candidate), `internal/review/send.go` (the last-turn view label) and `README.md` (the views paragraph).
 - Test: delete the turn tests in `page_test.go`, `git_test.go`, `structure_test.go`, `page_multirepo_test.go`, `send_test.go` and `snapshot_test.go`, and the `recordTurn` and `turnTime` helpers; rewrite `content_test.go`'s revision-read case to use the commit view.
 
 **Approach:** Branch from an updated `main`, since local is one commit behind origin (#37, which touches `review.js` and `page.html`).
@@ -477,7 +483,7 @@ The merged plugin's hooks after PR 1. Order within an event does not matter, sin
 | skill suites | `bash claude/.claude/skills/<skill>/scripts/*.test.sh` for pragmatic-review, verify-plan, decide and diagram | U5, U7, U9 and each branch tip |
 | syntax | `shellcheck` on each edited `.sh`; `bash -n` on the tmux scripts | per unit |
 | wb-store | `go test ./...` in wb-store | U15 |
-| references | `rg` checks named in each unit's Verification | per unit |
+| references | `rg --hidden -g '!.git'` from the repo root for every check a unit's Verification names. Allowed everywhere: `docs/plans`, `docs/archive`, `docs/brainstorms`; until U12 lands, also `docs/INDEX.md` and `docs/where-we-are.md` | per unit |
 
 Run suites one at a time, never in parallel from several sessions (a resource-lease concern for agent sessions). Put the commands and exit codes in each PR's Verification section.
 
@@ -497,8 +503,8 @@ Run suites one at a time, never in parallel from several sessions (a resource-le
 
 Post-merge runbook, for Jet after each merge, not part of Done:
 1. Pull `development` in the main checkout.
-2. Restow: `stow -R --no-folding -t "$HOME" claude scripts tmux zsh`.
-3. Remove the dangling links stow leaves for deleted files. After PR 1, that's the five old plugin dirs under `~/.claude/skills/`. After PR 2, `review-guide`, `validate-review-comments`, `compare-page` and `wb-save`. After PR 3, `~/.claude/agents/store-specialist.md`. After PR 5, `~/.config/scripts/docgen.sh` and `~/.config/scripts/tmux/{help.sh,notes.sh,instructions.md}`. Each is a delete in the home directory, so it goes on a command card.
+2. Restow: `stow -R --no-folding -t "$HOME" claude scripts tmux zsh nvim`.
+3. Remove the dangling links stow leaves for deleted files. After PR 1, that's the five old plugin dirs under `~/.claude/skills/`, `~/.config/scripts/tmux/{wb-turn-snapshot.sh,reply-format-hook.sh}` and `~/.config/nvim/lua/claude-tmux/replies.lua`. After PR 2, `review-guide`, `validate-review-comments`, `compare-page` and `wb-save`. After PR 3, `~/.claude/agents/store-specialist.md`. After PR 5, `~/.config/scripts/docgen.sh` and `~/.config/scripts/tmux/{help.sh,notes.sh,instructions.md}`. Each is a delete in the home directory, so it goes on a command card.
 4. Run `scripts/.config/scripts/stow-check.sh` to confirm no drift.
 5. Reload tmux (`tmux source-file ~/.config/tmux/tmux.conf`) and `source ~/.zshrc`.
 6. Restart Claude sessions, since hook registrations load at session start. Until then, old sessions keep calling the deleted turn-snapshot and format-hook scripts, and those calls fail harmlessly.
