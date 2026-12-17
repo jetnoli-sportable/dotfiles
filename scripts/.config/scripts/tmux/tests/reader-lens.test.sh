@@ -89,6 +89,22 @@ out="$(stop "$LONG
 assert_eq "three list items, none a decision: no block" "" "$out"
 
 reset
+out="$(stop "$LONG
+**Needs you:** pick for each, or say page:
+1. Should the parser accept tabs? I recommend yes.
+2. Should the cache expire daily? I recommend no.")"
+assert_eq "two items under a lead-in that says pick or: no block" "" "$out"
+assert_eq "the lead-in is not counted as a decision" 2 "$(lastlog | jq -r .decisions)"
+
+reset
+for env in CLAUDE_CODE_ENTRYPOINT=sdk-cli CLAUDE_CODE_SESSION_ATTENDED=0; do
+  out="$(jq -n --arg m "$LONG
+$FIVE_ASK" '{hook_event_name:"Stop",session_id:"s1",last_assistant_message:$m}' | env "$env" "$LENS" stop)"
+  assert_eq "headless child ($env): no block" "" "$out"
+done
+assert_eq "headless child: nothing logged" 0 "$(loglines)"
+
+reset
 out="$(stop "$(filler 1500)
 $FIVE_ASK")"
 assert_eq "reply under 1,800 characters: no block" "" "$out"
@@ -185,14 +201,16 @@ prompt() {
 }
 note() { jq -r '.hookSpecificOutput.additionalContext // empty' <<<"$1" 2>/dev/null; }
 
-T_LONG="$ROOT/long.jsonl" T_SHORT_HAS="$ROOT/short-has.jsonl" T_SHORT="$ROOT/short.jsonl"
+T_LONG="$ROOT/long.jsonl" T_LONG_HAS="$ROOT/long-has.jsonl" T_SHORT_HAS="$ROOT/short-has.jsonl" T_SHORT="$ROOT/short.jsonl"
 transcript "$T_LONG" "$(filler 1200)"
+transcript "$T_LONG_HAS" "$(filler 1200)
+The socket fix is next."
 transcript "$T_SHORT_HAS" "$(filler 300)
 The socket fix is next."
 transcript "$T_SHORT" "$(filler 400)"
 
 reset
-out="$(prompt "what is the socket fix?" "$T_LONG")"
+out="$(prompt "what is the socket fix?" "$T_LONG_HAS")"
 assert_has "term after a long reply: term note" 'Jet did not follow "socket fix" in your last reply' "$(note "$out")"
 assert_eq "term note: hook event" UserPromptSubmit "$(jq -r .hookSpecificOutput.hookEventName <<<"$out")"
 assert_eq "term note: logged as a repair" "repair term" "$(lastlog | jq -r '.event + " " + .kind')"
@@ -202,6 +220,16 @@ assert_has "term in a short reply that holds it: term note" '"socket fix"' "$(no
 
 out="$(prompt "what is the socket fix?" "$T_SHORT")"
 assert_eq "term absent from a short reply: no note" "" "$out"
+out="$(prompt "what is the socket fix?" "$T_LONG")"
+assert_eq "term absent from a long reply: no note" "" "$out"
+out="$(prompt "what is left to do?" "$T_LONG")"
+assert_eq "status question after a long reply: no note" "" "$out"
+out="$(prompt "Another Claude session sent a message: reiterate the questions" "$T_LONG")"
+assert_eq "message from another session: no note" "" "$out"
+out="$(prompt "<task-notification> walk me through that concretely" "$T_LONG")"
+assert_eq "task notification: no note" "" "$out"
+out="$(CLAUDE_CODE_ENTRYPOINT=sdk-cli prompt "reiterate the questions" "$T_LONG")"
+assert_eq "headless child prompt: no note" "" "$out"
 
 out="$(prompt "walk me through that concretely" "$T_LONG")"
 assert_has "claim note" "**Concretely.**" "$(note "$out")"
@@ -217,7 +245,7 @@ assert_eq "missing transcript_path: exit 0" 0 "$?"
 assert_eq "missing transcript_path: no output" "" "$out"
 
 reset
-prompt "what is the socket fix?" "$T_LONG" >/dev/null
+prompt "what is the socket fix?" "$T_LONG_HAS" >/dev/null
 stop "$(filler 700)
 **Nothing needed.**" >/dev/null
 assert_eq "the reply after a repair logs its length" "repair-reply yes" \
@@ -286,6 +314,30 @@ reset && pending
 both "$LONG
 $FIVE_ASK" true >/dev/null
 assert_eq "pending review, stop_hook_active: the lens prints nothing" "" "$BOTH_LENS"
+
+# The lens's closing_ask must agree with wbrh_closing_ask at every edge, or both
+# hooks block one turn. Each reply carries a five-item ask the lens would block.
+ITEMS="${FIVE_ASK#'**Needs you:**'}"
+WIDE="$(printf 'x%.0s' $(seq 1 260))"
+parity() {
+  reset && pending
+  assert_eq "parity: $1" "$2" "$(both "$3")"
+}
+parity "bulleted Needs you line: only the lens blocks" "block|" "$LONG
+- **Needs you:**$ITEMS"
+parity "trailing spaces after the marker: only the lens blocks" "block|" "$LONG
+**Needs you:**   $ITEMS"
+parity "trailing tab on an item line: only the lens blocks" "block|" "$LONG
+$FIVE_ASK	"
+parity "marker outside the last 12 lines: only the review hook blocks" "|block" "$LONG
+$FIVE_ASK
+$(seq -f 'Line %g of the wrap-up.' 1 13)"
+parity "marker cut by the 1,200-character tail: only the review hook blocks" "|block" "$LONG
+$FIVE_ASK
+$(for i in 1 2 3 4 5; do echo "$WIDE"; done)"
+parity "Nothing needed after the ask: only the review hook blocks" "|block" "$LONG
+$FIVE_ASK
+**Nothing needed.**"
 
 if [ "$fail" -eq 0 ]; then echo "ALL PASSED"; else echo "FAILED"; fi
 exit "$fail"

@@ -75,7 +75,7 @@ DECIDE_RE = re.compile(r"\b(or|pick|choose|which|whether|decide)\b", re.I)
 
 
 def decisions(ask):
-    parts = [p for p in ITEM_RE.split(ask) if p.strip()]
+    parts = [p for p in ITEM_RE.split(ask)[1:] if p.strip()]
     if len(parts) <= 1:
         parts = [ask]
     return sum(1 for p in parts if "?" in p or DECIDE_RE.search(p))
@@ -216,6 +216,10 @@ KINDS = [
     ("term", TERM),
 ]
 MIN_PREV = 1000
+AUTO_PROMPTS = ("Another Claude session sent a message:", "(message from another session)", "(background",
+                "<task-notification", "<agent-message", "[SYSTEM", "Your claude.ai usage limit has reset.",
+                "Jet sent a code review:", "Base directory")
+JET_SENT_REVIEWS = re.compile(r"Jet sent \d+ code reviews:")
 
 READ_RULE = (
     "Use this conversation when it holds the fact. Read only when it does not (the name came from a file, "
@@ -279,8 +283,8 @@ def last_reply(path, tail=4 << 20):
 
 
 def cmd_prompt(payload):
-    prompt = payload.get("prompt") or ""
-    if not prompt or len(prompt) > 400 or prompt.startswith("Base directory"):
+    prompt = (payload.get("prompt") or "").lstrip()
+    if not prompt or len(prompt) > 400 or prompt.startswith(AUTO_PROMPTS) or JET_SENT_REVIEWS.match(prompt):
         return
     if not (CONFUSED.search(prompt) or KINDS[0][1].search(prompt)):
         return
@@ -295,9 +299,9 @@ def cmd_prompt(payload):
         return
     terms = [m.group(1).strip().strip("`") for m in TERM.finditer(prompt)]
     found = [t for t in terms if norm(t) and norm(t) in norm(reply)]
-    if len(reply) < MIN_PREV and not found:
-        return
     kind = next((k for k, rx in KINDS if rx.search(prompt)), "other")
+    if not found and (kind == "term" or len(reply) < MIN_PREV):
+        return
     term = (found or terms or [""])[0]
     log("repair", kind=kind, term=term, reply_chars=len(reply))
     if kind == "other":
@@ -356,6 +360,9 @@ def main(argv):
         cmd_stats(argv[2:])
         return
     if cmd not in ("stop", "prompt"):
+        return
+    if os.environ.get("CLAUDE_CODE_SESSION_ATTENDED") == "0" or \
+            os.environ.get("CLAUDE_CODE_ENTRYPOINT", "").startswith("sdk"):
         return
     try:
         payload = json.loads(sys.stdin.read())
