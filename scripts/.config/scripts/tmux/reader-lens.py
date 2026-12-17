@@ -1,22 +1,5 @@
 #!/usr/bin/env python3
 """Reader lens: counted checks that keep a reply's end readable for Jet.
-
-Run by the reply-log plugin's hooks, never by hand except `stats`:
-
-  reader-lens.py stop     Stop hook. When a long reply ends in a closing ask
-                          (the review hook's own wbrh_closing_ask test), block
-                          once if the ask holds 3+ decisions or 600+ characters
-                          (D/L), or if a code-review report lacks a clean
-                          "## For you" block. Codes and coined labels are logged.
-  reader-lens.py prompt   UserPromptSubmit hook. When Jet's prompt reads as
-                          confusion about the last reply, add a repair note.
-  reader-lens.py stats [--week]   Fire rates and kill lines from the log.
-
-The detection regexes are ported from the reader-lens bakeoff scripts (task
-store, dossiers/dotfiles--reader-lens/port-sources/). Every failure exits 0
-with no output: the lens must never break a turn. State lives in
-$READER_LENS_STATE (default ~/.local/state/reader-lens): log.jsonl, the
-"blocked" hash list, the "off" switch, and pending-repair/<session>.
 """
 import hashlib
 import json
@@ -32,10 +15,10 @@ BLOCKED = os.path.join(STATE, "blocked")
 OFF = os.path.join(STATE, "off")
 PENDING = os.path.join(STATE, "pending-repair")
 
-MIN_REPLY = 1800      # replies shorter than this are never checked
-MAX_DECISIONS = 3     # D: decision items in the ask
-MAX_ASK = 600         # L: characters in the ask
-KILL_RATE = 0.15      # D/L kill line, share of long replies
+MIN_REPLY = 1800
+MAX_DECISIONS = 3
+MAX_ASK = 600
+KILL_RATE = 0.15
 
 
 def log(event, **fields):
@@ -53,10 +36,6 @@ NEEDS_RE = re.compile(r"^(- )?\*\*Needs you:\*\*[ \t\n\r\f\v]*(.*)$")
 
 
 def closing_ask(text):
-    """True when the reply ends with a closing **Needs you:** line, as the review
-    hook decides it: the first such line among the last 12 non-blank lines,
-    kept to their last 1,200 characters, never when the last line is
-    **Nothing needed.**"""
     if "**Needs you:**" not in text:
         return False
     lines = [l.rstrip(" \t") for l in text.split("\n") if l.strip()]
@@ -69,7 +48,6 @@ def closing_ask(text):
     return any(NEEDS_RE.match(l) for l in kept)
 
 
-# --- D, L, codes and labels (candA/lens.py, candY/trig.py, cand3_shape.py) ---------------
 
 ASK_RE = re.compile(r"\*\*Needs you:?\*\*:?", re.I)
 CODE_RE = re.compile(r"(?<![\w#/.-])([A-Z]{1,2}\d{1,3}[a-z]?)(?![\w-])")
@@ -82,7 +60,6 @@ KNOWN = {"the picker's ready list", "the continue key", "the ready list"}
 
 
 def split_ask(text):
-    """(body, ask): the ask is everything after the last **Needs you:** marker."""
     m = None
     for m in ASK_RE.finditer(text):
         pass
@@ -98,7 +75,6 @@ DECIDE_RE = re.compile(r"\b(or|pick|choose|which|whether|decide)\b", re.I)
 
 
 def decisions(ask):
-    """D: ask items (or the whole ask) that hold a question mark or a choice word (candA/eval3.py)."""
     parts = [p for p in ITEM_RE.split(ask) if p.strip()]
     if len(parts) <= 1:
         parts = [ask]
@@ -115,7 +91,6 @@ def head(name):
 
 
 def coined_labels(ask, full):
-    """V8: narrow coined labels ("the socket fix") named at most twice in the reply."""
     out = []
     for m in NARROW.finditer(ask):
         n = m.group(0)
@@ -126,7 +101,6 @@ def coined_labels(ask, full):
     return out
 
 
-# --- code-review reports ------------------------------------------------------------------
 
 RUN_RE = re.compile(r"compound-engineering-%d/ce-code-review/\d{8}-\d{6}-[0-9a-f]{8}" % os.getuid())
 FOR_YOU_RE = re.compile(r"^##\s+For you\s*$", re.M | re.I)
@@ -141,7 +115,6 @@ REVIEW_JARGON = [
 
 
 def review_problems(text):
-    """Why a review report's closing block falls short, or [] when it is clean."""
     heads = list(FOR_YOU_RE.finditer(text))
     if not heads or H2_RE.search(text, heads[-1].end()):
         return ["no ## For you block at the end"]
@@ -154,7 +127,6 @@ def review_problems(text):
     return out
 
 
-# --- block texts (winner.md section 8) ----------------------------------------------------
 
 def dl_text(n, chars):
     return (
@@ -228,7 +200,6 @@ def cmd_stop(payload):
         print(json.dumps({"decision": "block", "reason": "\n\n".join(reasons)}))
 
 
-# --- repair note (e_detect.py, candX/kinds.py; texts from winner.md section 4) ------------
 
 CONFUSED = re.compile(r"(?i)\b(what (is|are|does|do you mean|am i)|what's the|whats the|explain|reiterate|remind me|"
                       r"confus|unclear|not sure what|too (long|much)|text heavy|in more detail|walk me through|"
@@ -287,7 +258,6 @@ def repair_note(kind, term, prompt):
 
 
 def last_reply(path, tail=4 << 20):
-    """The last assistant text in a transcript, read from its last 4 MB."""
     with open(path, "rb") as f:
         f.seek(0, 2)
         f.seek(max(0, f.tell() - tail))
@@ -312,7 +282,6 @@ def cmd_prompt(payload):
     prompt = payload.get("prompt") or ""
     if not prompt or len(prompt) > 400 or prompt.startswith("Base directory"):
         return
-    # E's detector misses a plain routing request ("put this on a page"), so the route kind triggers too.
     if not (CONFUSED.search(prompt) or KINDS[0][1].search(prompt)):
         return
     path = payload.get("transcript_path")
@@ -341,7 +310,6 @@ def cmd_prompt(payload):
                                              "additionalContext": repair_note(kind, term, prompt)}}))
 
 
-# --- stats ----------------------------------------------------------------------------------
 
 def cmd_stats(args):
     since = time.time() - 7 * 86400 if "--week" in args else 0

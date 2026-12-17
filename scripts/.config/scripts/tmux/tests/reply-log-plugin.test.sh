@@ -74,7 +74,6 @@ assert_eq "$ev: command uses the REPLY_LOG_BIN form" '"${REPLY_LOG_BIN:-$HOME/.c
 path="$(REPLY_LOG_BIN="$TMUX_DIR" HOME=/nonexistent bash -c 'eval "set -- $1"; printf %s "$1"' _ "$cmd")"
 [ -x "$path" ] && ok "$ev: reply-format-hook.sh exists and is executable" || bad "$ev: script exists and is executable" "$path"
 
-# --- reader lens: the second hook on Stop and UserPromptSubmit ----------------
 for trip in Stop:stop:5 UserPromptSubmit:prompt:3; do
   IFS=: read -r ev want tmo <<<"$trip"
   assert_eq "$ev reader lens: type command" command "$(jq -r ".hooks.$ev[0].hooks[1].type" "$HOOKS" 2>/dev/null)"

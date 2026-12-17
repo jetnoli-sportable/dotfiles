@@ -1,13 +1,6 @@
 #!/usr/bin/env bash
-# Tests for reader-lens.py, the reply-log plugin's reader lens: the `stop`
-# blocks (decision count, ask length, code-review "## For you"), the `prompt`
-# repair note, `stats`, and the both-block cases run against the real
-# wb-review-hook.sh with a fake tmux.
-#
 # Synthetic fixtures only: no real conversation text. READER_LENS_STATE and
 # XDG_STATE_HOME point into a temp root, so the real log is never touched.
-#
-# Run: bash scripts/.config/scripts/tmux/tests/reader-lens.test.sh
 # shellcheck disable=SC2015 # ok/bad only echo and set a flag
 set -uo pipefail
 
@@ -36,7 +29,6 @@ reset() { rm -rf "$READER_LENS_STATE"; }
 loglines() { [ -f "$LOG" ] && wc -l <"$LOG" | tr -d ' ' || echo 0; }
 lastlog() { tail -n 1 "$LOG" 2>/dev/null; }
 
-# filler <n> — about <n> characters of plain prose, 60-character lines, no codes or labels.
 filler() {
   local n=0 line="Plain words about the work that went well today and why."
   while [ "$n" -lt "$1" ]; do
@@ -44,7 +36,6 @@ filler() {
     n=$((n + ${#line} + 1))
   done
 }
-# stop <reply> [active] — run `stop` on a Stop payload, stdout captured.
 stop() {
   jq -n --arg m "$1" --argjson a "${2:-false}" \
     '{hook_event_name:"Stop",session_id:"s1",stop_hook_active:$a,last_assistant_message:$m}' |
@@ -65,7 +56,6 @@ TWO_ASK='**Needs you:**
 LONG_LINE="$(printf 'Should we %.0s' $(seq 1 70))keep going?"
 LONG="$(filler 2000)"
 
-# --- U1: stop -----------------------------------------------------------------------------
 reset
 out="$(stop "$LONG
 $FIVE_ASK")"
@@ -182,8 +172,6 @@ out="$(printf 'not json' | "$LENS" stop)"
 assert_eq "malformed stdin: exit 0" "0" "$?"
 assert_eq "malformed stdin: no output" "" "$out"
 
-# --- U2: prompt ---------------------------------------------------------------------------
-# transcript <file> <reply> — a JSONL transcript whose last assistant text is <reply>.
 transcript() {
   {
     jq -cn '{type:"user",message:{role:"user",content:"start"}}'
@@ -235,8 +223,6 @@ stop "$(filler 700)
 assert_eq "the reply after a repair logs its length" "repair-reply yes" \
   "$(lastlog | jq -r '.event + " " + (if .chars > 600 then "yes" else "no" end)')"
 
-# --- U3: stats ----------------------------------------------------------------------------
-# fakelog <checked> <dl-blocks> [age-days] — append checked lines to the log.
 fakelog() {
   local i ts blocks
   ts=$(($(date +%s) - ${3:-0} * 86400))
@@ -265,7 +251,6 @@ fakelog 20 2
 assert_has "stats --week leaves out older entries" "D/L block: 2 of 20 long replies" "$("$LENS" stats --week)"
 assert_has "stats without --week counts them" "D/L block: 2 of 30 long replies" "$("$LENS" stats)"
 
-# --- U4: the lens and the review hook never both block ------------------------------------
 mkdir -p "$ROOT/bin"
 cat >"$ROOT/bin/tmux" <<'SH'
 #!/usr/bin/env bash
@@ -282,7 +267,6 @@ pending() {
   printf '{"id":"r-1","stem":"tk-a","record":"%s","created":"2026-12-17T10:00:00Z","comments":1}\n' \
     "$ROOT/tasks/dossiers/tk-a/reviews/r.md" >"$RQ/tk-a/queue/pending/r-1.json"
 }
-# both <reply> [active] — run both Stop hooks on one payload; prints "<lens decision>|<review decision>".
 both() {
   local payload lens rev
   payload="$(jq -n --arg m "$1" --argjson a "${2:-false}" \
