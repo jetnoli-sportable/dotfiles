@@ -1066,6 +1066,44 @@ don't run terraform apply
 EOF
 git push origin HEAD"
 
+# --- gh write actions: ask unless the owner file marks the owner own ---------
+mkdir -p "$FIXTURE_HOME/.config/gh-router"
+printf '%s\n' 'Mine keyring:personal own' 'workorg default' >"$FIXTURE_HOME/.config/gh-router/owners"
+for o in workorg mine; do
+  git init -q -b main "$FIXTURE_HOME/gh-$o"
+  git -C "$FIXTURE_HOME/gh-$o" remote add origin "git@github.com:$o/repo.git"
+done
+mkdir -p "$FIXTURE_HOME/gh-plain"
+DECIDE_CWD="$FIXTURE_HOME/gh-plain"
+for v in 'pr merge 1' 'pr review 1 --approve' 'pr comment 1 --body x' 'pr close 1' 'pr reopen 1' \
+  'pr edit 1 --title x' 'pr ready 1' 'issue create --title x' 'issue comment 1 --body x' \
+  'issue close 1' 'issue edit 1 --title x'; do
+  expect ask   "gh $v -R workorg/x"
+done
+expect ask   'gh pr merge 1 -R stranger/x'
+expect ask   'gh pr merge 1'
+expect ask   'pgh pr merge 1 -R workorg/x'
+expect ask   'gh pr merge 1 --repo=workorg/x'
+expect ask   'gh pr merge 1 -R "$REPO"'
+expect ask   'GH_REPO=workorg/x gh pr merge 1'
+expect ask   'cd /nowhere/$X && gh pr merge 1'
+expect none  'gh pr merge 1 -R mine/x'
+expect none  'gh pr merge 1 -R MINE/x'
+expect none  'pgh pr comment 1 -R mine/x --body x'
+expect none  'gh pr view 1 -R workorg/x'
+expect none  'gh pr list -R workorg/x'
+expect none  'gh issue list -R stranger/x'
+expect none  'gh pr create -R workorg/x --title x --body y'
+DECIDE_CWD="$FIXTURE_HOME/gh-workorg"
+expect ask   'gh pr merge 1'
+expect ask   'git push && gh pr ready 1'
+expect none  'gh pr merge 1 -R mine/x'
+DECIDE_CWD="$FIXTURE_HOME/gh-mine"
+expect none  'gh pr merge 1'
+expect ask   'GH_REPO=workorg/x gh pr merge 1'
+expect ask   "cd $FIXTURE_HOME/gh-workorg && gh pr merge 1"
+expect none  "cd $FIXTURE_HOME/gh-workorg && gh pr merge 1 -R mine/x"
+
 unset DECIDE_CWD DECIDE_PROJECT
 
 # --- Edit/Write: settings.json and the top-level task files ---------------

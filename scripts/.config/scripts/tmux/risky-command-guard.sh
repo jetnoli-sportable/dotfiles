@@ -119,6 +119,10 @@
 #       branch that can't be read; and any push in a repo whose pre-push hook
 #       runs dvc (a cloud write)
 #     systemctl stop|kill|restart
+#     gh pr merge/review/comment/close/reopen/edit/ready and gh issue
+#       create/comment/close/edit (pgh too), unless the owner file
+#       (~/.config/gh-router/owners, read through lib-gh-owner.sh) marks the
+#       repo's owner own; an owner the guard can't read asks
 #     backstop: any simple command still mentioning kill-server with no
 #       literal -L/-S socket (catches forms the rules above don't parse,
 #       at the price of an ask on prose that quotes it)
@@ -228,6 +232,13 @@ flag() {
 # shellcheck source=lib-cmd-split.sh
 . "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/lib-cmd-split.sh" 2>/dev/null \
   || { echo "risky-command-guard: lib-cmd-split.sh not found -- failing open" >&2; exit 0; }
+# The gh owner lookup, shared with the gh router. Without it no owner reads as
+# own, so gh write actions ask.
+# shellcheck source=lib-gh-owner.sh
+. "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/lib-gh-owner.sh" 2>/dev/null || {
+  gh_owner() { :; }
+  gh_owner_is_own() { return 1; }
+}
 
 rm_target_is_catastrophic() {
   local t="$1"
@@ -808,6 +819,38 @@ tmux_hands_release() {
   fi
 }
 
+# gh write actions (2026-12-17): merging, reviewing, commenting on, closing or
+# editing a PR or issue speaks for Jet on someone's repo. They ask unless the
+# owner file marks the repo's owner `own`; an owner the guard can't read asks.
+# The owner is read the way the gh router reads it (lib-gh-owner.sh), from the
+# directory the command's cd's lead to and a GH_REPO set in its prefix.
+GH_WRITES=' pr/merge pr/review pr/comment pr/close pr/reopen pr/edit pr/ready issue/create issue/comment issue/close issue/edit '
+check_gh() { # <prefix words...> -- <gh args...>
+  local -a pre=() args=() pos=()
+  local a gh_repo="" owner dir
+  while [ $# -gt 0 ] && [ "$1" != -- ]; do pre+=("$1"); shift; done
+  shift
+  for a in "$@"; do
+    a="${a//$SEP/ }"; a="${a#[\"\']}"; a="${a%[\"\']}"
+    args+=("$a")
+    [[ "$a" == -* ]] || pos+=("$a")
+  done
+  [[ "$GH_WRITES" == *" ${pos[0]:-}/${pos[1]:-} "* ]] || return 0
+  gh_repo="${GH_REPO:-}"
+  for a in "${pre[@]}"; do
+    [[ "$a" == GH_REPO=* ]] && { gh_repo="${a#GH_REPO=}"; gh_repo="${gh_repo#[\"\']}"; gh_repo="${gh_repo%[\"\']}"; }
+  done
+  dir="$cur_dir"
+  [ "$dir" = "$UNKNOWN_DIR" ] && dir=/
+  owner="$(cd "$dir" 2>/dev/null || cd /; GH_REPO="$gh_repo" gh_owner "${args[@]}")"
+  gh_owner_is_own "$owner" && return 0
+  if [ -z "$owner" ]; then
+    flag ask "gh ${pos[0]} ${pos[1]} speaks for Jet on a repo whose owner the guard can't read (a variable, an unresolved cd, or no GitHub origin); only owners marked own in ~/.config/gh-router/owners pass"
+  else
+    flag ask "gh ${pos[0]} ${pos[1]} speaks for Jet on $owner's repo; only owners marked own in ~/.config/gh-router/owners pass"
+  fi
+}
+
 check_segment() {
   local seg="$1" w rest
   # shellcheck disable=SC2086 # word-splitting the segment is the intent
@@ -1219,6 +1262,7 @@ check_segment() {
       check_git_target "$@"
       ;;
     psql) check_psql "${prefix[@]}" -- "$@" ;;
+    gh|pgh) check_gh "${prefix[@]}" -- "$@" ;;
   esac
 }
 
