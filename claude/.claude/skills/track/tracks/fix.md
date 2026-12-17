@@ -55,7 +55,7 @@ cap: default
 
 - No restart command: this stage runs in the intake session, which keeps the chain inside the restart cap.
 - Read the docs first, as Lane's design stage does (`references/design-stage.md`, sections 1 and 2): the brief, the dossier and earlier decisions. Find facts yourself.
-- Questions the docs leave open are a stop condition: up to three go inline in chat, four or more on one `/decide` page. Record each answer as a decision.
+- Questions the docs leave open are a stop condition: run the `grilling` skill on them. It decides where each round goes, records each answer as a decision, and runs its review round on the plan.
 - With no open questions, or once they are answered, write the plan (`/ce-plan`, or a short plan in the brief for a one-file fix).
 - Arm `/wb-continue /ce-work <plan path>`.
 
