@@ -142,8 +142,9 @@
 #   allowed without asking: rm -r whose every target is agent scratch below
 #     ~/.cleanroom/, /tmp/claude-<uid>/ or /tmp/compound-engineering-<uid>/,
 #     written as a literal path ($HOME counts) or through a scratch variable
-#     (find_scratch_vars: assigned that literal path once, unconditionally,
-#     before use), that still lands in scratch once symlinks are resolved.
+#     (find_scratch_vars: assigned that literal path once, before use, either
+#     unconditionally or inside the same unbroken && chain as the rm), that
+#     still lands in scratch once symlinks are resolved.
 #     Never when a target holds a space, brace, /./ or a $( ), when rm runs
 #     under xargs, or when the command also mv's something into scratch: each
 #     adds or reshapes targets after the guard has read the text.
@@ -378,7 +379,8 @@ cloud_read_only() {
 # A scratch variable (Jet, 2026-12-03): in `S=/tmp/claude-1000/<id>/scratchpad;
 # rm -rf $S/x`, $S stands for its literal path when S is assigned exactly
 # once, as a statement of its own that always runs (nothing conditional, no
-# loop, group or subshell before it), to a literal agent-scratch path, before
+# loop, group or subshell before it) or inside an unbroken && chain nothing
+# after it reads, to a literal agent-scratch path, before
 # its first use, and nothing in the command can re-point it (source, eval,
 # read, for, +=, a second assignment). Any other variable stays unknown: the
 # 2026-07-10 wipe was a "scratch" variable a sourced script re-pointed.
@@ -390,6 +392,7 @@ find_scratch_vars() {
   local ifs_re='(^|[^[:alnum:]_])IFS\+?=[^[:space:];&|]'
   [[ "$filtered" =~ $ifs_re ]] && return 0
   local rest="$main_text" pre="" stmt sep prev=";" compound=0 w name val ok rp_re
+  local list_ok=1 chain_ok after csep
   local -a words
   local st_re='^([^;&|'$'\n'']*)(&&|\|\||[;&|'$'\n''])?'
   local comp_re='(^|[^[:alnum:]_])(if|then|else|elif|fi|for|while|until|do|done|case|esac|select|function|coproc)([^[:alnum:]_]|$)|[(){}]'
@@ -397,7 +400,19 @@ find_scratch_vars() {
     [[ "$rest" =~ $st_re ]] || break
     stmt="${BASH_REMATCH[1]}" sep="${BASH_REMATCH[2]}"
     rest="${rest:${#BASH_REMATCH[0]}}"
-    if [ $compound = 0 ] && [[ "$prev" == ";" || "$prev" == $'\n' ]] && [[ "$sep" != "|" && "$sep" != "&" ]]; then
+    # `cd /x && S=<scratch> && rm -rf "$S/y"`: an assignment inside an
+    # unbroken && chain runs exactly when the rest of the chain does. It
+    # counts only when nothing before it in the list is joined by || or |,
+    # and nothing after the chain (or in code lifted from quotes) reads S.
+    chain_ok=0
+    if [ $compound = 0 ] && [ "$prev" = "&&" ] && [ $list_ok = 1 ] && [[ "$sep" == "&&" || -z "$sep" ]]; then
+      chain_ok=1 after="$rest" csep="$sep"
+      while [ "$csep" = "&&" ] && [[ "$after" =~ $st_re ]]; do
+        csep="${BASH_REMATCH[2]}" after="${after:${#BASH_REMATCH[0]}}"
+      done
+      after+=$'\n'"${filtered#"$main_text"}"
+    fi
+    if [ $compound = 0 ] && { [[ "$prev" == ";" || "$prev" == $'\n' ]] || [ $chain_ok = 1 ]; } && [[ "$sep" != "|" && "$sep" != "&" ]]; then
       set -f; read -ra words <<<"$stmt"; set +f
       [ "${words[0]:-}" = export ] && words=("${words[@]:1}")
       ok=${#words[@]}
@@ -409,6 +424,7 @@ find_scratch_vars() {
           val="${val//\$\{HOME\}/$HOME}"; val="${val//\$HOME/$HOME}"
           rm_target_is_scratch "$val" || continue
           [[ "$pre" =~ \$\{?$name([^[:alnum:]_]|$) ]] && continue
+          [ $chain_ok = 1 ] && [[ "$after" =~ \$\{?$name([^[:alnum:]_]|$) ]] && continue
           [ "$(assign_count "$name")" = 1 ] || continue
           [[ "$filtered" == *"\${$name="* || "$filtered" == *"\${$name:="* ]] && continue
           rp_re='(^|[^[:alnum:]_])('"$REPOINT_WORDS"')[^;&|'$'\n'']*[[:space:]]'"$name"'([^[:alnum:]_]|$)'
@@ -418,6 +434,7 @@ find_scratch_vars() {
       fi
     fi
     [[ "$stmt" =~ $comp_re ]] && compound=1
+    case "$sep" in ';'|$'\n') list_ok=1 ;; '&&') ;; *) list_ok=0 ;; esac
     pre+="$stmt$sep"; prev="$sep"
     [ -z "$sep" ] && break
   done

@@ -974,6 +974,17 @@ expect ask   'S=$(mktemp -d); rm -rf "$S"'
 expect ask   'S=$TMPDIR/x; rm -rf "$S"'
 expect ask   'S=/tmp/claude-1000/x make; rm -rf "$S/y"'
 expect ask   '[ -d /a ] && S=/tmp/claude-1000/x; rm -rf "$S/y"'
+# an assignment in the same unbroken && chain as the rm: if the chain
+# breaks, neither runs
+expect none  'cd /x && S=/tmp/claude-1000/y && rm -rf "$S/z"'
+expect none  'cd /x && S=/tmp/claude-1000/y && rm -rf "$S/z" && mkdir -p "$S/z"'
+expect ask   'cd /gone && S=/tmp/claude-1000/x; rm -rf $S/*'
+expect ask   'cd /x && S=/tmp/claude-1000/y && rm -rf "$S/z"; rm -rf "$S/w"'
+expect ask   'cd /gone || S=/tmp/claude-1000/x && rm -rf "$S/y"'
+expect ask   'true | S=/tmp/claude-1000/x && rm -rf "$S/y"'
+expect ask   'cd /x && S=/tmp/claude-1000/y && rm -rf "$S/z" | tee "$S.log"'
+# the browser profile is not scratch
+expect ask   'rm -rf ~/snap/chromium/common/chromium'
 expect ask   'rm -rf "$S/y"; S=/tmp/claude-1000/x'
 expect ask   'S=/tmp/claude-1000/x; rm -rf ~/code/$S'
 expect ask   'S=/tmp/claude-1000/x; echo $S | xargs rm -rf'
