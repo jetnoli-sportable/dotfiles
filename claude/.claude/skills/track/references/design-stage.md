@@ -43,16 +43,11 @@ doubt.
 
 ## 3. Ask
 
-Run the `grilling` skill on the open items only: its rounds, frontier and
-recommended answers. Don't edit that skill (it carries a third-party licence);
-these steps wrap it. The surface follows the count of questions in a round:
-
-- **Up to three:** ask them inline in chat, in grilling's format.
-- **Four or more:** put them on one `/decide` page. Follow-ups go on that
-  same page as a later round, never on a new page.
-
-This threshold wins over `/decide`'s own counts. Record each answer through
-`/decide` section 5 or `wb decision`, so it lands in `decisions/`.
+Run the `grilling` skill on the open items only. It decides where each round
+goes (chat or one `/decide` page), records each answer in `decisions/` as it
+settles, and runs the review round once the frontier is empty. Its count of
+questions wins over `/decide`'s own counts. This stage adds one step: each
+answer about the design also goes into `design-record.md` (section 4).
 
 ## 4. Write the design record
 
