@@ -99,6 +99,14 @@ strip_prefixes() {
       [ $# -gt 0 ] && shift; continue
     fi
     if [ "$w" = asdf ] && [ "${2:-}" = exec ]; then shift 2; continue; fi
+    # `wb lease RES -- CMD` runs CMD; `wb lease RES --cmd-stdin` runs its
+    # heredoc body with bash, so it reads as a bash heredoc
+    if [[ ($w == wb || $w == wb.sh) && ${2:-} == lease && $# -ge 4 ]]; then
+      case "$4" in
+        --) shift 4; continue ;;
+        --cmd-stdin) printf 'bash\n'; return ;;
+      esac
+    fi
     # `coproc NAME { cmd; }` names the coprocess; `coproc cmd` doesn't
     if [ "$w" = coproc ] && [ "${3:-}" = '{' ]; then shift 2; continue; fi
     [ -n "$w" ] && [ "${WRAP_SHORT[$w]+set}" ] || break

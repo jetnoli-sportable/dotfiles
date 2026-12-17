@@ -57,6 +57,8 @@ for i in "${!segments[@]}"; do
   [ $# -gt 0 ] || continue
   for ((k = 1; k <= $# - ${#rest[@]}; k++)); do
     case "${!k##*/}" in eval | watch) exit 0 ;; esac
+    n=$((k + 1))
+    [[ ${!k##*/} == wb || ${!k##*/} == wb.sh ]] && [ "${!n-}" = lease ] && exit 0
   done
   w1="${rest[0]-}" w2="${rest[1]-}"
   w1="${w1##*/}" w1="${w1//\\/}"
