@@ -281,9 +281,14 @@ wb_leases_main() {
     for ((i = 1; i <= WBL_SLOTS[$res]; i++)); do
       [ -e "$dir/slot-$i.lock" ] || continue
       exec {fd}<>"$dir/slot-$i.lock" || continue
-      if flock -n "$fd"; then exec {fd}>&-; continue; fi
-      exec {fd}>&-
       info="$dir/slot-$i.info"
+      # a free lock still counts as held while its unit runs (a SIGKILLed wrapper)
+      if flock -n "$fd"; then
+        exec {fd}>&-
+        _wbl_unit_active "$(_wbl_info_get "$info" unit)" || continue
+      else
+        exec {fd}>&-
+      fi
       if [ -f "$info" ]; then
         lines+=("$(_wbl_view_line "  slot $i" "$info" since)    wb lease cancel $(_wbl_info_get "$info" unit)")
       else

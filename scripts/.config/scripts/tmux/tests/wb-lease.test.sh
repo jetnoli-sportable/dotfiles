@@ -204,6 +204,8 @@ lease unit-tests -- bash -c "date +%s.%N >'$FIXTURE/waiter'" &
 w=$!
 sleep 1
 assert_eq "a SIGKILLed wrapper's live unit keeps the slot" "no" "$([ -e "$FIXTURE/waiter" ] && echo yes || echo no)"
+assert "wb leases shows the orphaned unit with its cancel line" \
+  "slot 1 .*wb lease cancel $(units)" "$(bash "$WB" leases 2>&1)"
 while kill -0 "$upid" 2>/dev/null; do sleep 0.1; done
 dead="$(date +%s.%N)"
 wait "$w"
