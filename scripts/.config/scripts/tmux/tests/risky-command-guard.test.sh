@@ -892,6 +892,19 @@ expect none  "git -C $R status --short"
 expect none  "cd $R && git log -1 && git diff"
 expect none  "git -C $R branch -d merged-branch"
 expect ask   "git -C $R branch --delete --force feat/old"
+# ... but branch -D of a literal branch no worktree has checked out passes
+# when a remote-tracking ref holds its tip: nothing unpushed is lost
+git init -q --bare "$FIXTURE_HOME/origin.git"
+git -C "$R" remote add origin "$FIXTURE_HOME/origin.git"
+git -C "$R" branch pushed main && git -C "$R" branch local-only main
+git -C "$R" update-ref refs/heads/local-only "$(git -C "$R" commit-tree -m local 'main^{tree}' -p main)"
+git -C "$R" push -q origin main pushed 2>/dev/null
+expect none  "git -C $R branch -D pushed"
+expect none  "cd $R && git branch -D pushed && git push origin --delete pushed"
+expect ask   "git -C $R branch -D local-only"
+expect ask   "git -C $R branch -D pushed local-only"
+expect ask   "git -C $R branch -D other"
+expect ask   "b=pushed; git -C $R branch -D \"\$b\""
 expect none  "git -C $R clean -fdn"
 expect ask   "git -C $R clean -f sub"
 expect ask   "git --git-dir=$R/.git --work-tree=$R reset --hard"

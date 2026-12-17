@@ -99,7 +99,9 @@
 #     git reset --hard, clean -f, checkout -- / checkout <ref>, restore,
 #       switch, cherry-pick and branch -D in a main checkout the session
 #       didn't start in, in a worktree another tmux session has a pane in, or
-#       in a directory a cd or -C hides; anywhere, a path-less discard
+#       in a directory a cd or -C hides (branch -D of literal branches no
+#       worktree has checked out, whose tips a remote-tracking ref holds,
+#       passes); anywhere, a path-less discard
 #       (reset --hard, clean -f, checkout -- ., restore .) of a tree with
 #       uncommitted changes; and git clean -x/-X anywhere, which deletes
 #       ignored files (.env, local databases) that git status never lists.
@@ -587,6 +589,23 @@ git_kind() {
   gk_kind=other
 }
 
+# branch_tips_on_remote TOP NAME...: every NAME is a literal local branch
+# that no worktree has checked out, and a remote-tracking ref contains its
+# tip (`git branch -D` drops the branch's reflog, so only a remote copy
+# keeps the commits; a squash-merged PR's head stays on the remote)
+branch_tips_on_remote() {
+  local top="$1" n tip wts
+  shift
+  [ $# -gt 0 ] || return 1
+  wts="$(git -C "$top" worktree list --porcelain 2>/dev/null)"
+  for n in "$@"; do
+    [[ "$n" =~ ^[A-Za-z0-9._/-]+$ && "$n" != -* ]] || return 1
+    [[ $'\n'"$wts"$'\n' == *$'\n'"branch refs/heads/$n"$'\n'* ]] && return 1
+    tip="$(git -C "$top" rev-parse -q --verify "refs/heads/$n^{commit}" 2>/dev/null)" || return 1
+    [ -n "$(git -C "$top" branch -r --contains "$tip" 2>/dev/null | head -n 1)" ] || return 1
+  done
+}
+
 # check_git_target ARGS: the words after `git`
 check_git_target() {
   local sub="" gdir="" unk=0 dir a class="" pathless=0 what force=0 dry=0 dd=0 staged=0 wt=0 ign=0
@@ -652,6 +671,7 @@ check_git_target() {
           --delete) del=1 ;; --force) frc=1 ;;
           --*) ;;
           -*) [[ "$a" == *D* ]] && { del=1; frc=1; }; [[ "$a" == *d* ]] && del=1; [[ "$a" == *f* ]] && frc=1 ;;
+          *) paths+=("$a") ;;
         esac
       done
       [ $del = 1 ] && [ $frc = 1 ] && { class=move; what="git branch -D"; } ;;
@@ -676,6 +696,11 @@ check_git_target() {
       *) flag deny "$what with paths from xargs: the guard can't see which files it discards. Name the paths instead, git $sub -- <path>...; that named form is the sanctioned rewrite, so run it without asking"
          return ;;
     esac
+  fi
+  # a branch whose tip a remote-tracking ref holds loses nothing unpushed
+  if [ "$what" = "git branch -D" ] && [[ "$gk_kind" == main || "$gk_kind" == busy ]] \
+    && branch_tips_on_remote "$gk_top" "${paths[@]}"; then
+    return 0
   fi
   case "$gk_kind" in
     scratch|norepo) ;;
