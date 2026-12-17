@@ -1,14 +1,4 @@
 #!/usr/bin/env bash
-# Tests for `wb lease` (wb-lease.sh): slots, caps, reporting, release.
-#
-# systemd-run and systemctl are stubbed on PATH for most cases: the fake
-# systemd-run records its argv and execs the command after `--` (keeping its
-# pid, as a real --scope does), and the fake systemctl answers is-active,
-# show -p Result, stop and reset-failed from the stub's pid files. The
-# real-systemd cases at the end run only where `systemd-run --user` works
-# (skipped in the Docker sandbox).
-#
-# Run: bash scripts/.config/scripts/tmux/tests/wb-lease.test.sh
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -26,7 +16,7 @@ cleanup() {
 trap cleanup EXIT
 
 fail=0
-assert_eq() { # <desc> <expected> <actual>
+assert_eq() {
   if [ "$2" = "$3" ]; then
     echo "ok   - $1"
   else
@@ -36,7 +26,7 @@ assert_eq() { # <desc> <expected> <actual>
     fail=1
   fi
 }
-assert() { # <desc> <ere> <actual>
+assert() {
   if printf '%s' "$3" | grep -qE -- "$2"; then
     echo "ok   - $1"
   else
@@ -46,7 +36,7 @@ assert() { # <desc> <ere> <actual>
     fail=1
   fi
 }
-refute() { # <desc> <ere> <actual>
+refute() {
   if printf '%s' "$3" | grep -qE -- "$2"; then
     echo "FAIL - $1"
     echo "       unexpected match: $2"
@@ -106,12 +96,10 @@ slots() { printf 'unit-tests slots=%s\n' "$1" >"$WB_LEASES_CONF"; }
 units() { find "$STUB_DIR" -name '*.argv' | sed 's|.*/||; s|\.argv$||' | sort; }
 reset_units() { rm -f "$STUB_DIR"/*; }
 state="$XDG_RUNTIME_DIR/wb-leases/unit-tests"
-# lock_free <slot> — 0 when nothing holds the slot's lock.
 lock_free() { flock -n "$state/slot-$1.lock" true; }
 
 echo "=== wb-lease.test.sh ==="
 
-# --- caps and binding -------------------------------------------------------
 slots 2
 out="$(lease unit-tests -- echo hello 2>&1)"
 assert_eq "the command runs and its output passes through" "hello" "$out"
@@ -146,7 +134,6 @@ lease unit-tests -- true
 assert "conf mem and max reach the unit" 'MemoryMax=2G' "$(cat "$STUB_DIR"/*.argv)"
 assert "max is minutes" '^RuntimeMaxSec=300$' "$(cat "$STUB_DIR"/*.argv)"
 
-# --- exit codes and reasons -------------------------------------------------
 slots 2
 reset_units
 lease unit-tests -- bash -c 'exit 3' 2>/dev/null
@@ -169,7 +156,6 @@ rc=$?
 assert "unknown resource is refused" 'unknown resource nosuch' "$out"
 assert_eq "unknown resource exits 2" "2" "$rc"
 
-# --- --cmd-stdin runs the text exactly --------------------------------------
 reset_units
 big="$(head -c 100000 /dev/zero | tr '\0' 'x')"
 for text in "printf '%s\n' \"a b\"  'c\$d' \$(echo sub)" $'echo one\necho two\n\n' "echo ${big}"; do
@@ -184,7 +170,6 @@ reset_units
 out="$(printf '%s' 'echo "$(echo nested) $((1+2))"' | lease unit-tests --cmd-stdin 2>&1)"
 assert_eq "--cmd-stdin output matches bash -c" "nested 3" "$out"
 
-# --- nested leases ----------------------------------------------------------
 reset_units
 out="$(WB_LEASE_HELD=other,unit-tests lease unit-tests -- echo straight 2>&1)"
 assert_eq "a held resource runs straight through" "straight" "$out"
@@ -195,7 +180,6 @@ out="$(lease unit-tests -- bash "$WB" lease unit-tests -- bash -c 'echo "$WB_LEA
 assert_eq "a nested lease sees the resource held" "unit-tests" "$out"
 assert_eq "a nested lease starts one unit, not two" "1" "$(units | grep -c .)"
 
-# --- slots ------------------------------------------------------------------
 slots 2
 reset_units
 : >"$FIXTURE/starts"
@@ -249,7 +233,6 @@ lease unit-tests -- bash -c "sleep 30 & echo \$! >'$FIXTURE/daemon'"
 assert_eq "a daemon the command leaves behind does not keep the slot" "free" "$(lock_free 1 && echo free)"
 kill "$(cat "$FIXTURE/daemon")" 2>/dev/null
 
-# --- wb leases and wb lease cancel ------------------------------------------
 leases() { bash "$WB" leases; }
 reset_units
 rm -rf "$XDG_RUNTIME_DIR/wb-leases"
@@ -308,8 +291,6 @@ for bad in wb-agent-x.scope 'wb-lease-*' wb-lease-nosuch-1.scope wait-999999 bog
   assert_eq "cancel $bad: exits non-zero" "2" "$rc"
 done
 
-# Stale state: info present but lock free is not held; lock held without
-# info yet shows as starting; a dead waiter's marker is not shown.
 reset_units
 rm -rf "$XDG_RUNTIME_DIR/wb-leases"
 mkdir -p "$state"
@@ -326,7 +307,6 @@ assert_eq "a dead waiter's marker is dropped" "" "$(find "$state" -name 'wait-99
 kill "$locker"
 wait "$locker" 2>/dev/null
 
-# --- systemd-run missing -----------------------------------------------------
 NOSD="$FIXTURE/nosd"
 mkdir -p "$NOSD"
 for t in bash flock sed awk cat mkdir rm mv date sleep id head tr grep seq env basename dirname readlink sort printf mktemp touch ls tmux; do
@@ -337,7 +317,6 @@ out="$(PATH="$NOSD" bash "$WB" lease unit-tests -- echo uncapped 2>"$FIXTURE/err
 assert_eq "systemd-run missing: the command still runs" "uncapped" "$out"
 assert "systemd-run missing: a warning on stderr" 'without (its )?caps' "$(cat "$FIXTURE/err")"
 
-# --- real systemd -------------------------------------------------------------
 export PATH="$REAL_PATH"
 unset WB_LEASE_CGROUP
 if systemd-run --user --scope --quiet true >/dev/null 2>&1; then

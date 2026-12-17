@@ -1,10 +1,4 @@
 #!/usr/bin/env bash
-# Tests for the leases.conf parser and state-dir helper in wb-lease.sh
-# (wb_lease_conf_load, wb_lease_state_dir).
-#
-# Run in the Docker sandbox (see tests/Dockerfile):
-#   docker run --rm -v "$(pwd)":/repo:ro -w /repo wb-tests \
-#     bash scripts/.config/scripts/tmux/tests/wb-lease-conf.test.sh
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -13,7 +7,7 @@ FIXTURE="$(mktemp -d -t wb-lease-conf.XXXXXX)"
 trap 'rm -rf "$FIXTURE"' EXIT
 
 fail=0
-assert_eq() { # <desc> <expected> <actual>
+assert_eq() {
   if [ "$2" = "$3" ]; then
     echo "ok   - $1"
   else
@@ -31,9 +25,6 @@ mkdir -p "$HOME" "$XDG_CONFIG_HOME/wb"
 # shellcheck source=wb-lease.sh
 source "$SELF_DIR/wb-lease.sh"
 
-# load <conf-text-or-NONE> — run the loader against a fresh conf in a subshell
-# and print one line per resource (name slots mem max match), then the
-# stderr line count and the stdout of the loader itself.
 load() {
   local conf="$FIXTURE/leases.conf"
   rm -f "$conf"
@@ -98,7 +89,6 @@ assert_eq "a trailing comment after a line is allowed" \
 $DEFAULT
 warnings=0 stdout=[]" "$(load 'replay slots=1   # the daemon\n')"
 
-# WB_LEASES_CONF set: the real ~/.config/wb/leases.conf is never read.
 printf 'secret slots=1\n' >"$XDG_CONFIG_HOME/wb/leases.conf"
 assert_eq "WB_LEASES_CONF set: the real conf is not read" \
   "$DEFAULT
@@ -113,7 +103,6 @@ $DEFAULT" "$( (
     done
   ))"
 
-# State dir: under XDG_RUNTIME_DIR, mode 0700, per resource.
 export XDG_RUNTIME_DIR="$FIXTURE/run"
 mkdir -p "$XDG_RUNTIME_DIR"
 d="$(wb_lease_state_dir unit-tests)"

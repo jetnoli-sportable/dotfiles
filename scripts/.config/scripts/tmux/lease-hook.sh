@@ -1,11 +1,6 @@
 #!/usr/bin/env bash
 # Claude Code PreToolUse hook (matcher Bash): rewrites an agent's go test / pytest / make test call to run through `wb lease`.
 #
-# A command whose top-level simple commands start with a leases.conf match=
-# phrase (`go test`, `pytest`, `make test`) is wrapped whole, never spliced:
-#   <abs>/wb.sh lease <resource> --cmd-stdin <<'WBLEASE_<random>'
-#   <original command text>
-#   WBLEASE_<random>
 # The quoted heredoc passes the text through untouched, and wb.sh is named by
 # path because `wb` is a zsh alias that `bash -c` can't see. When no slot is
 # free, or someone already waits for one, the call is moved to the background
@@ -21,8 +16,6 @@ here="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
 . "$here/wb-lease.sh" 2>/dev/null || exit 0
 wb_lease_conf_load 2>/dev/null
 
-# Runs on every Bash call; nearly none run tests. A phrase is matched on the
-# raw JSON, where a space stays a space.
 hit=0
 for res in "${WBL_NAMES[@]}"; do
   IFS=, read -ra phrases <<<"${WBL_MATCH[$res]}"
@@ -49,8 +42,6 @@ bash -n -c "$command" 2>/dev/null || exit 0
 . "$here/lib-cmd-split.sh" 2>/dev/null || exit 0
 cmd_split "$command"
 
-# `go test &` returns at once, so no slot could be held for it: left alone.
-# Redirections (2>&1, &>f, |&) and && are fine.
 amp="$main_text"
 for t in '&&' '>&' '<&' '&>' '|&'; do amp="${amp//"$t"/}"; done
 [[ $amp == *'&'* ]] && exit 0
@@ -64,17 +55,12 @@ for i in "${!segments[@]}"; do
   read -ra rest <<<"$(strip_prefixes ${segments[i]})"
   set +f
   [ $# -gt 0 ] || continue
-  # eval hides the command it runs and watch reruns it without end, even
-  # behind another wrapper (`timeout 9 eval`): unclear, left alone
   for ((k = 1; k <= $# - ${#rest[@]}; k++)); do
     case "${!k##*/}" in eval | watch) exit 0 ;; esac
   done
   w1="${rest[0]-}" w2="${rest[1]-}"
   w1="${w1##*/}" w1="${w1//\\/}"
-  # already going through a lease (a reissued rewrite included)
   [[ ($w1 == wb || $w1 == wb.sh) && $w2 == lease ]] && exit 0
-  # a match only inside quoted code another program runs (ssh, watch,
-  # bash -c) is unclear: those segments are skipped
   [ "${seg_lifted[i]}" = 0 ] || continue
   case "$w1" in cd | pushd | source | . | export) state_cmd=1 ;; esac
   [ -z "$matched" ] || continue

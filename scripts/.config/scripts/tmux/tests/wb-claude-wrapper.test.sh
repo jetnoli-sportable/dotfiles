@@ -162,7 +162,6 @@ units="$(grep -E '^--unit=' "$LOG_DIR/systemd-run.argv")"
 assert_eq "unique unit: two launches from one shell both went through systemd-run" "2" "$(printf '%s\n' "$units" | grep -c .)"
 assert_eq "unique unit: two launches from one shell get distinct unit names" "2" "$(printf '%s\n' "$units" | sort -u | grep -c .)"
 
-# --- A held lease does not leak into the agent (resource leases U4) ----------
 cat > "$FIXTURE_BIN/claude" <<'STUB'
 #!/usr/bin/env bash
 echo "real-claude-ran $*" >> "$WB_TEST_LOG_DIR/claude.log"

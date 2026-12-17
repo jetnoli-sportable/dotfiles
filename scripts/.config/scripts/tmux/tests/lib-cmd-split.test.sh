@@ -1,11 +1,4 @@
 #!/usr/bin/env bash
-# Tests for lib-cmd-split.sh — the command splitter shared by
-# risky-command-guard.sh and the lease hook. The guard's own suite
-# (risky-command-guard.test.sh) covers everything the guard reads from it;
-# these cases pin what a second caller reads: each segment's command word and
-# whether the segment is top-level or lifted out of quoted code.
-#
-# Run: bash scripts/.config/scripts/tmux/tests/lib-cmd-split.test.sh
 set -uo pipefail
 
 LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib-cmd-split.sh"
@@ -16,8 +9,6 @@ LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib-cmd-split.sh"
 }
 
 fail=0
-# words <command> -> "WORD/LIFTED ..." for every non-empty segment, where WORD
-# is first_word of the segment and LIFTED is its seg_lifted entry
 words() {
   local i w out=""
   cmd_split "$1"
@@ -30,7 +21,7 @@ words() {
   done
   printf '%s' "${out% }"
 }
-expect() { # <expected> <command>
+expect() {
   local got
   got="$(words "$2")"
   if [ "$got" = "$1" ]; then

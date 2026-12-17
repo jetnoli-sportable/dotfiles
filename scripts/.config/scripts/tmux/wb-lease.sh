@@ -2,22 +2,8 @@
 # shellcheck shell=bash
 # Sourced lazily by wb.sh's dispatch (like wb-continue.sh) and by lease-hook.sh,
 # so this file only defines functions; nothing runs just by sourcing it.
-#
-# Resources come from ${XDG_CONFIG_HOME:-~/.config}/wb/leases.conf, never
-# committed ($WB_LEASES_CONF overrides the path, so tests never read the real
-# one). One line per resource, `#` comments:
-#   <resource> slots=<n> mem=<size> max=<minutes> match=<phrase>[,<phrase>...]
-# match= takes the rest of the line, so its phrases may hold spaces. A missing
-# key takes the default (slots=1, mem=8G, max=30, no match); a resource with no
-# match is leased only when called by name. A bad line is skipped with one
-# warning on stderr. unit-tests is always defined, with the built-in defaults
-# slots=2 mem=8G max=30 match=go test,pytest,make test: they apply when the
-# file, or a valid unit-tests line in it, is missing, and a unit-tests line
-# takes its missing keys from them.
 # shellcheck disable=SC2034  # the WBL_* maps are read by wb.sh and lease-hook.sh
 
-# wb_lease_conf_load — fill WBL_NAMES (conf order, unit-tests last when only
-# built in) and the WBL_SLOTS / WBL_MEM / WBL_MAX / WBL_MATCH maps by name.
 wb_lease_conf_load() {
   WBL_NAMES=()
   declare -gA WBL_SLOTS=() WBL_MEM=() WBL_MAX=() WBL_MATCH=()
@@ -32,8 +18,6 @@ wb_lease_conf_load() {
   [ -n "${WBL_SLOTS["unit-tests"]-}" ] || _wbl_conf_line unit-tests
 }
 
-# _wbl_conf_line <line> — add one resource; blank and comment lines add
-# nothing. Returns 1 with the reason in _WBL_ERR on a bad line.
 _wbl_conf_line() {
   local line="${1%$'\r'}" name rest key val
   local slots=1 mem=8G max=30 match=""
@@ -89,8 +73,6 @@ _wbl_conf_line() {
   WBL_SLOTS[$name]="$slots" WBL_MEM[$name]="$mem" WBL_MAX[$name]="$max" WBL_MATCH[$name]="$match"
 }
 
-# wb_lease_state_dir <resource> — print (and create, mode 0700) the
-# resource's state dir: its slot lock files, holder info and waiter markers.
 wb_lease_state_dir() {
   local root="${XDG_RUNTIME_DIR:-/tmp}/wb-leases"
   [ -n "${XDG_RUNTIME_DIR-}" ] || root="/tmp/wb-leases-$(id -u)"
@@ -98,17 +80,6 @@ wb_lease_state_dir() {
   printf '%s/%s\n' "$root" "$1"
 }
 
-# --- wb lease <resource> (-- <cmd...> | --cmd-stdin) --------------------------
-# Holds one of the resource's slots for the run: slot-<n>.lock is flock'd for
-# as long as this process lives (the kernel frees it if we die), and
-# slot-<n>.info (written by tmp+rename) says who holds it. The command runs as
-# the capped scope unit wb-lease-<resource>-<session>-<pid>, bound to the
-# agent's scope so it stops when the agent does. A waiter leaves a wait-<pid>
-# marker and polls every 1-2 s. A slot whose lock is free still counts as held
-# while the unit named in its info file is active, so a wrapper killed with
-# SIGKILL can't hand its slot on while its run still holds memory.
-# WB_LEASE_MAX_SEC (seconds) overrides max= and WB_LEASE_CGROUP the cgroup
-# file read for the agent scope; both are for tests.
 
 wb_lease_main() {
   local res="${1-}"
@@ -139,7 +110,6 @@ _wbl_systemd_ok() {
   command -v systemd-run >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1
 }
 
-# _wbl_agent_scope — the wb-agent-*.scope this process runs under, if any.
 _wbl_agent_scope() {
   if [ -n "${WB_AGENT_SCOPE-}" ]; then printf '%s\n' "$WB_AGENT_SCOPE"; return; fi
   local cg
@@ -147,8 +117,6 @@ _wbl_agent_scope() {
   case "$cg" in wb-agent-*.scope) printf '%s\n' "$cg" ;; esac
 }
 
-# _wbl_session <scope> — the wb session name the agent scope carries
-# (wb-agent-<session>-<pid>-<ns>.scope), else "terminal".
 _wbl_session() {
   local s="${1%.scope}"
   if [ -n "$s" ]; then
@@ -160,13 +128,10 @@ _wbl_session() {
   fi
 }
 
-# _wbl_info_get <file> <key> — one key=value field (cmd= is the first line).
 _wbl_info_get() { sed -n "s/^$2=//p" "$1" 2>/dev/null | head -n 1; }
 
 _wbl_unit_active() { [ -n "$1" ] && systemctl --user is-active -q "$1" 2>/dev/null; }
 
-# _wbl_try_slot <dir> <n> — take slot n: on success its lock stays open on
-# _WBL_FD. A free lock whose info names a still-active unit is not free.
 _wbl_try_slot() {
   local fd
   exec {fd}<>"$1/slot-$2.lock" || return 1
@@ -273,8 +238,6 @@ _wbl_signal() {
   exit "$1"
 }
 
-# _wbl_live_waiters <dir> — print the wait-<pid> markers whose process lives,
-# and drop the rest.
 _wbl_live_waiters() {
   local m
   for m in "$1"/wait-*; do
@@ -302,10 +265,6 @@ wb_lease_free_slot() {
   return 1
 }
 
-# --- wb leases ----------------------------------------------------------------
-# Per resource: each slot whose lock is held (session, the command's first
-# line, start and elapsed time, and the cancel command), then each live
-# waiter. Holder info shows only while its slot's lock is held.
 wb_leases_main() {
   wb_lease_conf_load 2>/dev/null
   local root="${XDG_RUNTIME_DIR:-/tmp}/wb-leases" res dir i fd info lines=() any=0 m
@@ -341,8 +300,6 @@ wb_leases_main() {
   return 0
 }
 
-# _wbl_view_line <label> <info-file> <since-word> — label, session, the
-# command's first line (cut to 60 chars), start clock and elapsed minutes.
 _wbl_view_line() {
   local start cmd now
   start="$(_wbl_info_get "$2" start)"
@@ -353,7 +310,6 @@ _wbl_view_line() {
     "$(date -d "@${start:-$now}" +%H:%M)" "$(((now - ${start:-$now}) / 60))"
 }
 
-# --- wb lease cancel <wb-lease-*.scope | wait-<pid>> ----------------------------
 # Stops a held run (its wrapper then prints the cancelled line and frees the
 # slot) or ends a waiter. Only ids `wb leases` prints are accepted.
 wb_lease_cancel() {

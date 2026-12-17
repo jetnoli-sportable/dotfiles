@@ -1222,9 +1222,6 @@ check_segment() {
   esac
 }
 
-# Steps 1-4 of the header (backslash-newlines, heredoc bodies, quotes, the
-# split) live in lib-cmd-split.sh, shared with the lease hook: it sets cmd,
-# filtered, main_text, tmux_spans and segments.
 cmd_split "$cmd"
 # $HOME is trusted in scratch targets unless this command could change it
 home_trusted=1

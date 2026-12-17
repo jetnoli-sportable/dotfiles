@@ -411,8 +411,6 @@ process_quotes() {
     }'
 }
 
-# cmd_split CMD: fill cmd, filtered, main_text, tmux_spans, segments and
-# seg_lifted (see the top of this file)
 cmd_split() {
   local pending res marked seg _ _i _m _r ps_re lifted=0
   cmd="$1"
