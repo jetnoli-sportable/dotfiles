@@ -37,7 +37,7 @@ cap: none
 ## Stop conditions
 
 - The task reached a stopping stage.
-- `design` has questions the docs leave open: ask them (up to three inline, four or more on one `/decide` page) and stop until Jet answers.
+- `design` has questions the docs leave open: ask them through the `grilling` skill, which picks chat or one `/decide` page, and stop until Jet answers.
 - A design choice comes up that the design record, the plan and the decisions don't cover.
 - A finding from the build or the review breaks an agreed decision, convention or part of the plan. The exception is held to a high bar:
   - The fix has a clear direction and you are confident in it: apply it, record it `flagged-fix` in `## Findings`, and carry on.
@@ -78,7 +78,7 @@ Every stage, stops included: right after each stage move, republish the executio
 
 ### design
 
-Worked in the session that moves into it. Follow `references/design-stage.md`: read the docs first, grill on what they leave open (up to three questions inline, four or more on one `/decide` page with later rounds on the same page), and write `$dossier/design-record.md` with `DD`, `DI` and `DA` IDs. Grilling settles the scope (what is in, what is out, the size); the brief leaves it open or states only what is firm.
+Worked in the session that moves into it. Follow `references/design-stage.md`: read the docs first, run `grilling` on what they leave open, and write `$dossier/design-record.md` with `DD`, `DI` and `DA` IDs. Grilling settles the scope (what is in, what is out, the size); the brief leaves it open or states only what is firm.
 
 It stops only to ask: Jet's answers are his review of the design, and he confirms the whole record once, on the `plan-approved` page. With the record written, arm `/wb-continue /track plan` so `plan` starts in a fresh session.
 

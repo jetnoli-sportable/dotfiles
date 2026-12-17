@@ -86,12 +86,12 @@ When the frontier is empty, run a review round if either of these holds:
 - the grilling settled a plan or a design, such as Lane's design stage, Fix's design-plan or a standalone grilling of a plan;
 - the session was large, or of high value, impact or risk.
 
-Two read-only reviewers check the agreed plan, each a fresh agent on a different model through the Agent tool:
+Two read-only reviewers check the agreed plan or design, each a fresh agent on a different model through the Agent tool:
 
 - **Over-engineering**, on Sonnet. Brief it with `pragmatic-review/references/sequencing-checks.md` and `pragmatic-review/references/sizing-test.md`, not the interactive `pragmatic-review` skill. It proposes cuts.
-- **Gaps**, on Fable. It names what the plan misses or leaves assumed.
+- **Gaps**, on Fable. It names what the plan or design misses or leaves assumed.
 
-Give each one the plan and the settled decisions, not your own view of them. Their proposed cuts and gaps come back to Jet as one final round, asked and recorded like any other.
+Give each one the plan or design and the settled decisions, not your own view of them. Their proposed cuts and gaps come back to Jet as one final round, asked and recorded like any other.
 
 When the plan-haircut step exists, point this round at it instead. Until then this round depends on those two `pragmatic-review` files. An audit recommends cutting `pragmatic-review`, so they may move; `grilling-skill.test.sh` fails if they do.
 

@@ -27,7 +27,7 @@ cap: default
 ## Stop conditions
 
 - The task reached a stopping stage.
-- The combined design-plan stage has open design questions: ask them (up to three inline in chat, four or more on one `/decide` page) and stop until Jet answers.
+- The combined design-plan stage has open design questions: ask them through the `grilling` skill, which picks chat or one `/decide` page, and stop until Jet answers.
 - A design choice comes up that the plan and the decisions don't cover.
 - The same check fails twice after a fix.
 - The next step touches another lane's branch, a shared branch or a teammate's PR.
@@ -55,7 +55,7 @@ cap: default
 
 - No restart command: this stage runs in the intake session, which keeps the chain inside the restart cap.
 - Read the docs first, as Lane's design stage does (`references/design-stage.md`, sections 1 and 2): the brief, the dossier and earlier decisions. Find facts yourself.
-- Questions the docs leave open are a stop condition: run the `grilling` skill on them. It decides where each round goes, records each answer as a decision, and runs its review round on the plan.
+- Questions the docs leave open are a stop condition: run the `grilling` skill on them. It decides where each round goes, records each answer as a decision, and runs its review round on the agreed design before the plan is written. With no open questions grilling does not run, and neither does its review round.
 - With no open questions, or once they are answered, write the plan (`/ce-plan`, or a short plan in the brief for a one-file fix).
 - Arm `/wb-continue /ce-work <plan path>`.
 
