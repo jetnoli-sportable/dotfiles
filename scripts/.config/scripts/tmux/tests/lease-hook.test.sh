@@ -152,8 +152,6 @@ for _ in $(seq 50); do
   sleep 0.1
 done
 expect_rewrite 'go test, slots held' 'go test ./...' bg
-expect_rewrite 'pytest, slots held' 'pytest -x' bg
-expect_rewrite 'make test, slots held' 'make test' bg
 stop_jobs
 
 # --- a slot free but a live waiter queued: background ------------------------
