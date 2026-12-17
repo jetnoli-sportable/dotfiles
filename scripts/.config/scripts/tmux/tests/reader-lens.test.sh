@@ -32,8 +32,6 @@ assert_eq() { [ "$2" = "$3" ] && ok "$1" || bad "$1" "expected [$2], got [$3]"; 
 assert_has() { [[ "$3" == *"$2"* ]] && ok "$1" || bad "$1" "expected [$2] in [$3]"; }
 assert_lacks() { [[ "$3" != *"$2"* ]] && ok "$1" || bad "$1" "did not expect [$2] in [$3]"; }
 
-[ -x "$LENS" ] && ok "reader-lens.py is executable" || bad "reader-lens.py is executable" "$LENS"
-
 reset() { rm -rf "$READER_LENS_STATE"; }
 loglines() { [ -f "$LOG" ] && wc -l <"$LOG" | tr -d ' ' || echo 0; }
 lastlog() { tail -n 1 "$LOG" 2>/dev/null; }

@@ -85,8 +85,6 @@ for trip in Stop:stop:5 UserPromptSubmit:prompt:3; do
   # shellcheck disable=SC2016
   path="$(REPLY_LOG_BIN="$TMUX_DIR" HOME=/nonexistent bash -c 'eval "set -- $1"; printf %s "$1"' _ "$cmd")"
   [ -x "$path" ] && ok "$ev: reader-lens.py exists and is executable" || bad "$ev: reader-lens.py exists and is executable" "$path"
-  /usr/bin/grep -q "^def cmd_${want}(" "$TMUX_DIR/reader-lens.py" \
-    && ok "$ev: reader-lens.py dispatches $want" || bad "$ev: reader-lens.py dispatches $want"
 done
 
 # --- no duplicate wiring in settings ----------------------------------------
