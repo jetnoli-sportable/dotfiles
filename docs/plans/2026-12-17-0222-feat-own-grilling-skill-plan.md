@@ -53,8 +53,8 @@ Our `grilling` is a near-verbatim copy of Matt Pocock's. In today's sessions Jet
 
 **Done**
 
-- R10. When the frontier is empty, two read-only reviewers on different models (Sonnet and Fable, through the Agent tool) check the agreed plan: one for over-engineering, briefed with `pragmatic-review/references/sequencing-checks.md` and `sizing-test.md` (not the interactive skill itself), one for gaps. Their proposed cuts come back to Jet as one final round. A note says to point this step at the plan-haircut step once it exists.
-- R11. Done means: frontier empty, every fact looked up, the review round answered, and Jet confirms the shared understanding.
+- R10. When the frontier is empty and the grilling settled a plan or design (Lane's design stage, Fix's design-plan, a standalone grilling of a plan), or the session was large, high value, high impact or high risk, two read-only reviewers on different models (Sonnet and Fable, through the Agent tool) check the agreed plan: one for over-engineering, briefed with `pragmatic-review/references/sequencing-checks.md` and `sizing-test.md` (not the interactive skill itself), one for gaps. Their proposed cuts come back to Jet as one final round. A note says to point this step at the plan-haircut step once it exists, and names the dependency: the coordinator's audit recommends cutting `pragmatic-review`, so these two files may move. A grilling that only answered stray questions skips this round.
+- R11. Done means: frontier empty, every fact looked up, the review round answered when R10 calls for it, and Jet confirms the shared understanding.
 
 **Glossary reader**
 
@@ -69,6 +69,7 @@ Our `grilling` is a near-verbatim copy of Matt Pocock's. In today's sessions Jet
 
 - Not doing a `GLOSSARY.md` or `docs/adr/` per repo, nor separate decision-record files.
 - Not building the plan-haircut stage; R10 only notes it.
+- Deferred to its own task: a deterministic check that every answer was recorded (Jet, 2026-12-17).
 - Not adding question metadata (impact or confidence labels); upstream rejected it.
 - Not rewriting existing `docs/glossary.md` entries that carry paths; only new entries follow the tight format.
 
@@ -99,10 +100,11 @@ Our `grilling` is a near-verbatim copy of Matt Pocock's. In today's sessions Jet
   - A round with four questions goes on one `/decide` page; the follow-up round lands on the same page.
   - A recommendation contradicts a recorded decision: the round asks about the contradiction instead.
   - A lookup is still running: the questions that depend on it wait; the session isn't called done.
-  - The frontier is empty: two reviewers on different models run, and their cuts come back as one final round before done.
+  - The frontier is empty after a design grilling: two reviewers on different models run, and their cuts come back as one final round before done.
+  - A one-question grilling at intake: no review round.
   - Jet answers a question: `wb decision` runs before the next round is composed.
   - A grilling in a session with no wb task: no `wb decision` call; the running "Settled" list is shown and repeated at done.
-  - Test pins (each a grep on `SKILL.md`): `wb decision`, `/decide`, "same page", `_Avoid_`, `Sonnet`, `Fable`, `sizing-test.md`, `Settled`, `plan-haircut`, "every fact looked up"; `LICENSE` contains "MIT" and "Matt Pocock". R2 needs no pin: the `.githooks/pre-commit` work-name denylist already blocks work names in any commit.
+  - Test pins (each a grep on `SKILL.md`): `wb decision`, `/decide`, "same page", `_Avoid_`, `Sonnet`, `Fable`, `sizing-test.md`, `Settled`, `plan-haircut`, "every fact looked up"; `LICENSE` contains "MIT" and "Matt Pocock"; both `pragmatic-review/references/sequencing-checks.md` and `sizing-test.md` exist, and the failure message names grilling's review step as the dependent, so dropping or moving them breaks this test. R2 needs no pin: the `.githooks/pre-commit` work-name denylist already blocks work names in any commit.
 - **Verification:** the test fails on today's skill and names the missing rules.
 
 ### U2. Rewrite the grilling skill
