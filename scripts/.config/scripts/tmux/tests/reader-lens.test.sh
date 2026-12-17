@@ -228,6 +228,15 @@ out="$(prompt "Another Claude session sent a message: reiterate the questions" "
 assert_eq "message from another session: no note" "" "$out"
 out="$(prompt "<task-notification> walk me through that concretely" "$T_LONG")"
 assert_eq "task notification: no note" "" "$out"
+reset
+LONG_PROMPT="what is the socket fix? $(printf 'Then rebase and rerun the suites. %.0s' $(seq 1 13))"
+out="$(prompt "$LONG_PROMPT" "$T_LONG_HAS")"
+assert_eq "confused prompt over 400 characters: no note" "" "$out"
+assert_eq "confused prompt over 400 characters: logged as skipped" repair-skipped-long "$(lastlog | jq -r .event)"
+assert_has "stats count the skipped long prompts" "Repairs skipped, prompt over 400 characters: 1" "$("$LENS" stats)"
+reset
+out="$(prompt "$(printf 'Rebase and rerun the suites. %.0s' $(seq 1 15))" "$T_LONG_HAS")"
+assert_eq "long prompt with no confused question: nothing logged" 0 "$(loglines)"
 out="$(CLAUDE_CODE_ENTRYPOINT=sdk-cli prompt "reiterate the questions" "$T_LONG")"
 assert_eq "headless child prompt: no note" "" "$out"
 

@@ -216,6 +216,7 @@ KINDS = [
     ("term", TERM),
 ]
 MIN_PREV = 1000
+MAX_PROMPT = 400
 AUTO_PROMPTS = ("Another Claude session sent a message:", "(message from another session)", "(background",
                 "<task-notification", "<agent-message", "[SYSTEM", "Your claude.ai usage limit has reset.",
                 "Jet sent a code review:", "Base directory")
@@ -284,9 +285,12 @@ def last_reply(path, tail=4 << 20):
 
 def cmd_prompt(payload):
     prompt = (payload.get("prompt") or "").lstrip()
-    if not prompt or len(prompt) > 400 or prompt.startswith(AUTO_PROMPTS) or JET_SENT_REVIEWS.match(prompt):
+    if not prompt or prompt.startswith(AUTO_PROMPTS) or JET_SENT_REVIEWS.match(prompt):
         return
     if not (CONFUSED.search(prompt) or KINDS[0][1].search(prompt)):
+        return
+    if len(prompt) > MAX_PROMPT:
+        log("repair-skipped-long", prompt_chars=len(prompt))
         return
     path = payload.get("transcript_path")
     if not path:
@@ -350,6 +354,9 @@ def cmd_stats(args):
     follow = [r["chars"] for r in rows if r.get("event") == "repair-reply" and isinstance(r.get("chars"), int)]
     if follow:
         print("Repair replies: median %d characters over %d" % (statistics.median(follow), len(follow)))
+    skipped = sum(1 for r in rows if r.get("event") == "repair-skipped-long")
+    if skipped:
+        print("Repairs skipped, prompt over %d characters: %d" % (MAX_PROMPT, skipped))
     off_days = {time.strftime("%Y-%m-%d", time.localtime(r.get("ts", 0))) for r in rows if r.get("event") == "off"}
     print("Off file: used on %d day%s" % (len(off_days), "" if len(off_days) == 1 else "s"))
 
