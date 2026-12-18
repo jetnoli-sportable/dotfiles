@@ -100,6 +100,7 @@ for entry in 'PreToolUse|Bash|tasks-git-hooks/pretooluse-guard.sh' \
   'PreToolUse|Skill|haircut-gate-hook.sh' \
   'UserPromptSubmit||haircut-gate-hook.sh' \
   'PostToolUse|Write|Edit|format-on-edit-hook.sh' \
+  'PermissionRequest||permission-prompt-log.sh' \
   'Stop||review-stamp-hook.sh' \
   'SubagentStop||review-stamp-hook.sh'; do
   event="${entry%%|*}" rest="${entry#*|}"

@@ -267,6 +267,17 @@
           }
         ]
       }
+    ],
+    "PermissionRequest": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$HOME/.config/scripts/tmux/permission-prompt-log.sh",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   }
 }
