@@ -342,7 +342,8 @@ moves_into_scratch() {
 
 # A cloud CLI call that only reads: true when it may run without asking.
 # gcloud: a read verb among the positional words and no write verb anywhere,
-# so a resource named "list" after "delete" still asks. gsutil and bq: the
+# so a resource named "list" after "delete" still asks; `gcloud deploy
+# <pipeline noun> list|describe` is the one read under a write verb. gsutil and bq: the
 # first positional word is the verb. Flags that take a value are skipped so
 # the value isn't read as a verb; anything unclear asks.
 cloud_read_only() {
@@ -363,6 +364,16 @@ cloud_read_only() {
   case "$tool" in
     gcloud)
       local read=0
+      # Cloud Deploy reads (`gcloud deploy releases list`): only with deploy
+      # as the first positional word and one of these nouns after it; deploy
+      # stays a write verb everywhere else (`gcloud run deploy list` deploys
+      # a service named "list")
+      if [ "${pos[0]}" = deploy ]; then
+        case "${pos[1]:-}" in
+          delivery-pipelines|targets|releases|rollouts|automations|job-runs)
+            case "${pos[2]:-}" in list|describe) pos=("${pos[@]:2}") ;; esac ;;
+        esac
+      fi
       for a in "${pos[@]}"; do
         case "$a" in
           list|describe|get-iam-policy|ls|read|get-value|info|version|list-grantable-roles|tail) read=1 ;;
