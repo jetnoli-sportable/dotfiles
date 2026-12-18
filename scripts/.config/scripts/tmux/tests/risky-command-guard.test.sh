@@ -435,6 +435,44 @@ expect ask   'command gcloud projects delete p'
 expect ask   'command -p gcloud projects delete p'
 # --- a substitution as the command word: the guard can't see what runs
 expect ask   '$(cat cmd.txt) --now'
+# arithmetic is not a command word; the $( ) inside it is still checked
+expect none  'while (( $(date +%s) < end )); do sleep 1; done'
+expect none  'if (( $(git rev-list --count HEAD) > 3 )); then echo many; fi'
+expect none  'echo $(( $(date +%s) - t0 ))'
+expect none  'n=$(( $(wc -l < f) + 1 )); echo $n'
+expect none  'for ((i=0; i<3; i++)); do echo $i; done'
+expect ask   'while (( $(gcloud projects delete p | wc -l) < 3 )); do sleep 1; done'
+expect ask   'echo $(( $(rm -rf build; echo 1) + 1 ))'
+expect ask   '(( 1 )) && $(cat cmd.txt) --now'
+# `((` whose parentheses don't close as an adjacent `))` is subshells
+expect deny  '((cd ~ && rm -rf ~/code); (echo b))'
+expect deny  'echo $((cd ~; rm -rf ~/code) )'
+# a quoted-delimiter heredoc argument is text: no command in its body runs
+expect none  'git commit -m "$(cat <<'\''EOF'\''
+fix: don'\''t ask (when) it'\''s fine
+- rm -rf scratch; pkill tmux is mentioned
+EOF
+)"'
+expect none  'gh pr create --title x --body "$(cat <<'\''EOF'\''
+Steps:
+1) run it
+2) terraform apply is what Jet runs
+EOF
+)" && echo done'
+expect none  'gh pr create --title x --body "$(cat <<"EOF"
+1) gcloud projects delete p is what we avoid
+EOF
+)"'
+# ... but what follows the heredoc still runs, and an unquoted delimiter
+# runs the body's $( ) and backticks
+expect deny  'gh pr create --title x --body "$(cat <<'\''EOF'\''
+1) text
+EOF
+)" && tmux kill-server'
+expect ask   'gh pr create --title x --body "$(cat <<EOF
+built $(gcloud projects delete p)
+EOF
+)"'
 expect deny  'export TF_CLI_ARGS="-auto-approve"'
 
 # --- everyday commands that must stay allowed after those fixes ------------

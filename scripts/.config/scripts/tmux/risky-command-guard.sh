@@ -35,7 +35,9 @@
 #      command; the code inside $( ) and backticks (outside single-quoted
 #      data) is checked as its own command, and the command around it keeps
 #      a placeholder word, so `terraform -chdir="$(pwd)" apply` stays one
-#      command; `# comments` are dropped;
+#      command; arithmetic (`(( $(date +%s) < end ))`, `$(( … ))`) stays one
+#      word, not a command; a `"$(cat <<'EOF' … EOF)"` argument with a quoted
+#      delimiter is text, its code just `cat`; `# comments` are dropped;
 #   4. split into simple commands (on ; & | newlines);
 #   5. per simple command: leading VAR=x, shell keywords (if/then/do/{/!,
 #      `function f`) and wrappers with their options (an option's value
