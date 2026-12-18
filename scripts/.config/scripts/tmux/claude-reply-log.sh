@@ -51,7 +51,7 @@
 # `claude -p` run, no jq, no readable transcript, a session id outside
 # [A-Za-z0-9-]. Files are 0600 under a 0700 dir. REPLY_LOG_DIR overrides
 # ~/.claude/replies (tests, sandbox);
-# REPLY_LOG_LOCK_WAIT overrides the 4 s per-session lock wait (tests).
+# REPLY_LOG_LOCK_WAIT overrides the 2 s per-session lock wait (tests).
 set -uo pipefail
 
 REPLY_DIR="${REPLY_LOG_DIR:-$HOME/.claude/replies}"
@@ -242,7 +242,7 @@ hook_stop() {
   local file="$REPLY_DIR/$sid.md" cursor="$REPLY_DIR/.$sid.cursor"
   if command -v flock >/dev/null 2>&1; then
     { exec 9>"$REPLY_DIR/.$sid.lock"; } 2>/dev/null || quiet_exit
-    flock -w "${REPLY_LOG_LOCK_WAIT:-4}" 9 2>/dev/null || quiet_exit
+    flock -w "${REPLY_LOG_LOCK_WAIT:-2}" 9 2>/dev/null || quiet_exit
   fi
 
   local tsize fsize=0 from start cut c_turn="" c_md="" c_tx="" c_pid="" c_lam="" drop_first=0

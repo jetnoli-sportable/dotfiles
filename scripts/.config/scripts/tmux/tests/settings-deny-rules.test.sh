@@ -96,10 +96,10 @@ TMUX_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 for entry in 'PreToolUse|Bash|tasks-git-hooks/pretooluse-guard.sh' \
   'PreToolUse|Bash|risky-command-guard.sh' \
   'PreToolUse|Bash|lease-hook.sh' \
-  'PreToolUse|Edit|Write|MultiEdit|tasks-git-hooks/pretooluse-guard.sh' \
+  'PreToolUse|Edit|Write|tasks-git-hooks/pretooluse-guard.sh' \
   'PreToolUse|Skill|haircut-gate-hook.sh' \
   'UserPromptSubmit||haircut-gate-hook.sh' \
-  'PostToolUse|Write|Edit|MultiEdit|format-on-edit-hook.sh' \
+  'PostToolUse|Write|Edit|format-on-edit-hook.sh' \
   'Stop||review-stamp-hook.sh' \
   'SubagentStop||review-stamp-hook.sh'; do
   event="${entry%%|*}" rest="${entry#*|}"
@@ -112,5 +112,11 @@ for entry in 'PreToolUse|Bash|tasks-git-hooks/pretooluse-guard.sh' \
   else bad "$event ${matcher:-(no matcher)} does not run $script"; fi
   [ -x "$TMUX_DIR/$script" ] || bad "registered hook script missing or not executable: $script"
 done
+
+# Every PreToolUse hook has a timeout: a hung guard must not hold a tool call
+# for Claude Code's 60 s default.
+if jq -e '[.hooks.PreToolUse[].hooks[] | select(.timeout == null)] | length == 0' "$SETTINGS" >/dev/null; then
+  ok "every PreToolUse hook has a timeout"
+else bad "a PreToolUse hook has no timeout: $(jq -c '[.hooks.PreToolUse[].hooks[] | select(.timeout == null) | .command]' "$SETTINGS")"; fi
 
 exit "$fail"

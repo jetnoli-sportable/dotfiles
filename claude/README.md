@@ -79,7 +79,7 @@ paths/vocabulary in the invocation prompt instead.
     a prompt; the top-level task files still ask (see the guard below). The
     `WebFetch(domain:…)` rules allow five first-party docs hosts, which
     subagents in don't-ask mode were refused.
-  - a `hooks.PreToolUse` block wiring every `Bash`/`Edit`/`Write`/`MultiEdit`
+  - a `hooks.PreToolUse` block wiring every `Bash`/`Edit`/`Write`
     tool call through `tasks-git-hooks/pretooluse-guard.sh`, which asks
     before a command looks like it would rewind history inside
     `~/code/tasks`, and before a write to a task another live session is
@@ -103,7 +103,7 @@ paths/vocabulary in the invocation prompt instead.
     didn't start in or a worktree another tmux session is in, and before a
     path-less discard of a dirty tree. It asks before psql that writes, or
     that reaches a host other than localhost or a local socket. The same
-    script, on the `Edit|Write|MultiEdit` matcher, asks before an edit of
+    script, on the `Edit|Write` matcher, asks before an edit of
     `~/.claude/settings.json` or a top-level task file.
     Added after a subagent's `tmux $S kill-server` (with `$S` empty) killed
     all 21 wb sessions on 2026-10-25; the script header has the full rule

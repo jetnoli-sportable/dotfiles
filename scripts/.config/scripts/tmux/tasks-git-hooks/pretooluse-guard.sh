@@ -9,7 +9,7 @@
 # This script is a cheap "dumb pattern + directory matcher": it does NOT try
 # to judge whether a command would actually orphan a commit — it only asks
 # the operator to confirm before a dangerous-shaped git command runs
-# anywhere under ~/code/tasks, or before an Edit/Write/MultiEdit or a
+# anywhere under ~/code/tasks, or before an Edit/Write or a
 # write-shaped Bash command lands on a task another session is working on
 # right now. The real
 # correctness judgment lives in a separate git-side hook (a different unit,
@@ -26,7 +26,7 @@
 # Registered twice in claude/.claude/settings.recommended.json's PreToolUse
 # block: once matched on tool_name "Bash" (dangerous-git-command + directory
 # scoping, below, then H25: write-shaped commands follow H24's contention
-# rule), once matched on "Edit|Write|MultiEdit" (H24: writes to a
+# rule), once matched on "Edit|Write" (H24: writes to a
 # task file or its dossier ask only when another live tmux session's @task
 # is that task, or its wb side-car lock is held by another session right
 # now; everything else gets no decision. An ask on every write was approved
@@ -118,7 +118,7 @@ WRITE_API_RE="open\(([^)]*,[[:space:]]*)?(mode=)?['\"][wa][bt+]?['\"]|write_text
 # AND the code/tasks substring (in the command, or in a cwd under the
 # store -- an agent that has cd'd into a dossier writes with relative
 # paths); a plain read from inside the store passes neither.
-# Edit/Write/MultiEdit calls are pre-filtered on the code/tasks substring
+# Edit/Write calls are pre-filtered on the code/tasks substring
 # ONLY (they have no "command" to pattern-match against). Anything else
 # exits immediately, no jq. -------------------------------------------------
 raw_tool_name="$(grep -o '"tool_name"[[:space:]]*:[[:space:]]*"[^"]*"' <<<"$payload" \
@@ -647,7 +647,7 @@ handle_bash() {
   exit 0
 }
 
-# --- Edit/Write/MultiEdit matcher (H24) --------------------------------------
+# --- Edit/Write matcher (H24) ------------------------------------------------
 handle_edit() {
   local file_path task_file
 

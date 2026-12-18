@@ -17,7 +17,6 @@
       "Bash(git log *)",
       "Bash(git show *)",
       "Bash(git add *)",
-      "Bash(git push --force-with-lease=*)",
       "Bash(git commit *)",
       "Bash(git push *)",
       "Bash(gh pr create --draft *)",
@@ -27,12 +26,7 @@
       "Bash(wb now *)",
       "Bash(wb set *)",
       "Bash(wb status *)",
-      "Bash(wb followup-done *)",
-      "Bash(~/.config/scripts/tmux/wb.sh append *)",
-      "Bash(~/.config/scripts/tmux/wb.sh now *)",
-      "Bash(~/.config/scripts/tmux/wb.sh set *)",
-      "Bash(~/.config/scripts/tmux/wb.sh status *)",
-      "Bash(~/.config/scripts/tmux/wb.sh followup-done *)"
+      "Bash(wb followup-done *)"
     ],
     "deny": [
       "Bash(terraform apply *)",
@@ -170,7 +164,10 @@
       "Bash(terragrunt run --all state mv*)",
       "Bash(terragrunt run --all state push*)",
       "Bash(terragrunt run --all state replace-provider*)",
-      "Bash(terragrunt run --all workspace delete*)"
+      "Bash(terragrunt run --all workspace delete*)",
+      "ShareOnboardingGuide",
+      "ReportFindings",
+      "SendFeedback"
     ]
   },
   "hooks": {
@@ -180,7 +177,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "$HOME/.config/scripts/tmux/tasks-git-hooks/pretooluse-guard.sh"
+            "command": "$HOME/.config/scripts/tmux/tasks-git-hooks/pretooluse-guard.sh",
+            "timeout": 10
           },
           {
             "type": "command",
@@ -195,11 +193,12 @@
         ]
       },
       {
-        "matcher": "Edit|Write|MultiEdit",
+        "matcher": "Edit|Write",
         "hooks": [
           {
             "type": "command",
-            "command": "$HOME/.config/scripts/tmux/tasks-git-hooks/pretooluse-guard.sh"
+            "command": "$HOME/.config/scripts/tmux/tasks-git-hooks/pretooluse-guard.sh",
+            "timeout": 10
           },
           {
             "type": "command",
@@ -232,7 +231,7 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "Write|Edit|MultiEdit",
+        "matcher": "Write|Edit",
         "hooks": [
           {
             "type": "command",

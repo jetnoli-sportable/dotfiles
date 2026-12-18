@@ -5,8 +5,8 @@
 # a guard protects don't, and nothing broad (Bash(*), an interpreter, a
 # wrapper) sneaks in. A matching allow rule doesn't stop a PreToolUse hook's
 # "ask" (checked live with headless claude on 22 Nov 2026), so the last block
-# pins that risky-command-guard still asks on every lease push the rule lets
-# through to a default branch. Needs jq.
+# pins that risky-command-guard still asks on every lease push the push rule
+# lets through to a default branch. Needs jq.
 #
 # Run: bash scripts/.config/scripts/tmux/tests/settings-allow-rules.test.sh
 set -uo pipefail
@@ -55,8 +55,7 @@ for cmd in "git status" "git status --short" "git diff --stat development..HEAD"
   "git commit -m x" "git commit --amend --no-edit" "git push origin feat/x" "git push -u origin feat/x" \
   "gh pr create --draft --title t" "pgh pr create --draft" "mkdir -p /tmp/claude-1000/x" \
   "wb append dotfiles--x Decisions" "wb now dotfiles--x" "wb set dotfiles--x size S" \
-  "wb status dotfiles--x doing" "wb followup-done dotfiles--x 2" \
-  "~/.config/scripts/tmux/wb.sh append dotfiles--x Handoffs"; do
+  "wb status dotfiles--x doing" "wb followup-done dotfiles--x 2"; do
   if allowed "$cmd"; then ok "allowed: $cmd"; else bad "not allowed: $cmd"; fi
 done
 
@@ -68,7 +67,9 @@ for cmd in "git -C /x push --force-with-lease=a:b origin a" "git -C /x commit -m
   "sh -c 'gh pr create --draft'" "env git push origin feat/x" \
   "rm -rf /tmp/claude-1000/x" "kill 123" "tmux kill-server" "gcloud projects list" \
   "wb done dotfiles--x" "wb new dotfiles--x" "python3 -c 1" "bash -c 'git status'" \
-  "timeout 5 git status" "env git status"; do
+  "timeout 5 git status" "env git status" \
+  "~/.config/scripts/tmux/wb.sh append dotfiles--x Handoffs" "~/.config/scripts/tmux/wb.sh now dotfiles--x" \
+  "~/.config/scripts/tmux/wb.sh status dotfiles--x doing"; do
   if allowed "$cmd"; then bad "allowed by '$HIT': $cmd"; else ok "not allowed: $cmd"; fi
 done
 
@@ -93,6 +94,16 @@ for cmd in "git add -A && git commit -m x" "git status; git log --oneline -5 | g
   if allowed_chain "$cmd"; then ok "chain allowed, every part is: $cmd"; else bad "chain not allowed: $cmd"; fi
 done
 
+# No rule hides behind a broader one: a shadowed rule never decides anything,
+# and the next edit to the broad rule would silently change what it covers.
+for r in "${ALLOW[@]}"; do
+  for o in "${ALLOW[@]}"; do
+    [ "$r" = "$o" ] && continue
+    rule_matches "$o" "${r% \*}" && bad "rule '$r' is shadowed by '$o'"
+  done
+done
+ok "no rule is shadowed by another"
+
 # Nothing broad: auto mode drops these anyway, and in default mode they would
 # allow anything. A mid-rule `*` matches any text, so only a trailing one is used.
 for r in "${ALLOW[@]}"; do
@@ -105,7 +116,7 @@ for r in "${ALLOW[@]}"; do
   esac
 done
 
-# The lease rule lets these through the permission rules; the guard must still ask:
+# The push rule lets these lease pushes through the permission rules; the guard must still ask:
 # default branches however the lease or the destination spells them, refspec
 # globs, --receive-pack/--exec, which run a command, and diff/log/show --output,
 # which writes a file.
@@ -121,7 +132,7 @@ for cmd in "git push --force-with-lease=development:abc origin development" \
   "git log -1 --format=format:x --output=/tmp/x" \
   "git diff --output /tmp/x" \
   "git show HEAD --output=$HOME/.zshrc"; do
-  allowed "$cmd" || bad "test premise: the lease rule should match: $cmd"
+  allowed "$cmd" || bad "test premise: the push rule should match: $cmd"
   out="$(jq -n --arg c "$cmd" '{tool_name: "Bash", tool_input: {command: $c}, cwd: "/tmp"}' | bash "$GUARD")"
   if [ "$(jq -r '.hookSpecificOutput.permissionDecision // empty' <<<"$out")" = ask ]; then
     ok "guard still asks: $cmd"

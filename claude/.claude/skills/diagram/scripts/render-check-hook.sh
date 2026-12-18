@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# PostToolUse hook (Write|Edit|MultiEdit): when an agent writes an HTML page or
+# PostToolUse hook (Write|Edit): when an agent writes an HTML page or
 # an SVG file that holds a diagram, render each diagram with render-check.sh
 # and tell the agent where the PNGs are, so it looks before showing the page.
 # Most diagrams are drawn outside /diagram, so the check can't live only there.

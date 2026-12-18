@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # risky-command-guard.sh — Claude Code PreToolUse hook (matchers "Bash" and
-# "Edit|Write|MultiEdit") that stops agent commands able to take out the whole
+# "Edit|Write") that stops agent commands able to take out the whole
 # workbench or another session's uncommitted work, or that Jet has asked to
 # confirm every time.
 #
