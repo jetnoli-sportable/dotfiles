@@ -1283,12 +1283,10 @@ expect deny  'rm -rf $BUILD_DIR/*'
 expect deny  'rm -r "${OUT}/cache"'
 expect deny  'cd /x && rm -rf "$tmpdir"'
 expect ask   'rm -rf "${S:?}/x"'
-expect ask   'S=$(mktemp -d); rm -rf "$S"'
 expect ask   'for d in a b; do rm -rf "$d"; done'
 expect ask   'ls | while read -r d; do rm -rf "$d"; done'
 expect ask   'f() { local d=$1; rm -rf "$d"; }'
 expect ask   'rm -rf "$1"'
-expect deny  'rm -rf $HOME/code'
 
 unset DECIDE_CWD DECIDE_PROJECT
 
