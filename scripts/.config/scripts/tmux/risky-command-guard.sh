@@ -139,7 +139,11 @@
 #     gh pr merge/review/comment/close/reopen/edit/ready and gh issue
 #       create/comment/close/edit (pgh too), unless the owner file
 #       (~/.config/gh-router/owners, read through lib-gh-owner.sh) marks the
-#       repo's owner own; an owner the guard can't read asks
+#       repo's owner own; an owner the guard can't read asks. On an own
+#       owner's repo the guard returns allow (its only allow, so no prompt)
+#       when the whole command is that one `gh`/`pgh` call: no other
+#       command, prefix or wrapper, nothing lifted from quotes, no $( ) or
+#       backticks, one repo flag, and no other rule flagged
 #     backstop: any simple command still mentioning kill-server with no
 #       literal -L/-S socket (catches forms the rules above don't parse,
 #       at the price of an ask on prose that quotes it)
@@ -235,6 +239,7 @@ cmd="$(printf '%s' "$payload" | jq -r '.tool_input.command // empty' 2>/dev/null
 
 decision=""   # "", ask, deny — deny wins
 reasons=()
+gh_own_write=""  # set by check_gh for a write on an own owner's repo (R15)
 TF_CARD="Jet runs it: hand over the exact command, what it changes, which workspace/project, and what to paste back"
 
 flag() {
@@ -1014,7 +1019,15 @@ check_gh() { # <prefix words...> -- <gh args...>
   dir="$cur_dir"
   [ "$dir" = "$UNKNOWN_DIR" ] && dir=/
   owner="$(cd "$dir" 2>/dev/null || cd /; GH_REPO="$gh_repo" gh_owner "${args[@]}")"
-  gh_owner_is_own "$owner" && return 0
+  if gh_owner_is_own "$owner"; then
+    # R15: the allow below needs one plain gh command. Here: nothing before
+    # gh (no VAR=, env, timeout) and at most one repo flag, since gh takes
+    # the last one and the owner was read from the first.
+    local repos=0
+    for a in "${args[@]}"; do [[ "$a" =~ ^(-R|--repo)(=|$)|^-R. ]] && repos=$((repos + 1)); done
+    [ ${#pre[@]} -eq 0 ] && [ "$repos" -le 1 ] && gh_own_write="gh ${pos[0]} ${pos[1]} on $owner's repo, marked own in ~/.config/gh-router/owners"
+    return 0
+  fi
   if [ -z "$owner" ]; then
     flag ask "gh ${pos[0]} ${pos[1]} speaks for Jet on a repo whose owner the guard can't read (a variable, an unresolved cd, or no GitHub origin); only owners marked own in ~/.config/gh-router/owners pass"
   else
@@ -1506,6 +1519,21 @@ done < <(printf '%s\n' "$filtered" | sed -E 's/&&|\|\||[;&()]/\n/g')
 
 if [ $backstop = 1 ] && [ "$decision" != deny ]; then
   flag ask "mentions tmux kill-server with no literal -L/-S socket in the same command; if it runs, it kills every wb session"
+fi
+
+# R15: the guard's only allow. A gh write action on an own owner's repo
+# passes without a prompt when the whole command is that one gh call, typed
+# as `gh` or `pgh` (so the router picks the token): no other command, nothing
+# lifted from quotes, no $( ) or backticks, and no other rule flagged.
+# shellcheck disable=SC2154 # seg_lifted is set by cmd_split (lib-cmd-split.sh)
+if [ -z "$decision" ] && [ -n "$gh_own_write" ] && [ ${#segments[@]} -eq 1 ] \
+  && [ "${seg_lifted[0]}" = 0 ] && [ "$filtered" = "$main_text" ]; then
+  read -r _w _ <<<"${segments[0]}"
+  if [ "$_w" = gh ] || [ "$_w" = pgh ]; then
+    jq -n --arg r "risky-command-guard: $gh_own_write" \
+      '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "allow", permissionDecisionReason: $r}}'
+    exit 0
+  fi
 fi
 
 [ -z "$decision" ] && exit 0
