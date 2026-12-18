@@ -544,6 +544,38 @@ run_guard "$(bash_json "$FIXTURE_TASKS" "git status 2>&1 | head")"
 reset_stub
 
 # ============================================================================
+# Dangerous git shapes inside data don't count: heredoc bodies nobody runs,
+# and quoted text (a grep pattern, a commit message). A heredoc fed to a
+# shell, quoted text after -c, and $( ) inside double quotes still do.
+# ============================================================================
+for c in "grep -n 'branch .* -D' notes.md" \
+         "git commit -m \"undo the reset --hard from yesterday\"" \
+         "git log --grep='filter-branch' --oneline" \
+         "rg -n \"git gc --prune\" dossiers/" \
+         "cat <<'EOF'
+git reset --hard is what broke it
+git branch -D old
+EOF"; do
+  run_guard "$(bash_json "$FIXTURE_TASKS" "$c")"
+  assert_empty "dangerous shape only in data [${c%%$'\n'*}]: no stdout" "$OUT"
+done
+for c in "bash -c 'git reset --hard'" \
+         "sh -lc \"cd ~/code/tasks && git reset --hard\"" \
+         "bash <<'EOF'
+git reset --hard
+EOF" \
+         "cat <<'EOF' | bash
+git branch -D old
+EOF" \
+         "echo \"\$(git reset --hard)\"" \
+         "cd \"$FIXTURE_TASKS\" && git reset --hard"; do
+  run_guard "$(bash_json /tmp/elsewhere "$c")"
+  [[ "$c" == bash* || "$c" == cat* || "$c" == echo* ]] && run_guard "$(bash_json "$FIXTURE_TASKS" "$c")"
+  assert_eq "dangerous shape that runs [${c%%$'\n'*}]: ask" "ask" "$(decision_of "$OUT")"
+done
+assert "a quoted cd path still names the store in the message" 'git reset --hard' "$OUT"
+
+# ============================================================================
 # H5: NEVER "deny", anywhere. Checked at the call-site level (not a raw
 # grep for the word "deny", which also appears legitimately in the script's
 # own comments documenting the hook contract) — no `emit_decision` call, the
