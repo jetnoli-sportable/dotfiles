@@ -39,7 +39,6 @@ run go test ./... first
 EOF
 git status"
 expect 'go/0' 'timeout 60 nice FOO=1 go test'
-# an option's value attached to it (-ujet) is not the next word
 expect 'terraform/0' 'sudo -ujet terraform apply'
 expect 'terraform/0' 'sudo -iujet terraform apply'
 expect 'terraform/0' 'sudo -iu jet terraform apply'

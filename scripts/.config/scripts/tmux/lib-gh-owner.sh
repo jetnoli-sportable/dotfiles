@@ -18,7 +18,6 @@
 _GH_OWNER_RE='^[A-Za-z0-9][A-Za-z0-9-]*$'
 _GH_REPO_RE='^[A-Za-z0-9._-]+$'
 
-# _gh_owner_of_repo VALUE — owner from OWNER/REPO, HOST/OWNER/REPO or a URL.
 _gh_owner_of_repo() {
   local v="$1" rest
   v="${v%/}"
@@ -41,7 +40,6 @@ _gh_owner_of_repo() {
   printf '%s\n' "$1"
 }
 
-# _gh_owner_of_remote URL — owner from a GitHub remote URL (scp, ssh:// or https).
 _gh_owner_of_remote() {
   local u="$1"
   case "$u" in

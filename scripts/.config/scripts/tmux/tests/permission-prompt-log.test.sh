@@ -61,7 +61,6 @@ long="$(printf 'x%.0s' {1..400})"
 log_req Bash "{\"command\":\"echo $long\"}" >/dev/null
 assert_eq "input cut to 300 characters" 300 "$(line 6 | cut -f3 | tr -d '\n' | wc -c)"
 
-# no jq: nothing logged, exit 0, still silent
 NOJQ="$ROOT/nojq"
 mkdir -p "$NOJQ"
 for t in bash cat date dirname mkdir tr cut readlink timeout env; do ln -s "$(command -v "$t")" "$NOJQ/$t"; done

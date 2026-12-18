@@ -239,7 +239,7 @@ cmd="$(printf '%s' "$payload" | jq -r '.tool_input.command // empty' 2>/dev/null
 
 decision=""   # "", ask, deny — deny wins
 reasons=()
-gh_own_write=""  # set by check_gh for a write on an own owner's repo (R15)
+gh_own_write=""
 TF_CARD="Jet runs it: hand over the exact command, what it changes, which workspace/project, and what to paste back"
 
 flag() {
@@ -719,7 +719,6 @@ check_git_target() {
          return ;;
     esac
   fi
-  # a branch whose tip a remote-tracking ref holds loses nothing unpushed
   if [ "$what" = "git branch -D" ] && [[ "$gk_kind" == main || "$gk_kind" == busy ]] \
     && branch_tips_on_remote "$gk_top" "${paths[@]}"; then
     return 0
@@ -879,7 +878,6 @@ kill_target_is_own() {
   local t="$1" pf n
   [[ "$t" =~ ^%[0-9]+$ ]] && return 0
   [ "$t" = "${SUBST}jobs" ] && return 0
-  # $!, or a variable assigned only from it: this shell's last background job
   t="${t#\"}"; t="${t%\"}"
   [[ "$t" == '$!' || "$t" == '${!}' ]] && return 0
   if [[ "$t" =~ ^\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?$ ]]; then
@@ -890,7 +888,6 @@ kill_target_is_own() {
   [[ "$t" =~ ^[0-9]+$ ]] && { pid_in_own_scope "$t"; return; }
   if [[ "$t" == "${SUBST}pidfile:"* ]]; then
     pf="$(expand_vars "${t#"${SUBST}pidfile:"}")"
-    # a relative pid file sits in the directory the cd's before it lead to
     [[ "$pf" != /* && "$pf" != '~'* && "$cur_dir" != "$UNKNOWN_DIR" ]] && pf="$cur_dir/$pf"
     [[ "$pf" == *'$'* || "$pf" == *..* || "$pf" == *"$SEP"* || "$pf" == *"$SUBST"* ]] && return 1
     scratch_text "$pf" && scratch_text "$(realpath -m -- "$pf" 2>/dev/null)"

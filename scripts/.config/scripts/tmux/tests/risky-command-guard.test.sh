@@ -346,7 +346,6 @@ expect none  'gcloud projects list'
 expect none  'gcloud run jobs describe pp-job --region europe-west2 --format json'
 expect none  'gcloud config get-value project'
 expect none  'gcloud --project p logging read "severity>=ERROR" --limit 20'
-# Cloud Deploy reads: deploy is the first positional word and a fixed noun follows
 expect none  'gcloud deploy releases list --delivery-pipeline=p --region=europe-west2'
 expect none  'gcloud deploy targets describe staging --region r'
 expect none  'gcloud --project p deploy delivery-pipelines list'
@@ -449,7 +448,6 @@ expect ask   'command gcloud projects delete p'
 expect ask   'command -p gcloud projects delete p'
 # --- a substitution as the command word: the guard can't see what runs
 expect ask   '$(cat cmd.txt) --now'
-# arithmetic is not a command word; the $( ) inside it is still checked
 expect none  'while (( $(date +%s) < end )); do sleep 1; done'
 expect none  'if (( $(git rev-list --count HEAD) > 3 )); then echo many; fi'
 expect none  'echo $(( $(date +%s) - t0 ))'
@@ -461,7 +459,6 @@ expect ask   '(( 1 )) && $(cat cmd.txt) --now'
 # `((` whose parentheses don't close as an adjacent `))` is subshells
 expect deny  '((cd ~ && rm -rf ~/code); (echo b))'
 expect deny  'echo $((cd ~; rm -rf ~/code) )'
-# a quoted-delimiter heredoc argument is text: no command in its body runs
 expect none  'git commit -m "$(cat <<'\''EOF'\''
 fix: don'\''t ask (when) it'\''s fine
 - rm -rf scratch; pkill tmux is mentioned
@@ -477,8 +474,6 @@ expect none  'gh pr create --title x --body "$(cat <<"EOF"
 1) gcloud projects delete p is what we avoid
 EOF
 )"'
-# ... but what follows the heredoc still runs, and an unquoted delimiter
-# runs the body's $( ) and backticks
 expect deny  'gh pr create --title x --body "$(cat <<'\''EOF'\''
 1) text
 EOF
@@ -928,7 +923,6 @@ expect none  'git restore --staged .'
 expect ask   'git clean -fd .'
 expect ask   'git clean -fdx -- .'
 expect ask   'git checkout -- $(git diff --name-only)'
-# xargs feeding a discard is denied with the named rewrite
 expect deny  'git diff --name-only | xargs git checkout --'
 expect ask   'git checkout -f feat/x'
 rm -f "$OWN/wip.txt"
@@ -1039,8 +1033,6 @@ expect ask   'S=$(mktemp -d); rm -rf "$S"'
 expect ask   'S=$TMPDIR/x; rm -rf "$S"'
 expect ask   'S=/tmp/claude-1000/x make; rm -rf "$S/y"'
 expect ask   '[ -d /a ] && S=/tmp/claude-1000/x; rm -rf "$S/y"'
-# an assignment in the same unbroken && chain as the rm: if the chain
-# breaks, neither runs
 expect none  'cd /x && S=/tmp/claude-1000/y && rm -rf "$S/z"'
 expect none  'cd /x && S=/tmp/claude-1000/y && rm -rf "$S/z" && mkdir -p "$S/z"'
 expect ask   'cd /gone && S=/tmp/claude-1000/x; rm -rf $S/*'
@@ -1048,7 +1040,6 @@ expect ask   'cd /x && S=/tmp/claude-1000/y && rm -rf "$S/z"; rm -rf "$S/w"'
 expect ask   'cd /gone || S=/tmp/claude-1000/x && rm -rf "$S/y"'
 expect ask   'true | S=/tmp/claude-1000/x && rm -rf "$S/y"'
 expect ask   'cd /x && S=/tmp/claude-1000/y && rm -rf "$S/z" | tee "$S.log"'
-# the browser profile is not scratch
 expect ask   'rm -rf ~/snap/chromium/common/chromium'
 expect ask   'rm -rf "$S/y"; S=/tmp/claude-1000/x'
 expect ask   'S=/tmp/claude-1000/x; rm -rf ~/code/$S'
@@ -1082,14 +1073,12 @@ expect ask   'kill $(cat /tmp/claude-1000/x/../../run/srv.pid)'
 expect ask   'kill %1 12345'
 expect ask   'kill $(lsof -t -iTCP:18920)'
 expect ask   'kill 2952868'
-# $! is this shell's own last background job
 expect none  'sleep 100 & p=$!; kill $p'
 expect none  'sleep 100 & p=$!; sleep 1; kill "$p"'
 expect none  'sleep 100 & kill -TERM "$!"'
 expect none  'sleep 100 & p=$!; kill -TERM "${p}"'
 expect ask   'sleep 100 & p=$!; p=1; kill $p'
 expect ask   'kill $p'
-# a relative pid file after a literal cd into scratch
 expect none  'cd /tmp/claude-1000/s/x/scratchpad && kill $(cat srv.pid)'
 expect ask   'cd /home/x && kill $(cat srv.pid)'
 expect ask   'cd "$D" && kill $(cat srv.pid)'
@@ -1151,11 +1140,9 @@ expect none  'psql -h localhost -c "select * from t where id = $ID"'
 # SQL piped in is a script
 expect ask   'echo "drop table t" | psql'
 expect ask   'cat migrations/001.sql | docker exec -i db psql -U postgres'
-# -Atc takes the SQL, not the database: a function's "$1" is the query
 expect none  'q(){ docker exec db psql -U postgres -d appdb -Atc "$1"; }; q "select count(*) from sessions"'
 expect none  'docker exec db psql -U postgres -Atc "select 1"'
 expect none  'docker exec db psql -U postgres -Atc"select 1"'
-# the SQL may sit anywhere in the command, so a write keyword anywhere asks
 expect ask   'q(){ docker exec db psql -Atc "$1"; }; q "delete from sessions"'
 expect ask   'SQL="drop table t"; docker exec db psql -c "$SQL"'
 expect ask   'docker exec db psql -h prod.example.com -Atc "select 1"'
@@ -1267,8 +1254,6 @@ expect deny  'git diff --name-only | xargs git restore'
 expect deny  'git ls-files -m | xargs -I{} git checkout -- {}'
 expect none  'git checkout -- docs/build/review docs/build/shots'
 expect none  'git diff --name-only | xargs git add'
-# markdown backticks inside double-quoted --body / -m text run as commands:
-# denied with the rewrite (--body-file, git commit -F)
 expect deny  'gh pr create --title x --body "Runs `wb reviewed` after review"'
 expect deny  'gh pr create --title x --body="see `foo`"'
 expect deny  'git commit -m "fix `guard` parse"'
@@ -1277,7 +1262,6 @@ expect deny  "zsh -ic 'pgh pr create --title x --body \"uses \`wb\` now\"'"
 expect none  "gh pr create --title x --body 'Runs \`wb reviewed\` after review'"
 expect none  'gh pr create --title x --body "Runs \`wb reviewed\` after review"'
 expect none  'gh pr create --title x --body-file /tmp/claude-1000/body.md'
-# rm -r of a variable the command never assigns: empty in a fresh Bash call
 expect deny  'rm -rf "$S/x"'
 expect deny  'rm -rf $BUILD_DIR/*'
 expect deny  'rm -r "${OUT}/cache"'

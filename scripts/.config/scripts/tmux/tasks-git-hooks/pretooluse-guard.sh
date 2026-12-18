@@ -513,7 +513,6 @@ code_for_match() {
       if (c == "\n") return "\007"; return c
     }
     {
-      # heredoc bodies
       n = split($0, L, "\n"); text = ""; endd = ""
       for (k = 1; k <= n; k++) {
         line = L[k]

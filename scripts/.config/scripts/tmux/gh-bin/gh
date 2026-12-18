@@ -10,8 +10,6 @@
 #                      <account>`, under a short timeout so a locked keyring
 #                      can't hang an agent
 #   default, unlisted  gh's own login, GH_TOKEN left unset
-# Called as `pgh` with no owner found, it uses keyring:personal (what the old
-# pgh shell function always did).
 #
 # GH_TOKEN already set: pure pass-through. A keyring token that is missing or
 # locked stops here: gh is not run, the secret-tool command that stores it is
