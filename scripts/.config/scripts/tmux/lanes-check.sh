@@ -81,14 +81,9 @@ die_usage() {
 # The gh router stowed beside this script, by path: the tmux server's PATH
 # can predate the router's PATH entry.
 GH_ROUTER="$(dirname "${BASH_SOURCE[0]}")/gh-bin/gh"
+[ -x "$GH_ROUTER" ] || GH_ROUTER=gh
 gh_call() { # bounded: a hung lookup in an unattended run exits 2, not forever
-  if [ -n "${LANES_GH:-}" ]; then
-    timeout "${LANES_GH_TIMEOUT:-120}" "$LANES_GH" "$@"
-  elif [ -x "$GH_ROUTER" ]; then
-    timeout "${LANES_GH_TIMEOUT:-120}" "$GH_ROUTER" "$@"
-  else
-    timeout "${LANES_GH_TIMEOUT:-120}" zsh -ic 'pgh "$@"' _ "$@"
-  fi
+  timeout "${LANES_GH_TIMEOUT:-120}" "${LANES_GH:-$GH_ROUTER}" "$@"
 }
 
 # --- arguments ---------------------------------------------------------------
