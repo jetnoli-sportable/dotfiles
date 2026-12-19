@@ -31,7 +31,7 @@ LETTERS = "ABCDE"
 
 SKILL_DIR = Path(os.path.realpath(__file__)).parent.parent  # resolves the stow symlink to the repo copy
 TEMPLATE = SKILL_DIR / "templates" / "compare-page.html"
-KIT_DIR = SKILL_DIR.parent / "_lib"  # the helpers the page generators share
+KIT_DIR = SKILL_DIR.parent / "_lib"
 PAGEKIT = KIT_DIR / "pagekit.py"
 
 sys.dont_write_bytecode = True  # keep __pycache__ out of the stowed kit dir
