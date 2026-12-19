@@ -19,7 +19,7 @@ Stow.
 
 Recent work across these configs, so the doc captures the whole picture:
 
-- **`claude-sessions.sh`** — fzf picker (`ca`) + live dashboard (`cad`)
+- **`claude-sessions.sh`** — fzf picker (`ca`)
   that lists every running Claude Code agent across all tmux sessions, classifies
   each as waiting/working/idle from the pane-title glyph (`✳` vs braille spinner),
   and jumps to it. Human-facing observe-and-jump tool.
@@ -49,7 +49,7 @@ Recent work across these configs, so the doc captures the whole picture:
 - **Tools wired:** `zoxide`, `fzf` (custom `FZF_DEFAULT_COMMAND` using `fd`), `nvm`
   (XDG path), `pyenv`, `tfenv`, gcloud SDK, npm completion, homebrew (if present).
 - **Aliases:** `vim→nvim`, `fd→fdfind`, `lz→lazygit`, `ld→lazydocker`, and the
-  script aliases `s` / `ca` / `cad` (+ `n` → a go-notes binary).
+  script aliases `s` / `ca` / `wb`.
 - **Machine-specific lines** (portability hazards): hardcoded `/home/jetnoli/.local/bin`
   (line 6), absolute gcloud SDK paths (lines 100, 103), `EDITOR=nvim`. See §6.
 
@@ -284,7 +284,7 @@ after it ships, write its checks into the task's `checks.md` and tick them off
 by hand.
 
 - [ ] `ls -l ~/.zshrc` (and the others) shows `-> ~/dotfiles/...` symlinks.
-- [ ] New shell: prompt renders (oh-my-posh), `s`/`ca`/`cad` aliases resolve.
+- [ ] New shell: prompt renders (oh-my-posh), `s`/`ca`/`wb` aliases resolve.
 - [ ] `tmux kill-server` then start tmux: reload clean, `prefix+a` opens the wb
       picker; status bar themed (catppuccin).
 - [ ] `nvim` launches, lazy.nvim loads, `:checkhealth` ok, claude-tmux module loads.
