@@ -15,7 +15,7 @@ ask instead of acknowledging it.
 ## Scope
 
 - **Read-only against the task file.** Never write a `## Handoffs` entry. Only
-  `/wb-continue`'s save and `wb.sh`'s automatic stamps write them (`cmd_pause`, `cmd_done`,
+  `/wb-continue`'s save and `wb.sh`'s automatic stamps write them (`cmd_down --pause`, `cmd_done`,
   `cmd_resume`, and `wb continue pickup`, all through
   `wb_append_handoff`). You may propose edits elsewhere in conversation, but
   running `/wb-resume` never touches the file on disk. A new decision or plan

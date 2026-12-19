@@ -35,7 +35,7 @@ Read the save entry from 2026-07-14 13:20: done — U3 landed, in
 flight — U4. Continuing into: fix roadmap-wb-reconcile.md's status line.
 ```
 
-If a `wb pause`/`wb done`/`wb resume` cycle happened after the last save,
+If a `wb down --pause`/`wb done`/`wb resume` cycle happened after the last save,
 it states the recorded plan **and** the gap, then asks before proceeding
 rather than assuming the old plan still holds.
 
@@ -49,7 +49,7 @@ Read the save entry from 2026-08-31 10:05: done — parser fix landed.
 Continuing into the recorded directive: /ce-code-review --full --subagents
 ```
 
-This only happens on the no-gap path. If a `wb pause`/`wb done`/`wb
+This only happens on the no-gap path. If a `wb down --pause`/`wb done`/`wb
 resume` cycle landed after the save, the directive is quoted as part of
 "the recorded plan" being confirmed — it is never auto-run across a gap.
 

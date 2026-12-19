@@ -38,13 +38,13 @@
 #                                    window without Enter; --crashed builds the list from the store (status
 #                                    doing/review, worktree present, no session, not closed by `wb down`) and
 #                                    asks y/N first; needs tmux; --dry-run only prints the plan
-#   wb down [<session>]              close a session, keep the worktree — activity only, status
-#                                    untouched except -> review when the branch has an open PR
-#   wb pause [<session>]             shelve a task on purpose: status -> paused, then `wb down`
+#   wb down [--pause] [<session>]    close a session, keep the worktree — activity only, status
+#                                    untouched except -> review when the branch has an open PR;
+#                                    --pause shelves the task on purpose: status -> paused
 #   wb status <task-ref> <prospective|planned|paused|doing|review>
 #                                    set a store-only task's status: field directly, under the
 #                                    per-task lock — refuses when a live session's @task already
-#                                    points at it (use wb pause/wb down from that session instead)
+#                                    points at it (use wb down [--pause] from that session instead)
 #   wb set <task-ref> <field> <value|--unset>
 #                                    set one board-metadata frontmatter field on a store-only
 #                                    task, under the per-task lock — same live-session refusal
@@ -373,7 +373,7 @@ _wb_refuse_if_live_session() {
   local file="$1" verb="$2" session="" own=""
   [ -z "${TMUX:-}" ] || own="$(tmux display-message -p ${TMUX_PANE:+-t "$TMUX_PANE"} '#S' 2>/dev/null || true)"
   while IFS= read -r session; do
-    [ -z "$session" ] || [ "$session" = "$own" ] || _wb_die "$verb: $(basename -- "$file") has a live session $session — use wb pause/wb down from that session"
+    [ -z "$session" ] || [ "$session" = "$own" ] || _wb_die "$verb: $(basename -- "$file") has a live session $session — use wb down [--pause] from that session"
   done < <(wb_sessions_with_task "$file")
 }
 
@@ -821,7 +821,7 @@ wb_family_close_target() {
 # ORIGINAL @wb_repo/@wb_slug (its own git identity — see the System-Wide
 # Impact note on why that's fine), while @task gets re-pointed at the
 # child's file. Every verb that resolves "my task file" from a session must
-# prefer @task once that's possible, or `wb done`/`wb pause`/`wb reviewed`
+# prefer @task once that's possible, or `wb done`/`wb down --pause`/`wb reviewed`
 # on a migrated session would silently act on the PARENT (R12's "writes
 # nothing beyond its own task" specifically depends on this).
 #
@@ -944,7 +944,7 @@ wb_task_lock_acquire_guarded() {
 # NOT auto-fire an inherited EXIT trap in a subshell UNLESS that subshell
 # itself calls `trap ... EXIT` again — which wb_lock_trap_append does
 # unconditionally. So if a cmd_* function runs inside a subshell (the
-# ubiquitous `out="$(cmd_pause ...)"` test idiom every existing wb.sh test
+# ubiquitous `out="$(cmd_down ...)"` test idiom every existing wb.sh test
 # file uses to capture output), calling wb_lock_trap_append there RE-ARMS,
 # and then immediately FIRES on that subshell's own exit, whatever EXIT
 # trap the ENCLOSING caller happened to have installed — which in every
@@ -952,8 +952,8 @@ wb_task_lock_acquire_guarded() {
 # Confirmed live while building wb-lock-integration.test.sh: wrapping
 # a write action in `$(...)` to capture its stderr silently
 # deleted the test's own fixture mid-run, and the SAME shape broke
-# wb-pause.test.sh's `out="$(cmd_pause "$SESSION" 2>&1)"` the moment
-# cmd_pause gained its own wb_lock_trap_append call.
+# the old wb pause test's `out="$(cmd_pause "$SESSION" 2>&1)"` the moment
+# that verb gained its own wb_lock_trap_append call.
 #
 # The guard is safe to skip in the subshell case for a second, independent
 # reason, not just "it would misbehave": a subshell's own natural process
@@ -2950,21 +2950,22 @@ _wb_open_item_title() {
 }
 
 # ---------------------------------------------------------------------------
-# wb down / wb pause — close a session without tearing the worktree down
+# wb down [--pause] — close a session without tearing the worktree down
 # ---------------------------------------------------------------------------
 # Two axes, deliberately kept apart (KTD1): PROGRESS (`status:`, stored,
 # changed only by an explicit verb) and ACTIVITY (derived at read time from
 # a live tmux session plus Claude's own transcript store for the worktree —
 # see wb_transcripts, U2 — never stored). `wb down` is the activity-only
 # verb: it closes the session and keeps the worktree, touching `status:`
-# only to mark `review` when the branch has an open PR. `wb pause` is the
-# progress verb: shelving a task on purpose, which composes `wb down` so a
-# paused task never has a live session left behind (the exact conflation
-# the two-axis model exists to rule out).
+# only to mark `review` when the branch has an open PR. `wb down --pause` is
+# the progress verb: shelving a task on purpose, which sets `status: paused`
+# and closes the session in one locked step, so a paused task never has a
+# live session left behind (the exact conflation the two-axis model exists
+# to rule out).
 
 # _wb_resolve_session_and_task <verb> <session-var> <task-file-var> [<arg>]
-# — the session/task-file resolution cmd_down, cmd_pr_open, cmd_pause and
-# cmd_reviewed all open with: take the session from <arg>, or from the
+# — the session/task-file resolution cmd_down, cmd_pr_open and cmd_reviewed
+# all open with: take the session from <arg>, or from the
 # current tmux session when <arg> is empty (refusing outside tmux), resolve
 # its task file via wb_session_task_file, and require the file to exist.
 # Results land in the caller's variables named by <session-var> and
@@ -2985,11 +2986,16 @@ _wb_resolve_session_and_task() {
   [ -f "$_wb_rst_task" ] || _wb_die "wb $_wb_rst_verb: no task file for $_wb_rst_session ($_wb_rst_task)"
 }
 
-# cmd_down [--keep-session] [<session>] — close <session> (or the current
-# one) while leaving the worktree untouched: snapshot every conversation
-# id currently on disk for the worktree into claude_sessions: (record-only,
-# KTD2), mark `review` when wb_branch_has_open_pr says the branch has one,
-# append a Handoffs entry, then kill the tmux session. --keep-session does
+# cmd_down [--keep-session] [--pause] [<session>] — close <session> (or the
+# current one) while leaving the worktree untouched: snapshot every
+# conversation id currently on disk for the worktree into claude_sessions:
+# (record-only, KTD2), mark `review` when wb_branch_has_open_pr says the
+# branch has one, append a Handoffs entry, then kill the tmux session.
+# --pause shelves the task on purpose: `status: paused` instead of the review
+# flip (an explicit verb wins over the inferred one), and the handoff entry is
+# stamped `wb pause` with its old text, which wb-resume and the `(auto)` parser
+# already read. Deliberately skips wb done's dirty-worktree check: that check
+# guards worktree REMOVAL, and wb down never removes the worktree. --keep-session does
 # everything except the kill — the picker's `_down` wrapper uses it for the
 # self-target case (mirrors _ctrl_x's task-row guard: the picker commonly
 # opens inside whatever session you're already in via a bare `new-window`,
@@ -2998,13 +3004,13 @@ _wb_resolve_session_and_task() {
 # intentional self-close and stays unguarded here, same precedent as
 # `wb done --close` (_ctrl_x's own header comment).
 cmd_down() {
-  local keep_session=0 no_status_flip=0
+  local keep_session=0 pause=0
   local -a args=()
   while [ $# -gt 0 ]; do
     case "$1" in
-      --keep-session)   keep_session=1; shift ;;
-      --no-status-flip) no_status_flip=1; shift ;;
-      *)                args+=("$1"); shift ;;
+      --keep-session) keep_session=1; shift ;;
+      --pause)        pause=1; shift ;;
+      *)              args+=("$1"); shift ;;
     esac
   done
 
@@ -3024,19 +3030,30 @@ cmd_down() {
   # list-panes` call or a `gh pr list` network round trip for no reason —
   # the latter has no bound on how long it can hang (network partition,
   # GitHub outage), which would otherwise starve every other `wb append`/
-  # `wb pause`/`wb down` on the same task file for as long as it stalls.
+  # `wb down` on the same task file for as long as it stalls.
   local snapshot; snapshot="$(wb_sessions_snapshot "$session" "$worktree_path")"
   local has_open_pr=1
   wb_branch_has_open_pr "$(wb_repo_dir "$repo")" "$branch" && has_open_pr=0
 
   _wb_lock_trap_append_if_top_level wb_task_lock_release_all
-  wb_continue_drop "$(basename -- "$task_file" .md)" down "wb down"
+  if [ "$pause" = 1 ]; then
+    wb_continue_drop "$(basename -- "$task_file" .md)" pause "wb pause"
+  else
+    wb_continue_drop "$(basename -- "$task_file" .md)" down "wb down"
+  fi
   wb_task_lock_acquire_guarded "$task_file" || exit $?
   local -a fm=()
   [ -z "$snapshot" ] || fm+=(claude_sessions "$snapshot")
-  [ "$has_open_pr" = 0 ] && [ "$no_status_flip" = 0 ] && fm+=(status review)
+  if [ "$pause" = 1 ]; then
+    fm+=(status paused)
+  elif [ "$has_open_pr" = 0 ]; then
+    fm+=(status review)
+  fi
   wb_fm_write "$task_file" "${fm[@]+"${fm[@]}"}"
-  if [ "$keep_session" = 1 ]; then
+  if [ "$pause" = 1 ]; then
+    # shellcheck disable=SC2016  # literal backticks in the message/pattern, not an expansion
+    wb_append_handoff "$task_file" "wb pause" 'Session paused via `wb pause`.'
+  elif [ "$keep_session" = 1 ]; then
     # shellcheck disable=SC2016  # literal backticks in the message/pattern, not an expansion
     wb_append_handoff "$task_file" "wb down" 'Worktree kept, session left open (`wb down --keep-session`).'
   else
@@ -3049,6 +3066,7 @@ cmd_down() {
     tmux kill-session -t "=$session" 2>/dev/null || true
   fi
 
+  [ "$pause" = 0 ] || echo "wb down: $task_file -> paused"
   echo "wb down: $session set aside — worktree and record kept, resume via the picker or \`wb resume\` ($task_file)"
 }
 
@@ -3065,50 +3083,19 @@ cmd_pr_open() {
   wb_branch_has_open_pr "$(wb_repo_dir "$repo")" "$branch"
 }
 
-# cmd_pause <session> — shelves a task ON PURPOSE (KTD1's progress axis):
-# sets `status: paused`, then composes cmd_down so a paused task never has
-# a live session left behind. The lock here is released BEFORE cmd_down
-# acquires its own — wb_task_lock_acquire's flock is not re-entrant, so a
-# nested acquire from the same process would time out (exit 75) and leave
-# the task paused with the session still running, exactly the crossed-axes
-# state this model rules out (see cmd_resume's own never-nested note for
-# the same hazard in a different verb). Deliberately skips wb done's
-# dirty-worktree check: that check guards worktree REMOVAL, and neither
-# `wb pause` nor `wb down` ever removes the worktree.
-cmd_pause() {
-  local session task_file
-  _wb_resolve_session_and_task pause session task_file "${1:-}"
-
-  _wb_lock_trap_append_if_top_level wb_task_lock_release_all
-  wb_continue_drop "$(basename -- "$task_file" .md)" pause "wb pause"
-  wb_task_lock_acquire_guarded "$task_file" || exit $?
-  wb_set_frontmatter "$task_file" status paused
-  # shellcheck disable=SC2016  # literal backticks in the message/pattern, not an expansion
-  wb_append_handoff "$task_file" "wb pause" 'Session paused via `wb pause`.'
-  wb_task_lock_release "$task_file"
-  echo "wb pause: $task_file -> paused"
-
-  # --no-status-flip: pause is the explicit verb here (KTD1's "status is
-  # progress, changed only by an explicit verb") — it must win over
-  # cmd_down's own inferred review flip, or a task paused while its branch
-  # already has an open PR would silently end at status:review instead of
-  # the paused status just printed above.
-  cmd_down --no-status-flip "$session"
-}
-
 # ---------------------------------------------------------------------------
 # wb reviewed — stamp a task's /ce-code-review pass as done
 # ---------------------------------------------------------------------------
 
 # cmd_reviewed <session> — stamps a task's `reviewed:` frontmatter field with
-# today's date. Mirrors cmd_pause's shape exactly (wb.sh:805-824): resolve
+# today's date. Same shape as cmd_down's start: resolve
 # session from arg or current tmux session, read @wb_repo/@wb_slug, resolve
 # the task file, stamp the field. /ce-code-review's own artifacts are
 # ephemeral (/tmp/compound-engineering/...) and it may touch zero repo files
 # in mode:agent, so unlike /ce-work there is no git-observable signal for
 # "a review happened" — this field is the only buildable detection without
 # modifying the external skill. wb-store's show output prints the field.
-# Deliberate limitation, same trade-off wb pause already accepts for
+# Deliberate limitation, same trade-off wb down --pause already accepts for
 # `status: paused`: this requires a habit (running `wb reviewed` after a
 # review pass); no staleness invalidation either — a task that receives
 # further commits after being stamped still shows reviewed done.
@@ -3520,7 +3507,7 @@ _wb_append_under_heading() {
 # its one-line body) as <task_file>'s handoff: wb_handoff_write moves the
 # previous one to the dossier's handoffs/ first (KTD20).
 #
-# Called by cmd_pause/cmd_done/cmd_resume, always right after their own
+# Called by cmd_down/cmd_done/cmd_resume, always right after their own
 # state-changing line — deliberately never from cmd_new itself: cmd_new is
 # also the path every FRESH `wb new` takes, and a fresh task must not gain
 # a Handoffs entry (only a resume of a previously paused/done task should).
@@ -3528,7 +3515,7 @@ wb_append_handoff() {
   local file="$1" source="$2" message="$3"
   local entry; entry="### $(date '+%Y-%m-%d %H:%M') — $source (auto)"
   local body; body="$entry"$'\n\n'"$message"
-  # The callers (cmd_pause/cmd_done/cmd_resume/cmd_down) already
+  # The callers (cmd_down/cmd_done/cmd_resume) already
   # hold the lock.
   wb_handoff_write "$file" "$body"
 }
@@ -4174,7 +4161,7 @@ cmd_followup_done() {
 
 # ---------------------------------------------------------------------------
 # wb status — set a STORE-ONLY task's status: field directly (no live
-# session to route the change through `wb pause`/`wb down`/`wb resume`).
+# session to route the change through `wb down [--pause]`/`wb resume`).
 # ---------------------------------------------------------------------------
 
 # cmd_status <task-ref> <prospective|planned|paused|doing|review> — resolves
@@ -8427,7 +8414,7 @@ if [ "${BASH_SOURCE[0]}" = "${0}" ]; then
   # running _<verb>. Only listed names route, so `wb _wb_write_atomic` is
   # not callable.
   wb_verbs=(
-    new resume restart reconcile "done" pause down pr-open reviewed
+    new resume restart reconcile "done" down pr-open reviewed
     task-file notes page review worktree jira-set unsafe-rewind append now
     decide-supersede followups followup-done family week status set
     install-hooks summary-published summary-check review-fresh friction

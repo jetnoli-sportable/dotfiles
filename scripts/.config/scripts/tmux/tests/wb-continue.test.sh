@@ -788,15 +788,15 @@ live_req() { # <stem> — a request for the stem, state ready
 }
 has_req() { [ -e "$XDG_STATE_HOME/wb/continue/$1/request" ] && echo yes || echo no; }
 
-# pause (which composes down)
+# wb down --pause
 live_req proj--life-pause
 tmux new-session -d -s lp-pause
 tmux set-option -t =lp-pause: @task "$(tf proj--life-pause)" >/dev/null
-assert_eq "before wb pause: the request exists" yes "$(has_req proj--life-pause)"
-out="$(cmd_pause lp-pause 2>&1)"; rc=$?
-assert_eq "wb pause: exit 0" 0 "$rc"
-assert_eq "wb pause removed the request" no "$(has_req proj--life-pause)"
-assert "wb pause: logged" 'wbc event=pause stem=proj--life-pause .* state=dropped' "$(log_text)"
+assert_eq "before wb down --pause: the request exists" yes "$(has_req proj--life-pause)"
+out="$(cmd_down --pause lp-pause 2>&1)"; rc=$?
+assert_eq "wb down --pause: exit 0" 0 "$rc"
+assert_eq "wb down --pause removed the request" no "$(has_req proj--life-pause)"
+assert "wb down --pause: logged" 'wbc event=pause stem=proj--life-pause .* state=dropped' "$(log_text)"
 tmux kill-session -t =lp-pause 2>/dev/null
 
 # down
@@ -1248,7 +1248,7 @@ assert_eq "a marker on a track with cap default is no open run: the cap holds" \
 rm -f "$XDG_STATE_HOME/wb/continue/born/s11-a"
 
 # the call sites are in the verbs themselves
-for v in cmd_pause cmd_down cmd_done cmd_restart; do
+for v in cmd_down cmd_done cmd_restart; do
   assert "$v calls wb_continue_drop" 'wb_continue_drop ' "$(declare -f "$v")"
 done
 
