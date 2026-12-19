@@ -478,10 +478,6 @@ assert "backslash body: \\b preserved literally (not corrupted into a backspace 
 assert "backslash body: \\d preserved literally" '\\d unrecognized' "$content"
 assert "backslash body: \\t preserved literally" '\\t also literal' "$content"
 
-# =============================================================================
-# Unknown heading: warns on stderr, still appends (KTD9). The known headings,
-# and a custom heading the file already has, append silently.
-# =============================================================================
 WARN_TASK="$TASKS_DIR/proj--append-warn.md"
 mk_task "$WARN_TASK" append-warn $'\n## Plan\n\n- p\n\n## Custom\n'
 err="$(cmd_append "append-warn" "Notes" "a note" 2>&1 >/dev/null)"; rc=$?

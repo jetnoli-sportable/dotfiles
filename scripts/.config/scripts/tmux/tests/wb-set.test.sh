@@ -880,10 +880,6 @@ assert_eq "plan: settable" 0 "$rc"
 assert "  written" '^plan: docs/plans/x.md$' "$(cat "$TASKS_DIR/proj--plan-f.md")"
 unset WB_TRACKS_DIR
 
-# =============================================================================
-# jira: is write-once — a different value is refused under the lock (KTD8);
-# the same value is a no-op and --unset is the escape.
-# =============================================================================
 printf -- '---\nstatus: planned\nrepo: proj\nbranch: jira-once\nworktree:\ntags: []\njira:\ncreated: 2026-07-01\nclosed:\n---\n# Title\n' \
   > "$TASKS_DIR/proj--jira-once.md"
 J1="https://example.atlassian.net/browse/ONE-1" J2="https://example.atlassian.net/browse/TWO-2"

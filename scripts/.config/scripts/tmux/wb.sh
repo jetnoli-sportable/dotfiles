@@ -4745,9 +4745,6 @@ cmd_set() {
   local old
   old="$(wb_get_frontmatter "$file" "$field")"
 
-  # jira: is write-once (KTD8): a different value is refused under the lock,
-  # in wb jira-set's words; the same value falls through as a no-op, and
-  # --unset is the escape for a real correction.
   if [ "$field" = jira ] && [ "$unset_req" -eq 0 ]; then
     local _wb_set_jira; _wb_set_jira="$old"; read -r _wb_set_jira <<< "$_wb_set_jira"
     if [ -n "$_wb_set_jira" ] && [ "$_wb_set_jira" != "$value" ]; then
