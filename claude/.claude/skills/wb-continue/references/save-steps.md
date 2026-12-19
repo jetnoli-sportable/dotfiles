@@ -40,10 +40,10 @@ session. Read it directly; do not re-derive repo and slug from
 
 - **Not set, or empty output:** this is not a wb-managed session. Stop at
   once, before touching any file, in the "not a wb task session" wording
-  `wb pause`/`wb done` use, e.g. `wb-continue: this session has no @task — not a
+  `wb down`/`wb done` use, e.g. `wb-continue: this session has no @task — not a
   wb task session.` No partial write, nothing appended anywhere.
 - **Set, but the file is missing on disk** (deleted, moved, or a stale
-  option): print a second, distinct error in `wb pause`'s "no task file for
+  option): print a second, distinct error in `wb down`'s "no task file for
   …" shape, e.g. `wb-continue: no task file at <path> — recorded in this
   session's @task, but missing on disk.` Never let a raw "file not found"
   from the Read/Edit tool be the only signal.

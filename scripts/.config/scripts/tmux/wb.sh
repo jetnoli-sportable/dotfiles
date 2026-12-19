@@ -2434,7 +2434,7 @@ cmd_resume() {
 }
 
 # _wb_restart_closed_by_down <task_file> — 0 when the task's NEWEST handoff
-# is a session-closing `wb down` (KTD7). The newest is the task file's
+# is a session-closing `wb down` or `wb down --pause` (KTD7). The newest is the task file's
 # `## Handoffs` entry or the newest file in the dossier's handoffs/,
 # whichever has the later timestamp (the task file's wins a tie).
 # `wb down --keep-session` writes "session left open" instead, so it is not
@@ -2458,13 +2458,20 @@ _wb_restart_closed_by_down() {
   local text="" src=""
   if [ -n "$newest" ] && { [ -z "$entry" ] || [[ "$ts_file" > "$ts_task" ]]; }; then
     text="$(cat "$newest")"
-    [[ "$text" == *$'\nsource: wb down\n'* ]] && src=1
+    [[ "$text" == *$'\nsource: wb down\n'* ]] && src=down
+    [[ "$text" == *$'\nsource: wb pause\n'* ]] && src=pause
   elif [ -n "$entry" ]; then
     text="$entry"
-    [[ "${entry%%$'\n'*}" == *' — wb down'* ]] && src=1
+    [[ "${entry%%$'\n'*}" == *' — wb down'* ]] && src=down
+    [[ "${entry%%$'\n'*}" == *' — wb pause'* ]] && src=pause
   fi
+  # `wb down --pause` closes the session too, but stamps `wb pause` (KTD7).
   # shellcheck disable=SC2016  # literal backticks in the message/pattern, not an expansion
-  [ -n "$src" ] && [[ "$text" == *'Session closed via `wb down`'* ]]
+  case "$src" in
+    down)  [[ "$text" == *'Session closed via `wb down`'* ]] ;;
+    pause) [[ "$text" == *'Session paused via `wb pause`'* ]] ;;
+    *)     return 1 ;;
+  esac
 }
 
 # _wb_task_session <task_file> — the tmux session `wb resume` gives this task
@@ -3013,6 +3020,8 @@ cmd_down() {
       *)              args+=("$1"); shift ;;
     esac
   done
+  [ "$pause" = 0 ] || [ "$keep_session" = 0 ] \
+    || _wb_die "wb down: --pause and --keep-session can't be combined — a paused task keeps no live session"
 
   local session task_file
   _wb_resolve_session_and_task down session task_file "${args[0]:-}"

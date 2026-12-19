@@ -97,6 +97,14 @@ assert_eq "bare session -> wb down error" \
 [ "$rc" -ne 0 ] && echo "ok   - bare session: non-zero exit" || { echo "FAIL - bare session exit 0"; fail=1; }
 tmux kill-session -t "=${SESSION}-bare" 2>/dev/null || true
 
+mk_task 'proj--feat-delta.md' doing proj feat/delta
+mk_session "$SESSION" feat/delta
+out="$(cmd_down --pause --keep-session "$SESSION" 2>&1)"; rc=$?
+[ "$rc" -ne 0 ] && echo "ok   - --pause --keep-session: non-zero exit" || { echo "FAIL - --pause --keep-session exit 0"; fail=1; }
+assert "--pause --keep-session: refused" "can't be combined" "$out"
+assert_eq "--pause --keep-session: status untouched" doing "$(status_of "$FIXTURE/proj--feat-delta.md")"
+tmux kill-session -t "=$SESSION" 2>/dev/null || true
+
 out="$(bash "$WB" pause 2>&1)"; rc=$?
 [ "$rc" -ne 0 ] && echo "ok   - wb pause: non-zero exit" || { echo "FAIL - wb pause exit 0"; fail=1; }
 assert "wb pause: unknown verb" 'unknown|usage|Usage' "$out"

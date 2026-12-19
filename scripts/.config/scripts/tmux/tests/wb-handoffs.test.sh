@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Unit tests for wb_append_handoff (U1) — the shared "## Handoffs"-append
-# helper wired into cmd_pause/cmd_done/cmd_resume. Plain-bash assertions
+# helper wired into cmd_down/cmd_done/cmd_resume. Plain-bash assertions
 # against fixture files, same convention as handoff-poller.test.sh.
 # wb_append_handoff keeps ONE entry under "## Handoffs" (the newest); the
 # previous entries move to dossiers/<stem>/handoffs/<date>-<hhmm>.md. Sources

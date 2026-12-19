@@ -175,6 +175,7 @@ task proj--c-resumed doing;  wb_append_handoff "$FIXTURE_TASKS/proj--c-resumed.m
 task proj--c-closed doing;   wb_append_handoff "$FIXTURE_TASKS/proj--c-closed.md" "wb down" 'Session closed via `wb down` — worktree kept.'
 task proj--c-keep doing;     wb_append_handoff "$FIXTURE_TASKS/proj--c-keep.md" "wb down" 'Worktree kept, session left open (`wb down --keep-session`).'
 task proj--c-review review;  wb_append_handoff "$FIXTURE_TASKS/proj--c-review.md" "wb resume" 'Session resumed via `wb resume`.'
+task proj--c-unpaused doing; wb_append_handoff "$FIXTURE_TASKS/proj--c-unpaused.md" "wb pause" 'Session paused via `wb pause`.'
 task proj--c-paused paused;  wb_append_handoff "$FIXTURE_TASKS/proj--c-paused.md" "wb resume" 'Session resumed via `wb resume`.'
 task proj--c-nowt doing 0;   wb_append_handoff "$FIXTURE_TASKS/proj--c-nowt.md" "wb resume" 'Session resumed via `wb resume`.'
 task proj--c-live doing;     wb_append_handoff "$FIXTURE_TASKS/proj--c-live.md" "wb resume" 'Session resumed via `wb resume`.'
@@ -189,7 +190,7 @@ out="$(cmd_restart --dry-run --crashed 2>&1)"
 for s in c-resumed c-keep c-review c-reclosed c-nohand; do
   assert "crashed: lists $s" "WOULD proj--$s:" "$out"
 done
-for s in c-closed c-paused c-nowt c-live; do
+for s in c-closed c-unpaused c-paused c-nowt c-live; do
   refute "crashed: does not list $s" "proj--$s" "$out"
 done
 # a closing wb down whose file in handoffs/ is newer than the task file's entry
