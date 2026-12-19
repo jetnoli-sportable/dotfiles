@@ -101,8 +101,6 @@ fresh. (Stated in the 2026-07-10 calibration round, Decision 5's note —
   <a class="step deferred" href="#detail-boundary-rule"><b>Boundary rule</b>final item, by design</a>
 </div>
 
-<p style="margin:.2rem 0 0;font-size:.85rem;color:var(--mut)">Full current status: <a href="where-we-are.html">Where we are</a>.</p>
-
 ## Up next (max 3)
 
 The next things actually queued to start, in priority order — everything

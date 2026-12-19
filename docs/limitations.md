@@ -46,9 +46,7 @@ Detail: [9g recap](archive/9g-gpaste-recap.html).
 The classification rule for the task store and every aggregation surface
 is deliberately the *last* follow-up decision in the whole push — made
 only once everything else is in place, not before. Interim guardrails:
-the task store's remote is private;
-generated `INDEX`/`HUB` output carries a minimal work-reference redaction
-guard. Full writeup:
+the task store's remote is private. Full writeup:
 [Open Questions](archive/roadmap-open-questions.html#personalemployer-boundary-rule-the-final-follow-up).
 
 ## Task-store schema migration (resolved)

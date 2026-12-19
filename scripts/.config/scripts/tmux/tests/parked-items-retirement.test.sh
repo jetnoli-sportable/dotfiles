@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # Tests for U8 (docs/plans/2026-09-15-001-feat-weekly-review-loop-plan.md) —
 # retiring /parked-items and archiving the /park ledger. Runs against the
-# real repo/task-store checkout (read-only except the docgen dry check,
-# which only regenerates already-tracked .html outputs), not a fixture —
+# real repo/task-store checkout (read-only), not a fixture —
 # there is nothing to fixture: this is a one-time retirement, not a
 # reusable verb.
 # Run: bash scripts/.config/scripts/tmux/tests/parked-items-retirement.test.sh
@@ -33,8 +32,7 @@ assert_eq() { # <desc> <expected> <actual>
 }
 
 # =============================================================================
-# The skill and its guide are gone; the .html twin was hand-deleted (docgen
-# never prunes).
+# The skill, its guide and the guide's old .html twin are gone.
 # =============================================================================
 
 if [ -d "$REPO_ROOT/claude/.claude/skills/parked-items" ]; then
@@ -48,7 +46,7 @@ else
   echo "ok   - docs/guides/parked-items.md deleted"
 fi
 if [ -f "$REPO_ROOT/docs/guides/parked-items.html" ]; then
-  echo "FAIL - docs/guides/parked-items.html still exists (docgen never prunes — must be hand-deleted)"; fail=1
+  echo "FAIL - docs/guides/parked-items.html still exists"; fail=1
 else
   echo "ok   - docs/guides/parked-items.html deleted"
 fi

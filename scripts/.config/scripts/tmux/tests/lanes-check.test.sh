@@ -6,8 +6,7 @@
 # Plain-bash assertions, same convention as risky-command-guard.test.sh. Every
 # case builds its own throwaway origin + clone + worktrees under a mktemp dir
 # and points LANES_GH at a stub that prints canned `gh pr list` JSON, so no
-# network, no real repo and no GitHub is touched. Needs git (with
-# `merge-tree --write-tree`, 2.38+) and jq.
+# network, no real repo and no GitHub is touched. Needs git and jq.
 #
 # Run: bash scripts/.config/scripts/tmux/tests/lanes-check.test.sh
 # CHECK=/path/to/copy.sh runs the same cases against another copy of the script.
@@ -37,10 +36,7 @@ new_fixture() { # sets F (fixture dir), R (clone), HOME, LANES_GH
   git -C "$R" config user.name t
   git -C "$R" config user.email t@example.com
   git -C "$R" checkout -q -b development
-  mkdir -p "$R/docs/guides" "$R/scripts"
-  seq 1 10 | sed 's/^/line /' >"$R/docs/INDEX.md"
-  echo "guide" >"$R/docs/guides/a.md"
-  echo "<p>guide</p>" >"$R/docs/guides/a.html"
+  mkdir -p "$R/scripts"
   echo "wb" >"$R/wb.sh"
   echo "x" >"$R/x.sh"
   echo "s" >"$R/scripts/keep.sh"
@@ -297,79 +293,6 @@ check "a worktree whose directory was deleted still blocks by its branch" "$(
   rc_is 1 && has_line "  x.sh  <- branch gone (worktree $R/.worktrees/gone missing)"
   echo $?
 )"
-
-# 9. generated files ---------------------------------------------------------
-new_fixture
-plan 'i1 docs/INDEX.md docs/guides/a.html'
-branch_only gen docs/INDEX.md "tail edit"
-branch_only gen2 docs/guides/a.html "<p>more</p>"
-run start --plan "$F/plan"
-check "start: generated-file overlap is CLEAR plus NOTE" \
-  "$(
-    rc_is 0 && has 'CLEAR i1' && has 'NOTE i1: docs/INDEX.md' && has 'NOTE i1: docs/guides/a.html'
-    echo $?
-  )"
-
-new_fixture
-plan 'i1 docs/INDEX.md'
-branch_only liv docs/INDEX.md "tail edit" # appends after line 10
-add_wt itm
-sed -i '1s/.*/line one edited/' "$R/.worktrees/itm/docs/INDEX.md"
-git -C "$R/.worktrees/itm" commit -q -am "head edit"
-run commit --plan "$F/plan" --item i1 --worktree "$R/.worktrees/itm"
-check "commit: different parts of a generated file merge cleanly -> CLEAR" \
-  "$(
-    rc_is 0 && has 'CLEAR i1'
-    echo $?
-  )"
-git -C "$R/.worktrees/itm" reset -q --hard development
-echo "head conflicting edit" >>"$R/.worktrees/itm/docs/INDEX.md"
-git -C "$R/.worktrees/itm" commit -q -am "tail edit, differently"
-run commit --plan "$F/plan" --item i1 --worktree "$R/.worktrees/itm"
-check "commit: same lines edited differently -> STOP with merge dry run" \
-  "$(
-    rc_is 1 && has 'STOP i1' && has 'merge dry run vs branch liv'
-    echo $?
-  )"
-# the check runs BEFORE the item commits, so the dry run must see uncommitted edits
-git -C "$R/.worktrees/itm" reset -q --hard development
-echo "head conflicting edit" >>"$R/.worktrees/itm/docs/INDEX.md"
-run commit --plan "$F/plan" --item i1 --worktree "$R/.worktrees/itm"
-check "commit: an uncommitted conflicting edit -> STOP with merge dry run" \
-  "$(
-    rc_is 1 && has 'merge dry run vs branch liv'
-    echo $?
-  )"
-check "commit: the dry run leaves the item's index untouched" \
-  "$(
-    git -C "$R/.worktrees/itm" diff --cached --quiet
-    echo $?
-  )"
-
-new_fixture
-plan 'i1 docs/INDEX.md'
-echo '[{"number":5,"headRefName":"remote-only","files":[{"path":"docs/INDEX.md"}]}]' >"$F/stub/open.json"
-add_wt itm
-commit_in "$R/.worktrees/itm" docs/INDEX.md "mine"
-run commit --plan "$F/plan" --item i1 --worktree "$R/.worktrees/itm"
-check "commit: open PR sharing a generated file with no local ref -> STOP can't dry-run" \
-  "$(
-    rc_is 1 && has "can't dry-run"
-    echo $?
-  )"
-
-new_fixture
-plan 'i1 docs/INDEX.md'
-add_wt wip
-echo "wip" >>"$R/.worktrees/wip/docs/INDEX.md"
-add_wt itm
-commit_in "$R/.worktrees/itm" docs/INDEX.md "mine"
-run commit --plan "$F/plan" --item i1 --worktree "$R/.worktrees/itm"
-check "commit: uncommitted generated-file edit elsewhere is a NOTE only" \
-  "$(
-    rc_is 0 && has 'CLEAR i1' && has 'NOTE i1:'
-    echo $?
-  )"
 
 # 10. commit mode ------------------------------------------------------------
 new_fixture

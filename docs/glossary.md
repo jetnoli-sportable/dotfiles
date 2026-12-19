@@ -37,10 +37,9 @@ still counts as typed and starts a new chain.
 
 The YAML block delimited by `---` lines at the top of a markdown source.
 Every docs page (`docs/*.md`), task file (`~/code/tasks/*.md`), and plan
-(`docs/plans/*.md`) carries one. Tools parse it directly — `docgen` reads a
-page's `title`/`status`/`tile`/`group`/`kind` to drive its HUB tile and page
-chrome without touching prose; `wb` reads a task file's `status`/`repo`/
-`branch`/`worktree`/`parent` fields the same way.
+(`docs/plans/*.md`) carries one. Tools parse it directly without touching
+prose: `wb` reads a task file's `status`/`repo`/`branch`/`worktree`/`parent`
+fields.
 
 ## Transcript
 
@@ -74,27 +73,6 @@ frontmatter schema (`status`, `repo`, `branch`, `worktree`, `parent`,
 `tags`, `created`, `closed`), and a freeform body underneath. `wb` reads
 and writes these files directly; humans can too. See `tasks/README.md` for
 the full schema.
-
-## Tile
-
-One clickable card on `HUB.html`, grouped under a `group` heading (e.g.
-"Personal workflow"). Most tiles come from a page's own frontmatter
-(`title`/`tile`/`status`); a sidecar tile (below) is the exception.
-
-## Sidecar
-
-A HUB tile for something that isn't a generated page and has no
-frontmatter of its own to drive one — declared directly as an entry in
-`docs/docgen.json`'s `hub.sidecar` array (`docgen/config.go:57-65`) with
-its own title, tile text, href, and path.
-
-## INDEX entry
-
-One row in the fenced JSONL block (and the human table below it) inside
-`docs/INDEX.md`. Produced by `docgen`'s `index` step scanning a declared
-source — tmux binds, zsh aliases, skill descriptions, decision records,
-`MEMORY.md`, TUI READMEs, the task store — into a common `Entry` shape,
-alongside a `doc` entry for every rendered page.
 
 ## Decision buffer
 

@@ -7,10 +7,8 @@ kind: page
 updated: 2026-12-05
 ---
 
-The pieces of the stack that live *under* the workflow tooling. For every
-alias, keybind, and script with its source line, use the INDEX
-(`prefix+?` in tmux, or `docs/INDEX.md`); for the tmux/Claude tooling
-itself, see the [wb guide](wb-guide.html) and the
+The pieces of the stack that live *under* the workflow tooling. For the
+tmux/Claude tooling itself, see the [wb guide](wb-guide.html) and the
 [roadmap](roadmap.html)'s Origins section for why it was built.
 
 ## zsh — `zsh/.zshrc`
@@ -18,9 +16,8 @@ itself, see the [wb guide](wb-guide.html) and the
 Prompt (oh-my-posh), zsh-vi-mode, zinit plugins (autosuggestions,
 completions, syntax highlighting), zoxide, and the aliases/functions that
 drive the rest of this stack — `s`, `N`, `ca`, `wb`, `pgh`, `note`, and
-friends are all defined here. Every one of them is in the INDEX with its
-line number and a one-liner; `prefix+?` previews the surrounding comment
-context.
+friends are all defined here, each with a comment above it saying what it
+does.
 
 Machine-local overrides go in `~/.zshrc.local` (sourced last, lives
 outside the repo; see [Local files](#local-files)).
@@ -30,8 +27,7 @@ outside the repo; see [Local files](#local-files)).
 Terminal emulator config, kept **alongside** GNOME Terminal rather than
 replacing it — Ghostty is used for inline image support GNOME Terminal
 lacks. Catppuccin Mocha palette, `MesloLGL Nerd Font`,
-`minimum-contrast = 1.6`. Known limitation (see the decision record via
-`prefix+?`): the grayscale-AA glyph rendering is softer than GNOME
+`minimum-contrast = 1.6`. Known limitation: the grayscale-AA glyph rendering is softer than GNOME
 Terminal's and isn't fixable via config — don't re-add render knobs
 chasing this, it's been tried.
 

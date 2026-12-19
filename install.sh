@@ -17,8 +17,7 @@ command -v convert >/dev/null && command -v rsvg-convert >/dev/null || \
 # Posting, the API-client TUI. Pinned below 3: the 3.x beta doesn't run request scripts.
 command -v posting >/dev/null || ! command -v uv >/dev/null || uv tool install 'posting<3' || echo "install.sh: posting install failed, continuing" >&2
 
-# Auto-regenerate the docs platform (docgen) on commits that touch its
-# tracked inputs — see .githooks/pre-commit for what triggers it.
+# Commit checks — see .githooks/pre-commit for what they cover.
 git config core.hooksPath .githooks
 
 # -t "$HOME" is required: this repo lives at ~/code/dotfiles, so stow's
@@ -69,4 +68,3 @@ bash gnome/install.sh || echo "gnome/install.sh failed — see above" >&2
 echo "Done. Start a new shell. Fill in ~/.gitconfig.local before your first commit (see docs/setup.md)."
 echo "Still needed by hand: fdfind, fzf, zoxide, oh-my-posh, lazygit, nvm/pyenv/tfenv as desired,"
 echo "and mermaid-cli once Node is set up (npm i -g @mermaid-js/mermaid-cli) for Mermaid diagrams in nvim."
-echo "Docs auto-regenerate on commit once ~/code/docgen is cloned (see docs/slice-5-recap.html)."

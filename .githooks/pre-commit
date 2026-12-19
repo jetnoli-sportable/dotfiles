@@ -10,11 +10,6 @@
 #   3. Work-name denylist: the lines and file paths the commit adds must not
 #      match any pattern in ${DOTFILES_DENYLIST:-$HOME/.config/dotfiles/denylist}
 #      (outside the repo, never committed). Skipped, with one line, if absent.
-#
-# docs/INDEX.md is built on demand, not by this hook. When preparing a pull
-# request that adds or renames a bind, script, skill or doc, rebuild it by hand:
-#   DOTFILES=<checkout> ~/.config/scripts/docgen.sh index
-# Generated HTML pages, the Hub and the try-it page are no longer committed.
 set -euo pipefail
 
 repo_root="$(git rev-parse --show-toplevel)"

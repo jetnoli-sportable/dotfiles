@@ -1,7 +1,7 @@
 ---
 title: Guide format — the shapes a skill/TUI guide page follows
 status: current
-tile: The single-skill 5-section shape, and the command-family alternate — which to use, and how docgen finds either.
+tile: The single-skill 5-section shape, and the command-family alternate — and which to use.
 group: workflow
 kind: page
 updated: 2026-07-14
@@ -41,25 +41,3 @@ page, each subcommand getting its own `##`/`###` section rather than its
 own file. Use this shape when a set of skills are tightly coupled enough
 that reading them separately would mean constantly flipping between
 pages — the same judgment call already made for `wb-guide.md`.
-
-## How docgen finds either shape
-
-docgen's indexer resolves a skill's `guide` field by checking
-`docs/guides/<skill-name>.html` — the single-skill shape lands there and
-needs no config. A command-family guide doesn't live at that
-conventional path (it's a different filename entirely, and possibly not
-even in `docs/guides/`), so it needs an explicit override in
-`docs/docgen.json`'s `skills` index source, `guideOverrides`:
-
-```json
-{ "kind": "skills", "path": "claude/.claude/skills", "guideOverrides": {
-  "handoff": "docs/handoff-guide.html"
-}}
-```
-
-Point at an in-page anchor (`#section-id`) when the family guide covers
-several skills and each has its own subsection; point at the bare page
-when one guide is entirely about one skill (`handoff-guide.md` has no
-`#handoff` anchor and doesn't need one). An override pointing at a path
-that doesn't exist on disk resolves to no guide, the same as a skill with
-no guide at all — never a silently dead link.

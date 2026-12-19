@@ -21,12 +21,12 @@ is the ceremony that reviews everything captured here.
 In any Claude Code session:
 
 ```
-/park try out the new help picker on a real question
+/park try out the families index on a real question
 ```
 
 Not work-shaped — the agent appends it under the capture doc's `New ideas`
 section (or whichever fits) and confirms in one line: `Parked (not
-work-shaped) to "New ideas": "try out the new help picker on a real
+work-shaped) to "New ideas": "try out the families index on a real
 question"`. That's the whole flow for non-work capture.
 
 For a work-shaped note (e.g. `/park the export endpoint should retry on a

@@ -899,7 +899,7 @@ expect ask   'git stash list && git stash drop 0'
 
 # discards and branch moves in the session's own worktree pass ...
 expect none  'git checkout -- .terraform.lock.hcl'
-expect none  'git restore docs/INDEX.md'
+expect none  'git restore docs/setup.md'
 expect none  'git switch -c feat/y'
 expect none  'git checkout feat/x'
 expect none  'git cherry-pick 1a2b3c4'

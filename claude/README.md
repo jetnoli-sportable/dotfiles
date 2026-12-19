@@ -1,7 +1,7 @@
 # claude — curated ~/.claude config (skills subset)
 
 Version-controls the hand-authored, portable skills under `~/.claude/skills/`
-so the docs INDEX can scan durable sources and a fresh machine reproduces them.
+so a fresh machine reproduces them.
 
 Stow with `--no-folding` (install.sh does this): `~/.claude/` holds live
 untracked state, so individual files are symlinked into the existing real
