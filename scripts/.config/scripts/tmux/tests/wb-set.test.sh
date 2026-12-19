@@ -880,5 +880,27 @@ assert_eq "plan: settable" 0 "$rc"
 assert "  written" '^plan: docs/plans/x.md$' "$(cat "$TASKS_DIR/proj--plan-f.md")"
 unset WB_TRACKS_DIR
 
+# =============================================================================
+# jira: is write-once — a different value is refused under the lock (KTD8);
+# the same value is a no-op and --unset is the escape.
+# =============================================================================
+printf -- '---\nstatus: planned\nrepo: proj\nbranch: jira-once\nworktree:\ntags: []\njira:\ncreated: 2026-07-01\nclosed:\n---\n# Title\n' \
+  > "$TASKS_DIR/proj--jira-once.md"
+J1="https://example.atlassian.net/browse/ONE-1" J2="https://example.atlassian.net/browse/TWO-2"
+out="$(cmd_set "jira-once" jira "$J1" 2>&1)"; rc=$?
+assert_eq "jira empty field: exit 0" 0 "$rc"
+assert "jira empty field: written" "^jira: $J1\$" "$(cat "$TASKS_DIR/proj--jira-once.md")"
+out="$(cmd_set "jira-once" jira "$J1" 2>&1)"; rc=$?
+assert_eq "jira same value: exit 0" 0 "$rc"
+before="$(cat "$TASKS_DIR/proj--jira-once.md")"
+out="$(cmd_set "jira-once" jira "$J2" 2>&1)"; rc=$?
+assert_eq "jira different value: exit 1" 1 "$rc"
+assert "jira different value: names the existing value" "already has a different jira: value \\($J1\\) — refusing to overwrite" "$out"
+assert_eq "jira different value: file unchanged" "$before" "$(cat "$TASKS_DIR/proj--jira-once.md")"
+cmd_set "jira-once" jira --unset >/dev/null 2>&1
+out="$(cmd_set "jira-once" jira "$J2" 2>&1)"; rc=$?
+assert_eq "jira after --unset: exit 0" 0 "$rc"
+assert "jira after --unset: new value written" "^jira: $J2\$" "$(cat "$TASKS_DIR/proj--jira-once.md")"
+
 [ "$fail" -eq 0 ] && echo "ALL PASS" || echo "FAILURES"
 exit "$fail"

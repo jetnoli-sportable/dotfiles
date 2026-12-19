@@ -3633,6 +3633,12 @@ cmd_append() {
     echo "wb append: moved the previous handoff to handoffs/ and wrote the new one in $(basename -- "$file")"
     return 0
   fi
+  case "$heading" in
+    Now | Plan | Built | Findings) ;;
+    *)
+      grep -qxF -- "## $heading" "$file" \
+        || echo "wb append: warning: \"## $heading\" is not a standard heading (Now, Plan, Handoffs, Decisions, Follow-ups, Built, Findings) and $(basename -- "$file") has none yet; creating it" >&2 ;;
+  esac
   _wb_append_under_heading "$file" "$heading" "$body"
   wb_task_lock_release "$file"
   echo "wb append: appended under \"## $heading\" in $(basename -- "$file")"
@@ -4485,8 +4491,8 @@ cmd_summary_check() {
 # literal so cmd_set's case statement and its own usage/error text can't
 # drift apart. Deliberately excludes every field owned by a dedicated verb
 # (status: -> wb status/wb done, reviewed: -> wb reviewed, jira: stamping ->
-# `wb jira-set`, though jira: itself stays editable here
-# for a plain URL correction) and every field the tooling derives/stamps
+# `wb jira-set`; here jira: is write-once too, a different value refused
+# until it is --unset) and every field the tooling derives/stamps
 # itself (created/closed/claude_sessions/repo/worktree). branch: is settable
 # because seeding tools pre-fill it and `wb new` adopts it as the git branch —
 # a stale value has to be correctable before the worktree exists. pr: is the
@@ -4738,6 +4744,17 @@ cmd_set() {
 
   local old
   old="$(wb_get_frontmatter "$file" "$field")"
+
+  # jira: is write-once (KTD8): a different value is refused under the lock,
+  # in wb jira-set's words; the same value falls through as a no-op, and
+  # --unset is the escape for a real correction.
+  if [ "$field" = jira ] && [ "$unset_req" -eq 0 ]; then
+    local _wb_set_jira; _wb_set_jira="$old"; read -r _wb_set_jira <<< "$_wb_set_jira"
+    if [ -n "$_wb_set_jira" ] && [ "$_wb_set_jira" != "$value" ]; then
+      wb_task_lock_release "$file"
+      _wb_die "wb set: $(basename -- "$file" .md) already has a different jira: value ($_wb_set_jira) — refusing to overwrite (wb set <task> jira --unset first)"
+    fi
+  fi
 
   # branch: with a worktree already on disk — every branch-keyed lookup (PR
   # badge, wb down, wb done) follows the field, while resume reattaches the
