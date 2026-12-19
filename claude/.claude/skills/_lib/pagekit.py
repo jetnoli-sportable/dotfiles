@@ -1,6 +1,6 @@
-"""pagekit.py: the helpers the page generators (compare-page.py, and any later page
-generator) share. Each generator
-imports it from this folder, found through its own realpath so the stow symlinks resolve."""
+"""pagekit.py: the helpers the page generators (compare-page.py, verify-plan.py) share.
+Each generator imports it from this shared folder (skills/_lib), found through its own
+realpath so the stow symlinks resolve."""
 
 import os
 import shutil

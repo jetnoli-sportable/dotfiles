@@ -279,14 +279,13 @@ uv run -q --with markdown --with pygments python <skill>/scripts/build-page.py <
 `<skill>` is the real directory holding this file (`realpath` of
 `SKILL.md`'s directory), not a hard-coded `~/.claude/skills` path, so the
 command also works from a worktree before merge. It writes
-`pragmatic-review-<date>.html` beside the `.md`: the review-guide
-pages' shell (collapsible section rail) with headline cards, the order
+`pragmatic-review-<date>.html` beside the `.md`: the shared page
+shell (collapsible section rail) with headline cards, the order
 diagram, a verdict-count bar, verdict filters and colour-striped verdict
 cards. Never edit the HTML. Open it locally (the dossier isn't a hidden
 directory, so snap Chromium can read it). Publishing it to claude.ai is
 optional; a work review goes only to the work org, from the dossier file.
-The shared Markdown-to-page core is review-guide's
-`scripts/mdpage.py`.
+The shared Markdown-to-page core is `skills/_lib/mdpage.py`.
 
 ## 8. Send it to Jet, then apply
 

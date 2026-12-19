@@ -361,8 +361,8 @@ def fail(lines, message):
 
 
 def script_safe(text):
-    """compare-page's helper, loaded by file path so stow symlinks and the cwd don't matter."""
-    path = os.path.join(SKILL_DIR, "..", "compare-page", "kit", "pagekit.py")
+    """The shared skills/_lib helper, loaded by file path so stow symlinks and the cwd don't matter."""
+    path = os.path.join(SKILL_DIR, "..", "_lib", "pagekit.py")
     spec = importlib.util.spec_from_file_location("pagekit", path)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
