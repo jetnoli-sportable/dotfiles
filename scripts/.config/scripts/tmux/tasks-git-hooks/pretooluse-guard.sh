@@ -503,8 +503,9 @@ check_bash_writes() {
 # its spaces, separators and dashes become control characters (unmask
 # restores them, so `cd "<path>"` still resolves), except quoted text after
 # -c (`bash -c '…'`, `sh -lc "…"`), which is code and becomes its own
-# invocation, and a $( ) or backtick
-# span inside double quotes, which bash runs.
+# invocation, a $( ) or backtick span inside double quotes, which bash runs,
+# a quoted single flag (`"-D"`), and every quoted span when an unquoted
+# word runs quoted text (eval, a shell, tmux, ssh, watch, parallel).
 code_for_match() {
   printf '%s' "$1" | awk -v RS='\001' -v ORS='' '
     function mask(c) {
@@ -528,21 +529,42 @@ code_for_match() {
           keep = (line ~ /(^|[[:space:]|;&\/(])(bash|sh|zsh|dash)([[:space:]]|$)/)
         }
       }
-      # quotes: 0 code, 1/2 single/double data, 3/4 single/double code (-c)
-      s = text; m = length(s); out = ""; st = 0
+      # A command word that runs quoted text (eval, a shell fed by a pipe or
+      # <<<, tmux send-keys, ssh, watch, parallel, nix-shell --run) makes
+      # every quoted span code, as it was before quotes were masked.
+      s = text; m = length(s); bare = ""; q = ""
+      for (i = 1; i <= m; i++) {
+        c = substr(s, i, 1)
+        if (q == "") {
+          if (c == "\\") { i++; bare = bare " "; continue }
+          if (c == "\047" || c == "\"") { q = c; bare = bare " "; continue }
+          bare = bare c; continue
+        }
+        if (c == q) q = ""
+        else if (q == "\"" && c == "\\") i++
+      }
+      allcode = (bare ~ /(^|[[:space:];|&(`\/\\])(eval|watch|parallel|tmux|nix-shell|ssh|xargs|bash|sh|zsh|dash|ksh|fish)([[:space:]]|$)/)
+      # quotes: 0 code, 1/2 single/double data, 3/4 single/double code
+      # (after -c, or anywhere when allcode); csep: the code span is its
+      # own invocation (-c)
+      out = ""; st = 0
       for (i = 1; i <= m; i++) {
         c = substr(s, i, 1)
         if (st == 0) {
           if (c == "\\") { out = out c substr(s, i + 1, 1); i++; continue }
           if (c == "\047" || c == "\"") {
             pre = out; sub(/[[:space:]]+$/, "", pre)
-            if (pre ~ /(^|[[:space:]])-[A-Za-z]*c$/) { st = (c == "\047") ? 3 : 4; out = out ";" }
-            else { st = (c == "\047") ? 1 : 2; out = out c }
+            if (pre ~ /(^|[[:space:]])-[A-Za-z]*c$/) { st = (c == "\047") ? 3 : 4; out = out ";"; csep = 1; continue }
+            if (allcode) { st = (c == "\047") ? 3 : 4; csep = 0; continue }
+            # a quoted flag (`git branch "-D"`): bash strips the quotes
+            j = index(substr(s, i + 1), c); fl = substr(s, i + 1, j - 1)
+            if (j > 1 && fl ~ /^-[^[:space:]\\$`"\047]*$/) { out = out fl; i += j; continue }
+            st = (c == "\047") ? 1 : 2; out = out c
             continue
           }
           out = out c; continue
         }
-        if ((st == 3 && c == "\047") || (st == 4 && c == "\"")) { st = 0; out = out ";"; continue }
+        if ((st == 3 && c == "\047") || (st == 4 && c == "\"")) { st = 0; if (csep) out = out ";"; continue }
         if (st == 4 && c == "\\") { out = out substr(s, i + 1, 1); i++; continue }
         if (st >= 3) { out = out c; continue }
         if (st == 1 && c == "\047") { st = 0; out = out c; continue }

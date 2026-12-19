@@ -574,6 +574,28 @@ EOF" \
   assert_eq "dangerous shape that runs [${c%%$'\n'*}]: ask" "ask" "$(decision_of "$OUT")"
 done
 assert "a quoted cd path still names the store in the message" 'git reset --hard' "$OUT"
+# quoted text another program runs, and quoted flags bash unquotes, still
+# count: each of these asked before quoted text was masked (review 2026-12-19)
+for c in "printf 'git gc --prune=now' | bash" \
+         "bash <<< 'git reset --hard'" \
+         "parallel 'git branch -D' ::: a" \
+         "tmux send-keys 'git gc --prune=now' Enter" \
+         "eval 'git gc --prune=now'" \
+         "watch \"git reset --hard\"" \
+         "nix-shell --run 'git reset --hard'" \
+         "ssh host 'git reflog expire --expire=now --all'" \
+         "git branch \"-D\" foo" \
+         "git push \"--force\" origin main" \
+         "bash <<-'EOF'
+	git reset --hard
+	EOF"; do
+  run_guard "$(bash_json "$FIXTURE_TASKS" "$c")"
+  assert_eq "quoted code or flag that runs [${c%%$'\n'*}]: ask" "ask" "$(decision_of "$OUT")"
+done
+run_guard "$(bash_json "$FIXTURE_TASKS" "cat <<-'EOF'
+	git reset --hard is what broke it
+	EOF")"
+assert_empty "tab-indented <<- heredoc nobody runs: no stdout" "$OUT"
 
 # ============================================================================
 # H5: NEVER "deny", anywhere. Checked at the call-site level (not a raw

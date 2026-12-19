@@ -473,9 +473,11 @@ assign_count() {
 
 # unassigned_var WORD: print the first variable WORD expands that the
 # command never assigns (no NAME=, loop, read, local...) and the environment
-# doesn't set; ${S:?} and ${S?} stop the command instead of expanding empty
+# doesn't set; ${S:?} and ${S?} stop the command instead of expanding empty.
+# Nothing when the command sources or evals something, which may assign it.
 unassigned_var() {
   local t="$1" n rest rp_re
+  [ "$home_trusted" = 1 ] || return 1
   while [[ "$t" =~ \$(\{?)([A-Za-z_][A-Za-z0-9_]*)(.*) ]]; do
     n="${BASH_REMATCH[2]}" rest="${BASH_REMATCH[3]}" t="${BASH_REMATCH[3]}"
     [ -n "${BASH_REMATCH[1]}" ] && [[ "$rest" == '?'* || "$rest" == ':?'* ]] && continue
@@ -992,6 +994,24 @@ check_git_hookskip() { # <git args...>
   done
 }
 
+# gh_body_file_ok PATH: a --body-file gh may post without a prompt: stdin, a
+# path under the cwd, or one under this user's agent scratch
+gh_body_file_ok() {
+  local f="$1"
+  [ "$f" = - ] && return 0
+  [[ "$f" == *'$'* || "$f" == *'`'* || "$f" == '~'* || "/$f/" == */../* ]] && return 1
+  [[ "$f" != /* || "$f" == "/tmp/claude-$(id -u)/"?* ]]
+}
+# gh_origin_is_target DIR: gh would act on DIR's origin: origin is the only
+# remote and no `gh repo set-default` points elsewhere
+gh_origin_is_target() {
+  local remotes res
+  remotes="$(git -C "$1" remote 2>/dev/null)"
+  [ "$remotes" = origin ] || return 1
+  res="$(git -C "$1" config --get remote.origin.gh-resolved 2>/dev/null)"
+  [ -z "$res" ] || [ "$res" = base ]
+}
+
 # gh write actions (2026-12-17): merging, reviewing, commenting on, closing or
 # editing a PR or issue speaks for Jet on someone's repo. They ask unless the
 # owner file marks the repo's owner `own`; an owner the guard can't read asks.
@@ -1000,15 +1020,34 @@ check_git_hookskip() { # <git args...>
 GH_WRITES=' pr/merge pr/review pr/comment pr/close pr/reopen pr/edit pr/ready issue/create issue/comment issue/close issue/edit '
 check_gh() { # <prefix words...> -- <gh args...>
   local -a pre=() args=() pos=()
-  local a gh_repo="" owner dir
+  local a gh_repo="" owner dir skip=0 early_repo=0 files_ok=1 want_file=0 url_owner=""
   while [ $# -gt 0 ] && [ "$1" != -- ]; do pre+=("$1"); shift; done
   shift
   for a in "$@"; do
     a="${a//$SEP/ }"; a="${a#[\"\']}"; a="${a%[\"\']}"
     args+=("$a")
-    [[ "$a" == -* ]] || pos+=("$a")
+    # a repo flag's value is not the subcommand or verb (`gh -R o/r pr merge`)
+    if [ $skip = 1 ]; then skip=0; [ ${#pos[@]} -lt 2 ] && early_repo=1; continue; fi
+    if [ $want_file = 1 ]; then want_file=0; gh_body_file_ok "$a" || files_ok=0; continue; fi
+    case "$a" in
+      -R | --repo) skip=1 ;;
+      -R?* | --repo=*) [ ${#pos[@]} -lt 2 ] && early_repo=1 ;;
+      -F | --body-file) want_file=1 ;;
+      -F?*) gh_body_file_ok "${a#-F}" || files_ok=0 ;;
+      --body-file=*) gh_body_file_ok "${a#--body-file=}" || files_ok=0 ;;
+      -*) ;;
+      *) pos+=("$a") ;;
+    esac
   done
+  [ $want_file = 1 ] && files_ok=0
   [[ "$GH_WRITES" == *" ${pos[0]:-}/${pos[1]:-} "* ]] || return 0
+  # a PR or issue URL (or OWNER/REPO#N) names the repo gh acts on
+  for a in "${pos[@]:2}"; do
+    if [[ "$a" =~ ^https?://[^/]+/([^/]*) ]] || [[ "$a" =~ ^([^/[:space:]]+)/[^/[:space:]]+#[0-9]+$ ]]; then
+      url_owner="${BASH_REMATCH[1]}"; [ -n "$url_owner" ] || url_owner="?"
+      break
+    fi
+  done
   gh_repo="${GH_REPO:-}"
   for a in "${pre[@]}"; do
     [[ "$a" == GH_REPO=* ]] && { gh_repo="${a#GH_REPO=}"; gh_repo="${gh_repo#[\"\']}"; gh_repo="${gh_repo%[\"\']}"; }
@@ -1016,13 +1055,24 @@ check_gh() { # <prefix words...> -- <gh args...>
   dir="$cur_dir"
   [ "$dir" = "$UNKNOWN_DIR" ] && dir=/
   owner="$(cd "$dir" 2>/dev/null || cd /; GH_REPO="$gh_repo" gh_owner "${args[@]}")"
+  local repos=0
+  for a in "${args[@]}"; do [[ "$a" =~ ^(-R|--repo)(=|$)|^-R. ]] && repos=$((repos + 1)); done
+  if [ -n "$url_owner" ] && [ "${url_owner,,}" != "${owner,,}" ]; then
+    flag ask "gh ${pos[0]} ${pos[1]} names $url_owner's repo in a URL, but the guard read the owner as ${owner:-unknown}; only owners marked own in ~/.config/gh-router/owners pass"
+    return 0
+  fi
+  # owner read from origin: gh prefers an upstream remote or a set-default
+  if [ -n "$owner" ] && [ "$repos" = 0 ] && [ -z "$gh_repo" ] && ! gh_origin_is_target "$dir"; then
+    flag ask "gh ${pos[0]} ${pos[1]} runs in a clone with a remote besides origin or a gh default repo, so it may act on a repo other than $owner's; only owners marked own in ~/.config/gh-router/owners pass"
+    return 0
+  fi
   if gh_owner_is_own "$owner"; then
     # R15: the allow below needs one plain gh command. Here: nothing before
-    # gh (no VAR=, env, timeout) and at most one repo flag, since gh takes
-    # the last one and the owner was read from the first.
-    local repos=0
-    for a in "${args[@]}"; do [[ "$a" =~ ^(-R|--repo)(=|$)|^-R. ]] && repos=$((repos + 1)); done
-    [ ${#pre[@]} -eq 0 ] && [ "$repos" -le 1 ] && gh_own_write="gh ${pos[0]} ${pos[1]} on $owner's repo, marked own in ~/.config/gh-router/owners"
+    # gh (no VAR=, env, timeout), at most one repo flag (gh takes the last
+    # one and the owner was read from the first), the flag after the verb,
+    # and any --body-file under the cwd or scratch.
+    [ ${#pre[@]} -eq 0 ] && [ "$repos" -le 1 ] && [ $early_repo = 0 ] && [ $files_ok = 1 ] \
+      && gh_own_write="gh ${pos[0]} ${pos[1]} on $owner's repo, marked own in ~/.config/gh-router/owners"
     return 0
   fi
   if [ -z "$owner" ]; then
@@ -1521,10 +1571,12 @@ fi
 # R15: the guard's only allow. A gh write action on an own owner's repo
 # passes without a prompt when the whole command is that one gh call, typed
 # as `gh` or `pgh` (so the router picks the token): no other command, nothing
-# lifted from quotes, no $( ) or backticks, and no other rule flagged.
+# lifted from quotes, no $( ) or backticks, no redirection (quoted < and >
+# are gone from main_text), and no other rule flagged.
 # shellcheck disable=SC2154 # seg_lifted is set by cmd_split (lib-cmd-split.sh)
 if [ -z "$decision" ] && [ -n "$gh_own_write" ] && [ ${#segments[@]} -eq 1 ] \
-  && [ "${seg_lifted[0]}" = 0 ] && [ "$filtered" = "$main_text" ]; then
+  && [ "${seg_lifted[0]}" = 0 ] && [ "$filtered" = "$main_text" ] \
+  && [[ "$main_text" != *[\<\>]* ]]; then
   read -r _w _ <<<"${segments[0]}"
   if [ "$_w" = gh ] || [ "$_w" = pgh ]; then
     jq -n --arg r "risky-command-guard: $gh_own_write" \

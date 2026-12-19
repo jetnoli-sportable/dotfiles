@@ -482,6 +482,13 @@ expect ask   'gh pr create --title x --body "$(cat <<EOF
 built $(gcloud projects delete p)
 EOF
 )"'
+# <<- strips leading tabs from the terminator, <<'EOF' doesn't; <<\EOF quotes
+expect none  $'gh pr create --title x --body "$(cat <<-\'EOF\'\n\t1) terraform apply is text\n\tEOF\n)"'
+expect deny  $'gh pr create --title x --body "$(cat <<\'EOF\'\n\tterraform apply\n\tEOF\n)"'
+expect deny  $'gh pr create --title x --body "$(cat <<-\'EOF\'\n\tterraform apply\n  EOF\n)"'
+expect deny  $'gh pr create --title x --body "$(cat <<-\'EOF\'\n\t1) text\n\tEOF\n)" && tmux kill-server'
+expect none  $'gh pr create --title x --body "$(cat <<\\EOF\n1) terraform apply is text\nEOF\n)"'
+expect deny  $'gh pr create --title x --body "$(cat <<\\EOF\n1) text\nEOF\n)" && tmux kill-server'
 expect deny  'export TF_CLI_ARGS="-auto-approve"'
 
 # --- everyday commands that must stay allowed after those fixes ------------
@@ -1214,6 +1221,28 @@ expect none  'gh pr view 1 -R workorg/x'
 expect none  'gh pr list -R workorg/x'
 expect none  'gh issue list -R stranger/x'
 expect none  'gh pr create -R workorg/x --title x --body y'
+# a repo flag before the verb (gh takes it there too) still asks; on an own
+# owner it gets no allow, only the after-the-verb spelling does
+expect ask   'gh -R workorg/x pr merge 1'
+expect ask   'gh pr -R workorg/x merge 1'
+expect ask   'gh issue --repo workorg/x create --title x --body y'
+expect ask   'gh pr --repo=workorg/x close 1'
+expect ask   'gh -Rworkorg/x pr merge 1'
+expect none  'gh -R mine/x pr merge 1'
+expect none  'gh pr -R workorg/x view 1'
+# own repo, but the call also writes or reads files: no allow
+expect none  'gh pr merge 1 -R mine/x > out.txt'
+expect none  'gh pr comment 1 -R mine/x -b hi >> ~/.bashrc'
+expect none  'gh pr merge 1 -R mine/x 2>&1'
+expect none  'gh pr comment 1 -R mine/x --body-file ~/.ssh/id_ed25519'
+expect none  'gh pr comment 1 -R mine/x -F /etc/passwd'
+expect none  'gh pr comment 1 -R mine/x --body-file=../notes.md'
+expect none  'gh pr comment 1 -R mine/x -F"$HOME/x"'
+expect allow 'gh pr comment 1 -R mine/x --body-file body.md'
+expect allow 'gh pr comment 1 -R mine/x -F /tmp/claude-1000/s/body.md'
+expect allow 'gh pr comment 1 -R mine/x --body "a -> b, x<y"'
+# a PR/issue URL names the repo gh acts on, whatever the cwd's origin says
+expect ask   'gh pr merge https://github.com/mine/repo/pull/5'
 DECIDE_CWD="$FIXTURE_HOME/gh-workorg"
 expect ask   'gh pr merge 1'
 expect ask   'git push && gh pr ready 1'
@@ -1225,6 +1254,24 @@ expect deny  'gh pr merge 1 && terraform apply'
 expect ask   'GH_REPO=workorg/x gh pr merge 1'
 expect ask   "cd $FIXTURE_HOME/gh-workorg && gh pr merge 1"
 expect none  "cd $FIXTURE_HOME/gh-workorg && gh pr merge 1 -R mine/x"
+expect ask   'gh pr merge https://github.com/workorg/repo/pull/5 --squash'
+expect ask   'gh issue comment https://github.com/workorg/repo/issues/5 -b hi'
+expect ask   'pgh pr comment https://github.com/stranger/repo/pull/5 -b lgtm'
+expect ask   'gh pr merge workorg/repo#5'
+expect allow 'gh pr merge https://github.com/mine/repo/pull/5'
+# gh picks a remote other than origin (an upstream, a set-default): the
+# origin's owner is a guess, so ask
+git init -q -b main "$FIXTURE_HOME/gh-fork"
+git -C "$FIXTURE_HOME/gh-fork" remote add origin git@github.com:mine/repo.git
+git -C "$FIXTURE_HOME/gh-fork" remote add upstream git@github.com:workorg/repo.git
+DECIDE_CWD="$FIXTURE_HOME/gh-fork"
+expect ask   'gh pr merge 1'
+expect allow 'gh pr merge 1 -R mine/repo'
+git -C "$FIXTURE_HOME/gh-fork" remote remove upstream
+git -C "$FIXTURE_HOME/gh-fork" config remote.origin.gh-resolved workorg/repo
+expect ask   'gh pr merge 1'
+git -C "$FIXTURE_HOME/gh-fork" config remote.origin.gh-resolved base
+expect allow 'gh pr merge 1'
 
 # --- skipping git hooks: --no-verify, commit -n, core.hooksPath --------------
 DECIDE_CWD="$FIXTURE_HOME/feat"
@@ -1265,6 +1312,9 @@ expect none  'gh pr create --title x --body-file /tmp/claude-1000/body.md'
 expect deny  'rm -rf "$S/x"'
 expect deny  'rm -rf $BUILD_DIR/*'
 expect deny  'rm -r "${OUT}/cache"'
+# a sourced file may assign it: the usual rm -r ask, not a deny
+expect ask   'source ./env.sh && rm -rf "$OUT/build"'
+expect ask   '. ./env.sh; rm -rf "$OUT/build"'
 expect deny  'cd /x && rm -rf "$tmpdir"'
 expect ask   'rm -rf "${S:?}/x"'
 expect ask   'for d in a b; do rm -rf "$d"; done'
