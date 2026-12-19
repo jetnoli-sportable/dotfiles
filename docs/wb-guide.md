@@ -870,13 +870,6 @@ notice on its next prompt; a newly created one doesn't until `/clear` or a resta
   decision recorded because of such a message ends with a
   `- Prompted-by: [wb-propagate] from <task>` bullet and is not sent on again. A batch spanning two family tasks goes out as one message naming
   each task's file.
-- **Promotion to `CONCEPTS.md`.** `/close-out` offers to copy decisions that change
-  how the system behaves into the family's `CONCEPTS.md`, showing the exact lines,
-  the target file, which tasks it reaches and what each line supersedes. Nothing is
-  written without Jet's yes. `/wb-decide` makes the same offer mid-session only when
-  the family already has a `CONCEPTS.md` and another family session is live. When a
-  promotion creates a family's first `CONCEPTS.md`, `wb family <task> --reseed`
-  links it into every existing family worktree.
 
 ### wb-store: reading the store from Go
 

@@ -220,6 +220,6 @@ import line in `CLAUDE.local.md`, doesn't until `/clear` or a restart. Checked l
   same `wb append` write path, same append-only posture.
 - `/close-out` step 4 can call this skill, or run the same `wb append …
   Decisions -` itself, when it finds an unrecorded decision at wind-down.
-- Steps 6-7 are a stop gap until stage 5's cross-agent sync
+- Step 6 is a stop gap until stage 5's cross-agent sync
   (`dotfiles--feat-store-cross-agent-sync`) is re-planned. That work should
   replace step 6, not run alongside it.

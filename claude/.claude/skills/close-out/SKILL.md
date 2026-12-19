@@ -152,24 +152,15 @@ the agent's affirmed judgment, never automatic. An unmarked empty
 likely miss. Tasks closed by a bare `wb done` stay unmarked, and that is
 accepted. Never Edit the task file for the marker; use `wb append` only.
 
-**Propagate, then offer promotion.** Both run here, before step 7, because
-`wb down` and `wb done` end the session.
+**Propagate.** It runs here, before step 7, because `wb down` and `wb done`
+end the session.
 
-- Propagate: after the last Decisions append lands, run `/wb-decide`'s step 6
+- After the last Decisions append lands, run `/wb-decide`'s step 6
   once, covering every real entry this run recorded, folded or written
   directly. When you write one through `/wb-decide`, tell it this skill
   propagates the whole run, so its step 5 skips step 6. Never include the
   `_No decisions:_` marker. If the run recorded nothing but the marker, or
   nothing at all, skip this.
-- Promotion: read all of the task's decision files in `decisions/`, not only
-  this run's, and run `/wb-decide`'s step 7 (the promotion procedure) on the
-  entries that are facts about how the system behaves. Its offer gives the
-  lines, target, reach and supersedes. An entry that only gives a rationale
-  gets no offer. Unlike the mid-session offer, this one may create the
-  family's first `concepts.md` (lowercase, in the top parent's dossier), only
-  after Jet approves a line. After creating it, run
-  `wb family <task> --reseed` and relay its lines. When nothing is
-  fact-shaped, say so in one line and move on.
 
 ### 5. Check for other work tied to this task
 

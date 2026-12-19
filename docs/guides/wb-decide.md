@@ -1,7 +1,7 @@
 ---
 title: wb-decide
 status: current
-tile: Record a decision into the task's decisions, tell the family sessions it affects, and offer to promote it into the family's CONCEPTS.md.
+tile: Record a decision into the task's decisions and tell the family sessions it affects.
 group: skills
 kind: guide
 updated: 2026-11-29
@@ -38,15 +38,6 @@ within its own task, not to reply or forward, and not to send on any decision it
 records because of the message. Such a decision ends with a
 `- Prompted-by: [wb-propagate] from <task>` bullet, which every later send
 skips.
-
-Step 7 is the promotion offer: copying a decision that changes how the system
-behaves into the family's `CONCEPTS.md`, which every new session in the family
-loads. It shows the exact lines, the target file, which tasks it reaches and
-what each line supersedes, and writes only what you approve. `/close-out`
-always offers it. Mid-session it is offered only when the family already has a
-`CONCEPTS.md` and another family session is live. Creating a family's first
-`CONCEPTS.md` happens only at `/close-out`, followed by
-`wb family <task> --reseed` so existing worktrees import it.
 
 ## Try it now
 
