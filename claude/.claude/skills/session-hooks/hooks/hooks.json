@@ -7,11 +7,6 @@
             "type": "command",
             "command": "\"${SESSION_HOOKS_BIN:-$HOME/.config/scripts/tmux}/claude-notify-hook.sh\" interrupt",
             "timeout": 5
-          },
-          {
-            "type": "command",
-            "command": "\"${SESSION_HOOKS_BIN:-$HOME/.config/scripts/tmux}/wb-review-hook.sh\" hook-interrupt",
-            "timeout": 5
           }
         ]
       }
@@ -98,11 +93,6 @@
             "type": "command",
             "command": "\"${SESSION_HOOKS_BIN:-$HOME/.config/scripts/tmux}/wb-continue-hook.sh\" hook-stop",
             "timeout": 5
-          },
-          {
-            "type": "command",
-            "command": "\"${SESSION_HOOKS_BIN:-$HOME/.config/scripts/tmux}/wb-review-hook.sh\" hook-stop",
-            "timeout": 5
           }
         ]
       }
@@ -113,11 +103,6 @@
           {
             "type": "command",
             "command": "\"${SESSION_HOOKS_BIN:-$HOME/.config/scripts/tmux}/claude-notify-hook.sh\" done",
-            "timeout": 5
-          },
-          {
-            "type": "command",
-            "command": "\"${SESSION_HOOKS_BIN:-$HOME/.config/scripts/tmux}/wb-review-hook.sh\" hook-stop-failure",
             "timeout": 5
           }
         ]
@@ -162,11 +147,6 @@
             "type": "command",
             "command": "\"${SESSION_HOOKS_BIN:-$HOME/.config/scripts/tmux}/reader-lens.py\" prompt",
             "timeout": 3
-          },
-          {
-            "type": "command",
-            "command": "\"${SESSION_HOOKS_BIN:-$HOME/.config/scripts/tmux}/wb-review-hook.sh\" hook-prompt",
-            "timeout": 5
           }
         ]
       }

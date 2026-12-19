@@ -35,7 +35,6 @@ assert_eq() { [ "$2" = "$3" ] && ok "$1" || bad "$1" "expected [$2], got [$3]"; 
 WANT="$(
   sort <<'EOF'
 Interrupt claude-notify-hook.sh interrupt 5
-Interrupt wb-review-hook.sh hook-interrupt 5
 Notification claude-notify-hook.sh needs-input 5
 PostToolUse context-nudge-hook.sh post-tool-use 5
 SessionEnd claude-reply-log.sh hook-session-end 5
@@ -47,15 +46,12 @@ Stop claude-reply-log.sh hook-stop 5
 Stop context-nudge-hook.sh stop 5
 Stop reader-lens.py stop 5
 Stop wb-continue-hook.sh hook-stop 5
-Stop wb-review-hook.sh hook-stop 5
 StopFailure claude-notify-hook.sh done 5
-StopFailure wb-review-hook.sh hook-stop-failure 5
 SubagentStart claude-notify-hook.sh agent-start 5
 SubagentStop claude-notify-hook.sh agent-stop 5
 UserPromptSubmit claude-notify-hook.sh start 5
 UserPromptSubmit reader-lens.py prompt 3
 UserPromptSubmit reply-format-hook.sh - 5
-UserPromptSubmit wb-review-hook.sh hook-prompt 5
 EOF
 )"
 

@@ -1003,10 +1003,8 @@ rail's **Outdated** list; clicking it jumps to where its line was. A draft
 whose line was rewritten keeps Edit and Delete, with an Outdated badge.
 Old-side comments (`C`) work only in the full, uncommitted and commit views.
 
-A review you send while the agent is mid-turn is **held** when that turn ends
-with a closing `**Needs you:**` question, so it doesn't bury the question. The
-page shows the question with a **Deliver now** button. A prompt you type, or a
-review you send after the question, releases the hold.
+A review you send while the agent is mid-turn is typed at its prompt within
+about 10 seconds of the turn ending.
 
 **A task with extra worktrees** (`worktrees:`, from
 [`wb worktree add`](#a-task-that-spans-repos-wb-worktree-add)) gets a tab per

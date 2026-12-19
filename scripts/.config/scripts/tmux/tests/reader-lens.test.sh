@@ -289,65 +289,29 @@ fakelog 20 2
 assert_has "stats --week leaves out older entries" "D/L block: 2 of 20 long replies" "$("$LENS" stats --week)"
 assert_has "stats without --week counts them" "D/L block: 2 of 30 long replies" "$("$LENS" stats)"
 
-mkdir -p "$ROOT/bin"
-cat >"$ROOT/bin/tmux" <<'SH'
+# The review hook's Stop verb is retired, so the lens is the only Stop-time
+# blocker even while a review is pending.
+mkdir -p "$ROOT/bin" "$XDG_STATE_HOME/wb/review/tk-a/queue/pending"
+cat >"$ROOT/bin/tmux" <<SH
 #!/usr/bin/env bash
 # Fake tmux: the pane's @task is the test task; every other call succeeds silently.
-[ "$1" = display-message ] && printf '%s\n' "$FAKE_TASK"
+[ "\$1" = display-message ] && printf '%s\n' "$ROOT/tasks/tk-a.md"
 exit 0
 SH
 chmod +x "$ROOT/bin/tmux"
-export FAKE_TASK="$ROOT/tasks/tk-a.md"
-RQ="$XDG_STATE_HOME/wb/review"
-pending() {
-  rm -rf "$RQ"
-  mkdir -p "$RQ/tk-a/queue/pending"
-  printf '{"id":"r-1","stem":"tk-a","record":"%s","created":"2026-12-17T10:00:00Z","comments":1}\n' \
-    "$ROOT/tasks/dossiers/tk-a/reviews/r.md" >"$RQ/tk-a/queue/pending/r-1.json"
-}
-both() {
-  local payload lens rev
-  payload="$(jq -n --arg m "$1" --argjson a "${2:-false}" \
-    '{hook_event_name:"Stop",session_id:"s1",stop_hook_active:$a,last_assistant_message:$m}')"
-  lens="$("$LENS" stop <<<"$payload")"
+printf '{"id":"r-1","stem":"tk-a","record":"%s","created":"2026-12-17T10:00:00Z","comments":1}\n' \
+  "$ROOT/tasks/dossiers/tk-a/reviews/r.md" >"$XDG_STATE_HOME/wb/review/tk-a/queue/pending/r-1.json"
+reset
+payload="$(jq -n --arg m "$LONG
+$FIVE_ASK" '{hook_event_name:"Stop",session_id:"s1",stop_hook_active:false,last_assistant_message:$m}')"
+assert_eq "pending review, five-item ask: the lens blocks" block "$(decision "$("$LENS" stop <<<"$payload")")"
+# With no ask the retired turn-end route used to block; now neither reply does.
+for m in "$LONG" "$LONG
+$FIVE_ASK"; do
+  payload="$(jq -n --arg m "$m" '{hook_event_name:"Stop",session_id:"s1",stop_hook_active:false,last_assistant_message:$m}')"
   rev="$(PATH="$ROOT/bin:$PATH" TMUX_PANE=%1 bash "$REVIEW_HOOK" hook-stop <<<"$payload")"
-  BOTH_LENS="$lens"
-  printf '%s|%s' "$(decision "$lens")" "$(decision "$rev")"
-}
-
-reset && pending
-assert_eq "pending review, five-item ask: only the lens blocks" "block|" "$(both "$LONG
-$FIVE_ASK")"
-reset && pending
-assert_eq "pending review, no ask: only the review hook blocks" "|block" "$(both "$LONG")"
-reset && pending
-both "$LONG
-$FIVE_ASK" true >/dev/null
-assert_eq "pending review, stop_hook_active: the lens prints nothing" "" "$BOTH_LENS"
-
-# The lens's closing_ask must agree with wbrh_closing_ask at every edge, or both
-# hooks block one turn. Each reply carries a five-item ask the lens would block.
-ITEMS="${FIVE_ASK#'**Needs you:**'}"
-WIDE="$(printf 'x%.0s' $(seq 1 260))"
-parity() {
-  reset && pending
-  assert_eq "parity: $1" "$2" "$(both "$3")"
-}
-parity "bulleted Needs you line: only the lens blocks" "block|" "$LONG
-- **Needs you:**$ITEMS"
-parity "trailing spaces after the marker: only the lens blocks" "block|" "$LONG
-**Needs you:**   $ITEMS"
-parity "trailing tab on an item line: only the lens blocks" "block|" "$LONG
-$FIVE_ASK	"
-parity "marker outside the last 12 lines: only the review hook blocks" "|block" "$LONG
-$FIVE_ASK
-$(seq -f 'Line %g of the wrap-up.' 1 13)"
-parity "marker cut by the 1,200-character tail: only the review hook blocks" "|block" "$LONG
-$FIVE_ASK
-$(for i in 1 2 3 4 5; do echo "$WIDE"; done)"
-parity "Nothing needed after the ask: only the review hook blocks" "|block" "$LONG
-$FIVE_ASK
-**Nothing needed.**"
+  assert_eq "pending review: hook-stop exits 0 and prints nothing ($([[ "$m" == *Needs* ]] && echo ask || echo no ask))" "0:" "$?:$rev"
+done
 
 if [ "$fail" -eq 0 ]; then echo "ALL PASSED"; else echo "FAILED"; fi
 exit "$fail"

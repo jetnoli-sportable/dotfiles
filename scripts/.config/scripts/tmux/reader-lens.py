@@ -30,7 +30,9 @@ def log(event, **fields):
         pass
 
 
-# --- the closing ask: wbrh_closing_ask (wb-review-hook.sh), line for line -----------------
+# --- the closing ask: a "**Needs you:**" line among the last 12 non-blank lines and the
+# last 1,200 characters, unless the last line is "**Nothing needed.**" (the rule of
+# wb-store's needsYouRe and replyEnd, internal/store/asks.go) -------------------------------
 
 NEEDS_RE = re.compile(r"^(- )?\*\*Needs you:\*\*[ \t\n\r\f\v]*(.*)$")
 
