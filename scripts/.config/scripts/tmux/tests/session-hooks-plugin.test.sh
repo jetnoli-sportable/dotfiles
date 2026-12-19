@@ -2,18 +2,6 @@
 # Tests for the session-hooks plugin: the one hooks-only skills-dir plugin at
 # claude/.claude/skills/session-hooks/ that registers every session hook (pane
 # state, context nudge, reply log, reader lens, wb continue, review queue).
-# The manifest parses; hooks.json registers exactly the hooks in WANT below,
-# each synchronous, through the SESSION_HOOKS_BIN form, to a script that exists
-# and dispatches the verb; and nothing is duplicated into
-# settings.recommended.json (plugin and settings hooks both run, so a copy there
-# would fire every event twice).
-#
-# Why a plugin: stow carries it to a new machine; hook entries in the untracked
-# ~/.claude/settings.json never travel.
-#
-# Static checks only: no tmux, no claude, no hook is executed.
-#
-# Run: bash scripts/.config/scripts/tmux/tests/session-hooks-plugin.test.sh
 set -uo pipefail
 
 TMUX_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -31,7 +19,6 @@ bad() {
 }
 assert_eq() { [ "$2" = "$3" ] && ok "$1" || bad "$1" "expected [$2], got [$3]"; }
 
-# Every hook the plugin registers: event script verb timeout ("-" for no verb).
 WANT="$(
   sort <<'EOF'
 Interrupt claude-notify-hook.sh interrupt 5
@@ -54,7 +41,6 @@ UserPromptSubmit reader-lens.py prompt 3
 EOF
 )"
 
-# --- manifest ---------------------------------------------------------------
 jq -e . "$MANIFEST" >/dev/null 2>&1 && ok "plugin.json parses" || bad "plugin.json parses"
 assert_eq "plugin name equals its folder" session-hooks "$(jq -r .name "$MANIFEST" 2>/dev/null)"
 assert_eq "manifest keys are name/description/author only" '["author","description","name"]' \
@@ -62,7 +48,6 @@ assert_eq "manifest keys are name/description/author only" '["author","descripti
 [ ! -e "$PLUGIN/SKILL.md" ] && ok "plugin dir carries no SKILL.md (hooks only)" ||
   bad "plugin dir carries no SKILL.md (hooks only)"
 
-# --- hooks.json -------------------------------------------------------------
 jq -e . "$HOOKS" >/dev/null 2>&1 && ok "hooks.json parses" || bad "hooks.json parses"
 assert_eq "one entry per event" 0 "$(jq '[.hooks[] | select(length != 1)] | length' "$HOOKS" 2>/dev/null)"
 assert_eq "Notification matches every notification type" '*' "$(jq -r '.hooks.Notification[0].matcher' "$HOOKS" 2>/dev/null)"
@@ -84,8 +69,6 @@ while IFS=$'\t' read -r ev timeout cmd; do
   script="$(basename "$path")"
   [ -x "$path" ] && ok "$ev $script: exists and is executable" || bad "$ev $script: exists and is executable" "$path"
   if [ -n "$verb" ]; then
-    # The scripts dispatch in different styles (case arms, a Python tuple), so
-    # this only asks that code outside comments names the verb.
     [ "$(/usr/bin/grep -vE '^[[:space:]]*#' "$path" 2>/dev/null | /usr/bin/grep -cwF -- "$verb")" -gt 0 ] &&
       ok "$ev $script: dispatches $verb" || bad "$ev $script: dispatches $verb"
   fi
@@ -93,7 +76,6 @@ while IFS=$'\t' read -r ev timeout cmd; do
 done < <(jq -r '.hooks | to_entries[] | .key as $ev | .value[].hooks[] | [$ev, (.timeout | tostring), .command] | @tsv' "$HOOKS" 2>/dev/null)
 assert_eq "registers exactly the wanted hooks" "$WANT" "$(printf %s "$got" | sort)"
 
-# --- no duplicate wiring in settings ----------------------------------------
 jq -e . "$SETTINGS" >/dev/null 2>&1 && ok "settings.recommended.json parses" || bad "settings.recommended.json parses"
 for script in $(awk '{print $2}' <<<"$WANT" | sort -u); do
   assert_eq "settings.recommended.json names no $script" 0 \

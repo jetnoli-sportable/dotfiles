@@ -281,7 +281,6 @@ assert_eq "unattended: prints nothing" "" "$(CLAUDE_CODE_SESSION_ATTENDED=0 hook
 assert_eq "no TMUX_PANE: prints nothing" "" "$(echo '{}' | bash "$HOOK" hook-session-start)"
 assert_eq "all of those left the item pending" 1 "$(pending_n tk-a)"
 
-# retired verbs: sessions started before the change still call them
 : >"$CALLS"
 for v in hook-stop hook-stop-failure hook-interrupt hook-prompt; do
   hook "$v" "$P1" >"$FIX/o" 2>&1

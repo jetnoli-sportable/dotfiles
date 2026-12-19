@@ -513,7 +513,6 @@ assert "continue keys: c and C stay typeable in search mode (in navkeys)" "navke
 assert "continue keys: c releases the selected row, via the ref field" 'c:execute-silent\(.*_continue-release \{9\}' "$(grep -n '"c:execute-silent' "$WB")"
 assert "continue keys: C releases every ready row" 'C:execute-silent\(.*_continue-release-all' "$(grep -n '"C:execute-silent' "$WB")"
 
-# --- no unseen mark: an old unseen file no longer labels the row -----------
 UN_DIR="$CR_STATE/wb/continue/unseen"
 mkdir -p "$UN_DIR"
 printf 'sess-a 2 p-a2\n' >"$UN_DIR/proj--doing-live"

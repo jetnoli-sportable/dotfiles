@@ -289,8 +289,6 @@ fakelog 20 2
 assert_has "stats --week leaves out older entries" "D/L block: 2 of 20 long replies" "$("$LENS" stats --week)"
 assert_has "stats without --week counts them" "D/L block: 2 of 30 long replies" "$("$LENS" stats)"
 
-# The review hook's Stop verb is retired, so the lens is the only Stop-time
-# blocker even while a review is pending.
 mkdir -p "$ROOT/bin" "$XDG_STATE_HOME/wb/review/tk-a/queue/pending"
 cat >"$ROOT/bin/tmux" <<SH
 #!/usr/bin/env bash
@@ -305,7 +303,6 @@ reset
 payload="$(jq -n --arg m "$LONG
 $FIVE_ASK" '{hook_event_name:"Stop",session_id:"s1",stop_hook_active:false,last_assistant_message:$m}')"
 assert_eq "pending review, five-item ask: the lens blocks" block "$(decision "$("$LENS" stop <<<"$payload")")"
-# With no ask the retired turn-end route used to block; now neither reply does.
 for m in "$LONG" "$LONG
 $FIVE_ASK"; do
   payload="$(jq -n --arg m "$m" '{hook_event_name:"Stop",session_id:"s1",stop_hook_active:false,last_assistant_message:$m}')"
