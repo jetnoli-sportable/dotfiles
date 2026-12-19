@@ -16,7 +16,7 @@ session, a reviewer, or you in a month reads to learn *why* the code looks the
 way it does.
 
 The live agent is the only one with the full conversation, so it makes the call
-and does the write: an ordinary `wb append … Decisions`. `/wb-save` and
+and does the write: an ordinary `wb append … Decisions`. `/wb-continue`'s save and
 `/close-out` also draft the session's decisions this way, without asking first,
 and list the titles so a wrong one can be replaced.
 
@@ -92,7 +92,7 @@ writes a real entry or appends an affirmed marker
 An empty `decisions/` with no marker keeps meaning "nobody checked". Tasks
 closed with bare `wb done` (no `/close-out`) are left unmarked.
 
-**`/wb-save` interaction.** `/wb-save` drafts the session's decisions before
+**`/wb-continue` interaction.** The `/wb-continue` save drafts the session's decisions before
 composing its entry, so the Handoffs entry's **Done** can name them by title.
 
 ## Known rough edges

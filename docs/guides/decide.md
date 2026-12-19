@@ -85,11 +85,11 @@ fresh, with resolved items collapsed into a short summary.
 
 While a surface is open, the tmux picker marks the task as **needing you**,
 so you can find the waiting question from any session. The mark clears when
-every surface from the batch is recorded (`wb decide-clear`). `/wb-save` lists
-any open buffer or page in its handoff, and `/wb-resume` reopens the buffer
-(re-running `wb decide-buffer <file>` attaches to a split still open, or reports
-`changed: yes` when the file changed while the session was gone) and re-arms
-the page's watch.
+every surface from the batch is recorded (`wb decide-clear`). `/wb-continue`'s
+save lists any open buffer or page in its handoff, and `/wb-resume` reopens the
+buffer (re-running `wb decide-buffer <file>` attaches to a split still open, or
+reports `changed: yes` when the file changed while the session was gone) and
+re-arms the page's watch.
 
 ## Try it now
 

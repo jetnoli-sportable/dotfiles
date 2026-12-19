@@ -85,7 +85,7 @@
 #                                    and writes the new one in the task file, any other heading
 #                                    is appended under "## <heading>" in the task file; <body>
 #                                    omitted or literally "-" reads a multi-line body from stdin
-#                                    — the agent-mediated write path /wb-save, /handoff, and
+#                                    — the agent-mediated write path /wb-continue, /handoff and
 #                                    /weekly-review use instead of Edit-tool task writes
 #   wb now <task> [<body>|-]         replace <task>'s "## Now" block with <body> (or stdin) under
 #                                    the per-task lock, leaving the rest of the file byte-unchanged;
@@ -132,7 +132,7 @@
 #                                    title matching exactly one open item (several: exit 1 and
 #                                    list them; none, or already done: exit 1). Sets
 #                                    status: closed + closed: <date> (and "Closed <date>: <note>")
-#   wb continue stage [<task>]       what /wb-save calls after writing its entry: record the live
+#   wb continue stage [<task>]       what /wb-continue calls after writing its entry: record the live
 #                                    Handoffs entry as a `ready` continue request (one per task)
 #   wb continue arm [--decline] [<task>]
 #                                    what /wb-continue calls: record the request and pick its lane
@@ -1433,7 +1433,7 @@ _wb_new_seed() {
     !skip { print }
   '
   local stem; stem="$(basename -- "$file" .md)"
-  _wb_replace_block "$file" "Now" "(not started — read dossiers/$stem/brief.md for the opening ask; the first \`/wb-save\` or \`wb now\` replaces this)" 1
+  _wb_replace_block "$file" "Now" "(not started — read dossiers/$stem/brief.md for the opening ask; the first \`/wb-continue\` or \`wb now\` replaces this)" 1
 
   # Bug signal: a fix/bug branch name or a `bug` tag. Anything else is a task.
   local branch tags type="task"
@@ -3543,7 +3543,7 @@ wb_append_handoff() {
 
 # ---------------------------------------------------------------------------
 # wb append — locked, heading-scoped text insertion for agent-mediated
-# task-file writes (round-2 Decision 1B / W13-W14): the ONE way /wb-save,
+# task-file writes (round-2 Decision 1B / W13-W14): the ONE way /wb-continue,
 # /handoff, and /weekly-review are rewired (U4) to touch a task file's body
 # instead of an Edit-tool write that bypasses every lock this plan built.
 # ---------------------------------------------------------------------------
@@ -3555,7 +3555,7 @@ wb_append_handoff() {
 #      resolves to itself immediately, bypassing substring matching
 #      entirely. This matters because every SKILL.md rewired in this unit
 #      already computed the exact task-file path/ref before calling
-#      `wb append` (wb-save's `@task` lookup, handoff's own wb_task_file
+#      `wb append` (wb-continue's `@task` lookup, handoff's own wb_task_file
 #      call) — those callers must never risk a FALSE ambiguity just
 #      because their own task's name happens to be a literal substring of
 #      a sibling task's name (e.g. "repo--foo" is a substring of
@@ -3612,7 +3612,7 @@ _wb_append_resolve_task() {
 #       **In flight:** ...
 #       **Next:** ...
 #       EOF
-# This is W13's capability floor: /wb-save's ###-timestamped, three-field
+# This is W13's capability floor: /wb-continue's ###-timestamped, three-field
 # block entries need the multi-line stdin form (its own skill contract
 # forbids wb_append_handoff's single-line-message shape); a terse one-off
 # note fits the trailing-argument form.
@@ -3980,7 +3980,7 @@ _wb_handoff_move_entry() {
 }
 
 # wb_handoff_write <task_file> <body> — KTD20's move-and-replace, the ONE
-# helper behind both `wb append <task> Handoffs -` (/wb-save) and
+# helper behind both `wb append <task> Handoffs -` (/wb-continue) and
 # wb_append_handoff (the automatic stamps). Every entry currently under the
 # task file's "## Handoffs" (normally just the newest) moves to
 # handoffs/<ts>.md, THEN <body> replaces the section, so a crash between the
@@ -7410,7 +7410,7 @@ _preview_label() {
 # scripts both work) or open it in $EDITOR (--edit, what prefix+t uses).
 #
 # Resolution is wb_session_task_file's @task-first lookup — the same one
-# /wb-save and /wb-resume use — never a cwd- or branch-derived guess, so a
+# /wb-continue and /wb-resume use — never a cwd- or branch-derived guess, so a
 # session migrated by `wb breakdown --apply` opens its OWN file rather than
 # its parent's. That resolver's repo/slug fallback only BUILDS a path and
 # doesn't check it exists, hence the explicit -f test below.

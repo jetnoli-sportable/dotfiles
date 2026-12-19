@@ -4,8 +4,9 @@
 # wb-decide.sh), so this file only defines functions; no top-level command
 # runs just by sourcing it. It calls wb.sh's own helpers at run time.
 #
-# A saved session (a rich /wb-save entry under "## Handoffs") that should carry
-# on in a fresh context has ONE request per task, kept under
+# A saved session (a rich /wb-continue save entry under "## Handoffs", its
+# heading ending "— wb-save") that should carry on in a fresh context has ONE
+# request per task, kept under
 # ${XDG_STATE_HOME:-$HOME/.local/state}/wb/continue/<stem>/:
 #   request      key=value lines, one per field (WBC_FIELDS below)
 #   entry.md     the Handoffs entry as it was when the request was made, frozen
@@ -689,13 +690,13 @@ _wbc_make() {
   heading="${entry%%$'\n'*}"
   if [[ "$heading" != *' — wb-save' ]]; then
     _wbc_unlock "$stem"
-    echo "wb continue: $verb refused — the live Handoffs entry in $stem is not a /wb-save entry (run /wb-save first)" >&2
+    echo "wb continue: $verb refused — the live Handoffs entry in $stem is not a save entry (run /wb-continue stay first)" >&2
     return 1
   fi
 
   local dir; dir="$(wbc_dir "$stem")"
   # What the save saw of git, when the request on file is this same save
-  # (/wb-save's stage, or an earlier arm of it): the automatic lane needs
+  # (the save's stage, or an earlier arm of it): the automatic lane needs
   # the branch and tree unchanged since then. save_tip/save_tree carry the
   # first snapshot forward, so a re-arm can't adopt a later one.
   local entry_sha save_tip="" save_tree="" same_save=0
@@ -973,7 +974,7 @@ wbc_pickup() {
     printf '%s\n' "$command"
     [ "$summary" = 0 ] || echo "This is the saving session's summary in plain words, not a command: the plan to carry out is the entry's **Next:** in full."
   else
-    # Still say who started the restart: /wb-save reads this line, not the dropped request.
+    # Still say who started the restart: the next save reads this line, not the dropped request.
     if [ "$typed" = 1 ]; then echo "Restart source: typed by Jet"
     elif [ "$released" = 1 ]; then echo "Restart source: Jet released the restart"; fi
     echo "Command to carry out: none recorded; follow the entry's Next prose."

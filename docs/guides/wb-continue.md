@@ -1,7 +1,7 @@
 ---
 title: wb-continue
 status: current
-tile: Save and carry on in a fresh context, without visiting the pane to type /clear and /wb-resume.
+tile: Save and carry on in a fresh context, or save and stay before a manual /clear.
 group: skills
 kind: guide
 updated: 2026-12-05
@@ -18,8 +18,8 @@ visits decided nothing: the save already said what was done and what came next.
 /wb-continue <instruction>
 ```
 
-means: save, restart this pane with a fresh Claude, and do this. It runs
-`/wb-save`'s procedure, then asks for a restart. When the turn ends, the
+means: save, restart this pane with a fresh Claude, and do this. It runs the
+save steps (`wb-continue/references/save-steps.md`), then asks for a restart. When the turn ends, the
 wb-continue Stop hook checks that nothing is still running and restarts the same
 pane with a fresh Claude. That Claude is handed the save through
 `/wb-continue-pickup`, which a script checks: it is exactly the save that asked
@@ -56,13 +56,71 @@ have happened, and you `/clear` and `/wb-resume` as usual. With shadow mode off,
 the same pane shows a fresh Claude a few seconds later. Its first line names the
 save it received, and then it answers your instruction.
 
-Any plain `/wb-save` can be continued later too:
+Any `/wb-continue stay` save can be continued later too:
 
 - In the pane: <kbd>prefix</kbd> <kbd>y</kbd>.
 - In the picker: the row shows **ready to continue** when the save has a next
   command. <kbd>c</kbd> releases that row, <kbd>C</kbd> every ready row. An
   automatic restart still waiting 30 minutes after its save shows the same way,
   even when no turn has ended since.
+
+## Save and stay
+
+```
+/wb-continue stay
+```
+
+or "save my progress", "checkpoint this", "save state before I clear", and
+always right before a manual `/clear`. It runs the same save as every
+`/wb-continue` and then stops: nothing restarts. The session checks its work
+against the task's scope (the parent's current rung, the brief's "Done when"
+and "Not doing", the family's `concepts.md`), writes drift, done, in flight and
+next from the actual conversation to the task file's `## Handoffs`, and
+confirms in one line, plus a sentence naming what drifted when it did:
+
+```
+Saved to ## Handoffs — /clear when you're ready.
+```
+
+Then you `/clear` and run `/wb-resume`, or release the staged save later
+(below). A bare `/wb-continue` keeps its meaning: save and restart.
+
+If you say what should happen on resume ("save and set resume to run a full
+ce-code-review"), the entry also gets a fenced `run` block naming that action
+literally, so `/wb-resume` runs it instead of re-reading prose:
+
+````
+### 2026-08-31 10:05 — wb-save
+**Drift:** none
+**Done:** landed the parser fix
+**In flight:** nothing
+**Next:** run a full code review before merging
+
+```run
+/ce-code-review --full --subagents
+```
+````
+
+A plain "save my progress" names no action, so the entry has no run block. The
+heading still ends `— wb-save`: `wb continue` and `/wb-resume` match that token.
+
+| Save step | What happens |
+|---|---|
+| Locate the task file | Reads `@task` off the current tmux session, never the cwd or branch. No `@task`: stops before touching any file (`wb-continue: this session has no @task — not a wb task session.`). `@task` set but the file is missing: stops with `wb-continue: no task file at <path> …` |
+| Record decisions | Each real call made this session goes to `decisions/` through `wb append <task> Decisions -`; the entry's **Done** names them |
+| Check for drift | Read-only. Writes one line: `**Drift:** none`, one sentence naming what drifted and which line it conflicts with, or `**Drift:** nothing to check against`. Never blocks the save |
+| Refresh `## Now` | `wb now <task_file> -` replaces the block (goal, rung, next action, what waits on you) |
+| Append | `wb append <task_file> Handoffs` with the block on stdin, never an Edit or Write tool edit. The previous handoff moves to `handoffs/`, so the task file keeps one |
+| Stage | `wb continue stage <task_file>` records the save as a ready request. Types nothing, restarts nothing |
+
+The save never edits a recorded entry: the old handoff moves whole to
+`handoffs/`, and correcting one is a manual task-file edit. `## Handoffs` also
+receives `wb.sh`'s terse `(auto)` stamps from `pause`, `done` and `resume`, and
+`/wb-resume` reads both shapes side by side, so an entry that drifts from
+`wb_append_handoff`'s section conventions breaks resume without any error. The
+save writes through `wb append`, not `wb_append_handoff`, because that helper
+hardcodes the `(auto)` suffix and a one-line body. Both take the same per-task
+lock.
 
 ## Who decides whether it restarts by itself
 
@@ -73,7 +131,7 @@ Any plain `/wb-save` can be continued later too:
 | The session called it by itself | a listed stage with any other argument, or anything else | no, it waits in the ready list |
 | The session declined (you have to act first, e.g. switch the model) | anything | no, it waits in the ready list |
 | A session started by a restart, by itself | a stage on the automatic list | yes, the same way, until its restart chain depth reaches 3; the next waits in the ready list |
-| A plain `/wb-save` | any or none | no, it's staged for a release |
+| `/wb-continue stay` | any or none | no, it's staged for a release |
 | A session, on a task with a `track:` | a command the track's definition lists for the task's current stage or the stage directly after it (`/ce-work`, `/haircut`, a review, or `/track <stage>`), with the usual argument rules | yes, on the same checks as above; the pick-up moves `stage:` to the stage the command belongs to |
 | A session, on a task with a `track:` | a command the definition does not list for those two stages, or any command while the task sits at a stopping stage | no, it waits in the ready list with the reason; at a stopping stage your release moves the lane on (below) |
 | You typed `/wb-continue …` on a task with a `track:`, at a stopping stage of the lane | anything, including another slash command (`/wb-continue /ce-work <plan>`) | yes, and it opens a leg (below) |
@@ -92,7 +150,7 @@ one that restarts by itself". What you typed is never checked this way: any
 `/wb-continue` instruction you typed restarts by itself.
 
 Before a session-written stage restarts by itself, `wb continue arm` compares git
-with what the save recorded (the request `/wb-save` staged): when the branch tip
+with what the save recorded (the request the save staged): when the branch tip
 or the working tree changed after the save, the request waits in the ready list
 with that reason. A second arm of the same save still compares with the save's own
 snapshot, not the first arm's. When there is no staged request for the same save, the working
@@ -132,8 +190,8 @@ deliberate steps, and the guard is there to stop accidents.
 (<kbd>c</kbd>, <kbd>prefix</kbd> <kbd>y</kbd>, or `wb continue release <task>`
 from your own shell), the request records the stage a typed `/wb-continue` of
 the same command would target, and the pick-up moves `stage:` there and says
-"Stage moved from <old> to <new> on Jet's release". A plain `/wb-save` with no
-command moves to the next stage. A command that neither the stopping stage nor
+"Stage moved from <old> to <new> on Jet's release". A `/wb-continue stay` save with
+no command moves to the next stage. A command that neither the stopping stage nor
 the next one lists, such as a review at `plan-approved`, moves nothing, as for a
 typed arm. Three limits: a release run from inside a Claude session records
 no stage and is not marked as yours, so the pick-up never says you released it; releasing every task at once (<kbd>C</kbd>, `release --all`) skips a
@@ -192,7 +250,7 @@ treating it as something you said. When you released the restart yourself
 command, the line adds "; Jet released the restart": you approved the restart,
 not the words. Only the line directly above "Command to carry out:" counts.
 A restart with no command still says who started it, on a `Restart source:`
-line, so a later `/wb-save` can name you from the pick-up output rather than
+line, so a later save can name you from the pick-up output rather than
 the request, which the pick-up deletes.
 
 A script decides the row, never the session: it reads the transcript's record of
@@ -260,7 +318,7 @@ changed since the save. A restart or a release is also refused with "the session
 kept working after the save; save again" when you typed a prompt after the save,
 including one you typed while a turn was running: the fresh Claude would start
 from an older save and silently drop that work (the old session is still there
-with `claude --resume <old-id>`). Run `/wb-save` again, then release. Only your
+with `claude --resume <old-id>`). Run `/wb-continue stay` again, then release. Only your
 own prompts count. Turns opened by a message from another session, a background
 task's notification or a cron job don't, so a save stays good however many of
 those arrive after it. The check reads the session's transcript, at each turn end
@@ -310,7 +368,7 @@ whole argument) does not count as use.
 
 | Piece | What it is |
 |---|---|
-| `wb continue stage [<task>]` | What `/wb-save` runs after its entry lands: records the save as a ready request |
+| `wb continue stage [<task>]` | What the save runs after its entry lands: records the save as a ready request |
 | `wb continue arm [--decline] [<task>]` | What `/wb-continue` runs: records the request and picks its row |
 | `wb continue status [<task>]` / `drop [<task>]` | Show or remove the task's request |
 | `wb continue release <task> \| --all \| --pane <pane>` | Your release: the same checks, then the restart (picker <kbd>c</kbd>/<kbd>C</kbd>, <kbd>prefix</kbd> <kbd>y</kbd>) |
@@ -371,8 +429,7 @@ Known gaps, one line each; a gap reopens only on an incident:
 
 ## Next steps / reverting
 
-- Pairs with [`/wb-save`](wb-save.html) (save and stay) and
-  [`/wb-resume`](wb-resume.html) (pick up by hand after a `/clear`). The fresh
+- Pairs with [`/wb-resume`](wb-resume.html) (pick up by hand after a `/clear`). The fresh
   Claude runs `/wb-continue-pickup`.
 - The design is in `docs/plans/2026-11-15-1125-feat-wb-continue-plan.md`.
 - To revert: `touch ~/.local/state/wb/disable-continue`. The hooks share the

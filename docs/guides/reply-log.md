@@ -49,8 +49,8 @@ I created `hello.txt` containing `hi`.
 - **Other kinds of turn are labelled.** A turn started by a finished
   background agent is headed `(background agent finished)` with its
   one-line summary. A message from another Claude session is headed
-  `(message from another session)`. A skill invocation reads `/wb-save
-  before clear`, not the raw command markup. A prompt you type while
+  `(message from another session)`. A skill invocation reads `/wb-continue
+  stay`, not the raw command markup. A prompt you type while
   Claude is still working is added to that turn's Prompt.
 - **Interrupted turns stay.** If you press Esc mid-turn, the turn is kept,
   with whatever text Claude had written, and its heading ends

@@ -186,7 +186,7 @@ wb_append_handoff "$H2" "wb pause" "one"; wb_append_handoff "$H2" "wb resume" "t
 assert_eq "wb_append_handoff x3: one handoff heading in task file" 1 "$(grep -c '^### ' "$H2")"
 assert_eq "wb_append_handoff x3: two files in handoffs/" 2 "$(find "$H2D/handoffs" -maxdepth 1 -name '*.md' | wc -l | tr -d ' ')"
 assert "wb_append_handoff x3: newest message in the task file" '^three$' "$(cat "$H2")"
-# /wb-save path
+# the /wb-continue save path
 mk_layout_task proj--lay-h3
 H3="$TASKS_DIR/proj--lay-h3.md"; H3D="$TASKS_DIR/dossiers/proj--lay-h3"
 printf '### 2026-11-01 10:00 — wb-save\n**Done:** a\n**Next:** b\n' | cmd_append proj--lay-h3 Handoffs - >/dev/null 2>&1

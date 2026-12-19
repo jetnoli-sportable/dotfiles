@@ -97,8 +97,8 @@ dotfiles repo.
    buffer is still open. It prints `file:`, `sha:` (of the first open) and
    `changed: yes|no`. **Never assume** unchanged: read `changed:`.
 
-If the session restarts while a buffer is open, `/wb-save` listed it and
-`/wb-resume` reopens it; re-running `wb decide-buffer "$f"` is the reattach path
+If the session restarts while a buffer is open, the `/wb-continue` save listed
+it and `/wb-resume` reopens it; re-running `wb decide-buffer "$f"` is the reattach path
 (it attaches to a split still open, or reports `changed: yes` without opening
 when the file changed while the session was gone).
 

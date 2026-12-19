@@ -216,7 +216,7 @@ import line in `CLAUDE.local.md`, doesn't until `/clear` or a restart. Checked l
 
 ## Notes
 
-- Sibling of `/wb-save` (which writes `## Handoffs`); same `@task` lookup,
+- Sibling of `/wb-continue` (whose save writes `## Handoffs`); same `@task` lookup,
   same `wb append` write path, same append-only posture.
 - `/close-out` step 4 can call this skill, or run the same `wb append …
   Decisions -` itself, when it finds an unrecorded decision at wind-down.
