@@ -48,17 +48,14 @@ Stop context-nudge-hook.sh stop 5
 Stop reader-lens.py stop 5
 Stop wb-continue-hook.sh hook-stop 5
 Stop wb-review-hook.sh hook-stop 5
-Stop wb-turn-snapshot.sh stop 10
 StopFailure claude-notify-hook.sh done 5
 StopFailure wb-review-hook.sh hook-stop-failure 5
-StopFailure wb-turn-snapshot.sh stop 10
 SubagentStart claude-notify-hook.sh agent-start 5
 SubagentStop claude-notify-hook.sh agent-stop 5
 UserPromptSubmit claude-notify-hook.sh start 5
 UserPromptSubmit reader-lens.py prompt 3
 UserPromptSubmit reply-format-hook.sh - 5
 UserPromptSubmit wb-review-hook.sh hook-prompt 5
-UserPromptSubmit wb-turn-snapshot.sh prompt 5
 EOF
 )"
 

@@ -234,8 +234,7 @@ the task a second worktree in `<repo>`:
   task's branch checked out somewhere else in `<repo>` (it names where),
   and anything at the target path that isn't that branch's worktree.
 
-What reads `worktrees:`: the review page (one tab per repo), the turn
-snapshot (Last turn in every tab), `wb done` (checks and removes every
+What reads `worktrees:`: the review page (one tab per repo), `wb done` (checks and removes every
 worktree), `wb review` (opens when any worktree is on disk), and
 `wb reconcile` (a listed worktree is the task's, not an
 orphan).
@@ -988,19 +987,14 @@ its origin. `wb review` reuses it and restarts it the same way `wb page` does,
 logging to `~/.local/state/wb/review-server.log`. The page opens as a tab in
 your browser, the same way `wb page` opens a task page.
 
-The page has five views, on keys `1` to `5`:
+The page has four views, on keys `1` to `4`:
 
 | Key | View |
 |---|---|
+| `1` | **Full**: everything the branch changes |
+| `2` | **Uncommitted**: the working tree against HEAD |
+| `3` | **Commits**: one commit, or a range, from the branch |
 | `4` | **Since I last looked**: only the files you ticked viewed whose content changed since the tick, each as a diff from what you ticked to the file now |
-| `5` | **Last turn**: what the agent changed between your prompt and the end of its last file-changing turn, with the time that turn ended |
-
-Last turn needs the turn snapshot hook, `wb-turn-snapshot.sh`, which the
-wb-review-hook plugin runs on each prompt and each turn end. It records the
-worktree's tree in two refs private to that worktree,
-`refs/worktree/wb/turn-start` and `refs/worktree/wb/turn`. Until a turn has
-been recorded, or without the hook, the view says so. Touch
-`~/.local/state/wb/disable-turn-snapshot` to switch the hook off.
 
 Sent comments become threads. Each stays on its code as the agent adds or
 removes lines above it. Resolve one (or press `x` on its line) to collapse it,
@@ -1031,11 +1025,6 @@ still step files.
   When any comment is outside the primary, the review record puts the note
   first, then a section per repo headed with its name and worktree path;
   otherwise the record is the single-repo one.
-- **Last turn per repo.** The turn snapshot records every worktree of the
-  task, so each tab's Last turn shows what the last turn changed in that
-  repo. A repo the turn didn't touch keeps its earlier turn. The record is
-  per worktree, not per pane, so two Claude panes in one worktree share one
-  Last turn.
 - **Missing worktrees.** A tab whose worktree is gone says so. When the
   primary is gone, the page opens on the first repo that's still there.
 

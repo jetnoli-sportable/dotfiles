@@ -103,11 +103,6 @@
             "type": "command",
             "command": "\"${SESSION_HOOKS_BIN:-$HOME/.config/scripts/tmux}/wb-review-hook.sh\" hook-stop",
             "timeout": 5
-          },
-          {
-            "type": "command",
-            "command": "\"${SESSION_HOOKS_BIN:-$HOME/.config/scripts/tmux}/wb-turn-snapshot.sh\" stop",
-            "timeout": 10
           }
         ]
       }
@@ -124,11 +119,6 @@
             "type": "command",
             "command": "\"${SESSION_HOOKS_BIN:-$HOME/.config/scripts/tmux}/wb-review-hook.sh\" hook-stop-failure",
             "timeout": 5
-          },
-          {
-            "type": "command",
-            "command": "\"${SESSION_HOOKS_BIN:-$HOME/.config/scripts/tmux}/wb-turn-snapshot.sh\" stop",
-            "timeout": 10
           }
         ]
       }
@@ -176,11 +166,6 @@
           {
             "type": "command",
             "command": "\"${SESSION_HOOKS_BIN:-$HOME/.config/scripts/tmux}/wb-review-hook.sh\" hook-prompt",
-            "timeout": 5
-          },
-          {
-            "type": "command",
-            "command": "\"${SESSION_HOOKS_BIN:-$HOME/.config/scripts/tmux}/wb-turn-snapshot.sh\" prompt",
             "timeout": 5
           }
         ]
