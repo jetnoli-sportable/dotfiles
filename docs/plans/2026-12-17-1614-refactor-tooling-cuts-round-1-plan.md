@@ -82,10 +82,6 @@ Each skill, hook and generated page costs context on every run and edits on ever
 - The /decide rework: loop rounds, wording audit, generator review, and possibly porting compare-page's renderer into decide's page.
 - More track types (Jet's note); the coordinator carries it into lane-core's design round.
 
-### Outstanding Questions
-
-- Q1 (blocks U4 only). The "N unseen" count on the status bar and in the picker is cleared only by the reply viewer, so it sticks once the viewer goes. Recommended: cut the unseen feature with the viewer. The other choice is to clear it on the pane's next prompt.
-
 ---
 
 ## Planning Contract
@@ -152,7 +148,7 @@ The merged plugin's hooks after PR 1. Order within an event does not matter, sin
 | U1 | One session-hooks plugin | `claude/.claude/skills/session-hooks/`, five old plugin dirs | — |
 | U2 | Trim the review queue hook | `scripts/.config/scripts/tmux/wb-review-hook.sh`, `reader-lens.py` | U1 |
 | U3 | Cut the turn snapshot | `wb-turn-snapshot.sh`, `docs/wb-guide.md` | U1 |
-| U4 | Drop the reply viewer | `claude-reply-log.sh`, `replies.lua`, `tmux.conf` | U1, Q1 |
+| U4 | Drop the reply viewer and the unseen count | `claude-reply-log.sh`, `replies.lua`, `tmux.conf` | U1 |
 | U5 | Shared skills lib | `claude/.claude/skills/_lib/` | U1 |
 | U6 | Cut review-guide and validate-review-comments | the two skill dirs, guides | U5 |
 | U7 | compare-page into decide | `decide/`, `compare-page/` | U5 |
@@ -235,17 +231,16 @@ The merged plugin's hooks after PR 1. Order within an event does not matter, sin
 
 ### U4. Drop the reply viewer
 
-**Goal:** prefix+v, the viewer and the format hook are gone; the log writer keeps feeding the card and the lens.
-**Requirements:** R5; Q1.
-**Dependencies:** U1, and Jet's answer to Q1.
+**Goal:** prefix+v, the viewer, the format hook and the "N unseen" count are gone; the log writer keeps feeding the card and the lens.
+**Requirements:** R5. Jet chose to cut the unseen count with the viewer, over clearing it on the next prompt.
+**Dependencies:** U1.
 **Files:**
 - Modify `scripts/.config/scripts/tmux/claude-reply-log.sh` (remove `view`, `take_unseen` and their header lines; keep `chain_for_task` and the sourced helpers `claude-card.sh` uses).
 - Delete `nvim/.config/nvim/lua/claude-tmux/replies.lua` (a leaf; nothing requires it) and `scripts/.config/scripts/tmux/reply-format-hook.sh`.
 - Modify `tmux/.config/tmux/tmux.conf` (the prefix+v block and comments naming it).
 - Modify `docs/guides/reply-log.md` (cut "Moving between answers", the prefix+v lines and the viewer reference rows; keep "The context card").
 - Test: delete `reply-log-viewer.test.sh` and `reply-navigation.test.sh`; remove the view sections of `claude-reply-log.test.sh`.
-- If Q1 is answered "cut": remove `wbch_unseen_scan` and `wbch_unseen_write` from `wb-continue-hook.sh`; remove the unseen sum and picker label from `wb.sh` and the status segment from `tmux.conf`; remove their tests in `wb-continue-hook.test.sh`, the picker tests and `claude-status.test.sh`.
-- If Q1 is answered "clear on prompt": `claude-notify-hook.sh start` removes the task's unseen state file and unsets the pane's `@wb_unseen`, as `take_unseen` does today.
+- Remove `wbch_unseen_scan` and `wbch_unseen_write` from `wb-continue-hook.sh`; remove the unseen sum and picker label from `wb.sh` and the status segment from `tmux.conf`; remove their tests in `wb-continue-hook.test.sh`, the picker tests and `claude-status.test.sh`.
 - Test: extend `session-hooks-plugin.test.sh` to assert hooks.json matches the HTD table exactly.
 
 **Approach:**
@@ -255,8 +250,7 @@ The merged plugin's hooks after PR 1. Order within an event does not matter, sin
 **Test scenarios:**
 - The writer sections of `claude-reply-log.test.sh` (Stop, SessionEnd, chain, `pane_session`) still pass.
 - `claude-card.test.sh` passes, with the card showing the last reply and its open questions from a reply file.
-- If unseen is cut: the picker row and the status bar show no unseen count after a chained restart.
-- If unseen clears on prompt: after a chained restart the count shows; the next prompt in that pane clears it.
+- The picker row and the status bar show no unseen count after a chained restart.
 
 **Verification:** the listed suites pass, and `rg "replies.lua|reply-format-hook|prefix\+v"` finds only `docs/plans` and `docs/archive`.
 
@@ -491,7 +485,7 @@ Run suites one at a time, never in parallel from several sessions (a resource-le
 
 ## Definition of Done
 
-- U1 to U15 meet their Verification. U4 follows Jet's answer to Q1.
+- U1 to U15 meet their Verification.
 - Every suite in the Verification Contract passes on each of the five branch tips.
 - Five draft PRs are open with the stack in KTD1. Each description names the PR it stacks on and links this plan.
 - No abandoned-attempt code, commented-out blocks or stray test fixtures are left in any diff.
