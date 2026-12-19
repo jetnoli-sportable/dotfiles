@@ -21,8 +21,7 @@ has been made and isn't recorded yet.
   files. The tmux session this skill runs in names its own task file
   via `@task`. The one cross-session action is step 6: after a record it may
   read other family sessions' task files and message the ones the decision
-  affects. It never writes another task's file. Step 7 may write the family's
-  `concepts.md`, and only lines Jet approved.
+  affects. It never writes another task's file.
 - **Never Edit/Write the task file.** `wb append` is the only write path; it
   takes the per-task lock and can only add a block, never touch existing
   bytes.
@@ -214,109 +213,6 @@ import line in `CLAUDE.local.md`, doesn't until `/clear` or a restart. Checked l
    by hand. Say the judgement
    was made from each candidate's `## Plan` and latest Handoffs entry, so a wrong
    "nobody" can be checked.
-
-Then run step 7's offer only under its condition below.
-
-### 7. Promote to `concepts.md` (offer, never automatic)
-
-(A reversal of a promoted line is a Jet-approved edit as described here, not a
-`decide-supersede`.)
-
-A family's `concepts.md` (`~/code/tasks/dossiers/<stem>/concepts.md`) is imported
-into every new worktree of the family. A wrong line there spreads to every later
-session, and an edit to an existing file also reaches every running session that
-imports it on its next prompt, so nothing goes in without Jet's approval. This is the one promotion
-procedure; `/close-out` runs it by reference.
-
-- **When.** `/close-out` runs it for all of the task's decision files. From
-  step 6 here, offer it only when all three hold: the decision changes how the system
-  behaves, the family already has a `concepts.md`, and step 6's candidate list
-  (item 2) held another live family session. Creating a family's first `concepts.md` is offered only at
-  `/close-out`.
-- **What counts as a fact.** Use the store README's rule of thumb ("What goes where"
-  in `~/code/tasks/README.md`). If a decision breaks someone's mental model of how
-  the system *behaves*, it is a fact. If it only explains *why* something was chosen,
-  it is not.
-- **Target.** The nearest `concepts.md` up the parent chain: the first line of
-  `wb family <task_file> --concepts`. That is the same walk that links worktrees to the
-  file, so the line lands where the family's sessions read it; don't walk the chain by
-  hand. If it prints nothing (only at `/close-out`), the target is a new file in the top
-  parent's dossier. The top parent is the first line of `wb family <task_file>`.
-- **Already promoted.** Skip any entry whose line is already in the target file, so a
-  second `/close-out` of the same task doesn't offer it again.
-- **Show four things before writing anything:** the exact lines (imperative,
-  present tense, no rationale); the target file; which family tasks it reaches (a
-  top parent's file reaches every stem `wb family` prints, a child's file reaches
-  that child and its descendants, never cousins); and what each line supersedes, or
-  "new". Apply only the lines Jet approves.
-- **Write.** Re-read the file just before writing, then make a minimal Edit that adds
-  each line, or replaces the line it supersedes in place with
-  `(supersedes: <old line, rough date>)` at the end. Never Write the whole file. If
-  the Edit fails on a stale match, re-read and offer again against the new text. To
-  create the file, Write only the approved lines under a `# <family> — concepts`
-  heading. Never edit `CLAUDE.local.md`.
-- **Re-link after creating a file.** When the promotion created the file, run
-  `wb family <task_file> --reseed` and relay all its lines (`reseeded`, `skipped` and
-  `failed`), so the family's existing worktrees import it. A `failed` worktree doesn't
-  import the file until the cause is fixed and `--reseed` is run again; say so. Running sessions won't load a new file
-  until `/clear` or a restart; step 6 is how they hear about it.
-
-## Test scenarios (behavior to follow for each)
-
-- [ ] **Happy path:** a real decision was made, `/wb-decide` run — read
-  `@task`, read `decisions/` for style, compose decided/rejected/why,
-  `wb append` it, confirm in one line.
-- [ ] **Nothing decided:** say so, no write.
-- [ ] **Not a wb session (no `@task`):** one clear error line
-  (`wb-decide: <session> has no @task — not a wb task session`), no write.
-- [ ] **Stale `@task` (file missing):** distinct error naming the path
-  (`wb-decide: no task file at <task_file> (from this session's @task) — it
-  may have been moved or deleted`), no write.
-- [ ] **Correction supersedes an earlier entry:** new decision written
-  with `wb decide-supersede`; the old file is only flipped to `status: superseded`.
-- [ ] **Propagate, one affected session:** a decision changes what one live family
-  session is building on. One `[wb-propagate]` message goes to it, and the confirm
-  line names it and why.
-- [ ] **Propagate, nobody affected:** nothing is sent, and the confirm line says no
-  live family session is affected.
-- [ ] **Propagate, only candidate waiting:** nothing is sent, and the confirm line
-  lists it as not messaged (waiting on its user).
-- [ ] **Propagate, long session name:** an affected family session's tmux binding
-  passes 64 characters, so ListAgents shows no tmux field for it. It is still a
-  candidate (matched by the name `wb family --sessions` prints) and gets the message.
-- [ ] **Propagate, candidate in a shell command:** an affected session shows state
-  `shell`. It gets the message, and the confirm line says "busy in a shell command,
-  message queued".
-- [ ] **Propagate, second Claude beside the caller:** another Claude runs in the
-  caller's own tmux session. It stays a candidate; only the caller's own name is
-  dropped.
-- [ ] **Propagate, registry unreadable:** the caller's own name is missing from
-  `wb family --sessions`. Nothing is sent, the confirm line says "not propagated:
-  session registry unreadable", and the family sessions are listed for hand relay.
-- [ ] **Propagate from a checkpoint caller:** `/close-out` runs step 6 without step 1.
-  It gets its own tmux session with `tmux display-message -p '#S'` for the registry
-  check rather than skipping it.
-- [ ] **Propagate, empty name on another session:** a family session prints an
-  empty `name`. It isn't messaged, and the confirm line lists it as "no Claude
-  found in <stem> (<title>)".
-- [ ] **Loop guard:** the decision was recorded because of a `[wb-propagate]`
-  message. The entry ends with the `- Prompted-by: [wb-propagate] …; not propagated`
-  bullet, nothing is sent, and the confirm line says why. A later checkpoint that
-  batches this entry skips it too.
-- [ ] **Run-level propagate:** `/close-out` writes an entry through this skill and says
-  it propagates the whole run. Step 5 confirms and stops; no step 6 here.
-- [ ] **Batch across two family tasks:** a run records entries into two tasks of one
-  family. Each recipient gets one message with a group per task, each task file named.
-- [ ] **No propagate on non-records:** a failed append runs no
-  step 6.
-- [ ] **ListAgents unavailable:** one "not propagated" line; the entry stays recorded.
-- [ ] **Outside the family:** the decision names an affected task outside the
-  family. Ask Jet first, and message that session only on a yes.
-- [ ] **Promotion offer:** a behaviour-changing decision, a family `concepts.md`, and
-  another live family session → offer showing lines, target, reach and supersedes. A
-  decision that only explains *why* gets no offer.
-- [ ] **No `concepts.md` yet:** a behaviour-changing decision gets no promotion offer
-  here; that waits for `/close-out`.
 
 ## Notes
 
