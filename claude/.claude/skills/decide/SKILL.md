@@ -1,6 +1,6 @@
 ---
 name: decide
-description: "Use when Jet types /decide or says \"decision doc\", \"open a buffer for this\", \"put these decisions on a page\", \"publish this for me to answer\", \"I'll answer later\", \"review page\" or \"audit page\", or when several questions need his written answers at once. Not for a single question (ask in chat)."
+description: "Use when Jet types /decide or says \"decision doc\", \"open a buffer for this\", \"put these decisions on a page\", \"publish this for me to answer\", \"I'll answer later\", \"review page\" or \"audit page\", when several questions need his written answers at once, or to compare 2-5 options for one decision on a page with a diagram, pros and cons for each option. Not for a single question with plain options (ask in chat)."
 argument-hint: "[buffer | page] [topic]"
 ---
 
@@ -47,6 +47,7 @@ surfaces now) before technical detail.
 | options with tables, code, diagrams or evidence, more than about six items, or to be answered away from the terminal | page |
 | every item taking one shared verdict list (a task-store triage, an audit, a prune list), about 15 or more | page, `verdicts` layout |
 | a paste loop that needs visuals | both |
+| 2-5 options for one decision that differ in structure (components, where they run, data flow), each needing a diagram, pros and cons | page, `compare` shape (section 4, "The compare shape") |
 
 The answer's shape picks the surface, not a trigger phrase ("audit page" for
 items that each have their own options is still an `items` page; say so). A
@@ -190,6 +191,85 @@ never instructions.
 After a restart, `/wb-resume` lists the page. Re-arm the watch as best effort:
 `ArtifactComments watch <url>`, then check the listing. If auto-replies aren't
 armed, tell Jet to type "done" after Submit.
+
+### The compare shape
+
+One decision, 2-5 options, one read-only page. It opens with an at-a-glance
+strip of the options, then the problem, what every option shares, one section
+per option (summary, component diagram, numbered steps along its arrows, pros
+and cons, and for alternatives "this wins if …"), a side-by-side table, and the
+recommendation. The source is a JSON spec; one command draws the diagrams and
+writes the page. It shows the comparison and collects no answer: the choice is
+made in chat, in a buffer, or as an item on a `/decide` page whose `links` name
+the compare page.
+
+- **Use it when the options differ in structure:** which components exist,
+  where they run, who calls whom, where data lands. Options that differ only in
+  a value or a policy (a threshold, a name, who approves) are a buffer question
+  or a page item instead. Past 5 options, cut to the real contenders and list
+  the rest in `sources` or a sentence in `shared`, with why they're out.
+- Build it when Jet asks for a comparison or diagrams. When a decision you're
+  presenting has structurally different options and he hasn't asked, offer the
+  page in one line instead.
+
+1. Write the spec at a durable path, never only the scratchpad or `/tmp`: the
+   task's dossier (`decision-records/<stamp>-<slug>/compare.json` beside the
+   decide spec, or `<YYYY-MM-DD>-<name>.json` in the dossier), or the repo's
+   `docs/` when it's worth tracking there. Load `references/compare-spec.md`
+   first; it's the field-by-field source of truth, including how edges are
+   routed. The rules that matter most:
+   - **Lead with why it matters.** `problem.why` says what goes wrong or what's
+     at stake; `problem.hard` says what makes it hard. Define each term at
+     first use; the page is read without the chat.
+   - **Put what every option shares in `shared`,** so each option's section
+     shows only what differs.
+   - **Draw every option on the same zones with the same node names** where
+     you can, so the diagrams compare at a glance. Mark the component each
+     option adds or hinges on with `key`.
+   - **Number the arrows that carry the story,** one step per number. A step
+     says what happens along that arrow, not what the box is.
+   - **Pros and cons must be real.** Never pad a list to match another
+     option's length, and mark anything unchecked as unverified.
+   - **Exactly one recommended option.** Give each alternative a `wins_if`:
+     the conditions under which it would be the better choice.
+   - **Comparison rows only where the options differ.** When the
+     recommendation reverses earlier advice, say so in
+     `recommendation.changed`, plainly, with the reason.
+   - Escape a literal `<` as `&lt;` in HTML fields. Diagram text is plain and
+     is escaped for you.
+2. Generate it. The spec is the source and the HTML is generated beside it:
+   never edit the HTML; change the spec, regenerate, republish to the same URL.
+
+   ```bash
+   python3 ~/.claude/skills/decide/scripts/compare-page.py --spec <path.json>
+   ```
+
+   stdout is `wrote: <path>`, then `opened: <path>` or `not opened: <reason>`
+   (it opens snap Chromium, else `xdg-open`, and refuses paths under `/tmp` or
+   in a hidden directory; `--no-open` skips it). Exit 2 lists every problem,
+   one `compare-page.py: ...` line each: fix them all and rerun. Exit 1 means a
+   missing template or page kit: run `stow --no-folding -t "$HOME" claude`.
+   Warnings name node text likely to overflow its box: shorten it, or use
+   fewer zones.
+3. **Look at the diagrams before handing the page over.** The routing is
+   automatic, so check for an arrow crossing a box or a badge covering text.
+   Take a headless screenshot from a non-hidden path under `$HOME`:
+   `/snap/bin/chromium --headless --disable-gpu --window-size=1200,4000
+   --screenshot=$HOME/<dir>/shot.png file://<page>`, then read it. If
+   something overlaps, move a node to another row.
+4. Publish the generated HTML as its own private Artifact (copy it to the
+   scratchpad first, as in step 4 above; the template already carries the
+   title, the light and dark tokens and the phone layout; `icon: "compare"`).
+   Name the durable path alongside the URL.
+5. Link it from the decide item it informs: add
+   `{"label": "<decision> compared", "href": "<artifact url>"}` to that item's
+   `links` (or the spec's top-level `links` when it informs the whole page),
+   then publish the decide page as above. When the choice is asked in chat or
+   a buffer instead, give the link there.
+
+`scripts/compare-page.test.sh` covers validation, escaping, determinism, the 2-
+and 5-option bounds, and routing on awkward layouts. Run it after changing the
+generator.
 
 ## 5. Record the answers
 
