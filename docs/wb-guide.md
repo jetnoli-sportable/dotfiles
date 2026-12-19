@@ -415,22 +415,13 @@ nvim "$(wb task-file)"  # equivalent to prefix+t
 Outside a wb session (no `@task` and no `@wb_repo`/`@wb_slug`), both forms fail with
 `not a wb task session` rather than guessing a file from your cwd.
 
-## prefix+v — read this session's replies
+## The reply log
 
-From a Claude pane, <kbd>prefix</kbd>+<kbd>v</kbd> opens a split with the
-session's reply log: your prompts, Claude's reply text and each turn's
-artifacts, without thinking or tool output, following new turns live. In a
-wb session the view also stacks the task's earlier sessions (before any
-`/clear`) above the current one, matched through the `task:` field the
-`reply-log` plugin's Stop hook records. That hook runs beside the notify
-hook and never changes what it does. See
+Each Claude session's prompts, reply text and turn artifacts are written to
+`~/.claude/replies/<session-id>.md` by the `session-hooks` plugin's Stop hook,
+which records the task's `task:` field too. The context card
+(<kbd>prefix</kbd>+<kbd>i</kbd>) and the reader lens read it. See
 [the reply-log guide](guides/reply-log.html).
-
-After a [wb continue](#continuing-in-a-fresh-context-wb-continue) restart, turns
-of the old session that finished after you last left the pane are marked as
-**unseen**: `(N unseen)` on the picker row and an amber `●N unseen` in the status
-bar. <kbd>prefix</kbd>+<kbd>v</kbd> then opens at a divider above the first of
-them instead of at the bottom, and opening it clears the marks.
 
 ## prefix+i and the picker preview — the session card
 

@@ -140,11 +140,6 @@
           },
           {
             "type": "command",
-            "command": "\"${SESSION_HOOKS_BIN:-$HOME/.config/scripts/tmux}/reply-format-hook.sh\"",
-            "timeout": 5
-          },
-          {
-            "type": "command",
             "command": "\"${SESSION_HOOKS_BIN:-$HOME/.config/scripts/tmux}/reader-lens.py\" prompt",
             "timeout": 3
           }

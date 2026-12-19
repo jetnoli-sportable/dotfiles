@@ -32,13 +32,6 @@ depth. A restart-born session may restart itself again by its own choice until
 its restart chain depth reaches 3; a `/wb-continue` Jet types there
 still counts as typed and starts a new chain.
 
-## Unseen output
-
-Turns of a session that finished after Jet last looked at its pane and before the
-pane was restarted. They are counted at the restart, marked on the pane and its
-picker row until Jet opens the reply viewer (<kbd>prefix</kbd> <kbd>v</kbd>), which
-opens at a divider above the first of them. The count adds up across restarts.
-
 ## Frontmatter
 
 The YAML block delimited by `---` lines at the top of a markdown source.

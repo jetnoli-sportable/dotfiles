@@ -51,7 +51,6 @@ SubagentStart claude-notify-hook.sh agent-start 5
 SubagentStop claude-notify-hook.sh agent-stop 5
 UserPromptSubmit claude-notify-hook.sh start 5
 UserPromptSubmit reader-lens.py prompt 3
-UserPromptSubmit reply-format-hook.sh - 5
 EOF
 )"
 

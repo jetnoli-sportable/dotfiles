@@ -306,19 +306,6 @@ When a release checks whether you used the restarted session, only that exact
 launch prompt (the `/wb-continue-pickup` command with the request id as its
 whole argument) does not count as use.
 
-## Output you missed
-
-A restart takes the old session's last replies off the screen. Gaining and
-losing focus both stamp a Claude pane, so the stamp is when you last left it.
-Before a restart, the turns that finished after that stamp are counted (by when
-each turn ended, so a turn you watched start but not finish counts). The count
-shows as `(N unseen)` on the picker row and an amber `●N unseen` in the status
-bar, and adds up across restarts. <kbd>prefix</kbd> <kbd>v</kbd> opens the reply
-viewer at a divider above the first unseen turn and clears the marks. A restart of
-the pane you're looking at (a `/wb-continue` you typed) counts nothing. Reload
-tmux (<kbd>prefix</kbd> <kbd>r</kbd>) once after the stow for the stamps to
-start.
-
 ## Reference
 
 | Piece | What it is |

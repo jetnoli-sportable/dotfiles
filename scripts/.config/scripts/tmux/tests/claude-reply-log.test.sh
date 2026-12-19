@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tests for claude-reply-log.sh: the Stop hook that writes each session's turns
-# into ~/.claude/replies/<session-id>.md (hook-stop), and the `chain` verb that
+# into ~/.claude/replies/<session-id>.md (hook-stop), and chain_for_task, which
 # joins a task's reply files across /clear.
 #
 # Transcripts are the hand-written fixtures in fixtures/reply-log/ (shapes from
@@ -422,7 +422,7 @@ assert_eq "reply file 600" 600 "$(stat -c %a "$OUTF")"
 assert_eq "cursor sidecar 600" 600 "$(stat -c %a "$RDIR/.$SID.cursor")"
 assert_eq "lock sidecar 600" 600 "$(stat -c %a "$RDIR/.$SID.lock")"
 
-echo "# chain: a task's reply files across /clear, oldest first"
+echo "# chain_for_task: a task's reply files across /clear, oldest first"
 new_scenario; mkdir -p "$RDIR" "$H/sessions"
 TASKF="$H/tasks/dotfiles--feat-x.md"
 reply_file() { # <sid> <task> <created> [cwd]
@@ -437,30 +437,12 @@ reply_file s-lone "" 2026-10-22T10:00:00Z /work
 reply_file s-lone2 "" 2026-10-22T11:00:00Z /work
 reply_file s-old "" 2026-10-18T10:00:00Z /elsewhere
 printf -- '---\nstatus: doing\nclaude_sessions: s-old@primary, s-missing\n---\n# task\n' >"$TASKF"
-chain() { env -u TMUX -u TMUX_PANE HOME="$H" REPLY_LOG_DIR="$RDIR" CLAUDE_SESSIONS_DIR="$H/sessions" \
-  FAKE_TASK="${FAKE_TASK:-}" PATH="$FAKEBIN:$PATH" "$REAL_BASH" "$SCRIPT" chain "$@" 2>/dev/null; }
+# shellcheck disable=SC1090,SC2034 # sourced by variable; the dirs are read by the sourced script
+chain() { ( REPLY_LOG_DIR="$RDIR" CLAUDE_SESSIONS_DIR="$H/sessions"; source "$SCRIPT"; chain_for_task "$@" ) 2>/dev/null; }
 assert_eq "same task, oldest first, plus claude_sessions ids" \
-  "$RDIR/s-old.md $RDIR/s-a.md $RDIR/s-b.md $RDIR/s-c.md" "$(chain "$RDIR/s-b.md" | paste -sd' ')"
-assert_eq "a session id works like its file" "$(chain "$RDIR/s-b.md")" "$(chain s-b)"
-assert_eq "empty task chains to itself, even sharing a cwd" "$RDIR/s-lone.md" "$(chain s-lone)"
-assert_eq "an unknown session prints nothing" "" "$(chain s-nope)"
+  "$RDIR/s-old.md $RDIR/s-a.md $RDIR/s-b.md $RDIR/s-c.md" "$(chain "$TASKF" | paste -sd' ')"
 
-echo "# chain --pane: the pane's live session from the session registry"
-printf '{"pid":%s,"sessionId":"s-c","tmux":"sess:@1.%%7","updatedAt":2}\n' "$$" >"$H/sessions/$$.json"
-printf '{"pid":999999999,"sessionId":"s-a","tmux":"sess:@1.%%7","updatedAt":3}\n' >"$H/sessions/999999999.json"
-assert_eq "live registry entry for the pane wins; dead pids ignored" \
-  "$RDIR/s-old.md $RDIR/s-a.md $RDIR/s-b.md $RDIR/s-c.md" "$(chain --pane %7 | paste -sd' ')"
-assert_eq "a pane with no Claude session prints nothing" "" "$(chain --pane %8)"
-
-echo "# chain --pane right after /clear: the new session has no file yet, so fall back to the tmux @task"
-printf '{"pid":%s,"sessionId":"s-new","tmux":"sess:@1.%%9","updatedAt":5}\n' "$$" >"$H/sessions/$$-new.json"
-FAKE_TASK="$TASKF"
-assert_eq "falls back to the pane's task chain" \
-  "$RDIR/s-old.md $RDIR/s-a.md $RDIR/s-b.md $RDIR/s-c.md" "$(chain --pane %9 | paste -sd' ')"
-FAKE_TASK=""
-assert_eq "no @task: nothing" "" "$(chain --pane %9)"
-
-echo "# pane_session: one walker for the card and the reply view"
+echo "# pane_session: one walker for the card"
 ps_of() { # <pane> <sessions dir> — pane_session with a tmux whose @claude_session_id is stale
   ( tmux() { echo stale-id; }; CLAUDE_SESSIONS_DIR="$2"; REPLY_LOG_DIR="$RDIR"
     source "$SCRIPT"; pane_session "$1" ) 2>/dev/null
@@ -479,42 +461,6 @@ assert_eq "a pane whose only live entry is headless names no session" "" "$(ps_o
 printf '{"pid":%s,"sessionId":"s-renamed","entrypoint":"desktop","tmux":"sess:@1.%%16","updatedAt":10}\n' "$$" >"$H/sessions/renamed.json"
 assert_eq "an entrypoint other than sdk-… is still accepted" "s-renamed" "$(ps_of %16 "$H/sessions")"
 
-echo "# view on a pane with no Claude session: a message, no split"
-: >"$H/tmux-calls"
-cat >"$FAKEBIN/tmux" <<'FAKE'
-#!/usr/bin/env bash
-echo "$*" >>"${FAKE_TMUX_CALLS:-/dev/null}"
-case "$1" in
-  display-message) [ "${2:-}" = -p ] && echo "fakesess" ;;
-  show) case "$*" in *@task*) printf '%s\n' "${FAKE_TASK:-}" ;; esac ;;
-esac
-exit 0
-FAKE
-env -u TMUX HOME="$H" REPLY_LOG_DIR="$RDIR" CLAUDE_SESSIONS_DIR="$H/sessions" FAKE_TMUX_CALLS="$H/tmux-calls" \
-  PATH="$FAKEBIN:$PATH" "$REAL_BASH" "$SCRIPT" view %8 >/dev/null 2>&1
-assert_eq "no split opened" 0 "$(grep -c '^split-window' "$H/tmux-calls")"
-assert_eq "a message shown instead" 1 "$(grep -c '^display-message .*no Claude session' "$H/tmux-calls")"
-
-echo "# view is a toggle: pressed again in the Claude pane or in the viewer, it closes the viewer"
-cat >"$FAKEBIN/tmux" <<'FAKE'
-#!/usr/bin/env bash
-echo "$*" >>"${FAKE_TMUX_CALLS:-/dev/null}"
-case "$1" in
-  list-panes) printf '%%1 \n%%5 %%1\n%%7 %%3\n' ;;
-  show) case "$*" in *"-t %5 "*@reply_log_for*) echo "%1" ;; esac ;;
-esac
-exit 0
-FAKE
-view_with_fake() { : >"$H/tmux-calls"; env -u TMUX HOME="$H" REPLY_LOG_DIR="$RDIR" CLAUDE_SESSIONS_DIR="$H/sessions" \
-  FAKE_TMUX_CALLS="$H/tmux-calls" PATH="$FAKEBIN:$PATH" "$REAL_BASH" "$SCRIPT" view "$1" >/dev/null 2>&1; }
-view_with_fake %1
-assert_eq "from the Claude pane: its viewer closed" "kill-pane -t %5" "$(grep '^kill-pane' "$H/tmux-calls")"
-assert_eq "no new split" 0 "$(grep -c '^split-window' "$H/tmux-calls")"
-view_with_fake %5
-assert_eq "from inside the viewer: it closes itself" "kill-pane -t %5" "$(grep '^kill-pane' "$H/tmux-calls")"
-view_with_fake %3
-assert_eq "another pane's viewer is only closed from that pane" "kill-pane -t %7" "$(grep '^kill-pane' "$H/tmux-calls")"
-
 echo "# U6: SessionEnd on a restart (respawn-pane -k, reason other) fills in the final turn"
 new_scenario; use_fixture multitext 2
 stop p-multi-1 "All done."
@@ -525,36 +471,6 @@ assert_eq "exit 0" 0 "$RC"
 assert_eq "the final turn's middle block is in the reply file after the restart" 1 "$(count 'Middle step.' "$OUTF")"
 assert_eq "its final text once" 1 "$(count 'All done.' "$OUTF")"
 assert_eq "still one anchor" 1 "$(anchors "$OUTF")"
-
-echo "# U6: view hands the viewer the unseen turn ids and removes the unseen file and mark"
-cat >"$FAKEBIN/tmux" <<'FAKE'
-#!/usr/bin/env bash
-echo "$*" >>"${FAKE_TMUX_CALLS:-/dev/null}"
-case "$1" in
-  display-message) case "$*" in *'#{@task}'*) echo "$FAKE_TASK_FILE" ;; *) echo sess ;; esac ;;
-  show) case "$*" in
-    *@reply_log_for*) ;;
-    *@claude_session_id*) echo "$SID_FAKE" ;;
-    *@task*) echo "$FAKE_TASK_FILE" ;;
-  esac ;;
-  split-window) echo %9 ;;
-esac
-exit 0
-FAKE
-printf '#!/bin/sh\nexit 0\n' >"$FAKEBIN/nvim"; chmod +x "$FAKEBIN/nvim"
-unseen_view() { : >"$H/tmux-calls"; env -u TMUX HOME="$H" XDG_STATE_HOME="$H/state" REPLY_LOG_DIR="$RDIR" CLAUDE_SESSIONS_DIR="$H/nosessions" \
-  SID_FAKE="$SID" FAKE_TASK_FILE="$H/tasks/proj--u.md" FAKE_TMUX_CALLS="$H/tmux-calls" PATH="$FAKEBIN:$PATH" "$REAL_BASH" "$SCRIPT" view "$1" >/dev/null 2>&1; }
-new_scenario
-UF="$H/state/wb/continue/unseen/proj--u"; mkdir -p "${UF%/*}"
-printf 'sess-a 2 p-a2\nsess-b 1 p-b1\n' >"$UF"
-unseen_view %1
-assert_eq "the split's viewer is told the ids and the summed count" 1 "$(grep -c "^split-window .*unseen = { ids = { 'p-a2', 'p-b1', }, count = 3 }" "$H/tmux-calls")"
-assert_eq "opening the viewer removes the unseen file" gone "$([ -e "$UF" ] && echo there || echo gone)"
-assert_eq "... and clears the pane's mark" 1 "$(grep -c '^set -p -u -t %1 @wb_unseen' "$H/tmux-calls")"
-unseen_view %1
-assert_eq "no unseen file: the viewer opens as before" 0 "$(grep -c 'unseen' "$H/tmux-calls" | head -1)"
-assert_eq "... and the mark is not touched" 0 "$(grep -c '@wb_unseen' "$H/tmux-calls")"
-assert_eq "... but the viewer still opens" 1 "$(grep -c '^split-window ' "$H/tmux-calls")"
 
 echo
 if [ "$fail" = 0 ]; then echo "ALL PASSED"; else echo "SOME FAILED"; exit 1; fi

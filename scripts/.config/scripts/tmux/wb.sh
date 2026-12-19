@@ -541,19 +541,6 @@ wb_run_marker_remove() {
   [ "$took" = 0 ] || wb_task_lock_release "continue-$1"
   return 0
 }
-# wb_continue_unseen_sum <unseen-file> — sets WB_UNSEEN_SUM to the sum of the
-# file's count column ("<session id> <count> <prompt id>" per line; 0 when the
-# file is missing). A global, not printed, so the picker row stays fork-free.
-wb_continue_unseen_sum() {
-  local line count
-  WB_UNSEEN_SUM=0
-  [ -f "$1" ] || return 0
-  while IFS= read -r line || [ -n "$line" ]; do
-    read -r _ count _ <<< "$line"
-    [[ "$count" =~ ^[0-9]+$ ]] && WB_UNSEEN_SUM=$((WB_UNSEEN_SUM + count))
-  done < "$1"
-}
-
 # wb_continue_armed_aged <stem> — true when the task's continue request was made
 # longer ago than WB_CONTINUE_MAX_AGE (1800 s). The Stop hook ages an armed
 # request out only at a turn end, so the picker shows an old one as ready itself
@@ -6473,14 +6460,6 @@ wb_live_session_row() {
         esac
       fi
     fi
-  fi
-
-  # Output Jet missed to a `wb continue` restart: the unseen file (one line per
-  # restarted session, "<session id> <count> <prompt id>") sums to a mark on the
-  # name. Builtins only, no fork per row, like the markers above.
-  if [ "$kind" = task ]; then
-    wb_continue_unseen_sum "${XDG_STATE_HOME:-$HOME/.local/state}/wb/continue/unseen/$_nykey"
-    [ "$WB_UNSEEN_SUM" -gt 0 ] && label="$label ($WB_UNSEEN_SUM unseen)"
   fi
 
   # A second argument, even empty, came from list-sessions: --listed.
