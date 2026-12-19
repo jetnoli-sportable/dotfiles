@@ -19,7 +19,7 @@ Stow.
 
 Recent work across these configs, so the doc captures the whole picture:
 
-- **`claude-sessions.sh`** — fzf picker (`ca`) + live dashboard (`cad`, `prefix+a`)
+- **`claude-sessions.sh`** — fzf picker (`ca`) + live dashboard (`cad`)
   that lists every running Claude Code agent across all tmux sessions, classifies
   each as waiting/working/idle from the pane-title glyph (`✳` vs braille spinner),
   and jumps to it. Human-facing observe-and-jump tool.
@@ -62,7 +62,7 @@ Recent work across these configs, so the doc captures the whole picture:
 
 - Prefix `C-Space`; base-index 1; mouse on; Wayland clipboard; vi copy-mode;
   vim-tmux-navigator pane switching; catppuccin (frappe).
-- **Keybinds:** `m`→session.sh, `a`→claude-sessions.sh, `g`→lazygit, `A`→lazydocker, `r`→reload.
+- **Keybinds:** `a`→wb picker, `g`→lazygit, `A`→lazydocker, `r`→reload.
 - **tpm:** `set -g @plugin` for tpm / tmux-sensible / vim-tmux-navigator /
   catppuccin-tmux. `run '~/.tmux/plugins/tpm/tpm'` (line 113).
 - **⚠ tpm path inconsistency:** tpm is _run_ from `~/.tmux/plugins/tpm`, but the
