@@ -55,8 +55,6 @@ d2 --layout elk --theme 1 --dark-theme 200 --pad 20 <name>.d2 <name>.svg
 - Use `elk` for boxes and arrows; sequence diagrams ignore the layout.
 - Write `sequence-diagram`, not `sequence_diagram`: v0.10 warns that the
   underscore form is legacy and goes in D2 1.0.
-- Write `sequence-diagram`, not `sequence_diagram` (the underscore form is
-  legacy).
 - Highlight with `stroke-width` or `bold`, not a fill: a source colour doesn't
   follow dark mode.
 - In a repo, commit the `.d2` and the `.svg` side by side and link the SVG.
