@@ -9,12 +9,19 @@ directory instead of replacing it.
 
 ## Tracked
 
-- `skills/decide/` — batches of decisions: an nvim buffer or a claude.ai page, recorded in the task
-- `skills/verify-plan/` — before planning, shape how a task will be proven; one verification document per task, its shaping and map pages, the walkthrough run and its results
+- `skills/_lib/` — shared page code (`mdpage.py`, `pagekit.py`, `page.template.html`) that the page-writing skills import; not a skill
+- `skills/artifact-summary/` — summarise a claude.ai artifact, Claude Docs document or dossier page
+- `skills/close-out/` — wind down a wb task's session at the end of its work
+- `skills/decide/` — batches of decisions: an nvim buffer or a claude.ai page, recorded in the task; also the compare-options page
+- `skills/diagram/` — architecture, flow, sequence and ERD diagrams, with a render check
+- `skills/grilling/` — stress-test a plan, decision or idea by relentless questioning
+- `skills/haircut/` — trim a branch's unneeded comments and tests before review
 - `skills/handoff/` — route in-conversation discussion to the right worker (switch or spawn)
 - `skills/park/` — capture "later" items to the standing weekly-capture doc
-- `skills/weekly-review/` — the weekly ceremony that reviews captured items
-- `skills/pr-review-session/` — PR review worktree/tmux sessions
+- `skills/pragmatic-review/` — check whether a plan, version ladder or task family is right-sized
+- `skills/prototype/` — throwaway code to try out a state model, logic or UI direction
+- `skills/quick-wins/` — find cheap wins in the backlog that need no plan
+- `skills/research/` — a best-practices pass, or vetting a tool, repo, plugin or skill before adopting it
 - `skills/session-hooks/` — a hooks-only Claude Code plugin (`.claude-plugin/plugin.json` +
   `hooks/hooks.json`, no SKILL.md) that registers every session hook: pane state for the
   picker and status bar (`claude-notify-hook.sh`), the context hand-off nudge
@@ -28,6 +35,14 @@ directory instead of replacing it.
   while edits to the scripts are live. Do NOT duplicate a hook into
   `settings.recommended.json`, or it fires twice. See
   [`reply-log.md`](../docs/guides/reply-log.md).
+- `skills/track/` — a track stage's instructions, permissions and record formats
+- `skills/unslop/` — rewrite or check prose for AI tells
+- `skills/verify-plan/` — before planning, shape how a task will be proven; one verification document per task, its shaping and map pages, the walkthrough run and its results
+- `skills/wb-continue/` — continue in a fresh context by itself, or save and stay (`/wb-continue stay`)
+- `skills/wb-continue-pickup/` — the first prompt of a session a wb-continue restart started
+- `skills/wb-decide/` — record a decision in the task's Decisions section
+- `skills/wb-resume/` — pick a task back up from its Handoffs log in a cleared session
+- `skills/weekly-review/` — the weekly ceremony that reviews captured items
 
 ## Vendored (third-party, via `npx skills`)
 

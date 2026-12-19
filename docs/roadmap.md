@@ -40,8 +40,8 @@ Six things a 2026-07-06 findings pass ("Agent Workbench," now retired —
 its content lives here) said the workflow needed. Kept as a short list
 since the task template's `## Decisions` section still refers to "F4":
 
-- **F1 — capture a note in under 5 seconds.** Resolved: `notes.sh` +
-  `/park` both already did this; notes-tui's `note` command generalized it.
+- **F1 — capture a note in under 5 seconds.** Resolved: a daily-notes
+  script (since removed) and `/park` both already did this; notes-tui's `note` command generalized it.
 - **F2 — jump between tasks instantly.** Resolved: the `wb` picker.
 - **F3 — every task has an agent.** Resolved: `wb new --agent`.
 - **F4 — task history is reviewable.** Resolved: the task record's

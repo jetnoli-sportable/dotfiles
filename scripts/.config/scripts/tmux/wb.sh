@@ -8068,7 +8068,7 @@ _rename() {
 
 # _down <session> — bound to `p`; wraps cmd_down with the picker's usual
 # self-target guard: the picker is commonly launched via `new-window` with
-# no `-t` (tmux.conf's `bind m`/`bind a`), so it opens inside whatever
+# no `-t` (tmux.conf's `bind a`), so it opens inside whatever
 # session you're already in, and that session shows up as a selectable row
 # like any other — closing THAT row would otherwise kill the very pane
 # running the picker (mirrors _ctrl_x's own task-row self-target guard).
@@ -8161,7 +8161,7 @@ _new() {
 # that pane. No-ops on an empty session/target.
 #
 # Self-target guard (task rows only): the picker is commonly launched via
-# `new-window` with no `-t` (tmux.conf's `bind m`/`bind a`), so it opens
+# `new-window` with no `-t` (tmux.conf's `bind a`), so it opens
 # inside whatever session the user is already in, and that session shows up
 # as a selectable row like any other. Blindly closing it from ctrl-x would
 # kill the very pane running this command (and any other live window in
@@ -8190,7 +8190,7 @@ _ctrl_x() {
         fi
         _ctrl_x_confirm "$(wb_session_task_file "$session" 2>/dev/null || true)" "$session" "$effect" || return 0
         # Never run the wind-down from inside the doomed worktree. tmux.conf's
-        # `bind m`/`bind a` anchor the picker at $HOME, which covers the
+        # `bind a` anchors the picker at $HOME, which covers the
         # keybind path — but `wb` is also a zsh alias run from an ordinary
         # shell, and that shell's cwd IS commonly the worktree ctrl-x is about
         # to tear down. cmd_done itself is cwd-independent (its removal is

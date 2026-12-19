@@ -107,10 +107,8 @@ alias lz="lazygit"
 alias ld="lazydocker"
 
 ## Script Aliases
-# legacy repo sessionizer — kept as a fallback; wb absorbed it on prefix+m
+# legacy repo sessionizer — kept as a fallback; wb absorbed it on prefix+a
 alias s="~/.config/scripts/tmux/session.sh"
-# notes picker / daily note in the persistent notes session (notes.sh)
-alias N="~/.config/scripts/tmux/notes.sh"
 # legacy claude-agent picker — kept as a fallback; wb's agents mode absorbed it
 alias ca="~/.config/scripts/tmux/claude-sessions.sh"
 # the workbench: wb new / wb (picker) / wb done — docs/wb-guide.md
@@ -118,9 +116,8 @@ alias wb="~/.config/scripts/tmux/wb.sh"
 
 # notes-tui capture hot-path (roadmap slice 4a, started 2026-07-07):
 # `note "thought"` / `cmd | note` — sub-second append to ~/code/notes/inbox.md,
-# ctx-stamped with cwd + repo:branch + tmux session. The N/notes.sh daily flow
-# above is untouched; the full wb integration is slice 4b, gated on this
-# capture window's verdict.
+# ctx-stamped with cwd + repo:branch + tmux session. The full wb integration
+# is slice 4b, gated on this capture window's verdict.
 [ -f ~/code/notes-tui/scripts/note.sh ] && source ~/code/notes-tui/scripts/note.sh
 
 # wb agent isolation (docs/plans/2026-08-24-001-feat-wb-session-cgroup-isolation-plan.md):

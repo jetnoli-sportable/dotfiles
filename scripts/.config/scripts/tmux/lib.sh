@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Shared helpers for the tmux scripts in this directory.
-# Sourced by session.sh, notes.sh and claude-sessions.sh — keeps the
+# Sourced by session.sh and claude-sessions.sh — keeps the
 # attach/switch logic (and the fd-binary quirk) in one place.
 
 # fd ships as `fdfind` on Debian/Ubuntu. Shell aliases don't apply inside

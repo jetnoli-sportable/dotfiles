@@ -9,7 +9,7 @@ updated: 2026-11-15
 
 Replaces the `s` / `ca` split with a single tmux+fzf tool backed by a
 central, git-tracked task store at `~/code/tasks`. Verbs: `wb new` ·
-`wb` (picker) · `wb done` · bound on `prefix+m` / `prefix+a`.
+`wb` (picker) · `wb done` · bound on `prefix+a`.
 
 ## What changed, in one paragraph
 

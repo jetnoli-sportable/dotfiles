@@ -15,7 +15,7 @@ tmux/Claude tooling itself, see the [wb guide](wb-guide.md) and the
 
 Prompt (oh-my-posh), zsh-vi-mode, zinit plugins (autosuggestions,
 completions, syntax highlighting), zoxide, and the aliases/functions that
-drive the rest of this stack — `s`, `N`, `ca`, `wb`, `pgh`, `note`, and
+drive the rest of this stack — `s`, `ca`, `wb`, `pgh`, `note`, and
 friends are all defined here, each with a comment above it saying what it
 does.
 
@@ -47,7 +47,7 @@ PAT from the keyring.
 ## nvim — `nvim/.config/nvim/`
 
 Own git history, own docs: `nvim/.config/nvim/README.md` and
-`instructions.md` (both indexed). The piece relevant to the workflow is
+`instructions.md`. The piece relevant to the workflow is
 the `lua/claude-tmux/` bridge — `<leader>a` maps to grab/pick/follow
 Claude's transcript into a buffer and reply from nvim; the full keymap
 table lives in `nvim/.config/nvim/instructions.md`.
