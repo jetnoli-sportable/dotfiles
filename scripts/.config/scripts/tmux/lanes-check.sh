@@ -50,8 +50,8 @@
 # defaults to origin/HEAD's target, else origin/development, else origin/main.
 #
 # Environment:
-#   LANES_GH          gh-compatible command; default runs the `pgh` function
-#                     from ~/.zshrc (gh for personal repos) through zsh -ic
+#   LANES_GH          gh-compatible command; default is the gh router beside
+#                     this script (gh-bin/gh), which picks the token by owner
 #   LANES_STOW_ROOTS  roots scanned (start only) for config symlinks into a
 #                     feature worktree; default "$HOME/.claude $HOME/.config"
 #
@@ -78,12 +78,12 @@ die_usage() {
   die "$@"
 }
 
+# The gh router stowed beside this script, by path: the tmux server's PATH
+# can predate the router's PATH entry.
+GH_ROUTER="$(dirname "${BASH_SOURCE[0]}")/gh-bin/gh"
+[ -x "$GH_ROUTER" ] || GH_ROUTER=gh
 gh_call() { # bounded: a hung lookup in an unattended run exits 2, not forever
-  if [ -n "${LANES_GH:-}" ]; then
-    timeout "${LANES_GH_TIMEOUT:-120}" "$LANES_GH" "$@"
-  else
-    timeout "${LANES_GH_TIMEOUT:-120}" zsh -ic 'pgh "$@"' _ "$@"
-  fi
+  timeout "${LANES_GH_TIMEOUT:-120}" "${LANES_GH:-$GH_ROUTER}" "$@"
 }
 
 # --- arguments ---------------------------------------------------------------

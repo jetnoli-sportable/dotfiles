@@ -52,8 +52,11 @@ fi
 # only thing that notices. Blocks; `git commit --no-verify` is the escape.
 # One line per suite: <staged-path regex> <suite path, repo-relative>.
 suites='
-^scripts/\.config/scripts/tmux/(risky-command-guard\.sh|lib-cmd-split\.sh|tests/risky-command-guard\.test\.sh)$ scripts/.config/scripts/tmux/tests/risky-command-guard.test.sh
+^scripts/\.config/scripts/tmux/(risky-command-guard\.sh|lib-cmd-split\.sh|lib-gh-owner\.sh|tests/risky-command-guard\.test\.sh)$ scripts/.config/scripts/tmux/tests/risky-command-guard.test.sh
 ^scripts/\.config/scripts/tmux/(lib-cmd-split\.sh|tests/lib-cmd-split\.test\.sh)$ scripts/.config/scripts/tmux/tests/lib-cmd-split.test.sh
+^scripts/\.config/scripts/tmux/(lib-gh-owner\.sh|tests/lib-gh-owner\.test\.sh)$ scripts/.config/scripts/tmux/tests/lib-gh-owner.test.sh
+^scripts/\.config/scripts/tmux/(lib-gh-owner\.sh|gh-bin/gh|tests/gh-router\.test\.sh)$ scripts/.config/scripts/tmux/tests/gh-router.test.sh
+^scripts/\.config/scripts/tmux/(permission-prompt-log\.sh|risky-command-guard\.sh|tasks-git-hooks/pretooluse-guard\.sh|tests/permission-prompt-log\.test\.sh)$ scripts/.config/scripts/tmux/tests/permission-prompt-log.test.sh
 ^scripts/\.config/scripts/tmux/(lib-cmd-split\.sh|wb-lease\.sh|lease-hook\.sh|tests/lease-hook\.test\.sh)$ scripts/.config/scripts/tmux/tests/lease-hook.test.sh
 ^\.githooks/pre-commit$|^scripts/\.config/scripts/tmux/tests/precommit-denylist\.test\.sh$ scripts/.config/scripts/tmux/tests/precommit-denylist.test.sh
 '

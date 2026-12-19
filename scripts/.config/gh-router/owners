@@ -1,0 +1,14 @@
+# GitHub owner -> token source, read by the gh router (scripts/tmux/gh-bin/gh)
+# and by risky-command-guard.sh through lib-gh-owner.sh.
+#
+# One line per owner: <owner> <token-source> [own]
+#   owner         GitHub user or org, matched case-insensitively
+#   token-source  keyring:<account>  token from `secret-tool lookup service gh
+#                                    account <account>`
+#                 default            gh's own login (no GH_TOKEN)
+#   own           Jet's own account: the guard lets plain gh write actions
+#                 (merge, review, comment, ...) through without asking
+# Owners not listed use the default token, and the guard asks before their
+# gh write actions.
+jetnoli-sportable keyring:personal own
+JetNoLi           keyring:jetnoli  own

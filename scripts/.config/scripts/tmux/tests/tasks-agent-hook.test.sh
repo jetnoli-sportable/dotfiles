@@ -544,6 +544,60 @@ run_guard "$(bash_json "$FIXTURE_TASKS" "git status 2>&1 | head")"
 reset_stub
 
 # ============================================================================
+# Dangerous git shapes inside data don't count: heredoc bodies nobody runs,
+# and quoted text (a grep pattern, a commit message). A heredoc fed to a
+# shell, quoted text after -c, and $( ) inside double quotes still do.
+# ============================================================================
+for c in "grep -n 'branch .* -D' notes.md" \
+         "git commit -m \"undo the reset --hard from yesterday\"" \
+         "git log --grep='filter-branch' --oneline" \
+         "rg -n \"git gc --prune\" dossiers/" \
+         "cat <<'EOF'
+git reset --hard is what broke it
+git branch -D old
+EOF"; do
+  run_guard "$(bash_json "$FIXTURE_TASKS" "$c")"
+  assert_empty "dangerous shape only in data [${c%%$'\n'*}]: no stdout" "$OUT"
+done
+for c in "bash -c 'git reset --hard'" \
+         "sh -lc \"cd ~/code/tasks && git reset --hard\"" \
+         "bash <<'EOF'
+git reset --hard
+EOF" \
+         "cat <<'EOF' | bash
+git branch -D old
+EOF" \
+         "echo \"\$(git reset --hard)\"" \
+         "cd \"$FIXTURE_TASKS\" && git reset --hard"; do
+  run_guard "$(bash_json /tmp/elsewhere "$c")"
+  [[ "$c" == bash* || "$c" == cat* || "$c" == echo* ]] && run_guard "$(bash_json "$FIXTURE_TASKS" "$c")"
+  assert_eq "dangerous shape that runs [${c%%$'\n'*}]: ask" "ask" "$(decision_of "$OUT")"
+done
+assert "a quoted cd path still names the store in the message" 'git reset --hard' "$OUT"
+# quoted text another program runs, and quoted flags bash unquotes, still
+# count: each of these asked before quoted text was masked (review 2026-12-19)
+for c in "printf 'git gc --prune=now' | bash" \
+         "bash <<< 'git reset --hard'" \
+         "parallel 'git branch -D' ::: a" \
+         "tmux send-keys 'git gc --prune=now' Enter" \
+         "eval 'git gc --prune=now'" \
+         "watch \"git reset --hard\"" \
+         "nix-shell --run 'git reset --hard'" \
+         "ssh host 'git reflog expire --expire=now --all'" \
+         "git branch \"-D\" foo" \
+         "git push \"--force\" origin main" \
+         "bash <<-'EOF'
+	git reset --hard
+	EOF"; do
+  run_guard "$(bash_json "$FIXTURE_TASKS" "$c")"
+  assert_eq "quoted code or flag that runs [${c%%$'\n'*}]: ask" "ask" "$(decision_of "$OUT")"
+done
+run_guard "$(bash_json "$FIXTURE_TASKS" "cat <<-'EOF'
+	git reset --hard is what broke it
+	EOF")"
+assert_empty "tab-indented <<- heredoc nobody runs: no stdout" "$OUT"
+
+# ============================================================================
 # H5: NEVER "deny", anywhere. Checked at the call-site level (not a raw
 # grep for the word "deny", which also appears legitimately in the script's
 # own comments documenting the hook contract) — no `emit_decision` call, the

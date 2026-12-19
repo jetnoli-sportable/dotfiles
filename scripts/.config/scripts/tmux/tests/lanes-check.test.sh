@@ -448,6 +448,39 @@ check "no such symlink -> no WARN" "$(
   echo $?
 )"
 
+# 12b. no LANES_GH: the gh router beside the script, not PATH's gh -----------
+new_fixture
+plan 'i1 wb.sh'
+mkdir -p "$F/bin/gh-bin" "$F/poison"
+cp "$CHECK" "$F/bin/lanes-check.sh"
+printf '#!/usr/bin/env bash\necho router >"%s/router-ran"\nexec "%s/gh.sh" "$@"\n' "$F" "$F" >"$F/bin/gh-bin/gh"
+printf '#!/usr/bin/env bash\necho "PATH gh ran" >&2; exit 1\n' >"$F/poison/gh"
+chmod +x "$F/bin/gh-bin/gh" "$F/poison/gh"
+echo '[{"headRefName":"other","number":3}]' >"$F/stub/open.json"
+unset LANES_GH
+CHECK="$F/bin/lanes-check.sh" PATH="$F/poison:$PATH" run start --plan "$F/plan"
+check "no LANES_GH -> the router beside the script answers" "$(
+  rc_is 0 && has 'CLEAR i1' && [ -e "$F/router-ran" ]
+  echo $?
+)"
+
+# 12c. no LANES_GH and no router beside it: PATH's gh, never a zsh -ic pgh --
+new_fixture
+plan 'i1 wb.sh'
+mkdir -p "$F/bin" "$F/pathbin"
+cp "$CHECK" "$F/bin/lanes-check.sh"
+cp "$F/gh.sh" "$F/pathbin/gh.sh"
+ln -s "$F/stub" "$F/pathbin/stub"
+ln -s gh.sh "$F/pathbin/gh"
+printf '#!/usr/bin/env bash\necho ran >"%s/zsh-ran"; exit 1\n' "$F" >"$F/pathbin/zsh"
+chmod +x "$F/pathbin/zsh"
+unset LANES_GH
+CHECK="$F/bin/lanes-check.sh" PATH="$F/pathbin:$PATH" run start --plan "$F/plan"
+check "no router -> PATH's gh answers; no interactive zsh" "$(
+  rc_is 0 && has 'CLEAR i1' && [ ! -e "$F/zsh-ran" ]
+  echo $?
+)"
+
 # 13. all clear ---------------------------------------------------------------
 new_fixture
 printf 'approved: ok\n# comment\n\ni1 wb.sh\ni2 x.sh scripts/\n' >"$F/plan"

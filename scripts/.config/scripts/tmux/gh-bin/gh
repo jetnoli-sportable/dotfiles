@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# gh — owner-routing wrapper around the real gh: picks the GitHub token by the
+# owner of the repo the command acts on, then execs gh with nothing added.
+#
+# zsh/.zshrc puts this directory first on PATH, so plain `gh` lands here; `pgh`
+# is a link to this file. The owner comes from lib-gh-owner.sh (-R/--repo,
+# `gh api repos/OWNER/...`, GH_REPO, then the origin remote), and the owner
+# file (~/.config/gh-router/owners, or $GH_ROUTER_OWNERS) names its token:
+#   keyring:<account>  GH_TOKEN from `secret-tool lookup service gh account
+#                      <account>`, under a short timeout so a locked keyring
+#                      can't hang an agent
+#   default, unlisted  gh's own login, GH_TOKEN left unset
+#
+# GH_TOKEN already set: pure pass-through. A keyring token that is missing or
+# locked stops here: gh is not run, the secret-tool command that stores it is
+# printed, and the exit code is 4 (gh's "authentication required"). There is
+# no fallback to another token. Otherwise gh's stdout, stderr and exit code
+# are gh's own: this script prints nothing and execs it.
+set -uo pipefail
+
+self="$(readlink -f "${BASH_SOURCE[0]}")"
+self_dir="${self%/*}"
+
+real_gh=""
+IFS=: read -ra path_dirs <<<"$PATH"
+for d in "${path_dirs[@]}"; do
+  [ -n "$d" ] && [ -x "$d/gh" ] && [ ! -d "$d/gh" ] || continue
+  [ "$(readlink -f "$d/gh")" = "$self" ] && continue
+  real_gh="$d/gh"
+  break
+done
+if [ -z "$real_gh" ]; then
+  echo "gh router: no gh on PATH besides this wrapper ($self)" >&2
+  exit 127
+fi
+
+[ -n "${GH_TOKEN:-}" ] && exec "$real_gh" "$@"
+
+# shellcheck source=../lib-gh-owner.sh
+. "$self_dir/../lib-gh-owner.sh" || exec "$real_gh" "$@"
+
+owner="$(gh_owner "$@")"
+entry="$(gh_owner_entry "$owner")"
+src="${entry%% *}"
+[ -z "$owner" ] && [ "${0##*/}" = pgh ] && src=keyring:personal
+
+case "$src" in
+  keyring:?*)
+    account="${src#keyring:}"
+    token="$(timeout "${GH_ROUTER_KEYRING_TIMEOUT:-5}" secret-tool lookup service gh account "$account" 2>/dev/null)"
+    if [ -z "$token" ]; then
+      {
+        echo "gh router: no GitHub token for ${owner:-pgh} in the keyring (account $account), or the keyring is locked or timed out."
+        echo "Store it with:"
+        echo "  secret-tool store --label='gh $account token' service gh account $account"
+      } >&2
+      exit 4
+    fi
+    GH_TOKEN="$token" exec "$real_gh" "$@"
+    ;;
+esac
+exec "$real_gh" "$@"

@@ -7,8 +7,8 @@ argument-hint: "[buffer | page] [topic]"
 # /decide
 
 Ask Jet several things at once, collect the answers, and record each one in the
-task file. Every store write goes through `wb` (`~/.config/scripts/tmux/wb.sh`),
-which takes the task lock.
+task file. Every store write goes through the `wb` command (call it as `wb`,
+not by its script path), which takes the task lock.
 
 Arguments: `$ARGUMENTS`
 

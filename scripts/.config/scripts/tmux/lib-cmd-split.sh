@@ -9,6 +9,7 @@
 #   filtered    every command text the guard judges: the quote-processed
 #               command, then the code pulled out of $( ) and backticks
 #   main_text   the quote-processed command alone, without that code
+#   code_text   cmd with data heredoc bodies dropped, quotes as typed
 #   tmux_spans  quoted spans tmux runs or types, each SUB \037 TEXT \006
 #   segments    filtered split on ; & | && || ( ) $( and backticks
 #   seg_lifted  parallel to segments: 1 when the segment was lifted out of
@@ -77,7 +78,7 @@ for _w in "${!TMUX_RUN_VALS[@]}"; do TMUX_RUN_RE+="${TMUX_RUN_RE:+|}$_w"; done
 # strip_prefixes WORDS... — echo the words with leading assignments, shell
 # keywords and wrapper commands (plus the wrappers' own options) removed.
 strip_prefixes() {
-  local w vals long last
+  local w vals long last i
   while [ $# -gt 0 ]; do
     case "$1" in
       [A-Za-z_]*=*|if|then|else|elif|do|while|until|'!'|'{'|'}') shift; continue ;;
@@ -118,8 +119,16 @@ strip_prefixes() {
         --*=*) shift ;;
         --*) if [[ "$long" == *" $1 "* ]] && [ $# -ge 2 ]; then shift 2; else shift; fi ;;
         -?*)
-          last="${1: -1}"
-          if [[ "$1" =~ ^-[A-Za-z]+$ ]] && [ -n "$vals" ] && [[ "$vals" == *"$last"* ]] && [ $# -ge 2 ]; then
+          # the first option in the cluster that takes a value takes the rest
+          # of the word (`-ujet`), or the next word when it ends the cluster
+          # (`-iu jet`)
+          last=""
+          if [[ "$1" =~ ^-[A-Za-z]+$ ]] && [ -n "$vals" ]; then
+            for ((i = 1; i < ${#1}; i++)); do
+              [[ "$vals" == *"${1:i:1}"* ]] && { last="${1:i:1}"; break; }
+            done
+          fi
+          if [ -n "$last" ] && [ "$i" -eq $((${#1} - 1)) ] && [ $# -ge 2 ]; then
             shift 2
           else
             shift
@@ -344,13 +353,43 @@ process_quotes() {
       for (i += 2; i <= n; i++) { d = substr(s, i, 1); if (d == "(") depth++; else if (d == ")" && --depth == 0) break; body = body d }
       return body
     }
+    # at s[i] = "$" of `$(cat <<'EOF'` (or <<"EOF", <<\EOF, <<-): the body is
+    # text bash never runs, so the code is just `cat`. Leaves i on the closing
+    # ")" and returns 1; returns 0 when the span is any other shape.
+    function heredoc_arg(   rest, used, dash, dl, nl, line, tail) {
+      rest = substr(s, i + 2)
+      if (!match(rest, /^[[:space:]]*cat[[:space:]]*<<-?[[:space:]]*(\047[A-Za-z_][A-Za-z0-9_]*\047|"[A-Za-z_][A-Za-z0-9_]*"|\\[A-Za-z_][A-Za-z0-9_]*)[ \t]*\n/)) return 0
+      used = RLENGTH; dl = substr(rest, 1, RLENGTH); dash = (dl ~ /<<-/)
+      sub(/^[^<]*<<-?[[:space:]]*/, "", dl); sub(/[[:space:]]*$/, "", dl); gsub(/[\047"\\]/, "", dl)
+      while (1) {
+        tail = substr(rest, used + 1); nl = index(tail, "\n")
+        if (!nl) return 0
+        line = substr(tail, 1, nl - 1); used += nl
+        if (dash) sub(/^\t+/, "", line)
+        if (line == dl) break
+      }
+      if (!match(substr(rest, used + 1), /^[[:space:]]*\)/)) return 0
+      i += 1 + used + RLENGTH
+      return 1
+    }
+    # at s[j] = the first "(" of "((": bash reads arithmetic only when the
+    # parentheses close as an adjacent "))"; `((cd x); (rm y))` is subshells
+    function arith_at(j,   d, c) {
+      d = 2
+      for (j += 2; j <= n; j++) {
+        c = substr(s, j, 1)
+        if (c == "(") d++
+        else if (c == ")") { d--; if (d == 1) return substr(s, j + 1, 1) == ")"; if (d == 0) return 1 }
+      }
+      return 0
+    }
     # at s[i] = backtick: return the inner code, leave i on the closing backtick
     function tick_body(   j, body) {
       j = index(substr(s, i + 1), "`"); if (j == 0) j = n - i + 1
       body = substr(s, i + 1, j - 1); i += j; return body
     }
     {
-      s = $0; n = length(s); out = ""; extra = ""; st = 0   # 0 code, 1/2 single/double data, 3/4 single/double lifted
+      s = $0; n = length(s); out = ""; extra = ""; st = 0; ad = 0   # 0 code, 1/2 single/double data, 3/4 single/double lifted
       # a span lifted because tmux runs or types it: where it starts in out,
       # the subcommand, and every such span so far as SUB \037 TEXT \006
       tstart = 0; tsub = ""; tspans = ""
@@ -367,8 +406,20 @@ process_quotes() {
         }
         # $( ) and backticks run as code everywhere but single-quoted data
         # ($(( )) is arithmetic and stays put)
-        if (c == "$" && substr(s, i + 1, 1) == "(" && substr(s, i + 2, 1) != "(") { out = out stand_in(paren_body()); continue }
+        if (c == "$" && substr(s, i + 1, 1) == "(" && substr(s, i + 2, 1) != "(") {
+          out = out stand_in(heredoc_arg() ? "cat" : paren_body()); continue
+        }
         if (c == "`") { out = out stand_in(tick_body()); continue }
+        # arithmetic, $(( )) or a (( )) command: its parentheses are not a
+        # subshell, so they are kept out of the split and the expression
+        # stays one word; a (( )) command gets the no-op word `:`. A $( )
+        # inside it was handled above and is still checked as code.
+        if (ad > 0) { if (c == "(") ad++; else if (c == ")") ad--; out = out data(c); continue }
+        if (c == "$" && substr(s, i + 1, 2) == "((" && arith_at(i + 1)) { out = out "$" data("(") data("("); ad = 2; i += 2; continue }
+        if (st != 2 && c == "(" && substr(s, i + 1, 1) == "(" && arith_at(i)) {
+          cur = out; sub(/.*[;&|(\n]/, "", cur)
+          if (cur ~ /^[[:space:]]*(((if|elif|while|until|then|do|else|for|!)[[:space:]]+)*)$/) { out = out ": " data("(") data("("); ad = 2; i++; continue }
+        }
         if (st == 2) {
           if (c == "\\" && i < n) { i++; out = out data(substr(s, i, 1)); continue }
           if (c == "\"") { st = 0; continue }
@@ -440,6 +491,7 @@ cmd_split() {
   # or types them; that code gets the same pass (nesting, up to 5 deep)
   pending="$(printf '%s\n' "$cmd" | mask_quoted_heredocs | drop_data_heredocs)"
   pending="${pending//$'\003'/<}"
+  code_text="$pending"
   marked="" main_text="" tmux_spans=""
   for _ in 1 2 3 4 5; do
     [[ "$pending" == *[![:space:]]* ]] || break

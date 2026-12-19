@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# PostToolUse hook (Write|Edit|MultiEdit): format the edited file with the
+# PostToolUse hook (Write|Edit): format the edited file with the
 # formatter nvim's conform uses for its type (shfmt for shell). Never blocks:
 # every path exits 0 with nothing on stdout.
 #

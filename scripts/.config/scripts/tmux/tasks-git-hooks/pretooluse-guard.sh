@@ -9,7 +9,7 @@
 # This script is a cheap "dumb pattern + directory matcher": it does NOT try
 # to judge whether a command would actually orphan a commit — it only asks
 # the operator to confirm before a dangerous-shaped git command runs
-# anywhere under ~/code/tasks, or before an Edit/Write/MultiEdit or a
+# anywhere under ~/code/tasks, or before an Edit/Write or a
 # write-shaped Bash command lands on a task another session is working on
 # right now. The real
 # correctness judgment lives in a separate git-side hook (a different unit,
@@ -26,7 +26,7 @@
 # Registered twice in claude/.claude/settings.recommended.json's PreToolUse
 # block: once matched on tool_name "Bash" (dangerous-git-command + directory
 # scoping, below, then H25: write-shaped commands follow H24's contention
-# rule), once matched on "Edit|Write|MultiEdit" (H24: writes to a
+# rule), once matched on "Edit|Write" (H24: writes to a
 # task file or its dossier ask only when another live tmux session's @task
 # is that task, or its wb side-car lock is held by another session right
 # now; everything else gets no decision. An ask on every write was approved
@@ -76,7 +76,9 @@ fail_open() {
 # "deny") absorbs false positives cheaply. Recovery-net destroyers (reflog
 # expire/delete, gc --prune, bare prune) are included because those void the
 # reflog/GC recoverability guarantee this whole scheme depends on: no other
-# layer can see object pruning once it happens. ------------------------------
+# layer can see object pruning once it happens. Matched against
+# code_for_match's text, so a shape inside a heredoc nobody runs or inside
+# quoted data (a grep pattern, a commit message) doesn't ask. -------------
 DANGEROUS_RE='reset[[:space:]]+--hard'
 DANGEROUS_RE="${DANGEROUS_RE}|push\b.*(--force-with-lease|--force\b|(^|[[:space:]])-f([[:space:]]|\$))"
 DANGEROUS_RE="${DANGEROUS_RE}|branch\b.*-D\b"
@@ -116,7 +118,7 @@ WRITE_API_RE="open\(([^)]*,[[:space:]]*)?(mode=)?['\"][wa][bt+]?['\"]|write_text
 # AND the code/tasks substring (in the command, or in a cwd under the
 # store -- an agent that has cd'd into a dossier writes with relative
 # paths); a plain read from inside the store passes neither.
-# Edit/Write/MultiEdit calls are pre-filtered on the code/tasks substring
+# Edit/Write calls are pre-filtered on the code/tasks substring
 # ONLY (they have no "command" to pattern-match against). Anything else
 # exits immediately, no jq. -------------------------------------------------
 raw_tool_name="$(grep -o '"tool_name"[[:space:]]*:[[:space:]]*"[^"]*"' <<<"$payload" \
@@ -493,6 +495,96 @@ check_bash_writes() {
   ask_if_contended "Bash" "a store file (\`$first_write\`)" "${!owners[@]}"
 }
 
+# --- what the dangerous-git match reads -------------------------------------
+# code_for_match COMMAND -- COMMAND with the text bash never runs masked, so
+# a grep pattern, a commit message or a heredoc of notes that mentions
+# `reset --hard` doesn't ask. Heredoc bodies are dropped unless a shell
+# reads them (`bash <<EOF`, `cat <<EOF | bash`). Quoted text is masked:
+# its spaces, separators and dashes become control characters (unmask
+# restores them, so `cd "<path>"` still resolves), except quoted text after
+# -c (`bash -c '…'`, `sh -lc "…"`), which is code and becomes its own
+# invocation, a $( ) or backtick span inside double quotes, which bash runs,
+# a quoted single flag (`"-D"`), and every quoted span when an unquoted
+# word runs quoted text (eval, a shell, tmux, ssh, watch, parallel).
+code_for_match() {
+  printf '%s' "$1" | awk -v RS='\001' -v ORS='' '
+    function mask(c) {
+      if (c == " ") return "\001"; if (c == "\t") return "\005"; if (c == ";") return "\002"
+      if (c == "|") return "\003"; if (c == "&") return "\004"; if (c == "-") return "\006"
+      if (c == "\n") return "\007"; return c
+    }
+    {
+      n = split($0, L, "\n"); text = ""; endd = ""
+      for (k = 1; k <= n; k++) {
+        line = L[k]
+        if (endd != "") {
+          t = line; if (dash) sub(/^\t+/, "", t)
+          if (t == endd) { endd = ""; text = text "\n"; continue }
+          text = text (keep ? line : "") "\n"; continue
+        }
+        text = text line (k < n ? "\n" : "")
+        if (match(line, /(^|[^<])<<-?[ \t]*[\047"]?[A-Za-z_][A-Za-z0-9_]*[\047"]?/)) {
+          d = substr(line, RSTART, RLENGTH); sub(/^[^<]*<<-?[ \t]*/, "", d); dash = (substr(line, RSTART, RLENGTH) ~ /<<-/)
+          gsub(/[\047"]/, "", d); endd = d
+          keep = (line ~ /(^|[[:space:]|;&\/(])(bash|sh|zsh|dash)([[:space:]]|$)/)
+        }
+      }
+      # A command word that runs quoted text (eval, a shell fed by a pipe or
+      # <<<, tmux send-keys, ssh, watch, parallel, nix-shell --run) makes
+      # every quoted span code, as it was before quotes were masked.
+      s = text; m = length(s); bare = ""; q = ""
+      for (i = 1; i <= m; i++) {
+        c = substr(s, i, 1)
+        if (q == "") {
+          if (c == "\\") { i++; bare = bare " "; continue }
+          if (c == "\047" || c == "\"") { q = c; bare = bare " "; continue }
+          bare = bare c; continue
+        }
+        if (c == q) q = ""
+        else if (q == "\"" && c == "\\") i++
+      }
+      allcode = (bare ~ /(^|[[:space:];|&(`\/\\])(eval|watch|parallel|tmux|nix-shell|ssh|xargs|bash|sh|zsh|dash|ksh|fish)([[:space:]]|$)/)
+      # quotes: 0 code, 1/2 single/double data, 3/4 single/double code
+      # (after -c, or anywhere when allcode); csep: the code span is its
+      # own invocation (-c)
+      out = ""; st = 0
+      for (i = 1; i <= m; i++) {
+        c = substr(s, i, 1)
+        if (st == 0) {
+          if (c == "\\") { out = out c substr(s, i + 1, 1); i++; continue }
+          if (c == "\047" || c == "\"") {
+            pre = out; sub(/[[:space:]]+$/, "", pre)
+            if (pre ~ /(^|[[:space:]])-[A-Za-z]*c$/) { st = (c == "\047") ? 3 : 4; out = out ";"; csep = 1; continue }
+            if (allcode) { st = (c == "\047") ? 3 : 4; csep = 0; continue }
+            # a quoted flag (`git branch "-D"`): bash strips the quotes
+            j = index(substr(s, i + 1), c); fl = substr(s, i + 1, j - 1)
+            if (j > 1 && fl ~ /^-[^[:space:]\\$`"\047]*$/) { out = out fl; i += j; continue }
+            st = (c == "\047") ? 1 : 2; out = out c
+            continue
+          }
+          out = out c; continue
+        }
+        if ((st == 3 && c == "\047") || (st == 4 && c == "\"")) { st = 0; if (csep) out = out ";"; continue }
+        if (st == 4 && c == "\\") { out = out substr(s, i + 1, 1); i++; continue }
+        if (st >= 3) { out = out c; continue }
+        if (st == 1 && c == "\047") { st = 0; out = out c; continue }
+        if (st == 2) {
+          if (c == "\"") { st = 0; out = out c; continue }
+          if (c == "\\") { out = out mask(c) mask(substr(s, i + 1, 1)); i++; continue }
+          if (c == "$" && substr(s, i + 1, 1) == "(") {
+            dep = 0
+            for (; i <= m; i++) { c = substr(s, i, 1); out = out c; if (c == "(") dep++; else if (c == ")" && --dep == 0) break }
+            continue
+          }
+          if (c == "`") { j = index(substr(s, i + 1), "`"); if (j == 0) j = m - i; out = out substr(s, i, j + 1); i += j; continue }
+        }
+        out = out mask(c)
+      }
+      print out
+    }'
+}
+unmask() { printf '%s' "$1" | tr '\001\005\002\003\004\007\006' ' \t;|&\n-'; }
+
 # --- Bash matcher (H1-H6) ----------------------------------------------------
 handle_bash() {
   local command matched=0 matched_inv="" current_dir="$top_cwd" normalized inv dir
@@ -509,7 +601,7 @@ handle_bash() {
   # Split the command into individual invocations on &&, ||, ;, |. Order
   # matters: collapse the two-char operators first so a lone `|` split
   # doesn't fire in the middle of a `||`.
-  normalized="$(printf '%s' "$command" | sed -E 's/(&&|\|\|)/\n/g' | sed -E 's/[;|]/\n/g')"
+  normalized="$(code_for_match "$command" | sed -E 's/(&&|\|\|)/\n/g' | sed -E 's/[;|]/\n/g')"
 
   while IFS= read -r inv; do
     inv="$(printf '%s' "$inv" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')"
@@ -518,7 +610,7 @@ handle_bash() {
     # `cd <path>` sets the working directory for subsequent invocations in
     # this same command that don't carry their own -C/--git-dir.
     if [[ "$inv" =~ ^cd[[:space:]]+(.+)$ ]]; then
-      current_dir="$(expand_path "${BASH_REMATCH[1]}" "$current_dir")"
+      current_dir="$(expand_path "$(unmask "${BASH_REMATCH[1]}")" "$current_dir")"
       continue
     fi
 
@@ -545,15 +637,15 @@ handle_bash() {
     # gates on a literal git prefix first.
     dir="$current_dir"
     if [[ "$inv" =~ -C[[:space:]]+([^[:space:]]+) ]]; then
-      dir="$(expand_path "${BASH_REMATCH[1]}" "$current_dir")"
+      dir="$(expand_path "$(unmask "${BASH_REMATCH[1]}")" "$current_dir")"
     elif [[ "$inv" =~ --git-dir=([^[:space:]]+) ]]; then
-      dir="$(expand_path "${BASH_REMATCH[1]}" "$current_dir")"
+      dir="$(expand_path "$(unmask "${BASH_REMATCH[1]}")" "$current_dir")"
       dir="${dir%/.git}"
     fi
 
     if grep -Eq "$DANGEROUS_RE" <<<"$inv" && path_under_tasks_dir "$dir"; then
       matched=1
-      matched_inv="$inv"
+      matched_inv="$(unmask "$inv")"
       break
     fi
   done <<<"$normalized"
@@ -576,7 +668,7 @@ handle_bash() {
   exit 0
 }
 
-# --- Edit/Write/MultiEdit matcher (H24) --------------------------------------
+# --- Edit/Write matcher (H24) ------------------------------------------------
 handle_edit() {
   local file_path task_file
 
