@@ -213,7 +213,7 @@ out=$(run "$BUILD" "$D" nope 2>&1); rc=$?
 [ $rc -ne 0 ] && [[ "$out" == *"$D/nope.md"* ]] && pass "missing md exits non-zero naming path" \
   || fail "missing md (rc=$rc): $out"
 
-# symlinked script still finds review-guide's shared core and template
+# symlinked script still finds the shared _lib core and template
 mkdir -p "$WORK/link"; ln -s "$BUILD" "$WORK/link/build-page.py"; rm -f "$D/review.html"
 run "$WORK/link/build-page.py" "$D" review >"$WORK/out.txt" 2>&1 && [ -f "$D/review.html" ] \
   && pass "symlinked script finds the shared core" || fail "symlinked script: $(cat "$WORK/out.txt")"

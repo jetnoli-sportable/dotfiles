@@ -847,7 +847,7 @@ so the readers print them with their date alone. A record without the field
 behaves as usual.
 
 Skills that read these (`/wb-save`, `/wb-resume`, `/wb-decide`, `/close-out`,
-`/handoff`, `/quick-wins`, `/review-guide` and others) read the dossier.
+`/handoff`, `/quick-wins` and others) read the dossier.
 
 ### Decision propagation
 
