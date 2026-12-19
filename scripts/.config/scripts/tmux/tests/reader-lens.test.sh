@@ -310,5 +310,38 @@ $FIVE_ASK"; do
   assert_eq "pending review: hook-stop exits 0 and prints nothing ($([[ "$m" == *Needs* ]] && echo ask || echo no ask))" "0:" "$?:$rev"
 done
 
+# closing_ask edge cases: the rule of wb-store's needsYouRe and replyEnd.
+ask() {
+  python3 -I -c 'import importlib.util as u, sys
+s = u.spec_from_file_location("lens", sys.argv[1]); m = u.module_from_spec(s); s.loader.exec_module(m)
+print(m.closing_ask(sys.stdin.read()))' "$LENS"
+}
+tail_lines() { seq 1 "$1" | sed 's/^/Line of plain words /'; }
+assert_eq "closing_ask: bulleted Needs you" True "$(printf 'Done.\n- **Needs you:** merge PR 2\n' | ask)"
+assert_eq "closing_ask: Needs you mid-line is not an ask" False "$(printf 'I wrote **Needs you:** in the page.\nDone.\n' | ask)"
+assert_eq "closing_ask: 11 non-blank lines after it, inside the window" True \
+  "$({
+    echo '**Needs you:** pick one'
+    tail_lines 11
+  } | ask)"
+assert_eq "closing_ask: blank lines don't count toward the window" True \
+  "$({
+    echo '**Needs you:** pick one'
+    tail_lines 11 | sed 'G'
+  } | ask)"
+assert_eq "closing_ask: 12 non-blank lines after it, outside the window" False \
+  "$({
+    echo '**Needs you:** pick one'
+    tail_lines 12
+  } | ask)"
+assert_eq "closing_ask: past the last 1,200 characters" False \
+  "$({
+    echo '**Needs you:** pick one'
+    printf 'x%.0s' $(seq 1 1300)
+    echo
+  } | ask)"
+assert_eq "closing_ask: last line Nothing needed wins" False \
+  "$(printf '**Needs you:** pick one\n**Nothing needed.**\n' | ask)"
+
 if [ "$fail" -eq 0 ]; then echo "ALL PASSED"; else echo "FAILED"; fi
 exit "$fail"
