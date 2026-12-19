@@ -1,0 +1,190 @@
+{
+  "hooks": {
+    "Interrupt": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${SESSION_HOOKS_BIN:-$HOME/.config/scripts/tmux}/claude-notify-hook.sh\" interrupt",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "\"${SESSION_HOOKS_BIN:-$HOME/.config/scripts/tmux}/wb-review-hook.sh\" hook-interrupt",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${SESSION_HOOKS_BIN:-$HOME/.config/scripts/tmux}/claude-notify-hook.sh\" needs-input",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${SESSION_HOOKS_BIN:-$HOME/.config/scripts/tmux}/context-nudge-hook.sh\" post-tool-use",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${SESSION_HOOKS_BIN:-$HOME/.config/scripts/tmux}/claude-reply-log.sh\" hook-session-end",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${SESSION_HOOKS_BIN:-$HOME/.config/scripts/tmux}/claude-notify-hook.sh\" session-start",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "\"${SESSION_HOOKS_BIN:-$HOME/.config/scripts/tmux}/wb-continue-hook.sh\" hook-session-start",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "\"${SESSION_HOOKS_BIN:-$HOME/.config/scripts/tmux}/wb-review-hook.sh\" hook-session-start",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${SESSION_HOOKS_BIN:-$HOME/.config/scripts/tmux}/claude-notify-hook.sh\" done",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "\"${SESSION_HOOKS_BIN:-$HOME/.config/scripts/tmux}/context-nudge-hook.sh\" stop",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "\"${SESSION_HOOKS_BIN:-$HOME/.config/scripts/tmux}/claude-reply-log.sh\" hook-stop",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "\"${SESSION_HOOKS_BIN:-$HOME/.config/scripts/tmux}/reader-lens.py\" stop",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "\"${SESSION_HOOKS_BIN:-$HOME/.config/scripts/tmux}/wb-continue-hook.sh\" hook-stop",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "\"${SESSION_HOOKS_BIN:-$HOME/.config/scripts/tmux}/wb-review-hook.sh\" hook-stop",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "\"${SESSION_HOOKS_BIN:-$HOME/.config/scripts/tmux}/wb-turn-snapshot.sh\" stop",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "StopFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${SESSION_HOOKS_BIN:-$HOME/.config/scripts/tmux}/claude-notify-hook.sh\" done",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "\"${SESSION_HOOKS_BIN:-$HOME/.config/scripts/tmux}/wb-review-hook.sh\" hook-stop-failure",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "\"${SESSION_HOOKS_BIN:-$HOME/.config/scripts/tmux}/wb-turn-snapshot.sh\" stop",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${SESSION_HOOKS_BIN:-$HOME/.config/scripts/tmux}/claude-notify-hook.sh\" agent-start",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${SESSION_HOOKS_BIN:-$HOME/.config/scripts/tmux}/claude-notify-hook.sh\" agent-stop",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${SESSION_HOOKS_BIN:-$HOME/.config/scripts/tmux}/claude-notify-hook.sh\" start",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "\"${SESSION_HOOKS_BIN:-$HOME/.config/scripts/tmux}/reply-format-hook.sh\"",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "\"${SESSION_HOOKS_BIN:-$HOME/.config/scripts/tmux}/reader-lens.py\" prompt",
+            "timeout": 3
+          },
+          {
+            "type": "command",
+            "command": "\"${SESSION_HOOKS_BIN:-$HOME/.config/scripts/tmux}/wb-review-hook.sh\" hook-prompt",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "\"${SESSION_HOOKS_BIN:-$HOME/.config/scripts/tmux}/wb-turn-snapshot.sh\" prompt",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

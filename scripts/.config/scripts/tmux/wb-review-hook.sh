@@ -22,11 +22,12 @@
 #                        otherwise leave the review queued and say why. Exits 3
 #                        when no Claude runs for the task, 0 otherwise
 #
-# Wired by the hooks-only wb-review-hook plugin
-# (claude/.claude/skills/wb-review-hook/hooks/hooks.json, stowed into
+# Wired by the hooks-only session-hooks plugin
+# (claude/.claude/skills/session-hooks/hooks/hooks.json, stowed into
 # ~/.claude/skills/). Never also wire these in ~/.claude/settings.json: plugin
-# and settings hooks both run, so every event would fire twice. WB_REVIEW_BIN
-# overrides where the plugin finds this script (default ~/.config/scripts/tmux).
+# and settings hooks both run, so every event would fire twice.
+# SESSION_HOOKS_BIN overrides where the plugin finds this script (default
+# ~/.config/scripts/tmux).
 #
 # The hooks run on every turn end of every Claude, so everything before a queue
 # item matches is plain bash: the kill switch, three environment guards and a

@@ -2,7 +2,7 @@
 # claude-reply-log.sh — Claude reply log: a Stop hook writes each session's turns (Jet's prompt, Claude's reply text, the turn's artifacts) to ~/.claude/replies/<session-id>.md.
 #
 # Verbs:
-#   hook-stop   (Stop hook, registered by the reply-log plugin's hooks.json) reads
+#   hook-stop   (Stop hook, registered by the session-hooks plugin's hooks.json) reads
 #               the hook payload on stdin and reconciles the session's reply file
 #               with its transcript. Always exits 0 and prints nothing.
 #   hook-session-end

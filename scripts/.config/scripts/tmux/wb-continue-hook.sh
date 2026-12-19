@@ -5,11 +5,12 @@
 # see wb-continue.sh) is restarted here: the same pane, a fresh Claude, handed a
 # script-verified copy of the save through `wb continue pickup`.
 #
-# Wired by the hooks-only wb-continue-hook plugin
-# (claude/.claude/skills/wb-continue-hook/hooks/hooks.json, stowed into
+# Wired by the hooks-only session-hooks plugin
+# (claude/.claude/skills/session-hooks/hooks/hooks.json, stowed into
 # ~/.claude/skills/). Never also wire these in ~/.claude/settings.json: plugin
-# and settings hooks both run, so every event would fire twice. WB_CONTINUE_BIN
-# overrides where the plugin finds this script (default ~/.config/scripts/tmux).
+# and settings hooks both run, so every event would fire twice.
+# SESSION_HOOKS_BIN overrides where the plugin finds this script (default
+# ~/.config/scripts/tmux).
 #   Stop          -> wb-continue-hook.sh hook-stop
 #   SessionStart  -> wb-continue-hook.sh hook-session-start
 #

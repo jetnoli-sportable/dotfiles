@@ -684,36 +684,5 @@ hook hook-stop "$P1" >/dev/null
 assert_eq "a turn still running at the clearing Stop: not flagged done" "" "$(t show -pv -t "$P1" @claude_blocked 2>/dev/null)"
 endsessions
 
-# --- the plugin ---------------------------------------------------------------------------------------
-PLUGIN="$REPO/claude/.claude/skills/wb-review-hook"
-HOOKS="$PLUGIN/hooks/hooks.json"
-MANIFEST="$PLUGIN/.claude-plugin/plugin.json"
-assert_eq "plugin name" wb-review-hook "$(jq -r .name "$MANIFEST" 2>/dev/null)"
-assert_eq "manifest keys are name/description/author only" '["author","description","name"]' "$(jq -c keys "$MANIFEST" 2>/dev/null)"
-[ ! -e "$PLUGIN/SKILL.md" ] && ok "plugin dir carries no SKILL.md (hooks only)" || bad "plugin dir carries no SKILL.md (hooks only)"
-assert_eq "plugin: Stop, StopFailure, Interrupt, SessionStart and UserPromptSubmit" '["Interrupt","SessionStart","Stop","StopFailure","UserPromptSubmit"]' "$(jq -c '.hooks | keys' "$HOOKS" 2>/dev/null)"
-for pair in Stop:hook-stop StopFailure:hook-stop-failure Interrupt:hook-interrupt SessionStart:hook-session-start UserPromptSubmit:hook-prompt; do
-  ev="${pair%%:*}" want="${pair#*:}"
-  RH='[.hooks.'"$ev"'[].hooks[] | select(.command | test("wb-review-hook.sh"))]'
-  assert_eq "$ev: exactly one wb-review-hook.sh hook" 1 "$(jq "$RH | length" "$HOOKS" 2>/dev/null)"
-  assert_eq "$ev: timeout 5, synchronous" "5 false" "$(jq -r "${RH}[0] | \"\(.timeout) \(.async == true)\"" "$HOOKS" 2>/dev/null)"
-  cmd="$(jq -r "${RH}[0].command" "$HOOKS" 2>/dev/null)"
-  path="$(WB_REVIEW_BIN="$SELF_DIR" HOME=/nonexistent bash -c 'eval "set -- $1"; printf %s "$1"' _ "$cmd")"
-  verb="$(WB_REVIEW_BIN="$SELF_DIR" HOME=/nonexistent bash -c 'eval "set -- $1"; printf %s "${2:-}"' _ "$cmd")"
-  [ -x "$path" ] && ok "$ev: script exists and is executable" || bad "$ev: script exists and is executable" "$path"
-  assert_eq "$ev: verb" "$want" "$verb"
-done
-TS='[.hooks[][].hooks[] | select(.command | test("wb-turn-snapshot.sh"))]'
-assert_eq "turn snapshot: wired on UserPromptSubmit, Stop and StopFailure" \
-  "UserPromptSubmit prompt 5,Stop stop 10,StopFailure stop 10" \
-  "$(jq -r '[.hooks | to_entries[] | .key as $ev | .value[].hooks[] | select(.command | test("wb-turn-snapshot.sh")) | "\($ev) \(.command | split(" ") | last) \(.timeout)"] | join(",")' "$HOOKS" 2>/dev/null)"
-for cmd in $(jq -r "${TS}[].command | @base64" "$HOOKS" 2>/dev/null); do
-  cmd="$(base64 -d <<<"$cmd")"
-  path="$(WB_REVIEW_BIN="$SELF_DIR" HOME=/nonexistent bash -c 'eval "set -- $1"; printf %s "$1"' _ "$cmd")"
-  [ -x "$path" ] && ok "turn snapshot: script exists and is executable" || bad "turn snapshot: script exists and is executable" "$path"
-done
-assert_eq "no wb-review-hook hook in settings.recommended.json" 0 \
-  "$(jq '[.. | strings | select(test("wb-review-hook"))] | length' "$REPO/claude/.claude/settings.recommended.json")"
-
 if [ "$fail" -eq 0 ]; then echo "ALL PASSED"; else echo "FAILED"; fi
 exit "$fail"

@@ -235,7 +235,7 @@ A release also waits, with "no turn end was recorded since the save (is the
 wb-continue hook loaded?)", when the Stop hook has not recorded a turn end for the
 save yet; without that record it can't tell whether background work is running.
 
-A Claude that started before the `wb-continue-hook` plugin was installed has no
+A Claude that started before the `session-hooks` plugin was installed has no
 hooks (a `/clear` doesn't load plugins), so nothing would ever restart it. The
 hook's SessionStart and Stop leave a marker per session under
 `~/.local/state/wb/continue/hooked/`; `wb continue arm` in a session without one
@@ -332,7 +332,7 @@ start.
 | `~/.local/state/wb/continue/<task>/` | The request: a frozen copy of the save entry, the instruction, the branch tip and working-tree hash at save time |
 | `~/.local/state/wb/continue.log` | One line per change: `<time> wbc event=… stem=… id=… state=… reason="…"` |
 | `~/.local/state/wb/continue/run/<task>` | The leg's marker (the path keeps the old word "run"): exists only while a leg is open |
-| `wb-continue-hook` plugin | The Stop and SessionStart hooks (`wb-continue-hook.sh`); never also wire them in `settings.json` |
+| `session-hooks` plugin | Registers the Stop and SessionStart hooks (`wb-continue-hook.sh`); never also wire them in `settings.json` |
 | Handoffs | Each restart adds one `wb continue (auto)` entry naming the old session; `claude --resume <old-id>` reopens it |
 
 ## Shadow mode and the off switch
@@ -388,5 +388,6 @@ Known gaps, one line each; a gap reopens only on an incident:
   [`/wb-resume`](wb-resume.html) (pick up by hand after a `/clear`). The fresh
   Claude runs `/wb-continue-pickup`.
 - The design is in `docs/plans/2026-11-15-1125-feat-wb-continue-plan.md`.
-- To revert: `touch ~/.local/state/wb/disable-continue`, or remove the
-  `wb-continue-hook` plugin link from `~/.claude/skills/` and restart Claude.
+- To revert: `touch ~/.local/state/wb/disable-continue`. The hooks share the
+  `session-hooks` plugin with every other session hook, so there is no separate
+  plugin link to remove.

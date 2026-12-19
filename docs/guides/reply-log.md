@@ -15,8 +15,8 @@ The Claude window mixes all of that with thinking and tool output, so
 anything older than the last message or two means scrolling, and asking
 the agent to summarise only adds more to scroll past.
 
-The reply log keeps a clean copy. After every turn, a Stop hook (the
-`reply-log` plugin, `claude/.claude/skills/reply-log/`, hooks only) writes
+The reply log keeps a clean copy. After every turn, a Stop hook (in the
+`session-hooks` plugin, `claude/.claude/skills/session-hooks/`, hooks only) writes
 that turn to `~/.claude/replies/<session-id>.md` (a SessionEnd hook, in the
 same plugin, completes a session's last turn when it ends): your full prompt, every
 piece of text Claude wrote (not just the last), and the turn's artifacts.
@@ -86,9 +86,9 @@ To try it **before** going live, without touching your config, load the
 plugin into one throwaway session from the worktree:
 
 ```sh
-REPLY_LOG_BIN=~/code/dotfiles/.worktrees/feat/claude-reply-log/scripts/.config/scripts/tmux \
+SESSION_HOOKS_BIN=~/code/dotfiles/.worktrees/<branch>/scripts/.config/scripts/tmux \
 REPLY_LOG_DIR=/tmp/reply-log-try \
-claude --plugin-dir ~/code/dotfiles/.worktrees/feat/claude-reply-log/claude/.claude/skills/reply-log
+claude --plugin-dir ~/code/dotfiles/.worktrees/<branch>/claude/.claude/skills/session-hooks
 ```
 
 Its turns land in `/tmp/reply-log-try/<session-id>.md`.
@@ -149,7 +149,7 @@ open questions.
 | `~/.claude/replies/.disabled` | Kill switch: while this file exists, the hook writes nothing. |
 | `REPLY_LOG_DIR` | Overrides `~/.claude/replies` (tests, a sandbox). |
 | `REPLY_LOG_LOCK_WAIT` | Seconds a Stop waits for the session's lock before giving up quietly (default 4; tests). |
-| `REPLY_LOG_BIN` | Where the plugin looks for `claude-reply-log.sh` (default `~/.config/scripts/tmux`). |
+| `SESSION_HOOKS_BIN` | Where the session-hooks plugin looks for `claude-reply-log.sh` and its other scripts (default `~/.config/scripts/tmux`). |
 
 **How sessions chain across `/clear`.** `/clear` starts a new session id,
 so a new reply file. Inside a wb session the hook records the task file in
@@ -281,8 +281,8 @@ restart Claude Code sessions so the plugin's new UserPromptSubmit hook
 loads. Views already open pick up `]]`/`[[`/`K` once reopened.
 
 **Turning it off:** `touch ~/.claude/replies/.disabled` stops all writing
-at once (remove the file to resume). To remove it entirely, unstow the
-plugin directory (`~/.claude/skills/reply-log`) and restart Claude Code.
+at once (remove the file to resume). The writer has no separate
+plugin to unstow: it shares `session-hooks` with every other session hook.
 The reply files stay until you delete them.
 
 **Turning the card off:** `prefix`+`i` is a plain tmux binding; the

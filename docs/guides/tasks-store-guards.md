@@ -252,8 +252,8 @@ host needs — safe to re-run any time:
    paste by hand when it's missing. This is deliberate: the live settings
    file is untracked and carries Claude Code's own state and your
    preferences, which a script must never risk clobbering. (The picker's
-   notify hooks used to live there too; they now ship as the stowed
-   `pane-status` plugin.)
+   notify hooks used to live there too; they now ship in the stowed
+   `session-hooks` plugin.)
    After pasting, **restart every already-running Claude Code session** —
    hook config is snapshotted at session start, so a running session won't
    see the new entry until it restarts.
