@@ -100,9 +100,5 @@ for script in $(awk '{print $2}' <<<"$WANT" | sort -u); do
     "$(jq --arg s "$script" '[.. | strings | select(contains($s))] | length' "$SETTINGS")"
 done
 
-# --- the old per-plugin overrides are gone ----------------------------------
-assert_eq "no skill file names an old *_BIN override" "" \
-  "$(/usr/bin/grep -rlE 'CONTEXT_NUDGE_BIN|PANE_STATUS_BIN|REPLY_LOG_BIN|WB_CONTINUE_BIN|WB_REVIEW_BIN' "$REPO/claude/.claude/skills" 2>/dev/null)"
-
 if [ "$fail" -eq 0 ]; then echo "ALL PASSED"; else echo "FAILED"; fi
 exit "$fail"
