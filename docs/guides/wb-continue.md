@@ -158,7 +158,7 @@ tree must be clean, and a tree git can't read (a missing worktree) counts as not
 snapshot, as before.
 
 **Tracked tasks.** A task with a `track:` field (see the
-[tracks guide](tracks.html)) is classed by its track's definition, not by the
+[tracks guide](tracks.md)) is classed by its track's definition, not by the
 list above. The definition names, per stage, the commands a session may arm
 for it. A session-written restart runs by itself only when its command belongs
 to the task's current stage or the stage directly after it; the other checks in
@@ -429,7 +429,7 @@ Known gaps, one line each; a gap reopens only on an incident:
 
 ## Next steps / reverting
 
-- Pairs with [`/wb-resume`](wb-resume.html) (pick up by hand after a `/clear`). The fresh
+- Pairs with [`/wb-resume`](wb-resume.md) (pick up by hand after a `/clear`). The fresh
   Claude runs `/wb-continue-pickup`.
 - The design is in `docs/plans/2026-11-15-1125-feat-wb-continue-plan.md`.
 - To revert: `touch ~/.local/state/wb/disable-continue`. The hooks share the

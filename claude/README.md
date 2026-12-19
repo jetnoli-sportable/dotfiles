@@ -27,7 +27,7 @@ directory instead of replacing it.
   `session-hooks@skills-dir` once stowed; adding or removing a hook needs a session restart,
   while edits to the scripts are live. Do NOT duplicate a hook into
   `settings.recommended.json`, or it fires twice. See
-  [`reply-log.md`](../docs/guides/reply-log.html).
+  [`reply-log.md`](../docs/guides/reply-log.md).
 
 ## Vendored (third-party, via `npx skills`)
 
@@ -79,7 +79,7 @@ paths/vocabulary in the invocation prompt instead.
     tool call through `tasks-git-hooks/pretooluse-guard.sh`, which asks
     before a command looks like it would rewind history inside
     `~/code/tasks`, and before a write to a task another live session is
-    working on (see [`tasks-store-guards.md`](../docs/guides/tasks-store-guards.html)
+    working on (see [`tasks-store-guards.md`](../docs/guides/tasks-store-guards.md)
     for the full three-layer model this is one layer of). Needs
     `wb install-hooks` to have installed the script itself first — this
     file only wires Claude Code up to call it.

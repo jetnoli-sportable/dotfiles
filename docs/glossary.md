@@ -22,7 +22,7 @@ on the automatic list (a read-only code review, `/ce-work` with a plan path, a
 bare `/haircut`), one whose git state changed after the save, one at the end of a
 3-restart chain, a declined one, one Jet was looking at, or a
 `/wb-continue stay` save with a next command. See
-[wb-continue](guides/wb-continue.html).
+[wb-continue](guides/wb-continue.md).
 
 ## Restart-born session
 

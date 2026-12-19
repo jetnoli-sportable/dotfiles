@@ -8,8 +8,8 @@ updated: 2026-12-05
 ---
 
 The pieces of the stack that live *under* the workflow tooling. For the
-tmux/Claude tooling itself, see the [wb guide](wb-guide.html) and the
-[roadmap](roadmap.html)'s Origins section for why it was built.
+tmux/Claude tooling itself, see the [wb guide](wb-guide.md) and the
+[roadmap](roadmap.md)'s Origins section for why it was built.
 
 ## zsh — `zsh/.zshrc`
 

@@ -40,7 +40,7 @@ it states the recorded plan **and** the gap, then asks before proceeding
 rather than assuming the old plan still holds.
 
 If the save entry it read carries a fenced `run:` directive (see
-[`/wb-continue`](wb-continue.html), "Save and stay") — a literal next-action command the user
+[`/wb-continue`](wb-continue.md), "Save and stay") — a literal next-action command the user
 explicitly stated at save time — `/wb-resume` runs that directive directly
 instead of re-deriving intent from the `**Next:**` prose, e.g.:
 
@@ -111,7 +111,7 @@ resume` cycle landed after the save, the directive is quoted as part of
 
 ## Next steps / reverting
 
-- Pairs with [`/wb-continue stay`](wb-continue.html) — save before clearing, resume
+- Pairs with [`/wb-continue stay`](wb-continue.md) — save before clearing, resume
   after. Neither skill invokes `/clear` itself; that stays a manual step.
 - If `/wb-resume` ever picks the wrong context back up, the task file's
   `## Handoffs` section is a plain markdown log — read it yourself

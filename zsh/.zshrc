@@ -113,7 +113,7 @@ alias s="~/.config/scripts/tmux/session.sh"
 alias N="~/.config/scripts/tmux/notes.sh"
 # legacy claude-agent picker — kept as a fallback; wb's agents mode absorbed it
 alias ca="~/.config/scripts/tmux/claude-sessions.sh"
-# the workbench: wb new / wb (picker) / wb done — docs/wb-guide.html
+# the workbench: wb new / wb (picker) / wb done — docs/wb-guide.md
 alias wb="~/.config/scripts/tmux/wb.sh"
 
 # notes-tui capture hot-path (roadmap slice 4a, started 2026-07-07):

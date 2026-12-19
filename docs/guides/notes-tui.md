@@ -59,7 +59,7 @@ repo (`xdg-open ~/code/notes-tui/notes-guide.html`).
   automatically. That's slice 4b's original plan (`roadmap.md`); the 4a
   usage-window verdict resolved early (2026-07-10, unused), so 4b is now
   superseded by the capture fix-forward experiment — see
-  [Ceremonies](../ceremonies.html).
+  [Ceremonies](../ceremonies.md).
 - `notes process` proposes only; the apply path lands behind a git review
   gate later.
 
