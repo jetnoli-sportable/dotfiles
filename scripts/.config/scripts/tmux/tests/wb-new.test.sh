@@ -364,7 +364,7 @@ else echo "FAIL - session name: cmd_resume created the session _wb_task_session 
 tmux kill-session -t "=$pin_name" 2>/dev/null
 
 # Regression (post-PR#52): an existing task with a Handoffs entry from an
-# AUTO verb (wb pause stamps "### ... (auto)"; older files also carry the
+# AUTO verb (wb down --pause stamps "### ... (auto)"; older files also carry the
 # retired wb set/wb status stamps) but NO claude_sessions: field and NO
 # transcript on disk must NOT pre-type `claude --continue` — there is nothing to
 # continue. This is exactly last night's misfire: a brand-new task
@@ -384,7 +384,7 @@ fi
 tmux kill-session -t "=proj--feat-auto-only" 2>/dev/null
 
 # Regression (live, post-first-fix): claude_sessions: populated by a prior
-# `wb down`/`wb pause`, but the recorded transcript no longer exists on
+# `wb down [--pause]`, but the recorded transcript no longer exists on
 # disk (retention purge, or the worktree path it was recorded against has
 # since changed) — must NOT pre-type `claude --continue` either.
 # `--continue`'s own resolution is scoped to the exact same

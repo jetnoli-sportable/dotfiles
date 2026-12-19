@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Tests for `wb done`'s opt-in `--close` flag (dotfiles--feat-wb-done-close)
-# — real fixture coverage, combining wb-pause.test.sh's real-tmux-session
+# — real fixture coverage, combining wb-down-pause.test.sh's real-tmux-session
 # convention with wb-reconcile.test.sh's real-git-worktree convention, since
-# cmd_done (unlike cmd_pause) actually removes the worktree.
+# cmd_done (unlike cmd_down) actually removes the worktree.
 #
 # MUST run via the project's test Dockerfile, never bare on the host:
 #   docker build -t wb-tests -f scripts/.config/scripts/tmux/tests/Dockerfile .
@@ -75,7 +75,7 @@ echo scratch > "$FIXTURE_CODE/proj/.worktrees/dirty/scratch.txt"
 # entry (e.g. from an earlier `wb pause`) — overwrite mk_task's minimal
 # fixture so cmd_done's own Handoffs-append exercises the "append at the
 # END of an existing section" path, not the create-from-scratch one
-# wb-pause.test.sh already covers.
+# wb-down-pause.test.sh already covers.
 printf -- '---\nstatus: doing\nrepo: proj\nbranch: delta\nworktree: .worktrees/delta\ntags: []\ncreated: 2026-07-07\nclosed:\n---\n# Title\n\n## Handoffs\n\n### 2026-07-01 09:00 — wb pause (auto)\n\nSession paused via `wb pause`.\n\n## Decisions\n' \
   > "$FIXTURE_TASKS/proj--delta.md"
 
