@@ -42,6 +42,10 @@ else
   echo "SKIP - gawk is not installed, so gawk cases skip (sudo apt install gawk; install.sh does it)"
 fi
 PATH="$FIXTURE_BIN:$PATH"
+# render_rows reads wb ls --json: a wb-store with no tasks, never the real one.
+printf '#!/bin/sh\necho %s\n' "'{\"schema_version\":1,\"tasks\":[]}'" > "$FIXTURE_BIN/wb-store"
+chmod +x "$FIXTURE_BIN/wb-store"
+export WB_STORE_BIN="$FIXTURE_BIN/wb-store"
 
 cleanup() {
   "$REAL_TMUX" -L "$SOCK" kill-server 2>/dev/null || true
@@ -110,7 +114,8 @@ fmt_under() { # <awk-bin-dir> <name> [branch]
   PATH="$1:$PATH" fmt_row "${@:2}"
 }
 
-# U4 re-based this guard on the REPO/NAME/BRANCH/AGE layout (FZF_COLUMNS=200,
+# U4 re-based this guard on the REPO/NAME/BRANCH/AGE layout, and U3 of the
+# task-state plan on the STATE column (blank here: no WB_PICKER_STATE) (FZF_COLUMNS=200,
 # WB_PICKER_NOW=1000000): five ASCII rows -- a short name, a truncated
 # name+repo+branch, an agent sub-row, a level-2 child, a sibling -- whose
 # bytes are pinned, and mawk must equal gawk. ^[ is the ESC byte, as `cat -v`
@@ -122,11 +127,11 @@ $'alpha\tpane task\t[feat/x]\t3\t- idle\ts:1.1\ts\t/r\tagent\t1\t\ta1\t0'
 $'beta\tchild name\t[b]\t1\t+ finished\ts:0.0\ts\t/r\ttask\t1\t\tc2\t990000'
 $'gamma\tsibling name\t[b]\t1\to done\ts:0.0\ts\t/r\ttask\t0\t\t1\t0'
 )
-ascii_expected='^[[33malpha           ^[[0m  ^[[33ma short name                                     ^[[0m  feat/x        -   
-^[[36ma-very-long-r...^[[0m  ^[[36mthis is a very long task name exceeding width ...^[[0m  ...anch-name  1m  
-^[[90m                ^[[0m  ^[[90m   > pane task                                   ^[[0m  feat/x            
-^[[36mbeta            ^[[0m  ^[[36m   |- child name                                 ^[[0m  b             2h  
-^[[32mgamma           ^[[0m  ^[[32m ~ sibling name                                  ^[[0m  b             -   '
+ascii_expected='^[[33malpha           ^[[0m  ^[[33ma short name                 ^[[0m                      feat/x        -   
+^[[36ma-very-long-r...^[[0m  ^[[36mthis is a very long task n...^[[0m                      ...anch-name  1m  
+^[[90m                ^[[0m  ^[[90m   > pane task               ^[[0m                      feat/x            
+^[[36mbeta            ^[[0m  ^[[36m   |- child name             ^[[0m                      b             2h  
+^[[32mgamma           ^[[0m  ^[[32m ~ sibling name              ^[[0m                      b             -   '
 for awkname in "${AWKS[@]}"; do
   bindir="$MAWK_BIN"; [ "$awkname" = gawk ] && bindir="$GAWK_BIN"
   got="$(printf '%s\n' "${ascii_rows[@]}" | PATH="$bindir:$PATH" wb_format_for_display | cut -f1 | cat -v)"
@@ -517,7 +522,7 @@ for w in both agent working finished idle "needs you"; do
 done
 assert_lacks "U4 no standalone 'done' status label" "done " "$(printf '%s\n' "$plain" | sed 's/alpha-three//')"
 hdr="$(wb_column_header | strip_ansi)"
-assert_eq "U4 header names exactly REPO NAME BRANCH AGE" "REPO NAME BRANCH AGE" "$(printf '%s' "$hdr" | tr -s ' ')"
+assert_eq "U4 header names exactly REPO NAME STATE BRANCH AGE" "REPO NAME STATE BRANCH AGE" "$(printf '%s' "$hdr" | tr -s ' ')"
 
 # --- (here): only the current session's row, grey, never reverse ------------
 rows="$(u4row alpha 'mine' '[b]' 1 '+ finished' s1)
@@ -689,7 +694,7 @@ $(u4row alpha 'age-e' '[b]' 1 '+ finished' s5 task '' 0)
 $(u4row alpha 'age-f' '[b]' 1 '+ finished' s5 agent a1 $((now - 30)))"
 ages="$(printf '%s\n' "$rows" | WB_PICKER_NOW=$now disp | strip_ansi | sed -E 's/^.*(.{4})$/\1/' | sed -E 's/ +$//' | tr '\n' ',')"
 assert_eq "U4 AGE: 30 s now, 12 min 12m, 3 h 3h, 4 days 4d, never -, agent sub-row blank" "now,12m,3h,4d,-,," "$ages"
-assert_eq "U4 AGE column is exactly 4 characters" 4 "$(printf '%s\n' "$rows" | WB_PICKER_NOW=$now disp | strip_ansi | sed -E 's/^.{'"$((WB_COL_REPO + NW + WB_COL_BRANCH + 6))"'}//' | head -1 | char_len)"
+assert_eq "U4 AGE column is exactly 4 characters" 4 "$(printf '%s\n' "$rows" | WB_PICKER_NOW=$now disp | strip_ansi | sed -E 's/^.{'"$((WB_COL_REPO + NW + WB_COL_STATE + WB_COL_BRANCH + 8))"'}//' | head -1 | char_len)"
 nowreal="$(printf '%(%s)T' -1)"
 out="$(u4row alpha 'age-r' '[b]' 1 '+ finished' s1 task '' $((nowreal - 120)) | env -u WB_PICKER_NOW bash -c "source '$WB'; set +e; export FZF_COLUMNS=200; wb_format_for_display" | cut -f1 | strip_ansi)"
 assert "U4 AGE with WB_PICKER_NOW unset uses the clock" ' 2m +$' "$out"
@@ -714,8 +719,9 @@ for cols in 200 160 100; do
 done
 export FZF_COLUMNS=200
 assert "U4 NAME at 200 columns is wider than at 100" '^1$' "$([ "$nw_200" -gt "$nw_100" ] && echo 1 || echo 0)"
-# fzf 0.65.2, picker()'s flags: a row of exactly 87 / 69 characters fits at 200 / 160 columns
-for pair in 200:87 160:69; do
+# fzf 0.65.2, picker()'s flags: a row of exactly 87 / 80 characters fits at 200 / 184 columns
+# (below about 180 columns NAME's floor wins and the row is wider than the pane)
+for pair in 200:87 184:80; do
   export FZF_COLUMNS="${pair%%:*}"
   w="$(u4row alpha 'x' '[b]' 1 '+ finished' s1 | disp | strip_ansi | char_len)"
   assert_eq "U4 a row is exactly the list pane's text width at ${pair%%:*} columns" "${pair##*:}" "$w"
