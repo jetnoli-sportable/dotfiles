@@ -20,8 +20,9 @@ all, <kbd>prefix</kbd> <kbd>y</kbd> in the pane). A save lands here when it
 shouldn't restart by itself: a session's own continue for anything but a stage
 on the automatic list (a read-only code review, `/ce-work` with a plan path, a
 bare `/haircut`), one whose git state changed after the save, one at the end of a
-3-restart chain, a declined one, one Jet was looking at, or a plain `/wb-save`
-with a next command. See [wb-continue](guides/wb-continue.html).
+3-restart chain, a declined one, one Jet was looking at, or a
+`/wb-continue stay` save with a next command. See
+[wb-continue](guides/wb-continue.html).
 
 ## Restart-born session
 

@@ -6,20 +6,21 @@ disable-model-invocation: true
 
 # wb-resume — pick a task back up after `/clear`
 
-`/wb-resume` runs in a freshly cleared session. It reads back the snapshot
-`/wb-save` wrote to the task file's `## Handoffs` section, then acts on it.
+`/wb-resume` runs in a freshly cleared session. It reads back the snapshot a
+`/wb-continue` save wrote to the task file's `## Handoffs` section, then acts
+on it.
 Hold it to the same bar as a fresh `/handoff` worker, which acts on its opening
 ask instead of acknowledging it.
 
 ## Scope
 
 - **Read-only against the task file.** Never write a `## Handoffs` entry. Only
-  `/wb-save` and `wb.sh`'s automatic stamps write them (`cmd_pause`, `cmd_done`,
+  `/wb-continue`'s save and `wb.sh`'s automatic stamps write them (`cmd_pause`, `cmd_done`,
   `cmd_resume`, and `wb continue pickup`, all through
   `wb_append_handoff`). You may propose edits elsewhere in conversation, but
   running `/wb-resume` never touches the file on disk. A new decision or plan
   revision that comes out of step 3's confirm-first conversation is a fresh
-  `/wb-save` or a direct edit under `## Plan`, never something this skill does
+  `/wb-continue stay` or a direct edit under `## Plan`, never something this skill does
   on its own.
 - **Never shell out to `wb resume <task>`** (`cmd_resume` in `wb.sh`). That CLI
   command recreates a torn-down worktree and tmux session. This skill only
@@ -63,15 +64,15 @@ raw file-not-found tool error instead:
 wb-resume: no task file at <task_file> (from this session's @task) — it may have been moved or deleted
 ```
 
-### 2. Find the most recent rich (`/wb-save`) entry
+### 2. Find the most recent rich (save) entry
 
 Read `## Now` first: it states the goal, the current rung, the next action and
 what waits on Jet. The task file holds one handoff. Never read it as the plan
 without checking its shape, because an `(auto)` stamp can displace the last
 rich entry (for example, the task was paused and then resumed after the save).
 
-- If the task file's handoff is a rich `wb-save` entry, use it. Nothing newer
-  can exist.
+- If the task file's handoff is a rich save entry (heading `— wb-save`), use
+  it. Nothing newer can exist.
 - If it is an `(auto)` stamp, the rich entry is the newest file in the
   dossier's `handoffs/` whose frontmatter says `auto: false`. Use that file's
   text. The `(auto)` stamp and any auto files in `handoffs/` newer than the rich
@@ -88,7 +89,7 @@ The heading line tells the two entry shapes apart, in the task file and in
   has `**Done:**`, `**In flight:**` and `**Next:**` fields, and newer entries
   put a `**Drift:**` line before them. It may also have:
   - A fenced ` ```run ` block right after `**Next:**`. Its content is the
-    authoritative statement of what to run, because `/wb-save` writes one only
+    authoritative statement of what to run, because the save writes one only
     when the save request named a concrete resume action. Extract the lines
     between the fences along with the three prose fields. An entry without one
     is normal and valid, not a gap. Example:
@@ -129,7 +130,7 @@ the one-line statement.
   so never trust the absence of a terse entry as proof nothing changed.
   - If nothing looks newer, state in one line what was read (what's
     done, what's in flight, the recorded next action), e.g.
-    `Read the wb-save entry from <timestamp>: done — …, in flight — …`. Then
+    `Read the save entry from <timestamp>: done — …, in flight — …`. Then
     continue directly into the recorded next action, without asking for
     confirmation. Do not just summarize it and wait.
   - If the entry carries a ` ```run ` directive, run it as the deterministic
@@ -206,7 +207,7 @@ say so and ask Jet before acting past the saved `**Next:**`.
 ### 4. Fallback: no rich entry to find
 
 - **Only automatic entries** (the task file's handoff is an `(auto)` stamp and
-  `handoffs/` has no `auto: false` file). Say explicitly that no `/wb-save`
+  `handoffs/` has no `auto: false` file). Say explicitly that no save
   entry exists and that this is why you fall back. Use `## Plan` and the rest
   of the task file for context, and summarize what is there instead of a
   done/in-flight/next snapshot.

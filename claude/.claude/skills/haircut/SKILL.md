@@ -347,7 +347,8 @@ Omit the `References:` line when no kept comment cites anything. Omit the
 
 ### 7. Follow-ups in a wb session
 
-Find the task file the way `/wb-save` does:
+Find the task file the way `wb-continue/references/save-steps.md` step 1
+does:
 
 ```bash
 tmux show -t "=$(tmux display-message -p '#S'):" -v @task

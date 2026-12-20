@@ -1,18 +1,9 @@
----
-name: wb-save
-description: "Use when Jet types /wb-save or says \"save my progress\", \"checkpoint this\", \"save state before I clear\" or \"write a handoff snapshot\"; always just before a manual /clear."
----
+# Save steps
 
-# wb-save
-
-`/wb-save` writes the state a task's session needs to survive a `/clear`.
-Jet runs `/clear` himself; `/wb-resume` picks the work up afterwards from the
-same `## Handoffs` section. An agent cannot clear its own context.
-
-> **Store-only field/status edits:** never Edit/Write a task file's frontmatter by
-> hand — `wb status <task-ref> <planned|paused|doing|review>` flips status and
-> `wb set <task-ref> <field> <value>` (any field `wb help` lists) writes any
-> other frontmatter field under the task lock, both refusing when a live session owns the task.
+The save that every `/wb-continue` runs first, and all that
+`/wb-continue stay` runs. It writes the state a task's session needs to survive
+a `/clear` or a restart into the task file's `## Handoffs`, where `/wb-resume`
+and `/wb-continue-pickup` read it. An agent cannot clear its own context.
 
 ## Scope
 
@@ -23,11 +14,11 @@ same `## Handoffs` section. An agent cannot clear its own context.
 - Never invoke `/clear`. Never send a keystroke to any pane: no `send-keys`,
   `capture-pane` or anything else pane-directed, even as a workaround. Never
   touch tmux session state beyond the read-only `@task` lookup in step 1. If
-  something seems to need pane access, the request is out of scope for this
-  skill; do not route around it.
-- Continuing in a fresh context without a manual `/clear` is `/wb-continue`'s
-  job, and there a Stop hook restarts, never a skill. This skill only stages a
-  request file in step 5 that Jet can release later.
+  something seems to need pane access, the request is out of scope for these
+  steps; do not route around it.
+- A restart into a fresh context is the wb-continue Stop hook's, never a
+  skill's. These steps only stage a request file in step 5 that Jet can
+  release later; a bare `/wb-continue` then arms it (SKILL.md step 4).
 - Every write goes through a locked `wb` verb: step 2's
   `wb append <task> Decisions -`, and step 5's `wb now` and
   `wb append … Handoffs -`. Nothing else in the task file changes: `## Plan`,
@@ -49,18 +40,18 @@ session. Read it directly; do not re-derive repo and slug from
 
 - **Not set, or empty output:** this is not a wb-managed session. Stop at
   once, before touching any file, in the "not a wb task session" wording
-  `wb pause`/`wb done` use, e.g. `wb-save: this session has no @task — not a
+  `wb pause`/`wb done` use, e.g. `wb-continue: this session has no @task — not a
   wb task session.` No partial write, nothing appended anywhere.
 - **Set, but the file is missing on disk** (deleted, moved, or a stale
   option): print a second, distinct error in `wb pause`'s "no task file for
-  …" shape, e.g. `wb-save: no task file at <path> — recorded in this
+  …" shape, e.g. `wb-continue: no task file at <path> — recorded in this
   session's @task, but missing on disk.` Never let a raw "file not found"
   from the Read/Edit tool be the only signal.
 - Otherwise read the task file and go on to step 2 with the path.
 
 ### 2. Draft this session's decisions
 
-Read back over the conversation since the last `/wb-save`, or the session
+Read back over the conversation since the last save, or the session
 start, for every real call made: what was picked, what was turned down, and
 why. Read the task's `decisions/` files and skip any already there. Write each
 in `/wb-decide`'s step 3 format and record it with its own
@@ -135,7 +126,7 @@ another session.
 When it is not recorded, say what happened without naming who did it.
 
 **Next-action directive.** When the save-request (this turn or earlier) names
-a concrete command or skill to run on resume, such as "wb-save and set resume
+a concrete command or skill to run on resume, such as "save and set resume
 to run a full ce-code-review", also encode it as a fenced ` ```run ` block
 holding exactly the command to invoke, nothing else:
 
@@ -178,8 +169,8 @@ Then do three writes, in this order, through the locked verbs:
    save (a frozen copy of the entry, the branch tip and the working tree) as a
    ready request, which Jet can later start a fresh Claude on from the
    picker's ready list or the continue key. It types nothing and restarts
-   nothing. If it fails, say so in the step 6 line and carry on; the save
-   stands.
+   nothing. If it fails, say so in the closing line and carry on; the
+   save stands.
 
 Afterwards `## Now` holds the new block, the task file holds only this
 handoff, the old one is a file in `handoffs/`, and `wb continue status` shows
@@ -234,14 +225,4 @@ after **Next:**, the heredoc form, or a run block inside a heredoc.
 Never write or edit task files under `~/code/tasks` with the Edit/Write tool.
 `wb append` never edits a prior entry in place; the old handoff moves whole
 to `handoffs/`, so nothing is lost. An `(auto)` stamp from `wb.sh`'s
-`pause`/`done`/`resume` after a `/wb-save` entry is expected, not a bug.
-
-### 6. Tell the user, relay, and stop
-
-Reply with one line confirming the save landed and that running `/clear` is
-the next manual step, e.g. `Saved to ## Handoffs — /clear when you're
-ready.` When step 3 found drift, add one sentence saying what drifted.
-
-`wb continue stage` writes a state file under `~/.local/state/wb/continue/`,
-not tmux state. A restart that may follow is the wb-continue hook's, started
-by Jet's release.
+`pause`/`done`/`resume` after a save entry is expected, not a bug.

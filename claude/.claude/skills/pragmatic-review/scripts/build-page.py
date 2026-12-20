@@ -4,8 +4,8 @@
     uv run -q --with markdown --with pygments python build-page.py <dossier-dir> <page-name>
 
 The .md is the source: edit it, re-run this, never edit the HTML. The page shell, nav
-rail and frontmatter (title, eyebrow, updated) come from review-guide's mdpage.py and
-page template, so both skills' pages look alike. This file adds the review's own
+rail and frontmatter (title, eyebrow, updated) come from the shared skills/_lib/mdpage.py
+and its page template. This file adds the review's own
 conventions (SKILL.md step 7); anything else renders as plain Markdown:
 
   > **Input, not decisions…**        a blockquote opening so becomes the input banner
@@ -31,7 +31,7 @@ import sys
 
 import markdown
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "review-guide" / "scripts"))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "_lib"))
 import mdpage
 
 VERDICTS = [("now", "Needed now"), ("move", "Move"), ("later", "Needed later"),

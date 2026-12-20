@@ -34,6 +34,7 @@ when you answered other items in the same batch, and the entry then says
 | options with tables, code or evidence, more than about six items, or answered away from the terminal | page (`items` layout) |
 | every item takes one shared verdict list (a triage, an audit, a prune list), about 15 or more | page (`verdicts` layout) |
 | a paste loop that needs visuals | both |
+| 2-5 options for one decision that differ in structure (components, where they run, data flow) | compare page, linked from a buffer question or a page item |
 
 The shape of the answer picks the surface, not a trigger phrase; "a buffer"
 or "a page" in your own words overrides the table. A page past about 25 rich
@@ -55,6 +56,17 @@ you the link. Answers save as you click, so you can stop halfway and finish
 elsewhere. Nothing is coloured until you pick; evidence sits one click away.
 Press **Submit** when done (if the session does not pick it up, type `done`).
 
+**The compare page.** For one decision with 2-5 options that differ in
+structure, the agent writes a JSON spec in the dossier and runs
+`python3 ~/.claude/skills/decide/scripts/compare-page.py --spec <path.json>`.
+That draws a component diagram per option and writes one read-only page: an
+at-a-glance strip, the problem, what every option shares, a section per option
+(diagram, numbered steps, pros and cons, "this wins if …"), a side-by-side
+table and the recommendation. It collects no answer. The agent publishes it as
+its own private artifact and links it from the decide item (or buffer
+question, or chat message) where you make the choice. It was the separate
+`compare-page` skill until it folded into `/decide`.
+
 ## How answers come back and get recorded
 
 The buffer's close, or the page's Submit, wakes the session. It reads the
@@ -73,11 +85,11 @@ fresh, with resolved items collapsed into a short summary.
 
 While a surface is open, the tmux picker marks the task as **needing you**,
 so you can find the waiting question from any session. The mark clears when
-every surface from the batch is recorded (`wb decide-clear`). `/wb-save` lists
-any open buffer or page in its handoff, and `/wb-resume` reopens the buffer
-(re-running `wb decide-buffer <file>` attaches to a split still open, or reports
-`changed: yes` when the file changed while the session was gone) and re-arms
-the page's watch.
+every surface from the batch is recorded (`wb decide-clear`). `/wb-continue`'s
+save lists any open buffer or page in its handoff, and `/wb-resume` reopens the
+buffer (re-running `wb decide-buffer <file>` attaches to a split still open, or
+reports `changed: yes` when the file changed while the session was gone) and
+re-arms the page's watch.
 
 ## Try it now
 
@@ -101,8 +113,12 @@ laid out what is open and which way it leans.
 
 The skill lives at `claude/.claude/skills/decide/` (`SKILL.md`, with
 `references/` for the buffer shapes and the page spec, and `learnings.md`
-for what you flagged as unhelpful). The page template is shared with
-`compare-page` under `claude/.claude/skills/compare-page/kit/`.
+for what you flagged as unhelpful). The answer page's template is
+`page/page.html`. The compare page has its own generator
+(`scripts/compare-page.py`), template (`templates/compare-page.html`), spec
+reference (`references/compare-spec.md`) and fixture
+(`fixtures/example-spec.json`); its diagram helpers live in the shared
+`claude/.claude/skills/_lib/pagekit.py`.
 
 ## Known rough edges
 

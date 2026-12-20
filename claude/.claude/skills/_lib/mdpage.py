@@ -1,6 +1,6 @@
-"""mdpage.py: the dossier Markdown-to-page core that review-guide's and pragmatic-review's
-build-page.py share. Each generator imports it from this folder, found through its own
-realpath so the stow symlinks resolve; the page shell is templates/page.template.html.
+"""mdpage.py: the dossier Markdown-to-page core behind pragmatic-review's build-page.py.
+Generators import it from this shared folder (skills/_lib), found through their own
+realpath so the stow symlinks resolve; the page shell is page.template.html beside it.
 
 A generator supplies its own conventions as two hooks:
   prepare(text, stash) -> text   Markdown in, Markdown out, before conversion. stash(html)
@@ -13,7 +13,7 @@ import re
 
 import markdown
 
-TEMPLATE = pathlib.Path(__file__).resolve().parent.parent / "templates" / "page.template.html"
+TEMPLATE = pathlib.Path(__file__).resolve().parent / "page.template.html"
 SLOT = re.compile(r"<p>mdpage-slot-(\d+)</p>")
 
 

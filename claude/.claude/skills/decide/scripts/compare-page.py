@@ -8,7 +8,7 @@ The page compares 2-5 options for one decision. Each option's component diagram 
 drawn from its zones, nodes and edges: zones are columns, nodes sit in rows, and edges
 are routed at right angles through the gaps between zones and between rows, so the
 spec never holds a coordinate. Validates the spec, collecting every problem before
-exiting 2, then fills templates/page.html. Output is deterministic.
+exiting 2, then fills templates/compare-page.html. Output is deterministic.
 
 Exit codes: 0 ok, 2 bad input (usage, unreadable spec, invalid JSON, invalid spec),
 1 the template or page kit could not be found.
@@ -30,11 +30,11 @@ ZONE_TONES = ("", "accent")
 LETTERS = "ABCDE"
 
 SKILL_DIR = Path(os.path.realpath(__file__)).parent.parent  # resolves the stow symlink to the repo copy
-TEMPLATE = SKILL_DIR / "templates" / "page.html"
-KIT_DIR = SKILL_DIR / "kit"  # the browser helpers the page generator shares
+TEMPLATE = SKILL_DIR / "templates" / "compare-page.html"
+KIT_DIR = SKILL_DIR.parent / "_lib"
 PAGEKIT = KIT_DIR / "pagekit.py"
 
-sys.dont_write_bytecode = True  # keep __pycache__ out of the stowed kit dir
+sys.dont_write_bytecode = True  # keep __pycache__ out of the stowed _lib dir
 sys.path.insert(0, str(KIT_DIR))
 try:
     from pagekit import open_browser, unopenable_reason

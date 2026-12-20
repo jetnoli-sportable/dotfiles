@@ -399,7 +399,7 @@ session's task file in `$EDITOR` in a new window. No picker, no typing a
 path — it's the fastest way to reread the plan or jot a note mid-task.
 
 It resolves through the session's `@task` option (the same lookup
-`/wb-save` and `/wb-resume` use), *not* the working directory or branch
+`/wb-continue` and `/wb-resume` use), *not* the working directory or branch
 name. That matters for a session the retired `wb breakdown --apply` migrated to a
 child task: `@task` gets re-pointed at the child, so `prefix+t` opens the
 child's file rather than the parent's.
@@ -499,7 +499,7 @@ continue you typed restarts by itself; one a session started by itself does only
 for a code review, and only when you aren't looking at the pane. Everything else
 waits in the picker as **ready to continue**: <kbd>c</kbd> releases a row,
 <kbd>C</kbd> all of them, and <kbd>prefix</kbd> <kbd>y</kbd> releases the pane
-you're in after any `/wb-save`. Each restart adds a `wb continue (auto)` line to
+you're in after any `/wb-continue stay`. Each restart adds a `wb continue (auto)` line to
 Handoffs naming the old session (`claude --resume <id>` reopens it). The
 automatic restart starts in shadow mode (logged, not done) until
 `~/.local/state/wb/continue-live` exists. Full rules, the waits and refusals:
@@ -731,7 +731,7 @@ layout: dossier       # marker that wb-store reads
 
 ## Now
 
-(not started — the first `/wb-save` or `wb now` fills this in)
+(not started — the first `/wb-continue` or `wb now` replaces this)
 
 ## Plan
 
@@ -796,10 +796,10 @@ For every task:
   `open-items/<YYYY-MM-DD>-<slug>.md`. The commands are the ones you already use:
   `wb append <task> Decisions -` writes a decision file (its timestamp and title
   come from a leading `### <YYYY-MM-DD HH:MM> — <title>` line), `Follow-ups -`
-  writes an open item, and `Handoffs -` (what `/wb-save` calls) moves the task
+  writes an open item, and `Handoffs -` (what the `/wb-continue` save calls) moves the task
   file's current handoff to `handoffs/` and writes the new one in its place. The
   automatic stamps from `wb pause`, `resume`, `down` and `done` do the same, so the
-  one handoff in the task file may be an `(auto)` stamp; the last `/wb-save`
+  one handoff in the task file may be an `(auto)` stamp; the last save
   entry is then the newest file in `handoffs/` with `auto: false`.
   Any other heading is appended under `## <heading>` in the task file (a missing
   heading is added at the end).
@@ -846,8 +846,8 @@ keeps file order, which readers parse) and their frontmatter has `time: none`,
 so the readers print them with their date alone. A record without the field
 behaves as usual.
 
-Skills that read these (`/wb-save`, `/wb-resume`, `/wb-decide`, `/close-out`,
-`/handoff`, `/quick-wins`, `/review-guide` and others) read the dossier.
+Skills that read these (`/wb-continue`, `/wb-resume`, `/wb-decide`, `/close-out`,
+`/handoff`, `/quick-wins` and others) read the dossier.
 
 ### Decision propagation
 
@@ -870,13 +870,6 @@ notice on its next prompt; a newly created one doesn't until `/clear` or a resta
   decision recorded because of such a message ends with a
   `- Prompted-by: [wb-propagate] from <task>` bullet and is not sent on again. A batch spanning two family tasks goes out as one message naming
   each task's file.
-- **Promotion to `CONCEPTS.md`.** `/close-out` offers to copy decisions that change
-  how the system behaves into the family's `CONCEPTS.md`, showing the exact lines,
-  the target file, which tasks it reaches and what each line supersedes. Nothing is
-  written without Jet's yes. `/wb-decide` makes the same offer mid-session only when
-  the family already has a `CONCEPTS.md` and another family session is live. When a
-  promotion creates a family's first `CONCEPTS.md`, `wb family <task> --reseed`
-  links it into every existing family worktree.
 
 ### wb-store: reading the store from Go
 
@@ -1031,7 +1024,7 @@ details, incident history, and runbooks live in
 | Verb | What it's for |
 |---|---|
 | `wb restart [--dry-run] <list-file>\|--crashed` | Brings back many sessions after a crash or reboot: runs `wb resume` on each task stem (one per line in the list file; `--crashed` builds the list from the store) and pre-types `claude "/wb-resume"` in each agent window without pressing Enter. See "After a crash" below. |
-| `wb continue stage\|arm\|status\|drop\|release\|pickup` | The request behind `/wb-continue` and the ready-to-continue list: `stage` (what `/wb-save` runs), `arm` (what `/wb-continue` runs), `release <task>\|--all\|--pane <pane>` (the picker's <kbd>c</kbd>/<kbd>C</kbd> and <kbd>prefix</kbd> <kbd>y</kbd>), `pickup <id>` (the fresh Claude, once). See "Continuing in a fresh context" above. |
+| `wb continue stage\|arm\|status\|drop\|release\|pickup` | The request behind `/wb-continue` and the ready-to-continue list: `stage` (what the save runs), `arm` (what `/wb-continue` runs), `release <task>\|--all\|--pane <pane>` (the picker's <kbd>c</kbd>/<kbd>C</kbd> and <kbd>prefix</kbd> <kbd>y</kbd>), `pickup <id>` (the fresh Claude, once). See "Continuing in a fresh context" above. |
 | `wb append <task> <heading> <text>` | Append text under a heading in a task file through a per-file lock, instead of an unlocked Edit-tool write racing another session's write to the same file. |
 | `wb unsafe-rewind` | The deliberate escape hatch for a genuine history rewind (`reset --hard` and friends) inside the task store, which a git hook otherwise refuses. Opens a short-lived (120s) sentinel, then you run the rewind yourself. |
 | `wb install-hooks` | Installs the git hook and the Claude Code `PreToolUse` hook that do the refusing/asking in the first place. One-time setup per machine. |

@@ -1,7 +1,7 @@
 ---
 title: wb-decide
 status: current
-tile: Record a decision into the task's decisions, tell the family sessions it affects, and offer to promote it into the family's CONCEPTS.md.
+tile: Record a decision into the task's decisions and tell the family sessions it affects.
 group: skills
 kind: guide
 updated: 2026-11-29
@@ -16,7 +16,7 @@ session, a reviewer, or you in a month reads to learn *why* the code looks the
 way it does.
 
 The live agent is the only one with the full conversation, so it makes the call
-and does the write: an ordinary `wb append … Decisions`. `/wb-save` and
+and does the write: an ordinary `wb append … Decisions`. `/wb-continue`'s save and
 `/close-out` also draft the session's decisions this way, without asking first,
 and list the titles so a wrong one can be replaced.
 
@@ -38,15 +38,6 @@ within its own task, not to reply or forward, and not to send on any decision it
 records because of the message. Such a decision ends with a
 `- Prompted-by: [wb-propagate] from <task>` bullet, which every later send
 skips.
-
-Step 7 is the promotion offer: copying a decision that changes how the system
-behaves into the family's `CONCEPTS.md`, which every new session in the family
-loads. It shows the exact lines, the target file, which tasks it reaches and
-what each line supersedes, and writes only what you approve. `/close-out`
-always offers it. Mid-session it is offered only when the family already has a
-`CONCEPTS.md` and another family session is live. Creating a family's first
-`CONCEPTS.md` happens only at `/close-out`, followed by
-`wb family <task> --reseed` so existing worktrees import it.
 
 ## Try it now
 
@@ -92,7 +83,7 @@ writes a real entry or appends an affirmed marker
 An empty `decisions/` with no marker keeps meaning "nobody checked". Tasks
 closed with bare `wb done` (no `/close-out`) are left unmarked.
 
-**`/wb-save` interaction.** `/wb-save` drafts the session's decisions before
+**`/wb-continue` interaction.** The `/wb-continue` save drafts the session's decisions before
 composing its entry, so the Handoffs entry's **Done** can name them by title.
 
 ## Known rough edges

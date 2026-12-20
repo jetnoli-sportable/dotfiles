@@ -151,11 +151,11 @@ assert_eq "re-arm without an instruction takes the run block" "/ce-code-review" 
 # not a rich save: nothing created
 mk_task proj--s3 $'### 2026-11-15 10:05 — wb pause (auto)\n\nSession paused.'
 out="$(wbc_arm "$(tf proj--s3)" </dev/null 2>&1)"; rc=$?
-assert_eq "arm on a non-/wb-save entry: non-zero" 1 "$rc"
-assert "arm on a non-/wb-save entry: says why" 'not a /wb-save entry' "$out"
-assert_eq "arm on a non-/wb-save entry: nothing created" 0 "$([ -e "$XDG_STATE_HOME/wb/continue/proj--s3" ] && echo 1 || echo 0)"
+assert_eq "arm on a non-save entry: non-zero" 1 "$rc"
+assert "arm on a non-save entry: says why" 'not a save entry \(run /wb-continue stay first\)' "$out"
+assert_eq "arm on a non-save entry: nothing created" 0 "$([ -e "$XDG_STATE_HOME/wb/continue/proj--s3" ] && echo 1 || echo 0)"
 out="$(wbc_stage "$(tf proj--s3)" </dev/null 2>&1)"; rc=$?
-assert_eq "stage on a non-/wb-save entry: non-zero, nothing created" "1 0" "$rc $([ -e "$XDG_STATE_HOME/wb/continue/proj--s3" ] && echo 1 || echo 0)"
+assert_eq "stage on a non-save entry: non-zero, nothing created" "1 0" "$rc $([ -e "$XDG_STATE_HOME/wb/continue/proj--s3" ] && echo 1 || echo 0)"
 # no task, no tmux
 out="$(wbc_arm </dev/null 2>&1)"; rc=$?
 assert_eq "no task and no tmux session: non-zero" 1 "$rc"

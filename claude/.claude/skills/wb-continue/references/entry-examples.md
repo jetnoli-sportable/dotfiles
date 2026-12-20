@@ -1,6 +1,6 @@
-# wb-save entry examples
+# Save entry examples
 
-The entry shapes that `wb-save/SKILL.md` step 5 does not show. Each example
+The entry shapes that `save-steps.md` step 5 does not show. Each example
 follows the format rules in step 5.
 
 ## The four required fields only

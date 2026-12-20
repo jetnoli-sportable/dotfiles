@@ -199,7 +199,7 @@ else
 fi
 
 # =============================================================================
-# Scenario: multi-line body round-trips — the /wb-save shape (a
+# Scenario: multi-line body round-trips — the save-entry shape (a
 # "###"-timestamped block with three bold-leader lines), read from stdin.
 # All lines present, in order, adjacent to each other (no stray blank line
 # _wb_append_under_heading might otherwise splice INTO the caller's own
@@ -420,8 +420,8 @@ if [ -z "$REPO_ROOT" ]; then
   echo "FAIL - skill grep check: could not resolve repo root via git rev-parse --show-toplevel"
   fail=1
 else
-  for skill in handoff weekly-review wb-save; do
-    skill_file="$REPO_ROOT/claude/.claude/skills/$skill/SKILL.md"
+  for skill in handoff/SKILL.md weekly-review/SKILL.md wb-continue/references/save-steps.md; do
+    skill_file="$REPO_ROOT/claude/.claude/skills/$skill"
     if [ ! -f "$skill_file" ]; then
       echo "FAIL - skill grep check: $skill_file not found"
       fail=1
@@ -464,7 +464,7 @@ fi
 # inconsistent, silent corruption with no error anywhere in the chain).
 # This is realistic input for a task-store note: this very codebase's own
 # regex patterns use `\b`/`[[:space:]]` shapes an agent could easily quote
-# verbatim into a /wb-save handoff entry or a /handoff routed-context note.
+# verbatim into a /wb-continue save entry or a /handoff routed-context note.
 # Fixed by passing target/body through ENVIRON instead of -v.
 # =============================================================================
 

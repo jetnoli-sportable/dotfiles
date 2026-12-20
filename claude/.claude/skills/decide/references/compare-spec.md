@@ -1,7 +1,7 @@
-# compare-page: spec format and diagram layout
+# compare shape: spec format and diagram layout
 
-The source of truth that `SKILL.md` summarises. The generator
-(`scripts/compare-page.py`) validates the spec, then fills `templates/page.html`.
+The source of truth that `SKILL.md`'s compare shape summarises. The generator
+(`scripts/compare-page.py`) validates the spec, then fills `templates/compare-page.html`.
 `fixtures/example-spec.json` is a full working example: three options, each with a
 three-zone diagram, a comparison table and a recommendation that reverses an
 earlier one.
@@ -9,14 +9,14 @@ earlier one.
 ## Command
 
 ```bash
-python3 ~/.claude/skills/compare-page/scripts/compare-page.py \
+python3 ~/.claude/skills/decide/scripts/compare-page.py \
   --spec <path.json> [--out <page.html>] [--no-open]
 ```
 
 | Exit | Meaning |
 |---|---|
 | 0 | page written |
-| 1 | template or the shared page kit (`compare-page/kit/pagekit.py`) missing; run `stow --no-folding -t "$HOME" claude` |
+| 1 | template or the shared page kit (`_lib/pagekit.py`) missing; run `stow --no-folding -t "$HOME" claude` |
 | 2 | bad input: unreadable file, invalid JSON, or invalid spec; nothing written |
 
 On exit 2 every problem is listed on stderr, one `compare-page.py: ...` line each,

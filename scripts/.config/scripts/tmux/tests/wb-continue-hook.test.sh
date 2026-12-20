@@ -1487,13 +1487,13 @@ assert "log: stale-claim says the pane is gone" "event=stale-claim stem=$STEM .*
 refute "the answer is not 'already restarting'" 'already restarting' "$out"
 end_case
 
-# /wb-save's stage over a stale claim replaces it; over a live one leaves it
+# the save's stage over a stale claim replaces it; over a live one leaves it
 new_case
 stage_req
 ID="$(wbc_get "$STEM" id)"
 (_wbc_lock "$STEM"; wbc_set test "$STEM" claimed "claimed by the Stop hook"; _wbc_unlock "$STEM")
 stage_req_nosnap
-assert_eq "a fresh claim: /wb-save's stage leaves it" "claimed $ID" "$(state_of "$STEM") $(wbc_get "$STEM" id)"
+assert_eq "a fresh claim: the save's stage leaves it" "claimed $ID" "$(state_of "$STEM") $(wbc_get "$STEM" id)"
 sed -i 's/^updated=.*/updated=1000000000/' "$(wbc_dir "$STEM")/request"
 stage_req_nosnap
 assert_eq "an old claim: the stage replaces it with a ready request" ready "$(state_of "$STEM")"

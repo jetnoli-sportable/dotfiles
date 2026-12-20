@@ -156,8 +156,8 @@ passes.
 
 **Two words that already meant something else.**
 
-- `wb continue stage` is an existing verb: it records a `/wb-save` as a ready
-  request. It has nothing to do with a task's `stage:`.
+- `wb continue stage` is an existing verb: it records a `/wb-continue` save as a
+  ready request. It has nothing to do with a task's `stage:`.
 - `lanes-check.sh` is about weekend runs of agent work. It has nothing to do with
   the Lane track.
 

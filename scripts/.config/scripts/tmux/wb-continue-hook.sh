@@ -824,7 +824,7 @@ wbch_release_one() {
     *) _wbc_unlock "$stem"; echo "$stem: already restarting"; return 1 ;;
   esac
   local -a target_kv=()
-  # Only a release from Jet's own shell is his; the pick-up and /wb-save read
+  # Only a release from Jet's own shell is his; the pick-up and the save steps read
   # released=1 as his. Asked once: a parent exiting mid-release changes the
   # parent chain, and the mark and the target must agree.
   local jet=0
@@ -879,7 +879,7 @@ wbch_at_stop() {
 # the array target_kv; <jet> is 1 when wb_jet_shell said this release is Jet's.
 # Jet's release at a stopping stage is his approval: record
 # the stage a typed arm of the request's command would target, read from the
-# task file (a staged /wb-save records no track). An earlier release's target
+# task file (a staged save records no track). An earlier release's target
 # is dropped first, so it never carries over. On a cap-none track the release
 # also opens a run, as his typed arm does, so the chain cap stops applying. A
 # release with a session id or a Claude process among its parents records

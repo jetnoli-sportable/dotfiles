@@ -21,7 +21,7 @@ The sweep runs first, because `wb done` removes the worktree.
   to `open-items/` through `wb append … Follow-ups -`. There is no `## Done`.
   What shipped goes in the closing handoff (`docs/wb-guide.md`, "Dossier
   layout").
-- Never touch `## Handoffs`. It belongs to `/wb-save` and `wb.sh`, and
+- Never touch `## Handoffs`. It belongs to `/wb-continue` and `wb.sh`, and
   `wb done` writes its own closing entry there.
 - Write one dossier page, `evidence-<YYYY-MM-DD>.md`, in step 6, without a
   `wb` verb.
@@ -39,16 +39,17 @@ The sweep runs first, because `wb done` removes the worktree.
   and follow `park/SKILL.md`. If either seems wrong, change that skill or
   `wb.sh`; do not work around it here.
 - Do not run `/close-out` reflexively on a session that only answered
-  questions, or where `/wb-save` already ran and Jet is winding down by hand.
+  questions, or where `/wb-continue stay` already ran and Jet is winding down by hand.
   It is for the moment Jet is done with the task.
 
 ## Flow
 
 ### 1. Identify the closing task
 
-Resolve the task file the way `/wb-save` does: from the current tmux
-session's `@task` option, never from the cwd or branch. `@task` is a session
-option, so a pane lookup (`show -p`) fails with "invalid option":
+Resolve the task file the way `wb-continue/references/save-steps.md` step 1
+does: from the current tmux session's `@task` option, never from the cwd or
+branch. `@task` is a session option, so a pane lookup (`show -p`) fails with
+"invalid option":
 
 ```bash
 tmux show -t "=$(tmux display-message -p '#S'):" -v @task
@@ -59,7 +60,7 @@ If it is unset, this is not a wb-managed session. Say so and stop.
 ### 2. Sweep the session for loose threads
 
 Read back over the conversation since this task's work began, or since the
-last `/close-out` or `/wb-save` this session. Look for things that came up
+last `/close-out` or `/wb-continue` this session. Look for things that came up
 but were deliberately not acted on:
 
 - a code-review or debug-skill finding judged valid but deferred (scope,
@@ -119,7 +120,7 @@ Nothing lands silently.
 **Decisions.** Draft every real call the session made: what was picked, what
 was turned down, and why. Record the reasoning a `git log` cannot show, not a
 restatement of the diff. Read the task's `decisions/` files and skip any
-already there (a mid-session `/wb-decide` or `/wb-save` may have written
+already there (a mid-session `/wb-decide` or `/wb-continue` may have written
 them); extend only where step 2 found something new. Write each in
 `/wb-decide`'s step 3 format, with its own `wb append <task> Decisions -`
 call. Then list the recorded titles in one short list, so a wrong one can be
@@ -151,24 +152,15 @@ the agent's affirmed judgment, never automatic. An unmarked empty
 likely miss. Tasks closed by a bare `wb done` stay unmarked, and that is
 accepted. Never Edit the task file for the marker; use `wb append` only.
 
-**Propagate, then offer promotion.** Both run here, before step 7, because
-`wb down` and `wb done` end the session.
+**Propagate.** It runs here, before step 7, because `wb down` and `wb done`
+end the session.
 
-- Propagate: after the last Decisions append lands, run `/wb-decide`'s step 6
+- After the last Decisions append lands, run `/wb-decide`'s step 6
   once, covering every real entry this run recorded, folded or written
   directly. When you write one through `/wb-decide`, tell it this skill
   propagates the whole run, so its step 5 skips step 6. Never include the
   `_No decisions:_` marker. If the run recorded nothing but the marker, or
   nothing at all, skip this.
-- Promotion: read all of the task's decision files in `decisions/`, not only
-  this run's, and run `/wb-decide`'s step 7 (the promotion procedure) on the
-  entries that are facts about how the system behaves. Its offer gives the
-  lines, target, reach and supersedes. An entry that only gives a rationale
-  gets no offer. Unlike the mid-session offer, this one may create the
-  family's first `concepts.md` (lowercase, in the top parent's dossier), only
-  after Jet approves a line. After creating it, run
-  `wb family <task> --reseed` and relay its lines. When nothing is
-  fact-shaped, say so in one line and move on.
 
 ### 5. Check for other work tied to this task
 
