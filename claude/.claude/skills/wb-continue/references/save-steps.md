@@ -25,6 +25,8 @@ and `/wb-continue-pickup` read it. An agent cannot clear its own context.
   the decision files and older handoffs stay as they are. The dossier layout
   is in `docs/wb-guide.md`, "Dossier layout", and the `## Handoffs` convention
   in `~/code/tasks/README.md`.
+- For a frontmatter edit, use `wb status <task-ref> <status>` or
+  `wb set <task-ref> <field> <value>`; never edit the frontmatter by hand.
 
 ## What to do
 

@@ -49,7 +49,7 @@ quick win for a pick than auto-act on something with a hidden seam.
 - max_auto_lane_items_per_run: 3 # SKILL.md floor; a smaller value here tightens
 - always_ask_first: [rm -rf, recursive delete, kill, pkill, DROP, TRUNCATE]
                                  # standing rules — no auto-lane exception, ever.
-                                 # (Commit, push and draft PRs are always allowed;
+                                 # (Commit, push and PRs are always allowed;
                                  #  merge is Jet's and never done here. Jira is not
                                  #  here because it is NEVER written at all —
                                  #  read-only always; see SKILL.md guardrails.)

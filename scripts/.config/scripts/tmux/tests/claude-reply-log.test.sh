@@ -460,6 +460,10 @@ printf '{"pid":%s,"sessionId":"s-headless-only","entrypoint":"sdk-cli","tmux":"s
 assert_eq "a pane whose only live entry is headless names no session" "" "$(ps_of %15 "$H/sessions")"
 printf '{"pid":%s,"sessionId":"s-renamed","entrypoint":"desktop","tmux":"sess:@1.%%16","updatedAt":10}\n' "$$" >"$H/sessions/renamed.json"
 assert_eq "an entrypoint other than sdk-… is still accepted" "s-renamed" "$(ps_of %16 "$H/sessions")"
+( : ) & dead=$!; wait "$dead" 2>/dev/null
+printf '{"pid":%s,"sessionId":"s-dead","tmux":"sess:@1.%%17","updatedAt":20}\n' "$dead" >"$H/sessions/dead.json"
+printf '{"pid":%s,"sessionId":"s-live","tmux":"sess:@1.%%17","updatedAt":9}\n' "$$" >"$H/sessions/live.json"
+assert_eq "a newer entry with a dead pid is ignored; the live entry for the pane wins" "s-live" "$(ps_of %17 "$H/sessions")"
 
 echo "# U6: SessionEnd on a restart (respawn-pane -k, reason other) fills in the final turn"
 new_scenario; use_fixture multitext 2

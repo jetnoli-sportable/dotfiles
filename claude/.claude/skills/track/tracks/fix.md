@@ -1,6 +1,6 @@
 # Fix track
 
-The track for small work (one branch, one PR): an intake and a combined design-and-plan stage, then build to a draft PR the same way. It stops at the merge, and before the build only when design questions are open.
+The track for small work (one branch, one PR): an intake and a combined design-and-plan stage, then build to a PR the same way. It stops at the merge, and before the build only when design questions are open.
 
 ## Settings
 
@@ -18,8 +18,8 @@ cap: default
 
 ## Permissions
 
-- Commit, push and open a draft PR on this task without asking. When `ce-work`'s shipping step or `ce-commit-push-pr` asks to confirm, answer yes yourself; don't ask Jet.
-- Open the PR as a draft only, and never merge it. Merge is Jet's.
+- Commit, push and open a PR on this task without asking. When `ce-work`'s shipping step or `ce-commit-push-pr` asks to confirm, answer yes yourself; don't ask Jet.
+- Open the PR ready for review on jetnoli-sportable/* and JetNoLi/* repos, and as a draft on work repos. Never merge it. Merge is Jet's.
 - Restart into the next stage with `/wb-continue` without asking.
 - Park a follow-up or a finding to its own task without asking (`/park`, then the Follow-ups record from `/track`).
 - When the plan or the decisions answer a question, take that answer and record it with `wb decision --default`; don't ask.
@@ -81,9 +81,9 @@ cap: default
 ### draft-pr
 
 - Run the repo's tests on the branch tip, since review fixes landed after the last test run. Put the command and its exit code in the PR's "Verification" section. A failure is a stop condition.
-- Push the branch and open one draft PR.
+- Push the branch and open one PR (ready for review or draft, as in Permissions).
 - Run `wb set "$task_file" stage merge`.
 
 ### merge
 
-Stopping stage. End with `**Needs you:**`: merge the draft PR (name it and what it fixes), or say to hold it.
+Stopping stage. End with `**Needs you:**`: merge the PR (name it and what it fixes), or say to hold it.

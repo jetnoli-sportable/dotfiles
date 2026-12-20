@@ -257,11 +257,11 @@ the compare page.
    `/snap/bin/chromium --headless --disable-gpu --window-size=1200,4000
    --screenshot=$HOME/<dir>/shot.png file://<page>`, then read it. If
    something overlaps, move a node to another row.
-4. Publish the generated HTML as its own private Artifact (copy it to the
+4. Optionally publish (to share it or read it on another device) the generated HTML as its own private Artifact (copy it to the
    scratchpad first, as in step 4 above; the template already carries the
    title, the light and dark tokens and the phone layout; `icon: "compare"`).
    Name the durable path alongside the URL.
-5. Link it from the decide item it informs: add
+5. If published, link it from the decide item it informs: add
    `{"label": "<decision> compared", "href": "<artifact url>"}` to that item's
    `links` (or the spec's top-level `links` when it informs the whole page),
    then publish the decide page as above. When the choice is asked in chat or

@@ -19,7 +19,7 @@
 
 ## Asking and stopping
 
-- Commit, push and draft PRs are always allowed. Merge is Jet's.
+- Commit, push and PRs are always allowed (ready for review on Jet's own repos, draft on work repos). Merge is Jet's.
 - A question from Jet is a question: answer it, and act only when he says to.
 - Apply a cheap, reversible recommendation and say so ("taking X"); don't ask.
 - Several real questions go through `/decide`; a single one goes in chat.
