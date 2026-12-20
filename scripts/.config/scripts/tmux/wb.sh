@@ -51,6 +51,12 @@
 #                                    as wb status; status/created/closed/reviewed/claude_sessions/
 #                                    repo/worktree are refused (use their own verb instead)
 #                                    fields: @@WB_SET_FIELDS@@
+#   wb ls --json [--all]             the tasks that aren't done (--all: every task) as JSON, with
+#                                    track, stage, plan, review, PR, coordinator and live session
+#                                    state; schema in docs/guides/wb-ls-json.md. Never calls gh
+#   wb ls --refresh-prs [--json [--all]]
+#                                    refresh the PR cache (one gh call per doing, review or live task
+#                                    whose entry is over 5 minutes old) first; alone, prints nothing
 #   wb summary-published <task-ref> <link> <slug>
 #                                    record a publish of a Lane task's execution summary
 #                                    (summary/page.json); a stage move is refused while the
@@ -2653,16 +2659,18 @@ wb_repo_worktrees() {
   '
 }
 
-# _wb_gh_pr_list <repo_dir> <branch> <state> — raw `gh pr list --json
-# number` output for <branch>/<state>. Runs the gh router stowed beside
-# wb.sh (gh-bin/gh) by path, since the tmux server's PATH can predate the
-# router's PATH entry; the router picks the token by the repo's owner.
+# _wb_gh_pr_list <repo_dir> <branch> <state> [fields] — raw `gh pr list
+# --json <fields>` output (default number) for <branch>/<state>. Runs the gh
+# router stowed beside wb.sh (gh-bin/gh) by path, since the tmux server's
+# PATH can predate the router's PATH entry; the router picks the token by the
+# repo's owner.
 # Prints the raw gh output and returns gh's exit code — callers decide how
-# to read it. Shared by wb_pr_merge_status and wb_branch_has_open_pr (U3/KTD6).
+# to read it. Shared by wb_pr_merge_status, wb_branch_has_open_pr (U3/KTD6) and
+# wb ls --refresh-prs.
 _wb_gh_pr_list() {
-  local repo_dir="$1" branch="$2" state="$3" gh="$SCRIPT_DIR/gh-bin/gh"
+  local repo_dir="$1" branch="$2" state="$3" fields="${4:-number}" gh="$SCRIPT_DIR/gh-bin/gh"
   [ -x "$gh" ] || gh=gh
-  (cd "$repo_dir" && timeout 10 "$gh" pr list --head "$branch" --state "$state" --json number 2>&1)
+  (cd "$repo_dir" && timeout 10 "$gh" pr list --head "$branch" --state "$state" --json "$fields" 2>&1)
 }
 
 # wb_pr_merge_status <repo_dir> <branch> — "merged" | "not-merged" | "unknown"
@@ -7250,22 +7258,32 @@ _preview_continue() {
   printf '\n'
 }
 
+# _wb_task_waiting <stem> <var> — set <var> to what task <stem> waits on: an
+# open /decide surface (the needs-you marker), else its wb continue request's
+# state; empty when neither. Builtins only, no fork.
+_wb_task_waiting() {
+  local -n _tw_out="$2"
+  local row
+  _tw_out=""
+  if [ -s "${XDG_STATE_HOME:-$HOME/.local/state}/wb/needs-you/$1" ]; then _tw_out="your answers"
+  elif IFS= read -r row 2>/dev/null < "${XDG_STATE_HOME:-$HOME/.local/state}/wb/continue/$1/row"; then
+    case "${row%%$'\t'*}" in
+      armed) _tw_out="restart armed" ;; ready) _tw_out="your release" ;;
+      failed) _tw_out="restart failed" ;; refused) _tw_out="refused restart" ;;
+    esac
+  fi
+  return 0
+}
+
 _track_line() {
-  local ref="${1:-}" track stage stem dossier wait="" line row st link="" reason=""
+  local ref="${1:-}" track stage stem dossier wait="" line link="" reason=""
   [ -f "$ref" ] || return 0
   track="$(wb_get_frontmatter "$ref" track)"; read -r track <<<"$track"
   [ -n "$track" ] || return 0
   stage="$(wb_get_frontmatter "$ref" stage)"; read -r stage <<<"$stage"
   stem="${ref##*/}"; stem="${stem%.md}"
   dossier="$(_wb_dossier_dir "$ref")"
-  if [ -s "$(wb_needs_you_file "$stem")" ]; then wait="your answers"
-  elif IFS= read -r row 2>/dev/null < "${XDG_STATE_HOME:-$HOME/.local/state}/wb/continue/$stem/row"; then
-    st="${row%%$'\t'*}"
-    case "$st" in
-      armed) wait="restart armed" ;; ready) wait="your release" ;;
-      failed) wait="restart failed" ;; refused) wait="refused restart" ;;
-    esac
-  fi
+  _wb_task_waiting "$stem" wait
   if [ -z "$wait" ] && [ -n "$stage" ] && [ "$(wb_track_stage_kind "$track" "$stage" 2>/dev/null)" = stop ]; then
     wait="you (a stop)"
   fi
@@ -7788,6 +7806,151 @@ cmd_review() {
   local url="http://127.0.0.1:$port/t/$stem"
   printf '%s\n' "$url"
   [ "$no_open" = 1 ] || _wb_page_open "$url"
+}
+
+# ---------------------------------------------------------------------------
+# wb ls — the task list as JSON for the picker and the status line
+# (docs/guides/wb-ls-json.md). One wb-store call, one jq call: wb-store
+# gives each task's store fields (track, stage, plan, review, coordinator and
+# the PR cache entry), and jq adds the live session state from the render
+# prefetch's pane scan. Nothing here calls the network except --refresh-prs.
+# ---------------------------------------------------------------------------
+
+# _wb_store <args>... — run wb-store on $TASKS_DIR: the binary WB_STORE_BIN
+# when set (a stub in tests, or a built binary to skip the shim's staleness
+# check), else the shim.
+_wb_store() {
+  if [ -n "${WB_STORE_BIN:-}" ]; then "$WB_STORE_BIN" --store "$TASKS_DIR" "$@"; else "$WB_STORE_SHIM" "$@"; fi
+}
+
+# _wb_pr_cache_dir — where wb-store reads each task's PR state from:
+# <dir>/<stem>.json, {number, url, state, checked_at}.
+_wb_pr_cache_dir() { printf '%s\n' "${WB_PR_CACHE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/wb/pr}"; }
+
+# _wb_ls_session_rows — "stem<TAB>session<TAB>status<TAB>hooks<TAB>waiting"
+# for each claude pane of each live task session, from the render prefetch
+# (run it inside _wb_with_prefetch). A session with no claude pane gives one
+# row with an empty status. waiting is _wb_task_waiting's.
+_wb_ls_session_rows() {
+  local line _a session task repo slug f stem waiting _r _t status _ti hooks
+  for line in "${_WB_PF_TABLE[@]}"; do
+    IFS='|' read -r _a session task repo slug <<< "$line"
+    [ -n "$repo" ] && [ -n "$slug" ] || continue
+    f="$(wb_session_task_file "$session" "$task" "$repo" "$slug" 2>/dev/null)" || continue
+    stem="${f##*/}"; stem="${stem%.md}"
+    _wb_task_waiting "$stem" waiting
+    if [ -z "${_WB_PF_PANES[$session]:-}" ]; then
+      printf '%s\t%s\t\t\t%s\n' "$stem" "$session" "$waiting"
+      continue
+    fi
+    while IFS=$'\t' read -r _r _t status _ti hooks; do
+      printf '%s\t%s\t%s\t%s\t%s\n' "$stem" "$session" "$status" "$hooks" "$waiting"
+    done <<< "${_WB_PF_PANES[$session]%$'\n'}"
+  done
+}
+
+# The jq program for wb ls --json. $rows is _wb_ls_session_rows' output; a
+# task with several sessions shows its most urgent one.
+# shellcheck disable=SC2016 # jq variables, not shell ones
+WB_LS_JQ='
+  def state: {"needs-input": "needs-you", "done": "done", "working": "busy", "background": "background"}[.] // "idle";
+  def urgency: {"needs-you": 0, "done": 1, "busy": 2, "background": 3, "idle": 4}[.];
+  ($rows | split("\n") | map(select(. != "") | split("\t")
+      | {stem: .[0], name: .[1], status: .[2], hooks: (.[3] // ""), waiting: (.[4] // "")})
+    | group_by(.stem) | map(
+        group_by(.name) | map({
+          stem: .[0].stem,
+          session: {
+            name: .[0].name,
+            state: ((map(select(.status != "") | .status | state) | min_by(urgency)) // "idle"),
+            panes: (map(select(.status != "")) | length),
+            hooks_stale: any(.[]; .hooks == "stale"),
+            waiting: (.[0].waiting | if . == "" then null else . end)
+          }})
+        | min_by(.session.state | urgency) | {key: .stem, value: .session})
+    | from_entries) as $sessions
+  | {schema_version: 1,
+     generated_at: (now | todate),
+     tasks: [.tasks[] | select($all or .status != "done")
+             | .pr = .pr_state | del(.pr_state)
+             | .session = ($sessions[.stem] // null)]}'
+
+_wb_ls_json() {
+  local list rows
+  list="$(_wb_store --json list)" || return 1
+  rows="$(_wb_ls_session_rows)"
+  jq --arg rows "$rows" --argjson all "$1" "$WB_LS_JQ" <<<"$list"
+}
+
+# _wb_ls_refresh_prs — KTD2: refresh the PR cache for every task that is
+# doing, in review or has a live session, skipping entries younger than 5
+# minutes; one `gh pr list` per stale task, through the router. A gh failure
+# writes state unknown (keeping the last number and url); no PR removes the
+# entry. Touches .refresh-stamp first, which the picker and the status line
+# read to start this at most once per 5 minutes.
+_wb_ls_refresh_prs() {
+  local dir now list live="" line _a session task repo slug f stem branch out entry
+  local -A fresh=() branch_of=()
+  local -a want=() files=()
+  dir="$(_wb_pr_cache_dir)"
+  mkdir -p "$dir"
+  touch "$dir/.refresh-stamp"
+  now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  while IFS= read -r f; do f="${f##*/}"; fresh[${f%.json}]=1; done \
+    < <(find "$dir" -maxdepth 1 -name '*.json' -mmin -5)
+  while IFS='|' read -r _a session task repo slug; do
+    [ -n "$repo" ] && [ -n "$slug" ] || continue
+    f="$(wb_session_task_file "$session" "$task" "$repo" "$slug" 2>/dev/null)" || continue
+    f="${f##*/}"; live+="${f%.md}"$'\n'
+  done < <(wb_session_table)
+  list="$(_wb_store --json list)" || return 1
+  mapfile -t want < <(jq -r --arg live "$live" '
+    ($live | split("\n")) as $l
+    | .tasks[] | select(.status == "doing" or .status == "review" or (.stem | IN($l[])))
+    | select(.repo != null) | "\(.stem)\t\(.repo)"' <<<"$list")
+  for line in "${want[@]}"; do
+    stem="${line%%$'\t'*}"
+    [ -z "${fresh[$stem]:-}" ] && [ -f "$TASKS_DIR/$stem.md" ] && files+=("$TASKS_DIR/$stem.md")
+  done
+  [ "${#files[@]}" -gt 0 ] || return 0
+  while IFS= read -r line; do
+    f="${line%%$'\t'*}"; f="${f##*/}"; line="${line#*$'\t'}"
+    branch_of[${f%.md}]="${line%%$'\t'*}"
+  done < <(_wb_task_info_batch "${files[@]}")
+  for line in "${want[@]}"; do
+    stem="${line%%$'\t'*}" repo="${line#*$'\t'}" branch="${branch_of[${line%%$'\t'*}]:-}"
+    [ -n "$branch" ] || continue
+    if out="$(_wb_gh_pr_list "$(wb_repo_dir "$repo")" "$branch" all number,url,state,isDraft)" \
+      && entry="$(jq -c --arg at "$now" 'max_by(.number) | if . == null then empty else
+          {number, url, state: (if .isDraft and .state == "OPEN" then "draft" else .state | ascii_downcase end),
+           checked_at: $at} end' <<<"$out" 2>/dev/null)"; then
+      if [ -z "$entry" ]; then rm -f "$dir/$stem.json"; continue; fi
+    else
+      entry="$(jq -c --arg at "$now" '{number, url, state: "unknown", checked_at: $at}' "$dir/$stem.json" 2>/dev/null)" \
+        || entry="{\"number\":null,\"url\":null,\"state\":\"unknown\",\"checked_at\":\"$now\"}"
+    fi
+    _wb_write_atomic "$dir/$stem.json" "$entry"
+  done
+}
+
+# cmd_ls --json [--all] | --refresh-prs [--json [--all]] — print the task
+# list as JSON (schema in docs/guides/wb-ls-json.md); done tasks only with
+# --all. --refresh-prs refreshes the PR cache first, and alone prints nothing.
+cmd_ls() {
+  local json=0 all=false refresh=0 usage="usage: wb ls --json [--all] | wb ls --refresh-prs [--json [--all]]"
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --json) json=1 ;;
+      --all) all=true ;;
+      --refresh-prs) refresh=1 ;;
+      *) _wb_die "$usage" ;;
+    esac
+    shift
+  done
+  [ "$json" = 1 ] || [ "$refresh" = 1 ] || _wb_die "$usage"
+  [ "$refresh" = 0 ] || _wb_ls_refresh_prs
+  [ "$json" = 1 ] || return 0
+  _wb_with_prefetch _wb_ls_json "$all"
 }
 
 # cmd_worktree add <repo> [<task-ref>] — give a task a worktree in another
@@ -8440,7 +8603,7 @@ if [ "${BASH_SOURCE[0]}" = "${0}" ]; then
   wb_verbs=(
     new resume restart reconcile "done" down pr-open reviewed
     task-file notes page review worktree jira-set unsafe-rewind append now
-    decide-supersede followups followup-done family week status set
+    decide-supersede followups followup-done family week status set ls
     install-hooks summary-published summary-check review-fresh friction
   )
   picker_verbs=(

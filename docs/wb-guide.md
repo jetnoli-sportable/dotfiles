@@ -912,6 +912,10 @@ branch's build.
 `wb-store.sh --bin-path` rebuilds when stale, as above, then prints the path of
 the binary it would run instead of running it.
 
+`wb ls --json` prints the task list with each task's track, stage, plan,
+review, PR and live session state, for the picker and the status line. Its
+schema is in [the wb ls --json guide](guides/wb-ls-json.md).
+
 ### `wb page`: a task's page in the browser
 
 `wb page` opens the current session's task in the browser, as a page drawn by

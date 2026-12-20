@@ -1,0 +1,244 @@
+{
+  "schema_version": 1,
+  "tasks": [
+    {
+      "stem": "proj--fix-approved",
+      "repo": "proj",
+      "title": "fix-approved",
+      "status": "review",
+      "layout": null,
+      "path": [],
+      "parent": null,
+      "rung": null,
+      "size": null,
+      "priority": null,
+      "value": null,
+      "tags": [],
+      "jira": null,
+      "pr": [],
+      "created": "2026-12-01",
+      "closed": null,
+      "reviewed": "2026-12-18",
+      "mtime": "2026-12-20T22:34:25Z",
+      "track": "fix",
+      "stage": "build",
+      "stage_kind": "auto",
+      "plan": {
+        "state": "approved",
+        "path": "docs/plans/fix.md"
+      },
+      "review": {
+        "state": "done",
+        "date": "2026-12-18"
+      },
+      "coordinator": false,
+      "pr_state": {
+        "number": 263,
+        "url": "https://example.invalid/pull/263",
+        "state": "open",
+        "checked_at": "2026-12-20T10:00:00Z"
+      }
+    },
+    {
+      "stem": "proj--fix-drafted",
+      "repo": "proj",
+      "title": "fix-drafted",
+      "status": "doing",
+      "layout": null,
+      "path": [],
+      "parent": null,
+      "rung": null,
+      "size": null,
+      "priority": null,
+      "value": null,
+      "tags": [],
+      "jira": null,
+      "pr": [],
+      "created": "2026-12-01",
+      "closed": null,
+      "reviewed": null,
+      "mtime": "2026-12-20T22:34:25Z",
+      "track": "fix",
+      "stage": "design-plan",
+      "stage_kind": "auto",
+      "plan": {
+        "state": "drafted",
+        "path": "docs/plans/fix.md"
+      },
+      "review": {
+        "state": "none",
+        "date": null
+      },
+      "coordinator": false,
+      "pr_state": null
+    },
+    {
+      "stem": "proj--fix-none",
+      "repo": "proj",
+      "title": "fix-none",
+      "status": "doing",
+      "layout": null,
+      "path": [],
+      "parent": null,
+      "rung": null,
+      "size": null,
+      "priority": null,
+      "value": null,
+      "tags": [],
+      "jira": null,
+      "pr": [],
+      "created": "2026-12-01",
+      "closed": null,
+      "reviewed": null,
+      "mtime": "2026-12-20T22:34:25Z",
+      "track": "fix",
+      "stage": "intake",
+      "stage_kind": "auto",
+      "plan": {
+        "state": "none",
+        "path": null
+      },
+      "review": {
+        "state": "none",
+        "date": null
+      },
+      "coordinator": false,
+      "pr_state": null
+    },
+    {
+      "stem": "proj--lane-approved",
+      "repo": "proj",
+      "title": "lane-approved",
+      "status": "doing",
+      "layout": null,
+      "path": [],
+      "parent": null,
+      "rung": null,
+      "size": null,
+      "priority": null,
+      "value": null,
+      "tags": [
+        "coordinator"
+      ],
+      "jira": null,
+      "pr": [],
+      "created": "2026-12-01",
+      "closed": null,
+      "reviewed": null,
+      "mtime": "2026-12-20T22:34:25Z",
+      "track": "lane",
+      "stage": "build",
+      "stage_kind": "auto",
+      "plan": {
+        "state": "approved",
+        "path": "docs/plans/lane.md"
+      },
+      "review": {
+        "state": "none",
+        "date": null
+      },
+      "coordinator": true,
+      "pr_state": null
+    },
+    {
+      "stem": "proj--lane-drafted",
+      "repo": "proj",
+      "title": "lane-drafted",
+      "status": "doing",
+      "layout": null,
+      "path": [],
+      "parent": null,
+      "rung": null,
+      "size": null,
+      "priority": null,
+      "value": null,
+      "tags": [],
+      "jira": null,
+      "pr": [],
+      "created": "2026-12-01",
+      "closed": null,
+      "reviewed": null,
+      "mtime": "2026-12-20T22:34:25Z",
+      "track": "lane",
+      "stage": "plan",
+      "stage_kind": "auto",
+      "plan": {
+        "state": "drafted",
+        "path": "docs/plans/lane.md"
+      },
+      "review": {
+        "state": "none",
+        "date": null
+      },
+      "coordinator": false,
+      "pr_state": null
+    },
+    {
+      "stem": "proj--lane-none",
+      "repo": "proj",
+      "title": "lane-none",
+      "status": "doing",
+      "layout": null,
+      "path": [],
+      "parent": null,
+      "rung": null,
+      "size": null,
+      "priority": null,
+      "value": null,
+      "tags": [],
+      "jira": null,
+      "pr": [],
+      "created": "2026-12-01",
+      "closed": null,
+      "reviewed": null,
+      "mtime": "2026-12-20T22:34:25Z",
+      "track": "lane",
+      "stage": "intake",
+      "stage_kind": "auto",
+      "plan": {
+        "state": "none",
+        "path": null
+      },
+      "review": {
+        "state": "none",
+        "date": null
+      },
+      "coordinator": false,
+      "pr_state": null
+    },
+    {
+      "stem": "proj--shipped",
+      "repo": "proj",
+      "title": "shipped",
+      "status": "done",
+      "layout": null,
+      "path": [],
+      "parent": null,
+      "rung": null,
+      "size": null,
+      "priority": null,
+      "value": null,
+      "tags": [],
+      "jira": null,
+      "pr": [],
+      "created": "2026-12-01",
+      "closed": "2026-12-10",
+      "reviewed": null,
+      "mtime": "2026-12-20T22:34:25Z",
+      "track": "fix",
+      "stage": "merge",
+      "stage_kind": "stop",
+      "plan": {
+        "state": "approved",
+        "path": null
+      },
+      "review": {
+        "state": "none",
+        "date": null
+      },
+      "coordinator": false,
+      "pr_state": null
+    }
+  ],
+  "warnings": []
+}
