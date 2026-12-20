@@ -53,6 +53,10 @@ a file or a doc. A plan or a PR body cannot prove "never". Either cite the
 line that makes it true, or say what you checked instead, such as "the two
 callers in this repo".
 
+The check ignores case and meaning. Naming the review page's All layout
+trips it, and so does "only" in "the only caller". Reword, or cite a
+checked source anyway.
+
 ## Code comments
 
 wb-store finds added code comments that claim every, never or always. It

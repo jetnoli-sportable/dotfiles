@@ -58,7 +58,9 @@ head differs from the page's head is drawn as stale, so take the head from
 here.
 
 Then read the diff the page shows: `git diff <base>...<head>` in each
-worktree, with `<base>` the merge-base with the default branch. The page's
+worktree, with `<base>` the merge-base with the default branch. Repos
+differ in their default branch (`main`, `development`); read it with
+`git symbolic-ref --short refs/remotes/origin/HEAD`. The page's
 full view also shows uncommitted edits in the worktree, so run
 `git status` too.
 
@@ -103,9 +105,14 @@ ones. Patterns follow these rules:
 - `**` spans folders. `*` and `?` stay within one folder.
 - `[...]` is not a character class. It matches the brackets literally.
 - `path:a-b` takes the hunks of `path` whose new-side lines overlap lines
-  a to b. Use it to split one file between two elements.
+  a to b. Use it to split one file between two elements. A new file is a
+  single hunk, so it cannot be split. It goes whole to one element.
 
 A test file goes to an element the same way and is counted as a test.
+
+When the spec lists more than one repo, every element, claim and reason
+names its repo. An element that lives in no repo, such as a file in the
+dossier, takes the repo that reads it.
 
 Each hunk needs a one-line reason saying why it changed. An element's lede
 covers all its hunks. A placed reason, an entry in the spec's list of
@@ -156,8 +163,9 @@ Fix every error and run it again. The spec is clean when all of these hold:
 
 The "not judged" line lists added code comments that claim every, never or
 always and sit off key lines. wb-store judges such a comment only when it
-is a key line. If one of them states a rule the change relies on, make it a
-key line. Leave the rest listed.
+is a key line. If one of them states a rule the change relies on and its
+element has fewer than three key lines, make it a key line. Otherwise
+leave it listed, and name it in your report.
 
 Report the spec path, the final check output and any hunk you left off
 every element, with the reason.
