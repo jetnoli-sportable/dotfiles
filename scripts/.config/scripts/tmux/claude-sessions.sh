@@ -10,6 +10,7 @@
 #                  /decide nvim buffer split it set @claude_blocked for
 #   done        -> a long-running turn just finished (Stop hook), awaiting you
 #   waiting     -> turn finished, idle at the ✳ prompt, no @claude_working marker
+#   background  -> turn finished, background tasks it started still run
 #   working     -> @claude_working=1 (a turn or a subagent is running), or a
 #                  non-✳ spinner glyph in the title on a pane with no hook data
 #   idle        -> plain-text title, no spinner
@@ -50,6 +51,7 @@ render_rows() {
       else if ($3 == "done")    { c=cy; icon="✔"; lbl="finished" }
       else if ($3 == "waiting") { c=g;  icon="○"; lbl="done" }
       else if ($3 == "working") { c=y; icon="●"; lbl="working" }
+      else if ($3 == "background") { c=y; icon="~"; lbl="background" }
       else                      { c=d; icon="·"; lbl="idle" }
       printf "%s%-24s%s %s%-12s%s %s\n", c, $2, r, c, icon" "lbl, r, $4
     }'
@@ -115,8 +117,8 @@ picker() {
 
 _dash_group() {
   local rows="$1" want="$2" heading="$3" color="${4:-\033[1m}" shown=0
-  local rank target status task
-  while IFS=$'\t' read -r rank target status task; do
+  local rank target status task _hooks
+  while IFS=$'\t' read -r rank target status task _hooks; do
     [ "$status" = "$want" ] || continue
     if [ "$shown" -eq 0 ]; then printf '  %b%s\033[0m\n' "$color" "$heading"; shown=1; fi
     printf '    %-24s %s\n' "$target" "$task"
@@ -139,6 +141,7 @@ dashboard() {
       _dash_group "$rows" done        "✔ FINISHED (long turn)" '\033[1;36m'
       _dash_group "$rows" waiting     "DONE — AWAITING YOU" '\033[1;32m'
       _dash_group "$rows" working     "WORKING"
+      _dash_group "$rows" background  "BACKGROUND TASKS RUNNING"
       _dash_group "$rows" idle        "IDLE"
     fi
     sleep 2

@@ -58,6 +58,8 @@ assert_eq() { # <desc> <expected> <actual>
 
 # shellcheck disable=SC1090
 source "$LIB"
+export SESSION_HOOKS_JSON="$FIXTURE_BIN/hooks.json"
+echo '{"hooks":{}}' >"$SESSION_HOOKS_JSON"
 
 # The stub is the pane's own command, not keys typed into a shell: under load a
 # fresh shell can swallow keys sent before it settles, leaving no claude pane.
@@ -67,6 +69,8 @@ for _ in $(seq 1 100); do
   [ "$(tmux display -p -t "$PANE" '#{pane_current_command}')" = claude ] && break
   sleep 0.1
 done
+
+tmux set-option -p -t "$PANE" @claude_hooks "$(claude_hooks_stamp)"
 
 set_title() { tmux select-pane -t "$PANE" -T "$1"; }
 set_opt()   { tmux set-option -p -t "$PANE" "$1" "$2" >/dev/null; }
@@ -108,6 +112,49 @@ set_opt @claude_working 1
 set_opt @claude_blocked done
 assert_eq "done marker outranks @claude_working -> done" \
   "1 done" "$(row_for "$SESSION")"
+
+# --- background tasks: the turn ended but a shell or monitor still runs ------
+set_title "✳ Some Task"
+clear_opt @claude_blocked
+clear_opt @claude_working
+set_opt @claude_background 2
+assert_eq "background tasks running after the turn -> background" \
+  "2 background" "$(row_for "$SESSION")"
+set_opt @claude_working 1
+assert_eq "a running turn outranks background -> working" \
+  "2 working" "$(row_for "$SESSION")"
+clear_opt @claude_background
+
+hooks_col() { # the row's fifth column: "stale" or empty
+  local rank target status task hooks
+  IFS=$'\t' read -r rank target status task hooks < <(tmux_claude_panes "$SESSION")
+  printf '%s' "$hooks"
+}
+assert_eq "a pane stamped with the current hooks is not stale" "" "$(hooks_col)"
+
+# --- hooks-stale: the process loaded hooks that are no longer installed ------
+# Its markers froze when its hooks stopped running (debug-false-idle.md,
+# cause 1), so they are ignored and busy comes from the screen's footer.
+GOOD_STAMP="$(claude_hooks_stamp)"
+clear_opt @claude_hooks
+set_title "✳ Some Task"
+set_opt @claude_blocked done
+clear_opt @claude_working
+assert_eq "no hooks stamp -> stale" "stale" "$(hooks_col)"
+assert_eq "a stale pane ignores its frozen done marker" \
+  "1 waiting" "$(row_for "$SESSION")"
+set_opt @claude_hooks 12345
+assert_eq "an old hooks stamp -> stale" "stale" "$(hooks_col)"
+tmux send-keys -t "$PANE" -l -- "$(printf 'pad-%d\r\n' $(seq 1 60))✻ Harmonizing… (1m 12s · ↓ 3.1k tokens · esc to interrupt)"
+tmux send-keys -t "$PANE" Enter
+for _ in $(seq 1 50); do   # the pty echo lands a moment after send-keys
+  tmux capture-pane -p -t "$PANE" | grep -q Harmonizing && break
+  sleep 0.1
+done
+assert_eq "a stale pane whose footer shows a running turn -> working" \
+  "2 working" "$(row_for "$SESSION")"
+set_opt @claude_hooks "$GOOD_STAMP"
+clear_opt @claude_blocked
 
 # --- modal-scan fallback still outranks @claude_working ----------------------
 # tmux_pane_awaiting_input scans the pane's own screen content, not the title

@@ -23,7 +23,7 @@ FAKEBIN="$ROOT/fakebin"; mkdir -p "$FAKEBIN"
 cat >"$FAKEBIN/tmux" <<'FAKE'
 #!/usr/bin/env bash
 echo "$*" >>"$FAKE_TMUX_CALLS"
-case "$*" in *"show -pv"*) echo 1 ;; esac
+case "$*" in *"show -pv"*) echo 1 ;; *"display"*) printf '%s\n' "${FAKE_DISPLAY-}" ;; esac
 exit 0
 FAKE
 chmod +x "$FAKEBIN/tmux"
@@ -36,11 +36,13 @@ assert_eq()    { [ "$2" = "$3" ] && ok "$1" || bad "$1" "expected [$2], got [$3]
 # hook <verb> [TMUX_PANE] — run the hook with every field a verb reads on stdin; CALLS holds the log
 hook() {
   CALLS="$ROOT/calls-$1-${2:-none}"; : >"$CALLS"
-  printf '{"session_id":"sid-1","agent_id":"a1","source":"startup"}' | env -u TMUX_PANE PATH="$FAKEBIN:$PATH" TMUX=fake,1,0 \
+  local json='{"session_id":"sid-1","agent_id":"a1","source":"startup"}'
+  [ "$1" = tool ] && json='{"session_id":"sid-1"}'   # agent_id marks a subagent's call
+  printf '%s' "$json" | env -u TMUX_PANE PATH="$FAKEBIN:$PATH" TMUX=fake,1,0 \
     FAKE_TMUX_CALLS="$CALLS" ${2:+TMUX_PANE="$2"} bash "$SCRIPT" "$1"
 }
 
-for verb in start needs-input done interrupt agent-start agent-stop session-start; do
+for verb in start needs-input done interrupt agent-start agent-stop session-start tool; do
   hook "$verb" %7
   total=$(wc -l <"$CALLS")
   targeted=$(grep -cE -- '-t %7( |$)' "$CALLS")
@@ -52,6 +54,14 @@ assert_eq "start records the session id on the agent's pane" 1 "$(grep -c -- '-t
 
 hook start
 assert_eq "no TMUX_PANE: nothing written" 0 "$(wc -l <"$CALLS")"
+
+# PostToolUse runs on every tool call, so a turn already marked with nothing
+# blocked costs one tmux read and no writes or lock.
+FAKE_DISPLAY='1|' hook tool %7
+assert_eq "tool, turn already marked: one tmux call" 1 "$(wc -l <"$CALLS")"
+assert_eq "tool, turn already marked: no writes" 0 "$(grep -c ' set ' "$CALLS")"
+FAKE_DISPLAY='1|nvim-buffer' hook tool %7
+assert_eq "tool keeps a /decide buffer's marker" 0 "$(grep -c ' set ' "$CALLS")"
 
 # --- Marker lifecycle against a real tmux server -----------------------------
 # @claude_working must stay set while a turn runs OR a subagent it launched is
@@ -201,6 +211,69 @@ assert_eq "SessionStart cleanup clears its own pane's turn" "" "$(opt @claude_tu
 assert_eq "SessionStart cleanup leaves another pane's turn" 1 "$("$REALBIN/tmux" show -pv -t "$PANE2" @claude_turn)"
 assert_eq "SessionStart cleanup leaves another pane's agent marker" 1 "$([ -n "$("$REALBIN/tmux" show -pv -t "$PANE2" @claude_agent_b1)" ] && echo 1)"
 assert_eq "SessionStart cleanup leaves another pane's working flag" 1 "$("$REALBIN/tmux" show -pv -t "$PANE2" @claude_working)"
+
+# --- PostToolUse: any tool call proves a turn is running ---------------------
+# A turn can start without UserPromptSubmit, and a "done" or "needs-input"
+# marker otherwise outlives the turn that set it (debug-false-idle.md, causes 2
+# and 3, and an answered permission prompt).
+tool() { run tool "${1:-{\"session_id\":\"sid-1\",\"tool_name\":\"Bash\"}}"; }
+reset_pane; run start; long_turn; run done
+assert_eq "setup: a long turn lit finished" done "$(opt @claude_blocked)"
+tool
+assert_eq "a tool call after done clears the marker" "" "$(opt @claude_blocked)"
+assert_eq "a tool call after done marks the turn" 1 "$(opt @claude_turn)"
+assert_eq "a tool call after done reads working" 1 "$(opt @claude_working)"
+assert_eq "a tool call that starts a turn stamps its start" 1 \
+  "$(( $(date +%s) - $(opt @claude_started) < 5 ))"
+
+reset_pane; run start; run needs-input; tool
+assert_eq "a tool call after needs-input clears the marker" "" "$(opt @claude_blocked)"
+assert_eq "a tool call after needs-input reads working" 1 "$(opt @claude_working)"
+
+reset_pane; run start; "$REALBIN/tmux" set -p -t "$PANE" @claude_blocked nvim-buffer; tool
+assert_eq "a tool call keeps a /decide buffer's marker" nvim-buffer "$(opt @claude_blocked)"
+
+reset_pane; run start; long_turn; run done
+tool '{"session_id":"sid-1","agent_id":"a1","tool_name":"Bash"}'
+assert_eq "a subagent's tool call leaves the main turn's markers" done "$(opt @claude_blocked)"
+assert_eq "a subagent's tool call does not mark the main turn" "" "$(opt @claude_turn)"
+
+# --- Background tasks: Stop's background_tasks[] -----------------------------
+# Payload shape logged live 2026-12-20: entries {id, type: shell|subagent,
+# status: running, ...}; a finished task leaves the list. SubagentStop carries
+# the session's list, still naming the stopping agent as running.
+bg_shell='{"session_id":"sid-1","background_tasks":[{"id":"b1","type":"shell","status":"running","command":"sleep 45"}]}'
+reset_pane; run start; long_turn; run done "$bg_shell"
+assert_eq "Stop with a running shell counts it" 1 "$(opt @claude_background)"
+assert_eq "Stop with a running shell is not lit finished" "" "$(opt @claude_blocked)"
+run start; long_turn; run done '{"session_id":"sid-1","background_tasks":[]}'
+assert_eq "a later Stop with an empty list clears the count" "" "$(opt @claude_background)"
+assert_eq "a later long Stop with an empty list lights finished" done "$(opt @claude_blocked)"
+
+reset_pane; run start; run done "$(cat "$(dirname "$SCRIPT")/tests/fixtures/hook-payloads/Stop-background-work.json")"
+assert_eq "the captured Stop payload counts its shell, monitor and subagent" 3 "$(opt @claude_background)"
+
+reset_pane; run start; run done '{"background_tasks":[{"id":"b1","type":"shell","status":"completed"},{"id":"b2","type":"shell","status":"running"}]}'
+assert_eq "finished entries are not counted" 1 "$(opt @claude_background)"
+
+reset_pane; run start; agent agent-start a1; run done
+run agent-stop '{"agent_id":"a1","background_tasks":[{"id":"a1","type":"subagent","status":"running"},{"id":"b1","type":"shell","status":"running"}]}'
+assert_eq "SubagentStop counts the session's tasks, not the stopping agent" 1 "$(opt @claude_background)"
+run agent-stop '{"agent_id":"a1","background_tasks":[{"id":"a1","type":"subagent","status":"running"}]}'
+assert_eq "SubagentStop with only itself left clears the count" "" "$(opt @claude_background)"
+
+reset_pane; run start; run done "$bg_shell"
+run session-start '{"source":"startup"}'
+assert_eq "SessionStart(startup) clears the background count" "" "$(opt @claude_background)"
+
+# --- Hooks stamp: SessionStart records which hooks.json the process loaded ---
+HOOKS_JSON="$ROOT/hooks.json"; echo '{"hooks":{}}' >"$HOOKS_JSON"
+reset_pane
+printf '{"source":"startup"}' | env -u TMUX_PANE PATH="$REALBIN:$PATH" TMUX=fake,1,0 TMUX_PANE="$PANE" \
+  XDG_RUNTIME_DIR="$ROOT" SESSION_HOOKS_JSON="$HOOKS_JSON" bash "$SCRIPT" session-start
+want="$(SESSION_HOOKS_JSON="$HOOKS_JSON" bash -c 'source "$1"; claude_hooks_stamp' _ "${SCRIPT%/*}/lib.sh")"
+assert_eq "SessionStart stamps the hooks it loaded" "$want" "$(opt @claude_hooks)"
+[ -n "$want" ] && ok "the hooks stamp is not empty" || bad "the hooks stamp is not empty"
 
 mkdir -p "$ROOT/nolib"; cp "$SCRIPT" "$ROOT/nolib/claude-notify-hook.sh"
 CALLS="$ROOT/calls-nolib"; : >"$CALLS"

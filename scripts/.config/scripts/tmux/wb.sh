@@ -6215,7 +6215,7 @@ cmd_done() {
 # derived at display time from field 5 (and field 4 for "needs you").
 
 # wb_status_icon <status> — print "icon\tlabel" for one of the pane statuses
-# tmux_claude_panes emits (needs-input/done/waiting/working/idle). Shared by
+# tmux_claude_panes emits (needs-input/done/waiting/working/background/idle). Shared by
 # wb_session_urgency and wb_agent_subrows so this mapping lives in one place.
 wb_status_icon() {
   local icon label
@@ -6236,6 +6236,7 @@ _wb_status_icon_vars() {
     done)        icon='+'; label='finished' ;;
     waiting)     icon='o'; label='done' ;;
     working)     icon='*'; label='working' ;;
+    background)  icon='~'; label='background' ;;
     *)           icon='-'; label='idle' ;;
   esac
 }
@@ -6243,7 +6244,7 @@ _wb_status_icon_vars() {
 # wb_session_urgency <session> — "<rank>\t<icon_label>\t<target>\t<count>" for
 # the most-urgent claude pane in <session>, or the "no agent" default.
 wb_session_urgency() {
-  local rows count rank target status task
+  local rows count rank target status task _hooks
   if [ -n "${_WB_PF:-}" ]; then
     rows="${_WB_PF_URG[$1]-}"; count="${_WB_PF_NPANE[$1]:-0}"
   else
@@ -6254,7 +6255,7 @@ wb_session_urgency() {
     printf '3\t- no agent\t\t0\n'   # ASCII "-", see wb_status_icon
     return
   fi
-  IFS=$'\t' read -r rank target status task <<< "${rows%%$'\n'*}"
+  IFS=$'\t' read -r rank target status task _hooks <<< "${rows%%$'\n'*}"
   local icon label
   _wb_status_icon_vars "$status"
   printf '%s\t%s %s\t%s\t%s\n' "$rank" "$icon" "$label" "$target" "$count"
@@ -6271,14 +6272,14 @@ wb_session_urgency() {
 # refresh. The highlight and `u` already find the urgent one.
 wb_agent_subrows() {
   local repo="$1" session="$2" ref="$3" branch="$4" visit="${5:-0}"
-  local rank target status task icon label panes
+  local rank target status task _hooks icon label panes
   if [ -n "${_WB_PF:-}" ]; then
     panes="${_WB_PF_PANES[$session]-}"
   else
     panes="$(tmux_claude_panes "$session" | LC_ALL=C sort -t $'\t' -k2,2V)"
   fi
   [ -n "$panes" ] || return 0
-  while IFS=$'\t' read -r rank target status task; do
+  while IFS=$'\t' read -r rank target status task _hooks; do
     _wb_status_icon_vars "$status"
     printf '%s\t%s\t%s\t%s\t%s %s\t%s\t%s\t%s\tagent\t1\t\t\t%s\n' \
       "$repo" "$task" "$branch" "$rank" "$icon" "$label" "$target" "$session" "$ref" "$visit"
@@ -6929,7 +6930,7 @@ wb_format_for_display() {
         } else if (lbl == "needs you") c = mg
         else if (lbl == "finished" || lbl == "ready to continue" || lbl == "restart failed") c = cy
         else if (lbl == "done")       c = gr
-        else if (lbl == "working")    c = ye
+        else if (lbl == "working" || lbl == "background") c = ye
         else                          c = dim
         # Sub-rows repeat the parent row repo name and had no visual tie
         # back to it, which read as a sort/grouping bug rather than "this

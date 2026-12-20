@@ -28,6 +28,11 @@
         "hooks": [
           {
             "type": "command",
+            "command": "\"${SESSION_HOOKS_BIN:-$HOME/.config/scripts/tmux}/claude-notify-hook.sh\" tool",
+            "timeout": 5
+          },
+          {
+            "type": "command",
             "command": "\"${SESSION_HOOKS_BIN:-$HOME/.config/scripts/tmux}/context-nudge-hook.sh\" post-tool-use",
             "timeout": 5
           }

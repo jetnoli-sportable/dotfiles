@@ -23,6 +23,7 @@ WANT="$(
   sort <<'EOF'
 Interrupt claude-notify-hook.sh interrupt 5
 Notification claude-notify-hook.sh needs-input 5
+PostToolUse claude-notify-hook.sh tool 5
 PostToolUse context-nudge-hook.sh post-tool-use 5
 SessionEnd claude-reply-log.sh hook-session-end 5
 SessionStart claude-notify-hook.sh session-start 5
