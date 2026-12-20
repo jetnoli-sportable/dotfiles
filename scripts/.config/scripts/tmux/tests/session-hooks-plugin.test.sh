@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# Tests for the session-hooks plugin: the one hooks-only skills-dir plugin at
+# claude/.claude/skills/session-hooks/ that registers every session hook (pane
+# state, context nudge, reply log, reader lens, wb continue, review queue).
+set -uo pipefail
+
+TMUX_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+REPO="$(cd "$TMUX_DIR/../../../.." && pwd)"
+PLUGIN="$REPO/claude/.claude/skills/session-hooks"
+HOOKS="$PLUGIN/hooks/hooks.json"
+MANIFEST="$PLUGIN/.claude-plugin/plugin.json"
+SETTINGS="$REPO/claude/.claude/settings.recommended.json"
+
+fail=0
+ok() { echo "ok   - $1"; }
+bad() {
+  echo "FAIL - $1${2:+ ($2)}"
+  fail=1
+}
+assert_eq() { [ "$2" = "$3" ] && ok "$1" || bad "$1" "expected [$2], got [$3]"; }
+
+WANT="$(
+  sort <<'EOF'
+Interrupt claude-notify-hook.sh interrupt 5
+Notification claude-notify-hook.sh needs-input 5
+PostToolUse context-nudge-hook.sh post-tool-use 5
+SessionEnd claude-reply-log.sh hook-session-end 5
+SessionStart claude-notify-hook.sh session-start 5
+SessionStart wb-continue-hook.sh hook-session-start 5
+SessionStart wb-review-hook.sh hook-session-start 5
+Stop claude-notify-hook.sh done 5
+Stop claude-reply-log.sh hook-stop 5
+Stop context-nudge-hook.sh stop 5
+Stop reader-lens.py stop 5
+Stop wb-continue-hook.sh hook-stop 5
+StopFailure claude-notify-hook.sh done 5
+SubagentStart claude-notify-hook.sh agent-start 5
+SubagentStop claude-notify-hook.sh agent-stop 5
+UserPromptSubmit claude-notify-hook.sh start 5
+UserPromptSubmit reader-lens.py prompt 3
+EOF
+)"
+
+jq -e . "$MANIFEST" >/dev/null 2>&1 && ok "plugin.json parses" || bad "plugin.json parses"
+assert_eq "plugin name equals its folder" session-hooks "$(jq -r .name "$MANIFEST" 2>/dev/null)"
+assert_eq "manifest keys are name/description/author only" '["author","description","name"]' \
+  "$(jq -c 'keys' "$MANIFEST" 2>/dev/null)"
+[ ! -e "$PLUGIN/SKILL.md" ] && ok "plugin dir carries no SKILL.md (hooks only)" ||
+  bad "plugin dir carries no SKILL.md (hooks only)"
+
+jq -e . "$HOOKS" >/dev/null 2>&1 && ok "hooks.json parses" || bad "hooks.json parses"
+assert_eq "one entry per event" 0 "$(jq '[.hooks[] | select(length != 1)] | length' "$HOOKS" 2>/dev/null)"
+assert_eq "Notification matches every notification type" '*' "$(jq -r '.hooks.Notification[0].matcher' "$HOOKS" 2>/dev/null)"
+assert_eq "every hook is type command" 0 "$(jq '[.hooks[][].hooks[] | select(.type != "command")] | length' "$HOOKS" 2>/dev/null)"
+assert_eq "no hook is async" 0 "$(jq '[.hooks[][].hooks[] | select(.async == true)] | length' "$HOOKS" 2>/dev/null)"
+
+# Resolve each command the way the hook runner's shell would, with
+# SESSION_HOOKS_BIN pointed at the repo (HOME bogus so a fallback can't pass).
+got=""
+while IFS=$'\t' read -r ev timeout cmd; do
+  case "$cmd" in
+    '"${SESSION_HOOKS_BIN:-$HOME/.config/scripts/tmux}/'*) ;;
+    *) bad "$ev: command uses the SESSION_HOOKS_BIN form" "$cmd" ;;
+  esac
+  # shellcheck disable=SC2016
+  path="$(SESSION_HOOKS_BIN="$TMUX_DIR" HOME=/nonexistent bash -c 'eval "set -- $1"; printf %s "$1"' _ "$cmd")"
+  # shellcheck disable=SC2016
+  verb="$(SESSION_HOOKS_BIN="$TMUX_DIR" HOME=/nonexistent bash -c 'eval "set -- $1"; printf %s "${2:-}"' _ "$cmd")"
+  script="$(basename "$path")"
+  [ -x "$path" ] && ok "$ev $script: exists and is executable" || bad "$ev $script: exists and is executable" "$path"
+  if [ -n "$verb" ]; then
+    [ "$(/usr/bin/grep -vE '^[[:space:]]*#' "$path" 2>/dev/null | /usr/bin/grep -cwF -- "$verb")" -gt 0 ] &&
+      ok "$ev $script: dispatches $verb" || bad "$ev $script: dispatches $verb"
+  fi
+  got+="$ev $script ${verb:--} $timeout"$'\n'
+done < <(jq -r '.hooks | to_entries[] | .key as $ev | .value[].hooks[] | [$ev, (.timeout | tostring), .command] | @tsv' "$HOOKS" 2>/dev/null)
+assert_eq "registers exactly the wanted hooks" "$WANT" "$(printf %s "$got" | sort)"
+
+jq -e . "$SETTINGS" >/dev/null 2>&1 && ok "settings.recommended.json parses" || bad "settings.recommended.json parses"
+for script in $(awk '{print $2}' <<<"$WANT" | sort -u); do
+  assert_eq "settings.recommended.json names no $script" 0 \
+    "$(jq --arg s "$script" '[.. | strings | select(contains($s))] | length' "$SETTINGS")"
+done
+
+if [ "$fail" -eq 0 ]; then echo "ALL PASSED"; else echo "FAILED"; fi
+exit "$fail"

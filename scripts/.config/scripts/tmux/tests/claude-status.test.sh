@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2016,SC2329 # literal tmux formats in single quotes; the EXIT trap
 # Tests for the status-left count (claude-status.sh) and for the two tmux.conf
-# lines `wb continue` relies on: prefix+y and the @wb_unseen segment of
+# lines `wb continue` relies on: prefix+y of
 # status-right. Real tmux on ONE fixed private -L socket with -f /dev/null
 # behind a PATH shim (never the default socket); panes carry the options the
 # hooks would set.
@@ -103,25 +103,15 @@ assert_eq "a done pane with a reason counts in both" \
   '#[fg=cyan]✔1#[default] #[fg=yellow]↻1#[default] ' "$(status)"
 clear_panes
 
-echo "# tmux.conf: prefix+y and the @wb_unseen segment"
+echo "# tmux.conf: prefix+y"
 tm source-file -q "$CONF" >/dev/null 2>&1
 keys="$(tm list-keys -T prefix 2>/dev/null)"
 assert "prefix+y is bound to the release of this pane's saved session" \
   'bind-key +-T prefix +y +run-shell .*wb\.sh continue release --pane [^#]*#\{pane_id\}' "$keys"
 assert "the binding shows the first line of a failure as a tmux message" \
   '-T prefix +y .*tmux display-message -d 6000' "$keys"
-sr=""
-for _ in $(seq 50); do
-  sr="$(tm show -gv status-right 2>/dev/null)"
-  case "$sr" in *wb_unseen*) break ;; esac
-  sleep 0.1
-done
-assert "status-right carries the @wb_unseen segment" '#\{\?@wb_unseen,.*●#\{@wb_unseen\} unseen' "$sr"
 assert "status-left runs claude-status.sh" 'claude-status\.sh' "$(tm show -gv status-left 2>/dev/null)"
-tm source-file -q "$CONF" >/dev/null 2>&1
-sleep 0.5
-assert_eq "sourcing the conf again leaves one @wb_unseen segment" 1 \
-  "$(tm show -gv status-right | /usr/bin/grep -o '@wb_unseen,' | wc -l)"
+assert_eq "status-right carries no @wb_unseen segment" 0 "$(tm show -gv status-right | /usr/bin/grep -c 'wb_unseen')"
 
 echo "# tmux.conf: the window list flags windows whose agent needs you"
 win_flag() {

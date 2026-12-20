@@ -1,0 +1,7 @@
+{
+  "name": "session-hooks",
+  "description": "Every Claude session hook, in one plugin: pane state for the wb picker and status bar (claude-notify-hook.sh), the context hand-off nudge (context-nudge-hook.sh), the reply log (claude-reply-log.sh), the reader lens (reader-lens.py), wb continue restarts (wb-continue-hook.sh) and the review queue (wb-review-hook.sh). Hooks only; logic lives in ~/.config/scripts/tmux, overridable with SESSION_HOOKS_BIN. To add a hook, append it to the hooks[] of its event's one entry in hooks/hooks.json, or add one entry for a new event.",
+  "author": {
+    "name": "jetnoli-sportable"
+  }
+}

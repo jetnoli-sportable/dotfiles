@@ -15,23 +15,19 @@ directory instead of replacing it.
 - `skills/park/` — capture "later" items to the standing weekly-capture doc
 - `skills/weekly-review/` — the weekly ceremony that reviews captured items
 - `skills/pr-review-session/` — PR review worktree/tmux sessions
-- `skills/reply-log/` — a hooks-only Claude Code plugin (`.claude-plugin/plugin.json` +
-  `hooks/hooks.json`) behind the Claude reply log: a Stop hook writes each session's
-  turns (Jet's prompt, Claude's reply text, the turn's artifacts; a SessionEnd hook completes the last one) to
-  `~/.claude/replies/<session-id>.md`. Those files hold work content, so they stay local:
-  never in this repo or the task store. It auto-loads as `reply-log@skills-dir` once
-  stowed; adding/removing the hook needs a session restart, edits to
-  `scripts/.config/scripts/tmux/claude-reply-log.sh` are live. Do NOT duplicate the hook
-  into `settings.recommended.json`, or it fires twice. See
+- `skills/session-hooks/` — a hooks-only Claude Code plugin (`.claude-plugin/plugin.json` +
+  `hooks/hooks.json`, no SKILL.md) that registers every session hook: pane state for the
+  picker and status bar (`claude-notify-hook.sh`), the context hand-off nudge
+  (`context-nudge-hook.sh`; 300k tokens, `CLAUDE_CONTEXT_NUDGE_TOKENS`, or 85% of the
+  auto-compact window, `CLAUDE_CONTEXT_NUDGE_BACKSTOP_PCT`), the reply log
+  (`claude-reply-log.sh`, which writes `~/.claude/replies/<session-id>.md`; those files hold
+  work content, so they stay local), the reader lens (`reader-lens.py`), wb continue restarts
+  (`wb-continue-hook.sh`) and the review queue (`wb-review-hook.sh`). Logic lives in
+  `scripts/.config/scripts/tmux/`, overridable with `SESSION_HOOKS_BIN`. It auto-loads as
+  `session-hooks@skills-dir` once stowed; adding or removing a hook needs a session restart,
+  while edits to the scripts are live. Do NOT duplicate a hook into
+  `settings.recommended.json`, or it fires twice. See
   [`reply-log.md`](../docs/guides/reply-log.html).
-- `skills/context-nudge-hook/` — a hooks-only plugin behind the context hand-off nudge: once
-  the status line's cached context passes 300k tokens (`CLAUDE_CONTEXT_NUDGE_TOKENS`), or
-  85% of the auto-compact window as a backstop (`CLAUDE_CONTEXT_NUDGE_BACKSTOP_PCT`, which also
-  sets where the status line turns red), a
-  PostToolUse hook tells the model once per session to finish the unit, commit and run
-  `/wb-continue`, and a Stop hook shows Jet the same notice once. Logic lives in
-  `scripts/.config/scripts/tmux/context-nudge-hook.sh`. Do NOT copy the hook into
-  `settings.recommended.json`, or it fires twice.
 
 ## Vendored (third-party, via `npx skills`)
 

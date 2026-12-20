@@ -234,8 +234,7 @@ the task a second worktree in `<repo>`:
   task's branch checked out somewhere else in `<repo>` (it names where),
   and anything at the target path that isn't that branch's worktree.
 
-What reads `worktrees:`: the review page (one tab per repo), the turn
-snapshot (Last turn in every tab), `wb done` (checks and removes every
+What reads `worktrees:`: the review page (one tab per repo), `wb done` (checks and removes every
 worktree), `wb review` (opens when any worktree is on disk), and
 `wb reconcile` (a listed worktree is the task's, not an
 orphan).
@@ -416,22 +415,13 @@ nvim "$(wb task-file)"  # equivalent to prefix+t
 Outside a wb session (no `@task` and no `@wb_repo`/`@wb_slug`), both forms fail with
 `not a wb task session` rather than guessing a file from your cwd.
 
-## prefix+v — read this session's replies
+## The reply log
 
-From a Claude pane, <kbd>prefix</kbd>+<kbd>v</kbd> opens a split with the
-session's reply log: your prompts, Claude's reply text and each turn's
-artifacts, without thinking or tool output, following new turns live. In a
-wb session the view also stacks the task's earlier sessions (before any
-`/clear`) above the current one, matched through the `task:` field the
-`reply-log` plugin's Stop hook records. That hook runs beside the notify
-hook and never changes what it does. See
+Each Claude session's prompts, reply text and turn artifacts are written to
+`~/.claude/replies/<session-id>.md` by the `session-hooks` plugin's Stop hook,
+which records the task's `task:` field too. The context card
+(<kbd>prefix</kbd>+<kbd>i</kbd>) and the reader lens read it. See
 [the reply-log guide](guides/reply-log.html).
-
-After a [wb continue](#continuing-in-a-fresh-context-wb-continue) restart, turns
-of the old session that finished after you last left the pane are marked as
-**unseen**: `(N unseen)` on the picker row and an amber `●N unseen` in the status
-bar. <kbd>prefix</kbd>+<kbd>v</kbd> then opens at a divider above the first of
-them instead of at the bottom, and opening it clears the marks.
 
 ## prefix+i and the picker preview — the session card
 
@@ -988,19 +978,14 @@ its origin. `wb review` reuses it and restarts it the same way `wb page` does,
 logging to `~/.local/state/wb/review-server.log`. The page opens as a tab in
 your browser, the same way `wb page` opens a task page.
 
-The page has five views, on keys `1` to `5`:
+The page has four views, on keys `1` to `4`:
 
 | Key | View |
 |---|---|
+| `1` | **Full**: everything the branch changes |
+| `2` | **Uncommitted**: the working tree against HEAD |
+| `3` | **Commits**: one commit, or a range, from the branch |
 | `4` | **Since I last looked**: only the files you ticked viewed whose content changed since the tick, each as a diff from what you ticked to the file now |
-| `5` | **Last turn**: what the agent changed between your prompt and the end of its last file-changing turn, with the time that turn ended |
-
-Last turn needs the turn snapshot hook, `wb-turn-snapshot.sh`, which the
-wb-review-hook plugin runs on each prompt and each turn end. It records the
-worktree's tree in two refs private to that worktree,
-`refs/worktree/wb/turn-start` and `refs/worktree/wb/turn`. Until a turn has
-been recorded, or without the hook, the view says so. Touch
-`~/.local/state/wb/disable-turn-snapshot` to switch the hook off.
 
 Sent comments become threads. Each stays on its code as the agent adds or
 removes lines above it. Resolve one (or press `x` on its line) to collapse it,
@@ -1009,10 +994,8 @@ rail's **Outdated** list; clicking it jumps to where its line was. A draft
 whose line was rewritten keeps Edit and Delete, with an Outdated badge.
 Old-side comments (`C`) work only in the full, uncommitted and commit views.
 
-A review you send while the agent is mid-turn is **held** when that turn ends
-with a closing `**Needs you:**` question, so it doesn't bury the question. The
-page shows the question with a **Deliver now** button. A prompt you type, or a
-review you send after the question, releases the hold.
+A review you send while the agent is mid-turn is typed at its prompt within
+about 10 seconds of the turn ending.
 
 **A task with extra worktrees** (`worktrees:`, from
 [`wb worktree add`](#a-task-that-spans-repos-wb-worktree-add)) gets a tab per
@@ -1031,11 +1014,6 @@ still step files.
   When any comment is outside the primary, the review record puts the note
   first, then a section per repo headed with its name and worktree path;
   otherwise the record is the single-repo one.
-- **Last turn per repo.** The turn snapshot records every worktree of the
-  task, so each tab's Last turn shows what the last turn changed in that
-  repo. A repo the turn didn't touch keeps its earlier turn. The record is
-  per worktree, not per pane, so two Claude panes in one worktree share one
-  Last turn.
 - **Missing worktrees.** A tab whose worktree is gone says so. When the
   primary is gone, the page opens on the first repo that's still there.
 

@@ -2,27 +2,13 @@
 # claude-reply-log.sh — Claude reply log: a Stop hook writes each session's turns (Jet's prompt, Claude's reply text, the turn's artifacts) to ~/.claude/replies/<session-id>.md.
 #
 # Verbs:
-#   hook-stop   (Stop hook, registered by the reply-log plugin's hooks.json) reads
+#   hook-stop   (Stop hook, registered by the session-hooks plugin's hooks.json) reads
 #               the hook payload on stdin and reconciles the session's reply file
 #               with its transcript. Always exits 0 and prints nothing.
 #   hook-session-end
 #               (SessionEnd hook: /clear or exit) the same reconcile, run once more
 #               on the cursor's turn once the transcript is complete, so a session's
 #               final turn gets its middle text and artifacts. Never creates a file.
-#   chain <reply-file|session-id> | chain --pane <pane-id>
-#               print the reply files to show for that session, oldest first, one
-#               path per line: every reply file whose frontmatter `task:` matches
-#               (the sessions of one wb task across /clear) plus the ids in that
-#               task file's `claude_sessions:`. An empty `task:` chains to itself
-#               alone. --pane resolves the pane's live session first (see
-#               pane_session); when that session has no reply file yet (just
-#               after /clear) it chains the pane's tmux session `@task` instead.
-#               Prints nothing when neither gives a reply file.
-#   view [pane-id]
-#               the prefix+v binding, a toggle: close the pane's open reply viewer
-#               (pressed in the Claude pane or in the viewer itself), or split the
-#               pane and open one (nvim, claude-tmux.replies follows `chain
-#               --pane`), or show a tmux message when no Claude session runs there.
 #
 # Reply file layout (one per Claude session id; never in a repo or the task store):
 #   ---
@@ -410,93 +396,8 @@ chain_for_task() {
   } | sort -u | cut -f2
 }
 
-cmd_chain() {
-  local file="" sid="" pane=""
-  if [ "${1:-}" = --pane ]; then
-    pane="${2:-}"
-    sid="$(pane_session "$pane")"
-  else
-    case "${1:-}" in */*) file="$1" ;; *) sid="${1:-}" ;; esac
-  fi
-  if [ -z "$file" ]; then
-    [[ "$sid" =~ ^[A-Za-z0-9-]+$ ]] || return 0
-    file="$REPLY_DIR/$sid.md"
-  fi
-  local task=""
-  if [ -f "$file" ]; then
-    task="$(fm_field "$file" task)"
-    if [ -z "$task" ]; then printf '%s\n' "$file"; return 0; fi
-  elif [ -n "$pane" ]; then
-    # /clear gave the pane a session with no reply file yet: the pane's wb task
-    # still chains the earlier sessions
-    local s
-    s="$(tmux display-message -p -t "$pane" '#S' 2>/dev/null || true)"
-    [ -n "$s" ] && task="$(tmux show -t "=$s:" -v @task 2>/dev/null || true)"
-  fi
-  [ -n "$task" ] || return 0
-  chain_for_task "$task"
-}
-
-# take_unseen <pane> — what a `wb continue` restart took from Jet's sight (see
-# wb-continue-hook.sh): the pane's task has a file under
-# ${XDG_STATE_HOME:-~/.local/state}/wb/continue/unseen/<stem>, one line per
-# restarted session, "<session id> <count> <first unseen prompt id>". Prints the
-# Lua option text for `follow` (", unseen = { ids = { … }, count = N }"), and
-# removes the file and the pane's @wb_unseen mark: opening the viewer is
-# seeing it. Prints nothing, and touches nothing, when there is no file.
-take_unseen() {
-  local pane="$1" tf stem f line n id sum=0 uids=""
-  tf="$(tmux display-message -p -t "$pane" '#{@task}' 2>/dev/null || true)"
-  [ -n "${tf:-}" ] || return 0
-  stem="${tf##*/}"; stem="${stem%.md}"
-  [[ "$stem" =~ ^[A-Za-z0-9._-]+$ ]] || return 0
-  f="${XDG_STATE_HOME:-$HOME/.local/state}/wb/continue/unseen/$stem"
-  [ -f "$f" ] || return 0
-  while IFS= read -r line || [ -n "$line" ]; do
-    read -r _ n id _ <<<"$line"
-    [[ "$n" =~ ^[0-9]+$ ]] || continue
-    sum=$((sum + n))
-    [[ "$id" =~ ^[A-Za-z0-9-]+$ ]] && uids="$uids'$id', "
-  done <"$f"
-  rm -f -- "$f"
-  tmux set -p -u -t "$pane" @wb_unseen 2>/dev/null
-  [ -n "$uids" ] && printf ", unseen = { ids = { %s}, count = %s }" "$uids" "$sum"
-  return 0
-}
-
-cmd_view() {
-  local pane="${1:-${TMUX_PANE:-}}" existing sid nvim self new
-  [ -n "$pane" ] || return 0
-  # only viewer panes carry @reply_log_for, so these close nothing else
-  if [ -n "$(tmux show -p -t "$pane" -v @reply_log_for 2>/dev/null)" ]; then
-    tmux kill-pane -t "$pane" 2>/dev/null
-    return 0
-  fi
-  existing="$(tmux list-panes -a -F '#{pane_id} #{@reply_log_for}' 2>/dev/null | awk -v p="$pane" '$2 == p { print $1; exit }')"
-  if [ -n "$existing" ]; then
-    tmux kill-pane -t "$existing" 2>/dev/null
-    return 0
-  fi
-  sid="$(pane_session "$pane")"
-  if ! [[ "$sid" =~ ^[A-Za-z0-9-]+$ ]]; then
-    tmux display-message -t "$pane" "reply log: no Claude session in this pane" 2>/dev/null
-    return 0
-  fi
-  nvim="$(command -v nvim)" || { tmux display-message -t "$pane" "reply log: nvim not found" 2>/dev/null; return 0; }
-  self="$(readlink -f "${BASH_SOURCE[0]}")"
-  local unseen
-  unseen="$(take_unseen "$pane")"
-  new="$(tmux split-window -h -l 45% -t "$pane" -P -F '#{pane_id}' \
-           -e "REPLY_LOG_DIR=$REPLY_DIR" -e "CLAUDE_SESSIONS_DIR=$SESSIONS_DIR" \
-           "$nvim -R -c \"lua require('claude-tmux.replies').follow({ pane = '$pane', script = '$self'$unseen })\"" 2>/dev/null)"
-  [ -n "$new" ] && tmux set -p -t "$new" @reply_log_for "$pane" 2>/dev/null
-  return 0
-}
-
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
   case "${1:-}" in
-    chain) shift; cmd_chain "$@" ;;
-    view) cmd_view "${2:-}" ;;
     hook-stop|hook-session-end)
       exec 2>/dev/null
       [ -e "$REPLY_DIR/.disabled" ] && quiet_exit

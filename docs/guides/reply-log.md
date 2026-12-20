@@ -1,7 +1,7 @@
 ---
 title: reply-log
 status: current
-tile: Every Claude turn — your prompt, Claude's reply text, the files and pages it produced — in a markdown file per session, with prefix+v to read it live beside the Claude pane, and a context card (prefix+i, the wb picker preview) saying where each session stands.
+tile: Every Claude turn — your prompt, Claude's reply text, the files and pages it produced — in a markdown file per session, with a context card (prefix+i, the wb picker preview) saying where each session stands.
 group: workflow
 kind: guide
 updated: 2026-12-05
@@ -15,14 +15,13 @@ The Claude window mixes all of that with thinking and tool output, so
 anything older than the last message or two means scrolling, and asking
 the agent to summarise only adds more to scroll past.
 
-The reply log keeps a clean copy. After every turn, a Stop hook (the
-`reply-log` plugin, `claude/.claude/skills/reply-log/`, hooks only) writes
+The reply log keeps a clean copy. After every turn, a Stop hook (in the
+`session-hooks` plugin, `claude/.claude/skills/session-hooks/`, hooks only) writes
 that turn to `~/.claude/replies/<session-id>.md` (a SessionEnd hook, in the
 same plugin, completes a session's last turn when it ends): your full prompt, every
 piece of text Claude wrote (not just the last), and the turn's artifacts.
 Thinking, tool calls and tool output never appear.
-<kbd>prefix</kbd>+<kbd>v</kbd> opens the file in a split beside the
-Claude pane and follows new turns as they land. The **context card**
+The **context card**
 (<kbd>prefix</kbd>+<kbd>i</kbd>, and the wb picker's preview) sums up
 where a session stands without opening anything; see "The context card"
 below.
@@ -70,66 +69,18 @@ in `~/.claude/projects/`, so the reply log adds no new exposure.
 ## Try it now
 
 The plugin loads once the `claude` package is stowed and Claude Code is
-restarted (see "Next steps" below). Then:
-
-1. In any Claude session, send a prompt and let it finish.
-2. Press <kbd>prefix</kbd>+<kbd>v</kbd> in the Claude pane. A split opens
-   on the right with the session's turns, rendered, scrolled to the latest.
-3. Send another prompt. The new turn appears in the split within a second
-   or two, without touching it.
-4. Press <kbd>prefix</kbd>+<kbd>v</kbd> again, from the Claude pane or the
-   view: it closes the view. <kbd>q</kbd> in the view closes it too.
-
-Or read the raw file: `ls -t ~/.claude/replies/ | head -1` is the newest.
+restarted (see "Next steps" below). Then send a prompt in any Claude session and let it finish. Read the raw file: `ls -t ~/.claude/replies/ | head -1` is the newest.
 
 To try it **before** going live, without touching your config, load the
 plugin into one throwaway session from the worktree:
 
 ```sh
-REPLY_LOG_BIN=~/code/dotfiles/.worktrees/feat/claude-reply-log/scripts/.config/scripts/tmux \
+SESSION_HOOKS_BIN=~/code/dotfiles/.worktrees/<branch>/scripts/.config/scripts/tmux \
 REPLY_LOG_DIR=/tmp/reply-log-try \
-claude --plugin-dir ~/code/dotfiles/.worktrees/feat/claude-reply-log/claude/.claude/skills/reply-log
+claude --plugin-dir ~/code/dotfiles/.worktrees/<branch>/claude/.claude/skills/session-hooks
 ```
 
 Its turns land in `/tmp/reply-log-try/<session-id>.md`.
-
-## Moving between answers
-
-When you ask several numbered questions, the reply answers each under its
-own heading, and a refining round or two follows. In the view:
-
-- <kbd>]]</kbd> / <kbd>[[</kbd> jump to the next or previous answer: each
-  turn's `##` heading, and the top-level headings inside its reply
-  (Claude's `##`, shown as `####`). They take a count (`3]]`) and skip
-  headings inside code blocks. <kbd>Ctrl-o</kbd> jumps back.
-- <kbd>K</kbd> toggles a float in the view's top-right corner. It follows
-  the cursor and shows what the answer under it replies to, and what that
-  answer produced:
-
-  ```text
-  ╭ answer context ──────────────────────────╮
-  │ You asked · point 2                      │
-  │ 2. What about floats?                    │
-  │                                          │
-  │ Artifacts                                │
-  │ - https://claude.ai/artifact/…           │
-  ╰──────────────────────────────────────────╯
-  ```
-
-  An answer whose heading starts with a number (`1.`, `2)`, `#3`, `Q4`)
-  gets just that point of your prompt; any other answer gets the whole
-  prompt. **Artifacts** are the links and paths written inside the answer.
-  On the turn's own heading it covers the whole reply plus the turn's
-  `### Artifacts` list.
-
-The headings match your numbering because of a small hook in the same
-plugin (`reply-format-hook.sh`, on UserPromptSubmit). When your prompt has
-two or more lines starting `1.` or `1)`, it adds a note asking Claude for
-one `## N. <title>` heading per point, in your order, each opening with an
-italic restatement of the point and ending with that answer's links. Other
-prompts get nothing, so nothing is added to them. The italic line also
-lets the context card read the reply as answered points rather than
-open questions.
 
 ## Reference
 
@@ -139,29 +90,12 @@ open questions.
 | `~/.claude/replies/.<session-id>.cursor` | Where the last turn starts, in the reply file and in the transcript, plus that turn's final reply text for the SessionEnd hook; how the hook re-renders it. Safe to delete: the next turn is then appended after the existing ones. |
 | `claude-reply-log.sh hook-stop` | The Stop hook. Reads the hook payload on stdin, always exits 0 and prints nothing. |
 | `claude-reply-log.sh hook-session-end` | The SessionEnd hook (`/clear` or exit). Re-renders the last logged turn from the finished transcript; never creates a file. Same guards as the Stop hook. |
-| `claude-reply-log.sh chain <file\|session-id>` | Prints the reply files to show for a session, oldest first. |
-| `claude-reply-log.sh chain --pane <pane-id>` | The same, for the session live in that tmux pane. |
-| `claude-reply-log.sh view [pane-id]` | What <kbd>prefix</kbd>+<kbd>v</kbd> runs. |
 | `claude-card.sh <pane\|tmux target\|session-id\|task file>` | The context card. Prints nothing when there is no session or history to show. Width from `FZF_PREVIEW_COLUMNS`, then `COLUMNS`. |
 | `~/.cache/claude-status/<session-id>.json` | Model, context %, cost and when they were seen, written by `claude/.claude/statusline.sh` on every refresh (`CLAUDE_STATUS_CACHE_DIR` overrides the directory). |
-| `nvim/.config/nvim/lua/claude-tmux/replies.lua` | The viewer: one read-only markdown buffer, rebuilt when any file in the chain changes (checked every second). <kbd>]]</kbd>/<kbd>[[</kbd> move between answers, <kbd>K</kbd> toggles the answer-context float. |
-| `reply-format-hook.sh` | The UserPromptSubmit hook: on a prompt with 2+ numbered points, asks for one numbered heading per point. Prints nothing otherwise; always exits 0. |
 | `~/.claude/replies/.disabled` | Kill switch: while this file exists, the hook writes nothing. |
 | `REPLY_LOG_DIR` | Overrides `~/.claude/replies` (tests, a sandbox). |
 | `REPLY_LOG_LOCK_WAIT` | Seconds a Stop waits for the session's lock before giving up quietly (default 4; tests). |
-| `REPLY_LOG_BIN` | Where the plugin looks for `claude-reply-log.sh` (default `~/.config/scripts/tmux`). |
-
-**How sessions chain across `/clear`.** `/clear` starts a new session id,
-so a new reply file. Inside a wb session the hook records the task file in
-each reply file's `task:` field, and the view stacks every reply file with
-the same `task:`, oldest first, plus any session ids listed in the task
-file's `claude_sessions:`. So after `/clear` the new session's turns appear
-below the earlier ones under a new `#` heading. Outside wb, `task:` is
-empty and the view shows the current session only. After `/clear` the new
-session has no file until its first turn finishes; until then an open view
-keeps showing what it had (the earlier sessions), and a view opened in a wb
-session in that gap still stacks the task's earlier sessions. It switches
-over as soon as the first turn lands.
+| `SESSION_HOOKS_BIN` | Where the session-hooks plugin looks for `claude-reply-log.sh` and its other scripts (default `~/.config/scripts/tmux`). |
 
 **What is skipped.** Subagent turns (no SubagentStop hook), headless
 `claude -p` runs, `/clear` and
@@ -172,8 +106,7 @@ other local commands, `!` shell commands, and compaction summaries.
 The card answers "where is this session, and what does it want from me?"
 before you switch in. It is the wb picker's preview for every row, and
 <kbd>prefix</kbd>+<kbd>i</kbd> shows it in a popup for the Claude pane
-you're in (from a <kbd>prefix</kbd>+<kbd>v</kbd> view, for the pane that
-view belongs to; <kbd>q</kbd> closes it). It reads only local files and
+you're in (<kbd>q</kbd> closes it). It reads only local files and
 renders in about 50 ms or less, so the preview keeps up with the cursor.
 
 ```text
@@ -199,7 +132,7 @@ It runs on every invocation now.
 - edited: /work/demo/cli.sh
 
 ── Decisions ──────────────────────────────────────────────
-- 2026-10-25 — prefix+v becomes a toggle, shipped as its own small PR (Jet)
+- 2026-10-25 — card shows the three newest decisions, shipped as its own small PR (Jet)
 ```
 
 - **State** comes from Claude Code's session registry
@@ -264,25 +197,19 @@ It runs on every invocation now.
 **Going live** (after the PR merges):
 
 1. Fast-forward the main checkout (`~/.config/nvim` links the whole nvim
-   directory, so the viewer module is live from here), then re-stow the two
+   directory), then re-stow the two
    packages that gain new files: `stow -t "$HOME" scripts` for
    `claude-reply-log.sh` and `stow --no-folding -t "$HOME" claude` for the
    plugin.
 2. Reload tmux (`prefix`+`r`, or `tmux source-file ~/.config/tmux/tmux.conf`)
-   for <kbd>prefix</kbd>+<kbd>v</kbd> and <kbd>prefix</kbd>+<kbd>i</kbd>.
+   for <kbd>prefix</kbd>+<kbd>i</kbd>.
    The picker's card preview and the status-line cache need nothing more
    than the fast-forward.
 3. Restart Claude Code sessions: hooks load at session start.
 
-**Going live with answer navigation**: fast-forward the
-main checkout (the viewer and `hooks.json` change in place), run
-`stow -t "$HOME" scripts` to link the new `reply-format-hook.sh`, then
-restart Claude Code sessions so the plugin's new UserPromptSubmit hook
-loads. Views already open pick up `]]`/`[[`/`K` once reopened.
-
 **Turning it off:** `touch ~/.claude/replies/.disabled` stops all writing
-at once (remove the file to resume). To remove it entirely, unstow the
-plugin directory (`~/.claude/skills/reply-log`) and restart Claude Code.
+at once (remove the file to resume). The writer has no separate
+plugin to unstow: it shares `session-hooks` with every other session hook.
 The reply files stay until you delete them.
 
 **Turning the card off:** `prefix`+`i` is a plain tmux binding; the
