@@ -53,7 +53,8 @@ for cmd in "git status" "git status --short" "git diff --stat development..HEAD"
   "git log --oneline -5" "git show HEAD:README.md" "git add -A" \
   "git push --force-with-lease=feat/x:abc123 origin feat/x" \
   "git commit -m x" "git commit --amend --no-edit" "git push origin feat/x" "git push -u origin feat/x" \
-  "gh pr create --draft --title t" "pgh pr create --draft" "mkdir -p /tmp/claude-1000/x" \
+  "gh pr create --draft --title t" "pgh pr create --draft" \
+  "gh pr create --title t" "gh pr create" "pgh pr create --title t" "gh pr create --draft=false" "mkdir -p /tmp/claude-1000/x" \
   "wb append dotfiles--x Decisions" "wb now dotfiles--x" "wb set dotfiles--x size S" \
   "wb status dotfiles--x doing" "wb followup-done dotfiles--x 2"; do
   if allowed "$cmd"; then ok "allowed: $cmd"; else bad "not allowed: $cmd"; fi
@@ -61,8 +62,7 @@ done
 
 # Each of these is guarded or simply not part of the list; none may match.
 for cmd in "git -C /x push --force-with-lease=a:b origin a" "git -C /x commit -m x" "git reset --hard" \
-  "gh pr create --title t" "gh pr create" "gh pr merge 12" "gh pr merge --auto 12" \
-  "pgh pr create --title t" "pgh pr merge 12" "gh pr create --draft=false" \
+  "gh pr merge 12" "gh pr merge --auto 12" "pgh pr merge 12" \
   "bash -c 'git commit -m x'" "bash -c 'git push origin feat/x'" "python3 -c 'import os'" \
   "sh -c 'gh pr create --draft'" "env git push origin feat/x" \
   "rm -rf /tmp/claude-1000/x" "kill 123" "tmux kill-server" "gcloud projects list" \

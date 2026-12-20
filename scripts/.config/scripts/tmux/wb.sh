@@ -3042,7 +3042,7 @@ cmd_down() {
   # `wb down` on the same task file for as long as it stalls.
   local snapshot; snapshot="$(wb_sessions_snapshot "$session" "$worktree_path")"
   local has_open_pr=1
-  wb_branch_has_open_pr "$(wb_repo_dir "$repo")" "$branch" && has_open_pr=0
+  [ "$pause" = 1 ] || { wb_branch_has_open_pr "$(wb_repo_dir "$repo")" "$branch" && has_open_pr=0; }
 
   _wb_lock_trap_append_if_top_level wb_task_lock_release_all
   if [ "$pause" = 1 ]; then

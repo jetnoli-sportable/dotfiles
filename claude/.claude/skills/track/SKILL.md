@@ -74,8 +74,8 @@ shows, and never edit the task file by hand.
 
 ## Rules
 
-- Commit, push and draft PRs need no confirmation on a tracked task. Merge is
-  Jet's.
+- Commit, push and PRs need no confirmation on a tracked task. PRs open ready
+  for review on jetnoli-sportable/* and JetNoLi/* repos, as drafts on work repos. Merge is Jet's.
 - Never add a stage, skip one, or reorder them. A stage with nothing to do
   still runs: it records why and exits at once (Lane's `research` on familiar
   ground). A stage that can't finish is a stop condition.

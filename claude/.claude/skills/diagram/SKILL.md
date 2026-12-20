@@ -1,6 +1,6 @@
 ---
 name: diagram
-description: "Use when Jet types /diagram or asks for a diagram, architecture picture, flow, sequence, ERD or map of a codebase or change, or when another skill needs one drawn."
+description: "Use when Jet types /diagram or asks for a diagram, architecture picture, flow, sequence or ERD, or when another skill needs one drawn."
 ---
 
 # /diagram

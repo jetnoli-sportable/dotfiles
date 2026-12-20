@@ -25,8 +25,8 @@ cap: none
 
 ## Permissions
 
-- Commit, push and open draft PRs on this task without asking. When `ce-work`'s shipping step or `ce-commit-push-pr` asks to confirm, answer yes yourself; don't ask Jet.
-- Open PRs as drafts only, and never merge one. Merge is Jet's.
+- Commit, push and open PRs on this task without asking. When `ce-work`'s shipping step or `ce-commit-push-pr` asks to confirm, answer yes yourself; don't ask Jet.
+- Open PRs ready for review on jetnoli-sportable/* and JetNoLi/* repos, and as drafts on work repos. Never merge one. Merge is Jet's.
 - Push a rewritten branch with `--force-with-lease` only, and only a branch of this task.
 - Restart into the next stage with `/wb-continue` without asking.
 - Publish the execution summary as a private page, and record each publish with `wb summary-published`, without asking.
@@ -132,7 +132,7 @@ Runs in a fresh session that wrote none of the code. Run `/ce-code-review` on th
 
 - No restart command: this stage runs in the fix session.
 - Place the branches on the line of commits. Group adjacent units only. Push rewritten branches with `--force-with-lease`.
-- Open the stacked draft PRs, one per branch, each based on the branch below it. Ask the PR skill for a stack explicitly; it stacks only when asked.
+- Open the stacked PRs (draft or ready, as in Permissions), one per branch, each based on the branch below it. Ask the PR skill for a stack explicitly; it stacks only when asked.
 - Write the `## Merge order` block.
 - Run `wb set "$task_file" stage summary` and carry on in this session.
 
@@ -163,4 +163,4 @@ End with `**Needs you:**`: read the execution summary (its link and dossier path
 
 Stopping stage. Report each PR's state in merge order and wait. End with `**Needs you:**`: merge the PRs in order, or say which to hold. Offer the retro in the same ask; Jet can skip it in one word.
 
-If Jet skips the retro, record the skip with `wb friction <task> unneeded "retro skipped"`. If he takes it, run `python3 ~/.claude/skills/track/scripts/retro.py <task-file>` for the run's numbers (time and restarts per stage, his overrides, findings by outcome) and its friction notes by stage. From those, draft edits to Lane's stage notes in `track/tracks/lane.md` on a branch of the dotfiles repo, open them as a draft PR, and stop with `**Needs you:**`: merge or close it. Lane never edits its own definition any other way.
+If Jet skips the retro, record the skip with `wb friction <task> unneeded "retro skipped"`. If he takes it, run `python3 ~/.claude/skills/track/scripts/retro.py <task-file>` for the run's numbers (time and restarts per stage, his overrides, findings by outcome) and its friction notes by stage. From those, draft edits to Lane's stage notes in `track/tracks/lane.md` on a branch of the dotfiles repo, open them as a PR (ready for review, as the dotfiles repo is Jet's own), and stop with `**Needs you:**`: merge or close it. Lane never edits its own definition any other way.
