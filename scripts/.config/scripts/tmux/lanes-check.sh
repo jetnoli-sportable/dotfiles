@@ -9,8 +9,8 @@
 # starts, and again before it commits, compare its files with everything that
 # is live; on any possible overlap STOP that item — never serialize or guess.
 # The first run (21 Nov) did this by hand and learned that local branches with
-# no PR are real conflict sources, that branches whose PR already merged are
-# noise, and that docgen-generated files change in nearly every PR.
+# no PR are real conflict sources, and that branches whose PR already merged
+# are noise.
 #
 # How it decides: the plan file lists items and the repo-relative paths each
 # plans to touch (a path ending in / means everything under it; a directory
@@ -22,11 +22,7 @@
 #   4. a branch whose PR already merged, has no open PR, and whose tip is that
 #      PR's head commit (or behind it) is skipped, and listed so Jet can see it
 #      was considered; commits added after the merge keep it live.
-# A file overlapping an item's paths stops the item. Generated files
-# (docs/INDEX.md, plus docs/HUB.html and docs/**/*.html that has a .md sibling,
-# which are no longer committed but may sit in an older branch) never stop by name — they change in nearly every PR; `commit`
-# mode instead runs a git merge dry run against the live branch and stops only
-# on a real conflict. Lookups fail closed: if the PRs, or any source's git
+# A file overlapping an item's paths stops the item. Lookups fail closed: if the PRs, or any source's git
 # changes, can't be listed, an item that could conflict must stop, so the run
 # exits 2 instead of guessing.
 #
@@ -38,11 +34,8 @@
 # Usage:
 #   lanes-check.sh start  --plan FILE [--item ID] [--repo DIR] [--base REF]
 #   lanes-check.sh commit --plan FILE --item ID --worktree DIR [--repo DIR] [--base REF]
-# Run `commit` after the item commits and before it pushes or opens a PR, so
-# the docgen pre-commit hook has already regenerated docs/INDEX.md and the
-# HTML pages the merge dry run compares; on STOP the runner undoes the commit
-# (git reset --soft HEAD~1). (Jet, 2026-11-22: checking before the commit
-# never saw the regenerated files.) It treats the item's files as its planned
+# Run `commit` after the item commits and before it pushes or opens a PR; on
+# STOP the runner undoes the commit (git reset --soft HEAD~1). It treats the item's files as its planned
 # paths plus what DIR actually changed (committed vs base, uncommitted,
 # untracked); DIR and its branch are not live sources; changed-but-unplanned
 # files print as a NOTE.
@@ -182,19 +175,13 @@ for id in "${ITEM_IDS[@]}"; do
   ITEM_PATHS[$id]="${fixed[*]}"
 done
 
-errf="$(mktemp)" statf="$(mktemp)" tmp_index="$(mktemp -u)"
-trap 'rm -f "$errf" "$statf" "$tmp_index"' EXIT
+errf="$(mktemp)" statf="$(mktemp)"
+trap 'rm -f "$errf" "$statf"' EXIT
 
-own_branch="" item_head=""
+own_branch=""
 if [ "$mode" = commit ]; then
   own_branch="$(git -C "$wtdir" symbolic-ref -q --short HEAD 2>/dev/null || true)"
   git -C "$wtdir" rev-parse -q --verify HEAD >/dev/null || die "no commits in $wtdir"
-  # This runs before the item commits, so the merge dry run needs its
-  # uncommitted and untracked edits too: snapshot the worktree into a commit
-  # object through a throwaway index, leaving the item's own index as it is.
-  item_head="$(cd "$wtdir" && export GIT_INDEX_FILE="$tmp_index" &&
-    git read-tree HEAD && git add -A && git commit-tree "$(git write-tree)" -p HEAD -m "lanes-check snapshot")" ||
-    die "couldn't snapshot the worktree for the merge dry run: $wtdir"
 fi
 
 # --- PR lookups (fail closed) ------------------------------------------------
@@ -231,13 +218,11 @@ is_merged_skip() { # <branch> <tip>: merged at this tip (or past it), no open PR
 }
 
 # --- live sources ------------------------------------------------------------
-SRC_LABEL=() SRC_KIND=() SRC_REF=() SRC_FILES=()
-add_source() { # <label> <kind wt|branch|pr> <ref for a dry run or ""> <files, newline separated>
-  [ -n "$4" ] || return 0
+SRC_LABEL=() SRC_FILES=()
+add_source() { # <label> <files, newline separated>
+  [ -n "$2" ] || return 0
   SRC_LABEL+=("$1")
-  SRC_KIND+=("$2")
-  SRC_REF+=("$3")
-  SRC_FILES+=("$4")
+  SRC_FILES+=("$2")
 }
 
 # Uncommitted + untracked files of a worktree. -z keeps odd names intact; a
@@ -299,7 +284,7 @@ for i in "${!wt_paths[@]}"; do
     rp="$(cd "$p" && pwd -P)"
     [ "$mode" = commit ] && [ "$rp" = "$wtdir" ] && continue
     files="$(uncommitted_files "$p" | sort -u)" || die "couldn't read the uncommitted changes of worktree $p"
-    add_source "worktree $p (uncommitted)" wt "" "$files"
+    add_source "worktree $p (uncommitted)" "$files"
     where="worktree $p" dir="$p" ref=HEAD
   else
     # its directory is gone but git still lists it: the branch's commits are
@@ -310,12 +295,12 @@ for i in "${!wt_paths[@]}"; do
   if [ -n "$b" ]; then
     [ "$b" = "$base_local" ] && continue
     is_merged_skip "$b" "${wt_heads[$i]}" && continue
-    label="branch $b ($where)" dref="refs/heads/$b"
+    label="branch $b ($where)"
   else
-    label="HEAD detached ($where)" dref="${wt_heads[$i]}"
+    label="HEAD detached ($where)"
   fi
   files="$(branch_files "$dir" "$ref")" || die "couldn't list the changes of $label against $base"
-  add_source "$label" branch "$dref" "$files"
+  add_source "$label" "$files"
 done
 
 while IFS= read -r b; do
@@ -325,7 +310,7 @@ while IFS= read -r b; do
   [ "$b" = "$own_branch" ] && continue
   is_merged_skip "$b" "$(G rev-parse "refs/heads/$b")" && continue
   files="$(branch_files "" "refs/heads/$b")" || die "couldn't list the changes of branch $b against $base"
-  add_source "branch $b" branch "refs/heads/$b" "$files"
+  add_source "branch $b" "$files"
 done < <(G for-each-ref --format='%(refname:short)' refs/heads)
 
 n_prs="$(jq 'length' <<<"$open_json")"
@@ -333,11 +318,7 @@ for ((i = 0; i < n_prs; i++)); do
   num="$(jq -r ".[$i].number" <<<"$open_json")"
   head="$(jq -r ".[$i].headRefName" <<<"$open_json")"
   [ "$head" = "$own_branch" ] && [ -n "$own_branch" ] && continue
-  ref=""
-  if G rev-parse --verify -q "refs/heads/$head" >/dev/null; then
-    ref="refs/heads/$head"
-  elif G rev-parse --verify -q "refs/remotes/origin/$head" >/dev/null; then ref="refs/remotes/origin/$head"; fi
-  add_source "PR #$num ($head)" pr "$ref" "$(jq -r ".[$i].files[]?.path" <<<"$open_json")"
+  add_source "PR #$num ($head)" "$(jq -r ".[$i].files[]?.path" <<<"$open_json")"
 done
 
 # --- matching ----------------------------------------------------------------
@@ -352,20 +333,13 @@ overlaps() { # <file> <planned path>...: equal, or under a planned dir ending in
   done
   return 1
 }
-is_generated() { # <file>
-  case "$1" in
-    docs/INDEX.md | docs/HUB.html) return 0 ;;
-    docs/*.html) G cat-file -e "$base:${1%.html}.md" 2>/dev/null && return 0 ;;
-  esac
-  return 1
-}
 
 declare -A BLK_COUNT=() BLK_FILES=() BLK_SEEN=()
 overall=0
 
 check_item() { # <id>
-  local id="$1" f s label ref rc out conflicts
-  local -a planned files stops=() notes=() gen=() actual=()
+  local id="$1" f s label
+  local -a planned files stops=() notes=() actual=()
   read -ra planned <<<"${ITEM_PATHS[$id]}"
   files=("${planned[@]}")
   if [ "$mode" = commit ]; then
@@ -383,15 +357,10 @@ check_item() { # <id>
 
   for s in "${!SRC_LABEL[@]}"; do
     label="${SRC_LABEL[$s]}"
-    gen=()
     local blocked=0
     while IFS= read -r f; do
       [ -n "$f" ] || continue
       overlaps "$f" "${files[@]}" || continue
-      if is_generated "$f"; then
-        gen+=("$f")
-        continue
-      fi
       stops+=("  $f  <- $label")
       blocked=1
       [ -z "${BLK_SEEN[$s | $f]+x}" ] && {
@@ -400,31 +369,6 @@ check_item() { # <id>
       }
     done <<<"${SRC_FILES[$s]}"
 
-    if [ "${#gen[@]}" -gt 0 ]; then
-      local genlist
-      genlist="$(join_comma "${gen[@]}")"
-      ref="${SRC_REF[$s]}"
-      if [ "$mode" = start ]; then
-        notes+=("$genlist also changed by $label (generated; checked by merge dry run at commit)")
-      elif [ "${SRC_KIND[$s]}" = wt ]; then
-        notes+=("$genlist also edited, uncommitted, in $label (generated; not blocking)")
-      elif [ -z "$ref" ]; then
-        for f in "${gen[@]}"; do stops+=("  $f  <- $label (can't dry-run: no local ref for this PR)"); done
-        blocked=1
-      else
-        out="$(G merge-tree --write-tree --name-only "$item_head" "$ref" 2>/dev/null)"
-        rc=$?
-        if [ "$rc" = 0 ]; then
-          notes+=("$genlist also changed by $label; merge dry run is clean")
-        else
-          if [ "$rc" = 1 ]; then
-            conflicts="$(sed -n '2,/^$/p' <<<"$out" | grep -v '^$' | tr '\n' ',' | sed 's/,$//; s/,/, /g')"
-          else conflicts="dry run failed"; fi
-          for f in "${gen[@]}"; do stops+=("  $f  <- merge dry run vs $label conflicts: $conflicts"); done
-          blocked=1
-        fi
-      fi
-    fi
     if [ "$blocked" = 1 ]; then BLK_COUNT[$s]=$((${BLK_COUNT[$s]:-0} + 1)); fi
   done
 

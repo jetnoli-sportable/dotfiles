@@ -25,9 +25,9 @@ mechanism going forward.
 
 Replaces this page's original "combined calibration ceremony" clock, plus
 the retired `/parked-items`. Shipped in #55–#58 and first run for 2026-W38.
-Full usage is in the [weekly-review guide](guides/weekly-review.html).
+Full usage is in the [weekly-review guide](guides/weekly-review.md).
 
-- **Capture, all week:** [`/park <note>`](guides/park.html) appends to the
+- **Capture, all week:** [`/park <note>`](guides/park.md) appends to the
   standing capture doc (`~/code/tasks/weeks/capture.md`, which
   <kbd>prefix</kbd>+<kbd>N</kbd> opens). Work-shaped items get proposed as
   `prospective` tasks instead.

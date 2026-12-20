@@ -145,6 +145,6 @@ Known gaps, one line each; a gap reopens only on an incident:
 ## Next steps / reverting
 
 Flag anything unhelpful or confusing and it lands in `learnings.md`. The three
-retired skills' guides ([decision-buffer](decision-buffer.html),
-[decision-page](decision-page.html), [review-page](review-page.html)) stay as
+retired skills' guides ([decision-buffer](decision-buffer.md),
+[decision-page](decision-page.md), [review-page](review-page.md)) stay as
 history. To bypass for one decision, say "just ask in chat".

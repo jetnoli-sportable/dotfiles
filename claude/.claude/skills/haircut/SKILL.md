@@ -116,24 +116,6 @@ instead of keeping it: `# empty means "all"` suggests a flag named
 
 **Comments a tool reads** (never remove, never reword):
 
-- docgen's index takes the `#` block directly above a tmux keybind, a zsh
-  alias or a zsh function (except functions named `_…` or `zvm_…`) as its
-  one-liner (`commentAbove` in `~/code/docgen/index.go`; the block ends at a
-  blank line, and `##` or `#!` lines are not read):
-
-  ```tmux
-  # Open the task picker
-  bind m new-window -c "$HOME" "~/.config/scripts/tmux/wb.sh"
-  ```
-
-- docgen takes a `.sh` script's first comment line after the shebang as its
-  one-liner (`parseScripts`):
-
-  ```bash
-  #!/usr/bin/env bash
-  # Pick a wb task and attach to its session.
-  ```
-
 - A script's help text, when the script prints its own comments for
   `--help`. Look for a `sed` or `grep` on `"$0"`; the lines it prints are
   output, not comments:
@@ -318,9 +300,7 @@ uncommitted and unstaged.
 - Then plain `git commit`. Not `git commit -- <file>`: a pathspec commits the
   whole working file, uncommitted code included. Never `--no-verify`.
 - After the commit, check it: `git show --name-only --format= HEAD` lists
-  only the swept files. A comment the sweep removes never changes the
-  docs (comments docgen reads are always kept), so a `docs/` path there is
-  drift. If it lists anything else, report it. Do not amend.
+  only the swept files. If it lists anything else, report it. Do not amend.
 - If a hunk cannot be separated from an uncommitted code edit, stop. Do not
   commit that file. Name it in the report.
 - **Never use `git stash`.** The stash stack is shared with every other
@@ -337,7 +317,7 @@ wrong change, `file:line (change X breaks Y)`, so it can be audited:
 Haircut: 3 removed, 3 kept, 1 flagged (base: origin/development)
 Tests:      2 dropped (lib/b_test.go:40 duplicate of :12, ...), 1 flagged (lib/c_test.go:8 unsure: may pin an edge case)
 Removed:    scripts/a.sh:12 (restates), scripts/a.sh:30 (task ref), lib/b.py:8 (commented-out code)
-Kept:       lib/b.py:21 (reordering the calls breaks the cache warm-up), tmux/keys.conf:4 (docgen reads it), lib/d.py:40 (removing the retry breaks deploys)
+Kept:       lib/b.py:21 (reordering the calls breaks the cache warm-up), scripts/a.sh:5 (shellcheck directive), lib/d.py:40 (removing the retry breaks deploys)
 Flagged:    lib/c.py:15 (dense regex, needs its comment; rework candidate)
 References: lib/d.py:40 cites ABC-1234 (check it still belongs)
 ```
@@ -371,8 +351,8 @@ wb append <task> Follow-ups - "lib/c_test.go:8: unsure whether this test pins an
    a retry loop: kept (without it, a reader could remove the retry).
 3. A branch adds `# see ABC-1234` or a PR link: removed.
    `# see https://www.rfc-editor.org/rfc/rfc9110` is kept.
-4. A branch adds a tmux keybind with a comment above it under `tmux/`: kept
-   (docgen reads it).
+4. A branch adds `# shellcheck disable=SC2086` above a line: kept (a tool
+   reads it).
 5. A dense regex carries `# match YYYY-MM-DD or YYYY/MM/DD`: the comment
    stays and the line is flagged as a rework candidate; in a wb session a
    `Follow-ups` entry is appended.
@@ -394,8 +374,7 @@ wb append <task> Follow-ups - "lib/c_test.go:8: unsure whether this test pins an
     A rerun does not append a follow-up already in the task's
     `## Follow-ups`.
 12. A branch adds a zsh function with a comment above it in `zsh/.zshrc`:
-    kept (docgen reads it). A function named `_helper` gets no such
-    protection.
+    judged like any other comment, since no tool reads it.
 13. A script's `# Usage:` block that its `--help` prints with `sed` on
     `"$0"`: kept.
 14. A trailing comment removed from a committed code line: the staged
@@ -408,9 +387,8 @@ wb append <task> Follow-ups - "lib/c_test.go:8: unsure whether this test pins an
 16. A wb task whose `depends_on:` blocker branch is not merged yet: the
     sweep covers only this task's own commits, and the report names the
     blocker branch as the base.
-17. A trimmed comment in a docgen input (e.g. a `.sh` under
-    `scripts/.config/scripts/`): the haircut commit holds only the swept
-    file, and `git show --name-only` lists no `docs/` path.
+17. A trimmed comment in a `.sh` under `scripts/.config/scripts/`: the
+    haircut commit holds only the swept file.
 18. A Go test adds `// check that an empty list returns an error` inside
     `TestEmptyListErrors`: removed (it repeats the test name). The same
     rules apply to test code as to other code.

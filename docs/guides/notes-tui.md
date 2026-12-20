@@ -14,8 +14,7 @@ markdown at `~/code/notes` — Denote-style filenames carry identity and tags.
 Capture is deliberately dumb (sub-second, zero decisions); retrieval is
 where the smarts live (`digest` windows, context grouping, tags). v1 is
 AI-free by design; the LLM layer is a later additive phase. This is the
-daily-notes flow the personal workflow is converging on — `notes.sh`
-(`prefix+N`/`M`) is the current nvim-based tool it will eventually replace.
+daily-notes flow the personal workflow is converging on.
 
 ## Try it now
 
@@ -59,7 +58,7 @@ repo (`xdg-open ~/code/notes-tui/notes-guide.html`).
   automatically. That's slice 4b's original plan (`roadmap.md`); the 4a
   usage-window verdict resolved early (2026-07-10, unused), so 4b is now
   superseded by the capture fix-forward experiment — see
-  [Ceremonies](../ceremonies.html).
+  [Ceremonies](../ceremonies.md).
 - `notes process` proposes only; the apply path lands behind a git review
   gate later.
 

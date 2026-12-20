@@ -11,7 +11,7 @@ Standing, by-design properties of the workflow — not bugs, not deferred
 decisions. Each entry explains behavior that would otherwise be surprising,
 plus what would actually make it worth revisiting. Deferred *decisions*
 (things deliberately left unresolved rather than accepted as-is) stay on
-[Open Questions](archive/roadmap-open-questions.html); this page is for the ones
+[Open Questions](archive/roadmap-open-questions.md); this page is for the ones
 that are settled as "acceptable for now."
 
 ## GPaste's GNOME Shell coupling
@@ -19,11 +19,11 @@ that are settled as "acceptable for now."
 9g's clipboard-history config (`<Ctrl><Shift>G`) is a GNOME Shell extension
 with no Sway equivalent — it isn't a config tweak away from the owner's
 eventual Sway direction, it's a re-pick of the whole tool. **Revisit when**
-the Sway migration is actually scheduled. Detail: [9g recap](archive/9g-gpaste-recap.html).
+the Sway migration is actually scheduled. Detail: [9g recap](archive/9g-gpaste-recap.md).
 
 ## Credential guard is warn-only, not a hard block
 
-The [`wb` design](archive/roadmap-wb-design.html)'s credential guard is a
+The [`wb` design](archive/roadmap-wb-design.md)'s credential guard is a
 dismissible warning in the close-out review buffer, not an enforced block,
 and it only matches filenames — it doesn't scan file *contents* for
 secret-shaped strings. It was accepted while the task store was local-only
@@ -39,17 +39,15 @@ no expiry or secret-detection — copying a token or password puts it in the
 history store with no automatic cleanup. Shipped as-is for a personal
 single-user machine. **Revisit when** it turns out to be a real problem in
 practice (e.g. add a max-age prune or a "don't persist this clip" gesture).
-Detail: [9g recap](archive/9g-gpaste-recap.html).
+Detail: [9g recap](archive/9g-gpaste-recap.md).
 
 ## Personal/employer boundary rule (interim state)
 
 The classification rule for the task store and every aggregation surface
 is deliberately the *last* follow-up decision in the whole push — made
 only once everything else is in place, not before. Interim guardrails:
-the task store's remote is private;
-generated `INDEX`/`HUB` output carries a minimal work-reference redaction
-guard. Full writeup:
-[Open Questions](archive/roadmap-open-questions.html#personalemployer-boundary-rule-the-final-follow-up).
+the task store's remote is private. Full writeup:
+[Open Questions](archive/roadmap-open-questions.md#personalemployer-boundary-rule-the-final-follow-up).
 
 ## Task-store schema migration (resolved)
 

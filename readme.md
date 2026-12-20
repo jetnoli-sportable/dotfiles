@@ -19,7 +19,7 @@ Stow.
 
 Recent work across these configs, so the doc captures the whole picture:
 
-- **`claude-sessions.sh`** — fzf picker (`ca`) + live dashboard (`cad`, `prefix+a`)
+- **`claude-sessions.sh`** — fzf picker (`ca`)
   that lists every running Claude Code agent across all tmux sessions, classifies
   each as waiting/working/idle from the pane-title glyph (`✳` vs braille spinner),
   and jumps to it. Human-facing observe-and-jump tool.
@@ -29,9 +29,6 @@ Recent work across these configs, so the doc captures the whole picture:
 - **`session.sh`** — repo sessionizer. Fixed: `fd`→`fdfind` resolution, anchored
   `^\.git$` discovery (old `.git` accidentally matched `.github/`), vendor-dir
   excludes, git-status `--preview`, clean Esc-cancel.
-- **`notes.sh`** — daily notes in a single persistent `notes` session, one window
-  per note (no more send-keys-into-a-running-editor bug, no per-day session sprawl).
-- **`instructions.md`** — reference for the above (lives in `scripts/tmux/`).
 - **nvim `lua/claude-tmux/` module** — the "Claude ⇄ tmux/nvim bridge": reads
   Claude session JSONL, renders markdown buffers, sends replies back, jumps to
   panes. References `~/.config/scripts/tmux/lib.sh` (`tmux_find_claude_pane`).
@@ -52,7 +49,7 @@ Recent work across these configs, so the doc captures the whole picture:
 - **Tools wired:** `zoxide`, `fzf` (custom `FZF_DEFAULT_COMMAND` using `fd`), `nvm`
   (XDG path), `pyenv`, `tfenv`, gcloud SDK, npm completion, homebrew (if present).
 - **Aliases:** `vim→nvim`, `fd→fdfind`, `lz→lazygit`, `ld→lazydocker`, and the
-  script aliases `s` / `N` / `ca` / `cad` (+ `n` → a go-notes binary).
+  script aliases `s` / `ca` / `wb`.
 - **Machine-specific lines** (portability hazards): hardcoded `/home/jetnoli/.local/bin`
   (line 6), absolute gcloud SDK paths (lines 100, 103), `EDITOR=nvim`. See §6.
 
@@ -65,7 +62,7 @@ Recent work across these configs, so the doc captures the whole picture:
 
 - Prefix `C-Space`; base-index 1; mouse on; Wayland clipboard; vi copy-mode;
   vim-tmux-navigator pane switching; catppuccin (frappe).
-- **Keybinds:** `m`→session.sh, `a`→claude-sessions.sh, `g`→lazygit, `A`→lazydocker, `r`→reload.
+- **Keybinds:** `a`→wb picker, `g`→lazygit, `A`→lazydocker, `r`→reload.
 - **tpm:** `set -g @plugin` for tpm / tmux-sensible / vim-tmux-navigator /
   catppuccin-tmux. `run '~/.tmux/plugins/tpm/tpm'` (line 113).
 - **⚠ tpm path inconsistency:** tpm is _run_ from `~/.tmux/plugins/tpm`, but the
@@ -99,9 +96,7 @@ Recent work across these configs, so the doc captures the whole picture:
 | -------------------- | ---- | ----------------------------------------------------------------------- |
 | `lib.sh`             | 755  | Shared tmux helpers + `FD_BIN`; sourced by the others via `SCRIPT_DIR`. |
 | `session.sh`         | 755  | Fuzzy-pick a repo under `~/code`, attach/create its session.            |
-| `notes.sh`           | 755  | Daily/any note in nvim inside a persistent `notes` session.             |
 | `claude-sessions.sh` | 755  | Overview + dashboard of all Claude agents; jump to one.                 |
-| `instructions.md`    | 644  | Reference doc for the above.                                            |
 
 All scripts source `lib.sh` via `SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"`
 (portable). Only `$HOME/code`-relative paths inside (`~/code/notes`, `~/code/daemon`).
@@ -125,7 +120,7 @@ _package_ whose internal structure mirrors the path relative to `$HOME`.
 ├── tmux/
 │   └── .config/tmux/tmux.conf              → ~/.config/tmux/tmux.conf   (NOT plugins/)
 ├── scripts/
-│   └── .config/scripts/tmux/*.sh + instructions.md
+│   └── .config/scripts/tmux/*.sh
 │                                           → ~/.config/scripts/tmux/...
 ├── nvim/
 │   └── .config/nvim/                       → ~/.config/nvim  (git submodule — see §4)
@@ -233,8 +228,7 @@ mv ~/.zshrc                         zsh/.zshrc
 mv ~/.gitconfig                     git/.gitconfig
 mv ~/.config/ohmyposh/zen.json      ohmyposh/.config/ohmyposh/zen.json
 mv ~/.config/tmux/tmux.conf         tmux/.config/tmux/tmux.conf
-mv ~/.config/scripts/tmux/*.sh ~/.config/scripts/tmux/instructions.md \
-                                    scripts/.config/scripts/tmux/
+mv ~/.config/scripts/tmux/*.sh      scripts/.config/scripts/tmux/
 
 # 3. nvim — see §4 (submodule or absorb). Do this before stowing nvim.
 
@@ -290,9 +284,9 @@ after it ships, write its checks into the task's `checks.md` and tick them off
 by hand.
 
 - [ ] `ls -l ~/.zshrc` (and the others) shows `-> ~/dotfiles/...` symlinks.
-- [ ] New shell: prompt renders (oh-my-posh), `s`/`ca`/`cad` aliases resolve.
-- [ ] `tmux kill-server` then start tmux: reload clean, `prefix+a` opens the Claude
-      picker, `prefix+m` the sessionizer; status bar themed (catppuccin).
+- [ ] New shell: prompt renders (oh-my-posh), `s`/`ca`/`wb` aliases resolve.
+- [ ] `tmux kill-server` then start tmux: reload clean, `prefix+a` opens the wb
+      picker; status bar themed (catppuccin).
 - [ ] `nvim` launches, lazy.nvim loads, `:checkhealth` ok, claude-tmux module loads.
 - [ ] `claude-sessions.sh` still lists agents (lib.sh resolved through the symlink).
 - [ ] Repo is clean: `git -C ~/dotfiles status` shows no `plugins/` or installed

@@ -60,7 +60,7 @@ dry-run findings for the mechanical reasoning).
 `/handoff` drafts a `brief.md` in the task's dossier instead: type, why, done
 when, not doing, and each claim marked checked or assumed with its date. The
 routed worker's first session confirms the blank or assumed fields one question
-at a time. See [wb-guide](wb-guide.html), "Dossier layout".
+at a time. See [wb-guide](wb-guide.md), "Dossier layout".
 
 ## Why the skill works the way it does
 
@@ -147,4 +147,4 @@ to fill; for now, commit or stash first and route via `/handoff` instead.
 
 Full mechanical rationale — the anchor sets, the permission handshake, why
 `wb.sh` is never touched, all three dry-run findings — lives in
-[`archive/roadmap-handoff.md`](archive/roadmap-handoff.html), not repeated here.
+[`archive/roadmap-handoff.md`](archive/roadmap-handoff.md), not repeated here.

@@ -9,7 +9,7 @@ updated: 2026-11-15
 
 Replaces the `s` / `ca` split with a single tmux+fzf tool backed by a
 central, git-tracked task store at `~/code/tasks`. Verbs: `wb new` ·
-`wb` (picker) · `wb done` · bound on `prefix+m` / `prefix+a`.
+`wb` (picker) · `wb done` · bound on `prefix+a`.
 
 ## What changed, in one paragraph
 
@@ -189,7 +189,7 @@ creation with `wb set <task> size <bucket>`. A blank `size:` reads as `M`.
 
 `track:` and `stage:` put a task on a track, an ordered list of stages that
 `wb continue` reads to decide which restart may run by itself (see the
-[tracks guide](guides/tracks.html)). `wb set <task> track <name>` takes a name
+[tracks guide](guides/tracks.md)). `wb set <task> track <name>` takes a name
 that has a definition (`lane` or `fix`) and clears `stage:`. `wb set <task>
 stage <id>` takes only a stage the task's track lists, and refuses on a task
 with no track. Setting a stopping stage, or changing the track, closes the
@@ -421,7 +421,7 @@ Each Claude session's prompts, reply text and turn artifacts are written to
 `~/.claude/replies/<session-id>.md` by the `session-hooks` plugin's Stop hook,
 which records the task's `task:` field too. The context card
 (<kbd>prefix</kbd>+<kbd>i</kbd>) and the reader lens read it. See
-[the reply-log guide](guides/reply-log.html).
+[the reply-log guide](guides/reply-log.md).
 
 ## prefix+i and the picker preview — the session card
 
@@ -436,7 +436,7 @@ no Claude, a live task session with no Claude pane) show the pane's
 bottom, the task summary, or `git status`; a live session with no logged
 turns yet shows its state line above the pane's bottom. From inside a session,
 <kbd>prefix</kbd>+<kbd>i</kbd> shows the same card in a popup. See
-[the reply-log guide](guides/reply-log.html#the-context-card).
+[the reply-log guide](guides/reply-log.md#the-context-card).
 
 ## Session lifecycle: wb down, wb pause, and warm resume
 
@@ -503,7 +503,7 @@ you're in after any `/wb-continue stay`. Each restart adds a `wb continue (auto)
 Handoffs naming the old session (`claude --resume <id>` reopens it). The
 automatic restart starts in shadow mode (logged, not done) until
 `~/.local/state/wb/continue-live` exists. Full rules, the waits and refusals:
-[wb-continue](guides/wb-continue.html).
+[wb-continue](guides/wb-continue.md).
 
 **Resuming is warm by default.** Bringing a dormant or paused task back —
 via the picker's dormant rows or `wb resume <task>` — rebuilds the usual
@@ -545,7 +545,7 @@ time:
    would overwrite a different file already in the dossier, if a keep is named
    like a dossier record (`decisions`, `notes.md` and so on), or if a kept
    directory holds a symlink. One exception to the overwrite stop:
-   `.claude-queue.md` (the per-worktree [`/queue`](guides/claude-tmux.html)
+   `.claude-queue.md` (the per-worktree [`/queue`](guides/claude-tmux.md)
    stash) gets any entries it lacks appended to the dossier's copy, so a
    second close adds the new ones instead of stopping.
 5. **Copies the keepers** into `~/code/tasks/dossiers/<repo>--<slug>/` with
@@ -1019,7 +1019,7 @@ keys, so the page's own keys reach it.
 this machine shares — 8-10+ concurrent agents on a normal day. A follow-up
 PR added guards and a handful of new verbs on top of everything above. Full
 details, incident history, and runbooks live in
-[`tasks-store-guards.md`](guides/tasks-store-guards.html); the short version:
+[`tasks-store-guards.md`](guides/tasks-store-guards.md); the short version:
 
 | Verb | What it's for |
 |---|---|
@@ -1220,7 +1220,7 @@ in this PR:
   revival and an HTML-in-flow help dashboard. Separate, not-yet-started
   work.
 
-[`roadmap.md`](roadmap.html) was the overarching plan doc (build order,
+[`roadmap.md`](roadmap.md) was the overarching plan doc (build order,
 later-additions log, the day-bookend design principle). It was retired on
 2026-11-28; the dotfiles coordinator's plan (task `dotfiles--coordinator`)
 replaces it.

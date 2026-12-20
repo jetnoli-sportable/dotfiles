@@ -67,7 +67,7 @@ fi
 # --- _ctrl_x's task case: self-target guard against killing your own session
 # ------------------------------------------------------------------------
 # The picker is commonly launched via `new-window` with no `-t` (tmux.conf's
-# `bind m`/`bind a`), so it opens inside whatever session the user is already
+# `bind a`), so it opens inside whatever session the user is already
 # in, and that session appears as a selectable row like any other — ctrl-x on
 # it would otherwise kill the very pane running the command, with no warning.
 # Exercising this live needs a real attached tmux client in the target

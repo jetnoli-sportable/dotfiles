@@ -13,7 +13,7 @@ Near-zero-ceremony deferral. Not-work-shaped items go straight into the
 standing weekly-capture doc (`wb week append`) with no confirmation step —
 work-shaped items propose a `prospective` task and ask first, since that's
 a real store write. Exists so "let's discuss this later" doesn't evaporate
-when the conversation ends. Capture half of the pair — [weekly-review](weekly-review.html)
+when the conversation ends. Capture half of the pair — [weekly-review](weekly-review.md)
 is the ceremony that reviews everything captured here.
 
 ## Try it now
@@ -21,12 +21,12 @@ is the ceremony that reviews everything captured here.
 In any Claude Code session:
 
 ```
-/park try out the new help picker on a real question
+/park try out the families index on a real question
 ```
 
 Not work-shaped — the agent appends it under the capture doc's `New ideas`
 section (or whichever fits) and confirms in one line: `Parked (not
-work-shaped) to "New ideas": "try out the new help picker on a real
+work-shaped) to "New ideas": "try out the families index on a real
 question"`. That's the whole flow for non-work capture.
 
 For a work-shaped note (e.g. `/park the export endpoint should retry on a
@@ -60,7 +60,7 @@ the record is where a reviewed entry's text lives on.
 
 ## Next steps / reverting
 
-- Review captured items weekly with [/weekly-review](weekly-review.html).
+- Review captured items weekly with [/weekly-review](weekly-review.md).
 - The capture doc is a plain markdown file — `prefix+N`, read it, edit an
   entry by hand, or move something out if it should never resurface. Skill
   source: `claude/.claude/skills/park/SKILL.md`.

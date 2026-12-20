@@ -34,7 +34,7 @@ else
   BIN="${XDG_CACHE_HOME:-$HOME/.cache}/wb-store/bin/${src//\//_}/wb-store"
 fi
 
-# Recursive, unlike docgen.sh: the source has cmd/ and internal/ packages.
+# Recursive: the source has cmd/ and internal/ packages.
 # .git and .worktrees are pruned so another branch's checkout never counts.
 # templates/ holds the page server's embedded HTML (W11); a file embedded
 # from anywhere else must be added here too. go.mod/go.sum count, so a

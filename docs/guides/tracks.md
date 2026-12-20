@@ -15,7 +15,7 @@ in the task file; `wb set` writes them). The track's definition says which
 stages stop for you, which restart commands each stage allows, and what the
 session may do without asking. `wb continue` reads the definition to decide
 which session-written restart may run by itself, and the
-[`/track`](wb-continue.html) skill carries out each stage's instructions.
+[`/track`](wb-continue.md) skill carries out each stage's instructions.
 
 Two tracks ship.
 
@@ -83,7 +83,7 @@ the checkout. A definition that is missing or cannot be parsed fails closed:
 
 `/track` is accepted as a stage's command only when followed by exactly that
 stage's id. `/ce-work`, `/haircut` and the reviews keep their argument rules from
-[wb-continue](wb-continue.html).
+[wb-continue](wb-continue.md).
 
 **How a leg opens and closes.**
 
@@ -119,7 +119,7 @@ fails. A restart the checks refused stays refused on release until they pass:
 Your move off `plan-approved` also stamps the approved plan, so a later edit to
 it with no line under its `### Plan changes` shows as a warning on the summary.
 A task on another track is never checked. The full flow, including the manual removal of a stale run
-marker, is in [wb-continue](wb-continue.html).
+marker, is in [wb-continue](wb-continue.md).
 
 **Fresh-context review.** A code review must come from a session that did not
 write the code. The stage log names the session that entered each stage, and
@@ -164,7 +164,7 @@ passes.
 ## Known rough edges
 
 - A stale run marker after a crash keeps the cap lifted for that task. Remove it
-  by hand (see [wb-continue](wb-continue.html)).
+  by hand (see [wb-continue](wb-continue.md)).
 - `wb set <task> stage` checks that the stage exists, not that it is the next one.
   It does refuse a forward jump over a stop stage (`summary` to `fix-rebase` skips
   `jet-review`): set the stop stage first. From a Claude session it also refuses
@@ -189,4 +189,4 @@ passes.
 - To take one task off its track: `wb set <task> track --unset` (this also closes
   its leg). It then restarts by the untracked rules.
 - To stop all automatic restarts: `touch ~/.local/state/wb/disable-continue`.
-- Pairs with [wb-continue](wb-continue.html), which decides each restart.
+- Pairs with [wb-continue](wb-continue.md), which decides each restart.

@@ -202,9 +202,7 @@ assert "picker: entering search widens the pool via a reload" \
 # --- tmux.conf: the picker launches with a neutral cwd (R15) ---------------
 TMUX_CONF="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../../.." && pwd)/tmux/.config/tmux/tmux.conf"
 if [ -f "$TMUX_CONF" ]; then
-  bind_m="$(grep '^bind m new-window' "$TMUX_CONF")"
   bind_a="$(grep '^bind a new-window' "$TMUX_CONF")"
-  assert "tmux.conf: bind m launches the picker with -c \$HOME" '.-c "\$HOME"' "$bind_m"
   assert "tmux.conf: bind a launches the picker with -c \$HOME" '.-c "\$HOME"' "$bind_a"
 else
   echo "FAIL - could not locate tmux.conf at $TMUX_CONF"; fail=1

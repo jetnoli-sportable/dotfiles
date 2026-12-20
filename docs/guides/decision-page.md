@@ -7,7 +7,7 @@ kind: guide
 updated: 2026-10-18
 ---
 
-> **Retired.** `decision-page` was replaced by `/decide`, which covers the nvim buffer, the page and the verdict-list audit in one skill and records each answer in the task. See the [decide guide](decide.html). The text below is kept as history; the paths it names have moved or gone.
+> **Retired.** `decision-page` was replaced by `/decide`, which covers the nvim buffer, the page and the verdict-list audit in one skill and records each answer in the task. See the [decide guide](decide.md). The text below is kept as history; the paths it names have moved or gone.
 
 ## Overview
 

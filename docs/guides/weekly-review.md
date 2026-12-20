@@ -12,11 +12,11 @@ updated: 2026-09-15
 Replaces the three dated clocks that lapsed for seven weeks in
 `docs/ceremonies.md`, plus `/parked-items` (retired) and `/hindsight`.
 Gathers four evidence sources in a fixed order — `wb reconcile`
-drift, the [park](park.html) capture doc's unreviewed entries, tasks moved /
+drift, the [park](park.md) capture doc's unreviewed entries, tasks moved /
 PRs merged since last review, and skill-usage counts — classifies each
 capture entry (task idea / skill idea / grievance / workflow improvement),
 and presents at most five candidate suggestions on the [/decide
-page](decide.html), never an nvim buffer. Emits one output record per
+page](decide.md), never an nvim buffer. Emits one output record per
 ISO week under `~/code/tasks/weeks/` with Retro and Sprint-planning rollups.
 
 ## Try it now

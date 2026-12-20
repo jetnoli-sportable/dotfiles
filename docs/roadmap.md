@@ -29,8 +29,8 @@ live in separate repos (`~/code/notes-tui`, `~/code/tasks`).
 > a parked pool, a Not-doing lane, and a shipped ledger. Every status is
 > now a fixed stage word plus a free-prose impediment; an ordering claim is
 > always a waits-on link (`needs:`/`clock:`/`after: — chosen`), never a bare
-> "blocked". Dated clocks moved to [Ceremonies](ceremonies.html); three
-> standing limitations moved to [Limitations](limitations.html) — see those
+> "blocked". Dated clocks moved to [Ceremonies](ceremonies.md); three
+> standing limitations moved to [Limitations](limitations.md) — see those
 > pages for content that used to live inline here. Verification for this
 > reshape is content review, not a byte-diff (R11).
 
@@ -40,8 +40,8 @@ Six things a 2026-07-06 findings pass ("Agent Workbench," now retired —
 its content lives here) said the workflow needed. Kept as a short list
 since the task template's `## Decisions` section still refers to "F4":
 
-- **F1 — capture a note in under 5 seconds.** Resolved: `notes.sh` +
-  `/park` both already did this; notes-tui's `note` command generalized it.
+- **F1 — capture a note in under 5 seconds.** Resolved: a daily-notes
+  script (since removed) and `/park` both already did this; notes-tui's `note` command generalized it.
 - **F2 — jump between tasks instantly.** Resolved: the `wb` picker.
 - **F3 — every task has an agent.** Resolved: `wb new --agent`.
 - **F4 — task history is reviewable.** Resolved: the task record's
@@ -49,7 +49,7 @@ since the task template's `## Decisions` section still refers to "F4":
   finding that section exists to satisfy.
 - **F5 — at-a-glance board (done/planned/todo).** Resolved: task-file
   frontmatter + `wb board` (since rebuilt as the four-view board; see the
-  [wb guide](wb-guide.html)).
+  [wb guide](wb-guide.md)).
 - **F6 — attention routing (agents pull you, don't poll them).** Resolved:
   the hook → marker → count → jump/preview pipeline, shipped first of all
   of these.
@@ -101,8 +101,6 @@ fresh. (Stated in the 2026-07-10 calibration round, Decision 5's note —
   <a class="step deferred" href="#detail-boundary-rule"><b>Boundary rule</b>final item, by design</a>
 </div>
 
-<p style="margin:.2rem 0 0;font-size:.85rem;color:var(--mut)">Full current status: <a href="where-we-are.html">Where we are</a>.</p>
-
 ## Up next (max 3)
 
 The next things actually queued to start, in priority order — everything
@@ -113,18 +111,18 @@ deliberately set aside.
    one-time pass to bring every existing task file up to the settled
    schema (`parent:`, `closed:`, consistent `status:` values). PR #17
    documented the schema but the per-file migration across
-   `~/code/tasks/*.md` hasn't run yet — see [Limitations](limitations.html).
+   `~/code/tasks/*.md` hasn't run yet — see [Limitations](limitations.md).
    Tied to Hub v0's launch.
 2. <a id="detail-wb-new-bootstrap-gap"></a>**`wb new` bootstrap gap** —
    `wb_bootstrap` (`wb.sh:136-157`) only copies files named by a repo's
    `.worktree-bootstrap` manifest, else root `.env*`; a work repo's
    gitignored `config.hjson` files are silently skipped.
    Fix: add that manifest in the work repo. Found 2026-07-10 during the
-   `/handoff` dry-run — [detail](archive/roadmap-handoff.html).
+   `/handoff` dry-run — [detail](archive/roadmap-handoff.md).
 3. <a id="detail-wb-reconcile-duplicate-gap"></a>**`wb reconcile` duplicate-task detection** —
    two tasks that both have valid worktrees but represent the same real
    work aren't recognized as a finding at all today; the user still has to
-   manually name the merge target — [detail](archive/roadmap-wb-reconcile.html).
+   manually name the merge target — [detail](archive/roadmap-wb-reconcile.md).
 
 ## Live
 
@@ -135,10 +133,10 @@ claim is always a waits-on link — `needs: <item>`, `clock: <date>`, or
 
 | Item | Status | Doc | What it is |
 |---|---|---|---|
-| <a id="detail-task-recall"></a>**Task recall** | queued — needs: boundary-rule | [detail](archive/roadmap-task-recall.html) | Resume any work from any session by referencing it |
-| <a id="detail-day-bookends-full"></a>**Day bookends** — full `wb up` / `wb down` | queued — needs: notes-tui-4b | [detail](archive/roadmap-day-bookends.html) | Single-task `wb resume` already shipped (PR #14); full startup/shutdown flow waits on real notes-tui wiring |
-| <a id="detail-notes-tui-4b"></a>**Notes-tui integration, 4b** (real wiring) | queued — clock: 2026-07-24 (fix-forward experiment verdict) | [deep dive](archive/slice-4b-deep-dive.html) · [ceremonies](ceremonies.html) | Original 4b wiring only proceeds if the fix-forward experiment changes real usage |
-| <a id="detail-boundary-rule"></a>**Personal/employer boundary rule** | queued — after: every other follow-up — chosen | [limitations](limitations.html) | Deliberately the final decision; Task recall above already depends on it landing |
+| <a id="detail-task-recall"></a>**Task recall** | queued — needs: boundary-rule | [detail](archive/roadmap-task-recall.md) | Resume any work from any session by referencing it |
+| <a id="detail-day-bookends-full"></a>**Day bookends** — full `wb up` / `wb down` | queued — needs: notes-tui-4b | [detail](archive/roadmap-day-bookends.md) | Single-task `wb resume` already shipped (PR #14); full startup/shutdown flow waits on real notes-tui wiring |
+| <a id="detail-notes-tui-4b"></a>**Notes-tui integration, 4b** (real wiring) | queued — clock: 2026-07-24 (fix-forward experiment verdict) | [deep dive](archive/slice-4b-deep-dive.md) · [ceremonies](ceremonies.md) | Original 4b wiring only proceeds if the fix-forward experiment changes real usage |
+| <a id="detail-boundary-rule"></a>**Personal/employer boundary rule** | queued — after: every other follow-up — chosen | [limitations](limitations.md) | Deliberately the final decision; Task recall above already depends on it landing |
 | <a id="detail-second-opinion"></a>**`/second-opinion`** — ask the best available model at high effort, context-aware | proposed — raised 2026-07-11; new skill vs. tweaking an existing `/btw` still undecided | — | Formalizes today's ad-hoc pattern (spawn a top-tier-model subagent, full conversation context, high reasoning effort, to sanity-check a decision) as a reusable skill; no `/btw` skill or alias exists anywhere in this repo, so confirm what that refers to before building |
 
 ## Parked
@@ -146,7 +144,7 @@ claim is always a waits-on link — `needs: <item>`, `clock: <date>`, or
 Set aside on purpose. Every entry names what would actually bring it back.
 
 - <a id="detail-doc-registry"></a>**Cross-repo/cross-machine doc registry** — parked. Revisit trigger: artifacts still going missing after the landing-path rule.
-- <a id="detail-unify-copy-paste"></a>**Unify copy/paste** (terminal paste never needed) — parked. Revisit trigger: a design pass gets scheduled — [9g recap](archive/9g-gpaste-recap.html).
+- <a id="detail-unify-copy-paste"></a>**Unify copy/paste** (terminal paste never needed) — parked. Revisit trigger: a design pass gets scheduled — [9g recap](archive/9g-gpaste-recap.md).
 
 ## Not doing
 
@@ -167,33 +165,33 @@ and unknown (W5 and W6, the `wb done` rework); its Claude skill is retired and
 `/close-out` runs `wb done` directly (W7).
 
 - <a id="detail-step-zero"></a>**Step zero** (hooks, alias cleanup) — attention-pipeline hooks wired, dead `n` alias removed.
-- <a id="detail-task-store-frontmatter"></a>**Central task store + frontmatter** — [wb design](archive/roadmap-wb-design.html)
-- <a id="detail-wb-core"></a>**`wb` core** (new / picker / done) — [wb design](archive/roadmap-wb-design.html) · [wb-guide](wb-guide.html) — PR #7
-- <a id="detail-notes-tui-4a"></a>**Notes-tui integration, 4a** (capture) — [deep dive](archive/slice-4b-deep-dive.html)
-- <a id="detail-docs-platform"></a>**Docs platform** (generated pages, Hub, INDEX, the `prefix+?` picker) — [docgen](docgen.html) · [slice-5 recap](archive/slice-5-recap.html)
-- <a id="detail-guide-pages-hub"></a>**Per-skill/TUI guide pages + tile dashboard** — `docs/guides/*` · [slice-5 recap](archive/slice-5-recap.html)
+- <a id="detail-task-store-frontmatter"></a>**Central task store + frontmatter** — [wb design](archive/roadmap-wb-design.md)
+- <a id="detail-wb-core"></a>**`wb` core** (new / picker / done) — [wb design](archive/roadmap-wb-design.md) · [wb-guide](wb-guide.md) — PR #7
+- <a id="detail-notes-tui-4a"></a>**Notes-tui integration, 4a** (capture) — [deep dive](archive/slice-4b-deep-dive.md)
+- <a id="detail-docs-platform"></a>**Docs platform** (generated pages, Hub, INDEX, the `prefix+?` picker) — [slice-5 recap](archive/slice-5-recap.md)
+- <a id="detail-guide-pages-hub"></a>**Per-skill/TUI guide pages + tile dashboard** — `docs/guides/*` · [slice-5 recap](archive/slice-5-recap.md)
 - <a id="detail-hub-v0"></a>**Hub v0** (meta-documentation bundle) — glossary, limitations, ceremonies pages, the `/board` tile, the roadmap reshape, and the `wb-save`/`wb-resume`/`wb-board` skill catalog (and a done skill, since retired); U5/U6 artifact index deferred — PR #18
-- <a id="detail-board-html"></a>**`/board`** — full HTML task-board view — [PR #1 recap](archive/pr1-wb-workbench-recap.html) · [detail](archive/roadmap-board.html) — PR #14
-- <a id="detail-wb-pause"></a>**`wb pause`** (new status + subcommand + keybind) — [PR #1 recap](archive/pr1-wb-workbench-recap.html) · [detail](archive/roadmap-board.html) — PR #14
-- <a id="detail-wb-reconcile-core"></a>**`wb reconcile`** — drift detection + review/apply flow — [PR #1 recap](archive/pr1-wb-workbench-recap.html) · [detail](archive/roadmap-wb-reconcile.html) — PR #14
-- <a id="detail-wb-resume"></a>**`wb resume <task>`** (day bookends, single-task) — [detail](archive/roadmap-day-bookends.html) — PR #14
-- <a id="detail-ergonomics-batch"></a>**Editor/tmux ergonomics batch** — [9f recap](archive/9f-ergonomics-recap.html)
-- <a id="detail-gpaste"></a>**GPaste clipboard-history manager** — [9g recap](archive/9g-gpaste-recap.html)
+- <a id="detail-board-html"></a>**`/board`** — full HTML task-board view — [PR #1 recap](archive/pr1-wb-workbench-recap.md) · [detail](archive/roadmap-board.md) — PR #14
+- <a id="detail-wb-pause"></a>**`wb pause`** (new status + subcommand + keybind) — [PR #1 recap](archive/pr1-wb-workbench-recap.md) · [detail](archive/roadmap-board.md) — PR #14
+- <a id="detail-wb-reconcile-core"></a>**`wb reconcile`** — drift detection + review/apply flow — [PR #1 recap](archive/pr1-wb-workbench-recap.md) · [detail](archive/roadmap-wb-reconcile.md) — PR #14
+- <a id="detail-wb-resume"></a>**`wb resume <task>`** (day bookends, single-task) — [detail](archive/roadmap-day-bookends.md) — PR #14
+- <a id="detail-ergonomics-batch"></a>**Editor/tmux ergonomics batch** — [9f recap](archive/9f-ergonomics-recap.md)
+- <a id="detail-gpaste"></a>**GPaste clipboard-history manager** — [9g recap](archive/9g-gpaste-recap.md)
 - <a id="detail-precommit-hook-fix"></a>**`docgen.sh`'s pre-commit hook** — fixed the wrong-repo-from-a-worktree bug, verified with a real divergence test
-- <a id="detail-parent-child"></a>**Task parent/child relationship** (incl. cross-repo/full-stack tasks) — [detail](archive/roadmap-handoff.html) — PR #17
-- <a id="detail-handoff"></a>**`/handoff`** — route something being discussed to the worker that should own it — an already-live tmux session (switch + clipboard) or a freshly spawned one (`wb new --agent` + inject); single-target only — fan-out (one discussion → several linked tasks) still not built, waiting on the parent/child loop — [detail](archive/roadmap-handoff.html) · [guide](handoff-guide.html) — PR #21
+- <a id="detail-parent-child"></a>**Task parent/child relationship** (incl. cross-repo/full-stack tasks) — [detail](archive/roadmap-handoff.md) — PR #17
+- <a id="detail-handoff"></a>**`/handoff`** — route something being discussed to the worker that should own it — an already-live tmux session (switch + clipboard) or a freshly spawned one (`wb new --agent` + inject); single-target only — fan-out (one discussion → several linked tasks) still not built, waiting on the parent/child loop — [detail](archive/roadmap-handoff.md) · [guide](handoff-guide.md) — PR #21
 - <a id="detail-queue"></a>**`/queue`** — per-worktree queue for stashing follow-ups without losing the current thread (`<leader>aq`/`<leader>aQ`, `queue.lua`) — task: `dotfiles--feat-queue-command` — PR #24
 - <a id="detail-xdg-open-fix"></a>**`xdg-open`/Slack fix** — stopped Slack's Electron bug from hijacking the system default-browser handler, wired into `install.sh` — task: `dotfiles--fix-xdg-open-slack-hijack` — PR #28
-- <a id="detail-tasks-concurrency-safety"></a>**Central task-store git/file safety across concurrent agents** — three-layer guard (agent-side "ask" hook, git-side refuse hook, per-task-file lock) closing four real incidents; git-side hook ships installed but dormant until a human runs the X7 replay — [guide](guides/tasks-store-guards.html) — task: `dotfiles--docs-roadmap-tasks-concurrency-safety`
-- <a id="detail-wb-breakdown"></a>**`wb breakdown`** — split one oversized task or Jira ticket into a linked parent/child family via a human-approved proposal buffer + a locked multi-file apply; built on the concurrency-safety work's lock primitives, lands after that PR — [recap](archive/2026-07-13-wb-breakdown-recap.html) — task: `dotfiles--feat-wb-breakdown-skill`
-- <a id="detail-board-v2"></a>**Board display v2** — lifecycle stage stepper, Pipeline/Live/Stale tabs, dependency + parent/child relationships, repo/family filters, Key Findings, column sorting (the parent/family progress view lives here) — [recap](archive/wb-board-display-v2-recap.html) — PR #30. *Since rebuilt (#59, #62, #72): the board is now four views (Active / Roadmap / Week / Family) with a left rail (text filter, repo chips, Doing tree, Next and Shelf groups), keyboard navigation and a Family-tab Dependencies graph; the v2 tabs, dropdowns, Dormant toggle, sorting and Key Findings are gone. See the [wb guide](wb-guide.html).*
-- <a id="detail-jira-integration"></a>**Jira interop — emit** (Phase 1) — `/wb-jira-create` files a task or `/wb-breakdown` family as Jira tickets (SFB default, or SW) over the Atlassian MCP behind an approval buffer; `wb jira-set` stamps each URL back. Verified live 2026-09-07; PR #44 added checkbox-select for Project/type. Phase 2 (sprint pull) deferred to task `dotfiles--loop-jira-watch` — [recap](archive/2026-07-16-jira-interop-recap.html) · [verification](verification/2026-07-16-jira-emit-verification.html) — task: `dotfiles--feat-jira-integration` — PR #32. *The skill was removed on 2026-12-02: tickets are now asked for in chat, with Jet's sign-off per item and a preview. `wb jira-set` stays.*
+- <a id="detail-tasks-concurrency-safety"></a>**Central task-store git/file safety across concurrent agents** — three-layer guard (agent-side "ask" hook, git-side refuse hook, per-task-file lock) closing four real incidents; git-side hook ships installed but dormant until a human runs the X7 replay — [guide](guides/tasks-store-guards.md) — task: `dotfiles--docs-roadmap-tasks-concurrency-safety`
+- <a id="detail-wb-breakdown"></a>**`wb breakdown`** — split one oversized task or Jira ticket into a linked parent/child family via a human-approved proposal buffer + a locked multi-file apply; built on the concurrency-safety work's lock primitives, lands after that PR — [recap](archive/2026-07-13-wb-breakdown-recap.md) — task: `dotfiles--feat-wb-breakdown-skill`
+- <a id="detail-board-v2"></a>**Board display v2** — lifecycle stage stepper, Pipeline/Live/Stale tabs, dependency + parent/child relationships, repo/family filters, Key Findings, column sorting (the parent/family progress view lives here) — [recap](archive/wb-board-display-v2-recap.md) — PR #30. *Since rebuilt (#59, #62, #72): the board is now four views (Active / Roadmap / Week / Family) with a left rail (text filter, repo chips, Doing tree, Next and Shelf groups), keyboard navigation and a Family-tab Dependencies graph; the v2 tabs, dropdowns, Dormant toggle, sorting and Key Findings are gone. See the [wb guide](wb-guide.md).*
+- <a id="detail-jira-integration"></a>**Jira interop — emit** (Phase 1) — `/wb-jira-create` files a task or `/wb-breakdown` family as Jira tickets (SFB default, or SW) over the Atlassian MCP behind an approval buffer; `wb jira-set` stamps each URL back. Verified live 2026-09-07; PR #44 added checkbox-select for Project/type. Phase 2 (sprint pull) deferred to task `dotfiles--loop-jira-watch` — [recap](archive/2026-07-16-jira-interop-recap.md) — task: `dotfiles--feat-jira-integration` — PR #32. *The skill was removed on 2026-12-02: tickets are now asked for in chat, with Jet's sign-off per item and a preview. `wb jira-set` stays.*
 
 Ceremonies (dated clocks, recurring reviews) now live on their own page:
-[Ceremonies](ceremonies.html). Standing workflow constraints now live on
-their own page: [Limitations](limitations.html). Full detail on every
+[Ceremonies](ceremonies.md). Standing workflow constraints now live on
+their own page: [Limitations](limitations.md). Full detail on every
 deferred decision the 2026-07-07 doc review left open:
-[Open Questions](archive/roadmap-open-questions.html).
+[Open Questions](archive/roadmap-open-questions.md).
 
 ## Window management
 

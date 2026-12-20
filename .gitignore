@@ -43,10 +43,3 @@ claude/.claude/skills/pragmatic-review/business-keys.local.md
 # python bytecode (the page and buffer scripts)
 __pycache__/
 *.pyc
-
-# docgen's generated pages and Hub (docs/**/*.html); not committed.
-# docs/_templates/*.html are inputs and stay tracked.
-docs/**/*.html
-docs/*.html
-!docs/_templates/
-!docs/_templates/*.html
