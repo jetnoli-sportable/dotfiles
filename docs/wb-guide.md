@@ -36,7 +36,7 @@ untracked task behind.
 2. Press <kbd>prefix</kbd> then <kbd>a</kbd> (or <kbd>m</kbd> — same picker
    now). You'll land on the **LIVE** tab: whatever's actually running right
    now, grouped by status (needs-you first). Press <kbd>tab</kbd> for the
-   **DORMANT** tab — any task you closed with `wb down`/`wb pause` that's
+   **DORMANT** tab — any task you closed with `wb down` (or `wb down --pause`) that's
    still resumable.
 
 3. From inside any repo, spin up a real task:
@@ -263,7 +263,7 @@ with `wb new <repo> <slug>` directly instead of browsing for it.
 Press <kbd>tab</kbd> to switch. LIVE lists your live tmux sessions
 (sessions with more than one Claude pane expand into indented sub-rows) and
 auto-refreshes every few seconds. DORMANT is a separate tab: tasks you
-closed with `wb down`/`wb pause` (or that survived a crash) that still have
+closed with `wb down` (or that survived a crash) that still have
 a Claude transcript on disk for their worktree. It does **not**
 auto-refresh — scanning the whole task store for dormant candidates is too
 slow to redo every few seconds against a real store, so it recomputes only
@@ -352,7 +352,7 @@ waiting: it stays grey. The cursor also stays on its row across the
 | <kbd>j</kbd> / <kbd>k</kbd> | Move down / up |
 | <kbd>g</kbd> / <kbd>G</kbd> | Jump to top / bottom |
 | <kbd>u</kbd> | Jump to the next row that needs you, wrapping round (LIVE tab, normal mode) |
-| <kbd>l</kbd> / <kbd>Enter</kbd> | Jump to the row's session/agent pane, or **resume** a dormant task — rebuilds its session and pre-types a warm `claude --resume <id>` in the agent window (see [Session lifecycle](#session-lifecycle-wb-down-wb-pause-and-warm-resume) below) |
+| <kbd>l</kbd> / <kbd>Enter</kbd> | Jump to the row's session/agent pane, or **resume** a dormant task — rebuilds its session and pre-types a warm `claude --resume <id>` in the agent window (see [Session lifecycle](#session-lifecycle-wb-down-and-warm-resume) below) |
 | <kbd>n</kbd> | New — prompts for a repo (defaults to the picker's own launching session's repo) and a slug; an empty slug opens a plain repo session instead of a task |
 | <kbd>p</kbd> | Close this row's session with `wb down` — worktree kept, resumable later. Guarded the same way <kbd>Ctrl</kbd>+<kbd>x</kbd> is: on the picker's own current session it writes everything but skips the kill |
 | <kbd>r</kbd> | Rename the row's tmux session (prompts inline, cosmetic only — doesn't touch the task file or worktree) |
@@ -438,7 +438,7 @@ turns yet shows its state line above the pane's bottom. From inside a session,
 <kbd>prefix</kbd>+<kbd>i</kbd> shows the same card in a popup. See
 [the reply-log guide](guides/reply-log.md#the-context-card).
 
-## Session lifecycle: wb down, wb pause, and warm resume
+## Session lifecycle: wb down and warm resume
 
 Two axes, kept deliberately separate:
 
@@ -451,9 +451,9 @@ Two axes, kept deliberately separate:
   writes "active," so nothing can be caught lying about it afterward.
 
 ```
-$ wb down [<session>]    # close the session, keep the worktree — activity only
-$ wb pause [<session>]   # shelve on purpose: status -> paused, then wb down
-$ wb pr-open [<session>] # exit 0 if the branch has an open PR, 1 otherwise
+$ wb down [<session>]          # close the session, keep the worktree — activity only
+$ wb down --pause [<session>]  # the same close, shelved on purpose: status -> paused
+$ wb pr-open [<session>]       # exit 0 if the branch has an open PR, 1 otherwise
 ```
 
 `wb down` is the everyday "I'm done for now, but not done-done" exit — the
@@ -465,9 +465,11 @@ marks the pane in the `agent` window as the primary one, sets `status:
 review` only if `wb pr-open` finds an open PR on the branch, then kills the
 session. The worktree is never touched.
 
-`wb pause` is the same close, plus a deliberate `status: paused` — for a
-task you're shelving on purpose (reprioritized, blocked on something else),
-not just stepping away from mid-flight. A `paused` task never has a live
+`wb down --pause` is the same close, plus a deliberate `status: paused`
+(even when the branch has an open PR) — for a task you're shelving on
+purpose (reprioritized, blocked on something else), not just stepping away
+from mid-flight. Its Handoffs entry is still stamped `wb pause (auto)`. A
+`paused` task never has a live
 session; resuming one (picker or `wb resume`) flips it straight back to
 `doing`.
 
@@ -722,7 +724,7 @@ closed:
 reviewed:             # stamped by `wb reviewed` after a /ce-code-review pass
 claude_sessions:      # optional: id@iso-ts[@primary],... — a record of
                       # Claude conversations for this worktree, written by
-                      # `wb down`/`wb pause`, blanked by `wb done`. Never
+                      # `wb down`, blanked by `wb done`. Never
                       # consulted for resume — Claude's own transcript
                       # store on disk is the source of truth for that.
 layout: dossier       # marker that wb-store reads

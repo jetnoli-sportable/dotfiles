@@ -78,7 +78,7 @@ from `~/code/tasks/TEMPLATE.md`, fills `status: planned` on purpose rather than
 `doing`, and never stamps `worktree:` because no worktree exists yet.
 
 **Why the path comes from the sanitized slug.** Every real consumer of the task
-path (`wb_seed_task`, `cmd_new`, `cmd_pause`, the board) builds it from the
+path (`wb_seed_task`, `cmd_new`, `cmd_down`, the board) builds it from the
 slug after `wb_sanitize`. Branch-shaped slugs such as `feat/foo-bar` contain a
 `/`, so the raw slug and the sanitized slug name two different files. If the
 skill wrote to the raw path, it would fill one file with context while

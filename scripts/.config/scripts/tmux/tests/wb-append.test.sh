@@ -478,5 +478,22 @@ assert "backslash body: \\b preserved literally (not corrupted into a backspace 
 assert "backslash body: \\d preserved literally" '\\d unrecognized' "$content"
 assert "backslash body: \\t preserved literally" '\\t also literal' "$content"
 
+WARN_TASK="$TASKS_DIR/proj--append-warn.md"
+mk_task "$WARN_TASK" append-warn $'\n## Plan\n\n- p\n\n## Custom\n'
+err="$(cmd_append "append-warn" "Notes" "a note" 2>&1 >/dev/null)"; rc=$?
+assert_eq "unknown heading: exit 0" 0 "$rc"
+assert "unknown heading: warns on stderr naming it" 'warning: .*"## Notes"' "$err"
+assert "unknown heading: heading created" '^## Notes$' "$(cat "$WARN_TASK")"
+for h in Now Plan Built Findings; do
+  err="$(cmd_append "append-warn" "$h" "- x" 2>&1 >/dev/null)"
+  assert_eq "known heading $h: no warning" "" "$err"
+done
+for h in Decisions Handoffs; do
+  err="$(printf '### 2026-12-19 10:00 — t\n\nbody\n' | cmd_append "append-warn" "$h" - 2>&1 >/dev/null)"
+  assert_eq "known heading $h: no warning" "" "$err"
+done
+err="$(cmd_append "append-warn" "Custom" "c" 2>&1 >/dev/null)"
+assert_eq "custom heading the file has: no warning" "" "$err"
+
 [ "$fail" -eq 0 ] && echo "ALL PASS" || echo "FAILURES"
 exit "$fail"

@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Tests for parent/child picker grouping (U2) — plain-bash assertions
 # against a fixture task store and real (but throwaway) tmux sessions, same
-# convention as wb-pause.test.sh. collect_combined_rows/wb_live_session_row
+# convention as wb-down-pause.test.sh. collect_combined_rows/wb_live_session_row
 # had zero existing test coverage before this file (confirmed: no other
 # test file references them) — a fresh suite, not wedged into
 # wb-schema.test.sh, following the established one-file-per-feature
-# convention (wb-pause.test.sh, wb-resume.test.sh).
+# convention (wb-down-pause.test.sh, wb-resume.test.sh).
 #
 # Isolated to a private tmux server: collect_live_rows/collect_combined_rows
-# enumerate EVERY session on the server (unlike wb-pause.test.sh's cmd_pause,
+# enumerate EVERY session on the server (unlike wb-down-pause.test.sh's cmd_down,
 # which only ever touches a session by exact name), so running against the
 # real default server would leak the developer's actual sessions into every
 # assertion. A fake `tmux` shim earlier in PATH pins every invocation — ours
