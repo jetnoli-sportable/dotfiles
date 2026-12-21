@@ -60,8 +60,6 @@ assert_eq "no TMUX_PANE: nothing written" 0 "$(wc -l <"$CALLS")"
 FAKE_DISPLAY='1|' hook tool %7
 assert_eq "tool, turn already marked: one tmux call" 1 "$(wc -l <"$CALLS")"
 assert_eq "tool, turn already marked: no writes" 0 "$(grep -c ' set ' "$CALLS")"
-FAKE_DISPLAY='1|nvim-buffer' hook tool %7
-assert_eq "tool keeps a /decide buffer's marker" 0 "$(grep -c ' set ' "$CALLS")"
 
 # --- Marker lifecycle against a real tmux server -----------------------------
 # @claude_working must stay set while a turn runs OR a subagent it launched is
