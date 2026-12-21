@@ -355,8 +355,13 @@ if command -v zsh >/dev/null 2>&1; then
   assert "preview under zsh: dormant fallback" '^TASK-FILE-BODY$' "$(preview '' "$PV/silent-task.md" zsh)"
 fi
 TL_STATE="$PV/state"
+view_file="$PV/view"
+printf '{"schema_version":1,"tasks":[]}\n' > "$view_file.ls"
 mk_tl() {
   printf -- '---\nstatus: doing\ntrack: %s\nstage: %s\n---\n# %s\n' "$2" "$3" "$1" > "$FIXTURE_TASKS/$1.md"
+  jq --arg s "$1" --arg t "$2" --arg g "$3" '.tasks += [{stem: $s, track: $t, stage: $g, stage_kind: "auto",
+    plan: {state: "none", path: null}, review: {state: "none", date: null}, pr: null, session: null}]' \
+    "$view_file.ls" > "$view_file.ls.tmp" && mv "$view_file.ls.tmp" "$view_file.ls"
 }
 mk_tl proj--tl-lane lane build
 mkdir -p "$TL_STATE/wb/continue/proj--tl-lane" "$FIXTURE_TASKS/dossiers/proj--tl-lane/summary"
@@ -364,22 +369,22 @@ printf 'armed\tready to go\tdone x\t/haircut\n' > "$TL_STATE/wb/continue/proj--t
 printf '{\n  "link": "https://claude.ai/artifact/tl-1",\n  "slug": "tl-1",\n  "sha256": "x"\n}\n' \
   > "$FIXTURE_TASKS/dossiers/proj--tl-lane/summary/page.json"
 tl_dormant="$(XDG_STATE_HOME="$TL_STATE" preview '' "$FIXTURE_TASKS/proj--tl-lane.md")"
-assert "track line, dormant Lane row: track, stage and what it waits on" '^lane · build · waiting: restart armed' "$tl_dormant"
+assert "track line, dormant Lane row: track, stage and what it waits on" '^Track +lane · build · waiting: restart armed' "$tl_dormant"
 assert "  and the summary link" 'https://claude.ai/artifact/tl-1' "$tl_dormant"
 tl_live="$(XDG_STATE_HOME="$TL_STATE" preview %5 "$FIXTURE_TASKS/proj--tl-lane.md")"
-assert "track line, live row with a card: the same line" '^lane · build · waiting: restart armed' "$tl_live"
-assert "  above the card" '^lane · build.*CARD %5' "$(printf '%s' "$tl_live" | tr '\n' ' ')"
+assert "track line, live row with a card: the same line" '^Track +lane · build · waiting: restart armed' "$tl_live"
+assert "  above the card" '^Track +lane · build.*CARD %5' "$(printf '%s' "$tl_live" | tr '\n' ' ')"
 assert_not_tl() { if printf '%s' "$2" | grep -q "$3"; then echo "FAIL - $1"; fail=1; else echo "ok   - $1"; fi; }
-assert_not_tl "an untracked row shows no track line" "$(XDG_STATE_HOME="$TL_STATE" preview '' "$PV/task.md")" ' · waiting\|^lane\|^fix'
+assert_not_tl "an untracked row shows no track line" "$(XDG_STATE_HOME="$TL_STATE" preview '' "$PV/task.md")" ' · waiting\|^lane\|^fix\|^Track'
 mk_tl proj--tl-nopage lane plan
 tl_np="$(XDG_STATE_HOME="$TL_STATE" preview '' "$FIXTURE_TASKS/proj--tl-nopage.md" 2>&1)"
-assert "a Lane row with no publish record: the line, no link" '^lane · plan$' "$tl_np"
+assert "a Lane row with no publish record: the line, no link" '^Track +lane · plan$' "$tl_np"
 assert_not_tl "  and no error" "$tl_np" 'No such file\|error'
 mk_tl proj--tl-fix fix intake
 mkdir -p "$FIXTURE_TASKS/dossiers/proj--tl-fix"
 printf '# Brief\n\nWhat to do.\n\n**Track:** fix — two files, no design questions\n' > "$FIXTURE_TASKS/dossiers/proj--tl-fix/brief.md"
 assert "a Fix row at intake shows the proposal's reason" \
-  '^fix · intake · proposed: two files, no design questions$' "$(XDG_STATE_HOME="$TL_STATE" preview '' "$FIXTURE_TASKS/proj--tl-fix.md")"
+  '^Track +fix · intake · proposed: two files, no design questions$' "$(XDG_STATE_HOME="$TL_STATE" preview '' "$FIXTURE_TASKS/proj--tl-fix.md")"
 
 rm -rf "$PV"
 

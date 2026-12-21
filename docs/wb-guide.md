@@ -302,19 +302,34 @@ transcript first.
 
 ### What a row shows
 
-Four columns: **REPO** · **NAME** (task title or session/repo name; it takes
-whatever width the list has left) · **BRANCH** (a long branch shows its end,
-`...` first) · **AGE** (time since you last visited: `now`, `12m`, `3h`,
-`4d`; on DORMANT, the age of the newest transcript). Ages are measured from
-when the picker opened, so they don't tick while it stays open.
+Five columns: **REPO** · **NAME** (task title or session/repo name; it takes
+whatever width the list has left) · **STATE** (see below) · **BRANCH** (a
+long branch shows its end, `...` first) · **AGE** (time since you last
+visited: `now`, `12m`, `3h`, `4d`; on DORMANT, the age of the newest
+transcript). Ages are measured from when the picker opened, so they don't
+tick while it stays open.
+
+STATE is a task's state from [`wb ls --json`](guides/wb-ls-json.md), for
+example `build P+ R+ #263`. It shows the track stage, or the track when the
+task has no stage. Then come the marks, each left out when it doesn't apply.
+`P+` is an approved plan and `P?` a drafted one. `R+` means the task was
+reviewed. `#263` is an open PR; `#263d` is a draft, `#263m` merged, `#263x`
+closed and `#263?` a failed lookup. A coordinator's cell is blue and starts
+with `@`. Other rows leave the cell blank. The marks are ASCII because a
+glyph like `✓` takes two cells in some terminal fonts. The picker reads the
+list once per render, and every 5 minutes its reload starts a PR cache
+refresh in the background. A task's preview opens with the same state
+spelled out, one line each: Track, Plan, Review, PR and Session. The Session
+line says `hooks stale · restart` when the session runs hooks that are no
+longer installed.
 
 ```
-REPO              NAME                                          BRANCH        AGE
-dotfiles          wb picker: group rows by repo... (here)       ...grouping   now
-dotfiles          wb's future: a Go store package plus bash...  ...direction  1h
-dotfiles           |- Decision propagation stop gap             ...opagation  12m
-api-service       Rate-limit the export endpoint                ...-limiting  1h
-infra              |- Alerting for the export job                ...-alerting  1h
+REPO              NAME                       STATE               BRANCH        AGE
+dotfiles          wb picker: gr... (here)    build P+ R+ #263    ...grouping   now
+                  Road to v1.0               @plan-... P+ #270d  v1            1h
+                   |- Decision propagation   intake              ...opagation  12m
+api-service       Rate-limit the export ...  P?                  ...-limiting  1h
+infra              |- Alerting for the ex...                     ...-alerting  1h
 ```
 
 Status is the **colour of the REPO and NAME**, not a column: bold magenta
@@ -911,6 +926,10 @@ branch's build.
 
 `wb-store.sh --bin-path` rebuilds when stale, as above, then prints the path of
 the binary it would run instead of running it.
+
+`wb ls --json` prints the task list with each task's track, stage, plan,
+review, PR and live session state, for the picker and the status line. Its
+schema is in [the wb ls --json guide](guides/wb-ls-json.md).
 
 ### `wb page`: a task's page in the browser
 

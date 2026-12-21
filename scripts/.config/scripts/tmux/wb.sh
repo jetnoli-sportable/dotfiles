@@ -51,6 +51,12 @@
 #                                    as wb status; status/created/closed/reviewed/claude_sessions/
 #                                    repo/worktree are refused (use their own verb instead)
 #                                    fields: @@WB_SET_FIELDS@@
+#   wb ls --json [--all]             the tasks that aren't done (--all: every task) as JSON, with
+#                                    track, stage, plan, review, PR, coordinator and live session
+#                                    state; schema in docs/guides/wb-ls-json.md. Never calls gh
+#   wb ls --refresh-prs [--json [--all]]
+#                                    refresh the PR cache (one gh call per doing, review or live task
+#                                    whose entry is over 5 minutes old) first; alone, prints nothing
 #   wb summary-published <task-ref> <link> <slug>
 #                                    record a publish of a Lane task's execution summary
 #                                    (summary/page.json); a stage move is refused while the
@@ -243,11 +249,13 @@ WB_AGENT_WARN_AT="${WB_AGENT_WARN_AT:-8}"
 # wb_column_header's labels. Keep these in sync or the legend row drifts
 # from the data rows under it.
 # Columns: REPO (repo/location) · NAME (task title or session/repo name;
-# takes whatever width is left, see wb_picker_name_width) · BRANCH (the git
-# branch, when there is one; a long one shows its tail) · AGE (time since
-# Jet last visited the session). Status is no longer a column: it is the
-# colour of the NAME cell.
+# takes whatever width is left, see wb_picker_name_width) · STATE (a task's
+# stage, plan, review and PR from wb ls --json, see WB_PICKER_STATE_JQ) ·
+# BRANCH (the git branch, when there is one; a long one shows its tail) ·
+# AGE (time since Jet last visited the session). Status is no longer a
+# column: it is the colour of the NAME cell.
 WB_COL_REPO=16
+WB_COL_STATE=18
 WB_COL_BRANCH=12
 WB_COL_AGE=4
 
@@ -2653,16 +2661,18 @@ wb_repo_worktrees() {
   '
 }
 
-# _wb_gh_pr_list <repo_dir> <branch> <state> — raw `gh pr list --json
-# number` output for <branch>/<state>. Runs the gh router stowed beside
-# wb.sh (gh-bin/gh) by path, since the tmux server's PATH can predate the
-# router's PATH entry; the router picks the token by the repo's owner.
+# _wb_gh_pr_list <repo_dir> <branch> <state> [fields] — raw `gh pr list
+# --json <fields>` output (default number) for <branch>/<state>. Runs the gh
+# router stowed beside wb.sh (gh-bin/gh) by path, since the tmux server's
+# PATH can predate the router's PATH entry; the router picks the token by the
+# repo's owner.
 # Prints the raw gh output and returns gh's exit code — callers decide how
-# to read it. Shared by wb_pr_merge_status and wb_branch_has_open_pr (U3/KTD6).
+# to read it. Shared by wb_pr_merge_status, wb_branch_has_open_pr (U3/KTD6) and
+# wb ls --refresh-prs.
 _wb_gh_pr_list() {
-  local repo_dir="$1" branch="$2" state="$3" gh="$SCRIPT_DIR/gh-bin/gh"
+  local repo_dir="$1" branch="$2" state="$3" fields="${4:-number}" gh="$SCRIPT_DIR/gh-bin/gh"
   [ -x "$gh" ] || gh=gh
-  (cd "$repo_dir" && timeout 10 "$gh" pr list --head "$branch" --state "$state" --json number 2>&1)
+  (cd "$repo_dir" && timeout 10 "$gh" pr list --head "$branch" --state "$state" --json "$fields" 2>&1)
 }
 
 # wb_pr_merge_status <repo_dir> <branch> — "merged" | "not-merged" | "unknown"
@@ -6215,7 +6225,7 @@ cmd_done() {
 # derived at display time from field 5 (and field 4 for "needs you").
 
 # wb_status_icon <status> — print "icon\tlabel" for one of the pane statuses
-# tmux_claude_panes emits (needs-input/done/waiting/working/idle). Shared by
+# tmux_claude_panes emits (needs-input/done/waiting/working/background/idle). Shared by
 # wb_session_urgency and wb_agent_subrows so this mapping lives in one place.
 wb_status_icon() {
   local icon label
@@ -6236,6 +6246,7 @@ _wb_status_icon_vars() {
     done)        icon='+'; label='finished' ;;
     waiting)     icon='o'; label='done' ;;
     working)     icon='*'; label='working' ;;
+    background)  icon='~'; label='background' ;;
     *)           icon='-'; label='idle' ;;
   esac
 }
@@ -6243,7 +6254,7 @@ _wb_status_icon_vars() {
 # wb_session_urgency <session> — "<rank>\t<icon_label>\t<target>\t<count>" for
 # the most-urgent claude pane in <session>, or the "no agent" default.
 wb_session_urgency() {
-  local rows count rank target status task
+  local rows count rank target status task _hooks
   if [ -n "${_WB_PF:-}" ]; then
     rows="${_WB_PF_URG[$1]-}"; count="${_WB_PF_NPANE[$1]:-0}"
   else
@@ -6254,7 +6265,7 @@ wb_session_urgency() {
     printf '3\t- no agent\t\t0\n'   # ASCII "-", see wb_status_icon
     return
   fi
-  IFS=$'\t' read -r rank target status task <<< "${rows%%$'\n'*}"
+  IFS=$'\t' read -r rank target status task _hooks <<< "${rows%%$'\n'*}"
   local icon label
   _wb_status_icon_vars "$status"
   printf '%s\t%s %s\t%s\t%s\n' "$rank" "$icon" "$label" "$target" "$count"
@@ -6271,14 +6282,14 @@ wb_session_urgency() {
 # refresh. The highlight and `u` already find the urgent one.
 wb_agent_subrows() {
   local repo="$1" session="$2" ref="$3" branch="$4" visit="${5:-0}"
-  local rank target status task icon label panes
+  local rank target status task _hooks icon label panes
   if [ -n "${_WB_PF:-}" ]; then
     panes="${_WB_PF_PANES[$session]-}"
   else
     panes="$(tmux_claude_panes "$session" | LC_ALL=C sort -t $'\t' -k2,2V)"
   fi
   [ -n "$panes" ] || return 0
-  while IFS=$'\t' read -r rank target status task; do
+  while IFS=$'\t' read -r rank target status task _hooks; do
     _wb_status_icon_vars "$status"
     printf '%s\t%s\t%s\t%s\t%s %s\t%s\t%s\t%s\tagent\t1\t\t\t%s\n' \
       "$repo" "$task" "$branch" "$rank" "$icon" "$label" "$target" "$session" "$ref" "$visit"
@@ -6830,11 +6841,11 @@ _WB_AWK_TEXT='
 # column more ends in fzf's own ".." marker. Without FZF_COLUMNS (wb render
 # by hand, picker()'s very first render before fzf runs) the terminal's
 # width less the same 2 padding columns stands in, else 160.
-# Below about 120 columns the floor below wins and fzf cuts the right edge.
+# Below about 180 columns the floor below wins and fzf cuts the right edge.
 wb_picker_name_width() {
   local c="${FZF_COLUMNS:-}" w
   case "$c" in ''|*[!0-9]*) c="$(tput cols 2>/dev/null)"; case "$c" in ''|*[!0-9]*) c=160 ;; esac; c=$((c - 2)) ;; esac
-  w=$(( c - 3 - c * 55 / 100 - WB_COL_REPO - WB_COL_BRANCH - WB_COL_AGE - 6 ))
+  w=$(( c - 3 - c * 55 / 100 - WB_COL_REPO - WB_COL_STATE - WB_COL_BRANCH - WB_COL_AGE - 8 ))
   [ "$w" -ge 20 ] || w=20
   printf '%s\n' "$w"
 }
@@ -6852,8 +6863,11 @@ wb_picker_name_width() {
 # --with-nth=1 then shows ONLY this field, with the real data addressable as
 # hidden fields 2-14 for binds/preview.
 #
-# What the string shows: REPO, NAME, BRANCH, AGE. Status is the colour of
-# the REPO and NAME cells, the picker's long-standing scheme (needs you bold
+# What the string shows: REPO, NAME, STATE, BRANCH, AGE. STATE is a task
+# row's compact state from $WB_PICKER_STATE (render_rows sets it, see
+# WB_PICKER_STATE_JQ for the glyphs), blank on every other row and when the
+# variable is unset; a coordinator's cell is blue and starts with "@".
+# Status is the colour of the REPO and NAME cells, the picker's long-standing scheme (needs you bold
 # magenta, finished cyan, done green, working yellow, else grey; a dormant
 # row by its task status: doing yellow, review cyan, paused grey). BRANCH and
 # AGE stay in the default colour. The session Jet is in (WB_PICKER_SESSION)
@@ -6885,7 +6899,7 @@ wb_format_for_display() {
   now="${WB_PICKER_NOW:-$now}"
   # LC_ALL=C: see _WB_AWK_TEXT — pad() relies on byte semantics.
   LC_ALL=C awk -F'\t' -v OFS='\t' -v wr="$WB_COL_REPO" -v wn="$nw" \
-      -v wb="$WB_COL_BRANCH" -v wa="$WB_COL_AGE" -v now="$now" \
+      -v ws="$WB_COL_STATE" -v wb="$WB_COL_BRANCH" -v wa="$WB_COL_AGE" -v now="$now" \
       -v once="$([ "${WB_PICKER_MODE:-}" = search ] && echo 0 || echo 1)" \
       -v snap="${snap:+$snap.$$.tmp}" "$_WB_AWK_TEXT"'
       # fit(s, w) — s cut to w characters with a "..." end, NOT padded
@@ -6905,7 +6919,12 @@ wb_format_for_display() {
       BEGIN {
         cur = ENVIRON["WB_PICKER_SESSION"]
         mg = "\033[1;35m"; gr = "\033[32m"; ye = "\033[33m"; dim = "\033[90m"
-        cy = "\033[36m"; rs = "\033[0m"
+        cy = "\033[36m"; bl = "\033[34m"; rs = "\033[0m"
+        nst = split(ENVIRON["WB_PICKER_STATE"], stl, "\n")
+        for (k = 1; k <= nst; k++) {
+          if (split(stl[k], sf, "\t") < 4) continue
+          sco[sf[1]] = sf[2]; sstg[sf[1]] = sf[3]; smk[sf[1]] = sf[4]
+        }
       }
       {
         n++
@@ -6929,7 +6948,7 @@ wb_format_for_display() {
         } else if (lbl == "needs you") c = mg
         else if (lbl == "finished" || lbl == "ready to continue" || lbl == "restart failed") c = cy
         else if (lbl == "done")       c = gr
-        else if (lbl == "working")    c = ye
+        else if (lbl == "working" || lbl == "background") c = ye
         else                          c = dim
         # Sub-rows repeat the parent row repo name and had no visual tie
         # back to it, which read as a sort/grouping bug rather than "this
@@ -6999,10 +7018,22 @@ wb_format_for_display() {
         # them.
         br = $3; sub(/^\[/, "", br); sub(/\]$/, "", br)
         bcell[n] = padtail(br, wb)
+        st = ""; sco1 = 0
+        if ($9 == "task") {
+          stem = $8; sub(/^.*\//, "", stem); sub(/\.md$/, "", stem)
+          if (stem in smk) {
+            sco1 = (sco[stem] != ""); sg = sstg[stem]; mk = smk[stem]
+            room = ws - sco1 - (mk != "" ? length(mk) + 1 : 0)
+            if (length(sg) > room) sg = (room >= 4) ? fit(sg, room) : ""
+            st = (sco1 ? "@" : "") sg ((sg != "" && mk != "") ? " " : "") mk
+          }
+        }
+        scell = pad(st, ws)
+        if (sco1 && !hs) scell = bl scell rs
         # Agent sub-rows repeat the owner row time; show it once, on the owner.
         acell[n] = ($9 == "agent") ? pad("", wa) : pad(age($13), wa)
-        if (hs) disp = dim rcell[n] "  " ncell[n] "  " bcell[n] "  " acell[n] rs
-        else    disp = c rcell[n] rs "  " c ncell[n] rs "  " bcell[n] "  " acell[n]
+        if (hs) disp = dim rcell[n] "  " ncell[n] "  " scell "  " bcell[n] "  " acell[n] rs
+        else    disp = c rcell[n] rs "  " c ncell[n] rs "  " scell "  " bcell[n] "  " acell[n]
         row[n] = disp OFS $1 OFS $2 OFS $3 OFS $4 OFS $5 OFS $6 OFS $7 OFS $8 OFS $9 OFS $(10) OFS $(11) OFS $(12) OFS $(13)
         sess[n] = $7; ishere[n] = hs; isneed[n] = nd; tgt[n] = $6; kd[n] = $9
         if (nd) cnt++
@@ -7010,7 +7041,7 @@ wb_format_for_display() {
       END {
         # The separator goes after the last row of the pinned family, only
         # when rows follow it; it is counted in the snapshot positions.
-        line = ""; for (k = 0; k < wr + wn + wb + wa + 6; k++) line = line "─"
+        line = ""; for (k = 0; k < wr + wn + ws + wb + wa + 8; k++) line = line "─"
         sep = dim line rs OFS OFS OFS OFS OFS OFS OFS OFS OFS "sep" OFS 0 OFS OFS OFS 0
         m = 0
         for (i = 1; i <= n; i++) {
@@ -7037,8 +7068,8 @@ wb_format_for_display() {
 # fzf always anchors near the prompt, not above the rows).
 wb_column_header() {
   local nw; nw="$(wb_picker_name_width)"
-  printf '\033[90m%-*s  %-*s  %-*s  %s\033[0m\n' \
-    "$WB_COL_REPO" "REPO" "$nw" "NAME" "$WB_COL_BRANCH" "BRANCH" "AGE"
+  printf '\033[90m%-*s  %-*s  %-*s  %-*s  %s\033[0m\n' \
+    "$WB_COL_REPO" "REPO" "$nw" "NAME" "$WB_COL_STATE" "STATE" "$WB_COL_BRANCH" "BRANCH" "AGE"
 }
 
 # render_rows <mode_file> [<view_file>] — the picker is two tabs, not one
@@ -7065,15 +7096,68 @@ render_rows() {
   local view; view="$(cat "${2:-}" 2>/dev/null || echo live)"
   local WB_PICKER_MODE; WB_PICKER_MODE="$(cat "${1:-}" 2>/dev/null || true)"
   export WB_PICKER_MODE
+  # wb-store (about 0.2 s on the real store) runs while the pane scan and the
+  # rows are made: in sequence it pushed a live render from 0.2 s to 0.5 s.
+  local store_fd
+  exec {store_fd}< <(_wb_store --json list 2>/dev/null)
   wb_column_header
-  if [ "$view" = dormant ]; then
+  _wb_with_prefetch _render_view "$view" "${2:-}" "$store_fd"
+  exec {store_fd}<&-
+}
+
+# _render_view <view> <view_file> <store_fd> — render_rows' rows, inside its
+# prefetch so the live rows and `wb ls --json` share one pane scan (KTD7);
+# <store_fd> reads the wb-store list render_rows started. The document
+# is read once per render: its STATE cells go to the formatter through
+# WB_PICKER_STATE, and the document itself to <view_file>.ls, which the
+# preview's status block reads (_track_line), so a row and its preview show
+# the same state. A failed wb-store call leaves the cells blank.
+_render_view() {
+  local rows list doc="" WB_PICKER_STATE=""
+  # The rows first, while wb-store still runs.
+  if [ "$1" = dormant ]; then rows="$(cat "$2.cache" 2>/dev/null)"; else rows="$(collect_combined_rows)"; fi
+  list="$(cat <&"$3")"
+  [ -z "$list" ] || doc="$(_wb_ls_json false "$list" 2>/dev/null)" || doc=""
+  [ -z "$2" ] || _wb_write_atomic "$2.ls" "$doc" 2>/dev/null || true
+  [ -z "$doc" ] || WB_PICKER_STATE="$(jq -r "$WB_PICKER_STATE_JQ" <<<"$doc" 2>/dev/null)" || WB_PICKER_STATE=""
+  export WB_PICKER_STATE
+  if [ "$1" = dormant ]; then
     # No snapshot here: a dormant row has no pane for `u` to jump to (one
     # with an open /decide surface is only coloured needs-you), and the live
     # snapshot stays as the live tab last left it.
-    cat "${2}.cache" 2>/dev/null | wb_format_for_display
+    { [ -z "$rows" ] || printf '%s\n' "$rows"; } | wb_format_for_display
   else
-    collect_combined_rows | wb_format_for_display "${2:+$2.snap}"
+    { [ -z "$rows" ] || printf '%s\n' "$rows"; } | wb_format_for_display "${2:+$2.snap}"
   fi
+}
+
+# The picker's STATE cell for each task in a wb ls --json document, as
+# "stem<TAB>coordinator<TAB>stage<TAB>marks" (coordinator "1" or empty).
+# stage is the track stage, or the track when it has none. ASCII only, like
+# _wb_status_icon_vars: the "·" and "✓" of the plan's sketch are glyphs whose
+# cell width varies by terminal font. The marks, each left out when it does
+# not apply:
+#   P+  plan approved        P?  plan drafted, not yet approved
+#   R+  reviewed
+#   #N  PR N open; #Nd draft, #Nm merged, #Nx closed, #N? last lookup failed
+#       (#? when the number is unknown too)
+# wb_format_for_display adds "@" in front of a coordinator's cell.
+# shellcheck disable=SC2016 # jq variables, not shell ones
+WB_PICKER_STATE_JQ='
+  .tasks[] | [.stem, (if .coordinator then "1" else "" end), (.stage // .track // ""),
+    ([({"approved": "P+", "drafted": "P?"}[.plan.state // ""] // empty),
+      (if .review.state == "done" then "R+" else empty end),
+      (if .pr == null then empty elif .pr.number == null then "#?"
+       else "#\(.pr.number)" + ({"draft": "d", "merged": "m", "closed": "x", "unknown": "?"}[.pr.state] // "")
+       end)] | join(" "))] | @tsv'
+
+# _wb_pr_refresh_kick — the picker's reload (the render verb): start
+# `wb ls --refresh-prs` in the background, never waiting for it, when the PR
+# cache's .refresh-stamp is missing or 5 minutes old (KTD2). The refresh
+# touches the stamp as it starts.
+_wb_pr_refresh_kick() {
+  [ -z "$(find "$(_wb_pr_cache_dir)/.refresh-stamp" -mmin -5 2>/dev/null)" ] || return 0
+  ( "$SELF" ls --refresh-prs </dev/null >/dev/null 2>&1 & )
 }
 
 # _refresh_dormant <mode_file> <view_file> — recompute the dormant-tab cache
@@ -7249,35 +7333,54 @@ _preview_continue() {
   printf '\n'
 }
 
-_track_line() {
-  local ref="${1:-}" track stage stem dossier wait="" line row st link="" reason=""
-  [ -f "$ref" ] || return 0
-  track="$(wb_get_frontmatter "$ref" track)"; read -r track <<<"$track"
-  [ -n "$track" ] || return 0
-  stage="$(wb_get_frontmatter "$ref" stage)"; read -r stage <<<"$stage"
-  stem="${ref##*/}"; stem="${stem%.md}"
-  dossier="$(_wb_dossier_dir "$ref")"
-  if [ -s "$(wb_needs_you_file "$stem")" ]; then wait="your answers"
-  elif IFS= read -r row 2>/dev/null < "${XDG_STATE_HOME:-$HOME/.local/state}/wb/continue/$stem/row"; then
-    st="${row%%$'\t'*}"
-    case "$st" in
-      armed) wait="restart armed" ;; ready) wait="your release" ;;
-      failed) wait="restart failed" ;; refused) wait="refused restart" ;;
+# _wb_task_waiting <stem> <var> — set <var> to what task <stem> waits on: an
+# open /decide surface (the needs-you marker), else its wb continue request's
+# state; empty when neither. Builtins only, no fork.
+_wb_task_waiting() {
+  local -n _tw_out="$2"
+  local row
+  _tw_out=""
+  if [ -s "${XDG_STATE_HOME:-$HOME/.local/state}/wb/needs-you/$1" ]; then _tw_out="your answers"
+  elif IFS= read -r row 2>/dev/null < "${XDG_STATE_HOME:-$HOME/.local/state}/wb/continue/$1/row"; then
+    case "${row%%$'\t'*}" in
+      armed) _tw_out="restart armed" ;; ready) _tw_out="your release" ;;
+      failed) _tw_out="restart failed" ;; refused) _tw_out="refused restart" ;;
     esac
   fi
-  if [ -z "$wait" ] && [ -n "$stage" ] && [ "$(wb_track_stage_kind "$track" "$stage" 2>/dev/null)" = stop ]; then
-    wait="you (a stop)"
-  fi
-  if [ "$stage" = intake ] && [ -f "$dossier/brief.md" ]; then
+  return 0
+}
+
+# shellcheck disable=SC2016 # jq variables, not shell ones
+WB_TRACK_BLOCK_JQ='
+  def or_none: if . == null or . == "" then "none" else . end;
+  .tasks[] | select(.stem == $stem)
+  | (if $wait != "" then $wait elif .stage_kind == "stop" then "you (a stop)" else "" end) as $w
+  | "Track    \(if .track then [.track, .stage // empty] | join(" · ") else "none" end)"
+      + (if $w != "" then " · waiting: \($w)" else "" end)
+      + (if .stage == "intake" and $reason != "" then " · proposed: \($reason)" else "" end),
+    "Plan     \([(.plan.state | or_none), (.plan.path // empty)] | join(" · "))",
+    "Review   \(if .review.state == "done" then "done · \(.review.date)" else "none" end)",
+    "PR       \(if .pr then (["#\(.pr.number // "?") \(.pr.state)", (.pr.url // empty)] | join(" · ")) else "none" end)",
+    "Session  \(if .session then ([.session.state, "\(.session.panes) pane\(if .session.panes == 1 then "" else "s" end)",
+      (if .session.hooks_stale then "hooks stale · restart" else empty end)] | join(" · ")) else "none" end)"'
+
+_track_line() {
+  local ref="${1:-}" doc="${2:-}" stem dossier wait="" block line link="" reason=""
+  [ -f "$ref" ] && [ -s "$doc" ] || return 0
+  stem="${ref##*/}"; stem="${stem%.md}"
+  dossier="$(_wb_dossier_dir "$ref")"
+  _wb_task_waiting "$stem" wait
+  if [ -f "$dossier/brief.md" ]; then
     reason="$(sed -n 's/^\*\*Track:\*\*[[:space:]]*[a-z0-9-]*[[:space:]]*—[[:space:]]*//p' "$dossier/brief.md" | head -n 1)"
   fi
+  block="$(jq -r --arg stem "$stem" --arg wait "$wait" --arg reason "$reason" "$WB_TRACK_BLOCK_JQ" "$doc" 2>/dev/null)" || return 0
+  [ -n "$block" ] || return 0
   if [ -f "$dossier/summary/page.json" ]; then
     while IFS= read -r line; do
       [[ "$line" =~ \"link\"[[:space:]]*:[[:space:]]*\"([^\"]*)\" ]] && { link="${BASH_REMATCH[1]}"; break; }
     done < "$dossier/summary/page.json"
   fi
-  line="$track${stage:+ · $stage}${wait:+ · waiting: $wait}${reason:+ · proposed: $reason}"
-  printf '%s\n' "$line"
+  printf '%s\n' "$block"
   [ -z "$link" ] || printf '%s\n' "$link"
   printf '\n'
 }
@@ -7789,6 +7892,143 @@ cmd_review() {
   [ "$no_open" = 1 ] || _wb_page_open "$url"
 }
 
+# ---------------------------------------------------------------------------
+# wb ls — the task list as JSON for the picker and the status line
+# (docs/guides/wb-ls-json.md). One wb-store call, one jq call: wb-store
+# gives each task's store fields (track, stage, plan, review, coordinator and
+# the PR cache entry), and jq adds the live session state from the render
+# prefetch's pane scan. Nothing here calls the network except --refresh-prs.
+# ---------------------------------------------------------------------------
+
+_wb_store() {
+  if [ -n "${WB_STORE_BIN:-}" ]; then "$WB_STORE_BIN" --store "$TASKS_DIR" "$@"; else "$WB_STORE_SHIM" "$@"; fi
+}
+
+# _wb_pr_cache_dir — where wb-store reads each task's PR state from:
+# <dir>/<stem>.json, {number, url, state, checked_at}.
+_wb_pr_cache_dir() { printf '%s\n' "${WB_PR_CACHE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/wb/pr}"; }
+
+# _wb_ls_session_rows — "stem<TAB>session<TAB>status<TAB>hooks<TAB>waiting"
+# for each claude pane of each live task session, from the render prefetch
+# (run it inside _wb_with_prefetch). A session with no claude pane gives one
+# row with an empty status. waiting is _wb_task_waiting's.
+_wb_ls_session_rows() {
+  local line _a session task repo slug f stem waiting _r _t status _ti hooks
+  for line in "${_WB_PF_TABLE[@]}"; do
+    IFS='|' read -r _a session task repo slug <<< "$line"
+    [ -n "$repo" ] && [ -n "$slug" ] || continue
+    f="$(wb_session_task_file "$session" "$task" "$repo" "$slug" 2>/dev/null)" || continue
+    stem="${f##*/}"; stem="${stem%.md}"
+    _wb_task_waiting "$stem" waiting
+    if [ -z "${_WB_PF_PANES[$session]:-}" ]; then
+      printf '%s\t%s\t\t\t%s\n' "$stem" "$session" "$waiting"
+      continue
+    fi
+    while IFS=$'\t' read -r _r _t status _ti hooks; do
+      printf '%s\t%s\t%s\t%s\t%s\n' "$stem" "$session" "$status" "$hooks" "$waiting"
+    done <<< "${_WB_PF_PANES[$session]%$'\n'}"
+  done
+}
+
+# shellcheck disable=SC2016 # jq variables, not shell ones
+WB_LS_JQ='
+  def state: {"needs-input": "needs-you", "done": "done", "working": "busy", "background": "background"}[.] // "idle";
+  def urgency: {"needs-you": 0, "done": 1, "busy": 2, "background": 3, "idle": 4}[.];
+  ($rows | split("\n") | map(select(. != "") | split("\t")
+      | {stem: .[0], name: .[1], status: .[2], hooks: (.[3] // ""), waiting: (.[4] // "")})
+    | group_by(.stem) | map(
+        group_by(.name) | map({
+          stem: .[0].stem,
+          session: {
+            name: .[0].name,
+            state: ((map(select(.status != "") | .status | state) | min_by(urgency)) // "idle"),
+            panes: (map(select(.status != "")) | length),
+            hooks_stale: any(.[]; .hooks == "stale"),
+            waiting: (.[0].waiting | if . == "" then null else . end)
+          }})
+        | min_by(.session.state | urgency) | {key: .stem, value: .session})
+    | from_entries) as $sessions
+  | {schema_version: 1,
+     generated_at: (now | todate),
+     tasks: [.tasks[] | select($all or .status != "done")
+             | .pr = .pr_state | del(.pr_state)
+             | .session = ($sessions[.stem] // null)]}'
+
+_wb_ls_json() {
+  local list="${2:-}" rows
+  [ -n "$list" ] || list="$(_wb_store --json list)" || return 1
+  rows="$(_wb_ls_session_rows)"
+  jq --arg rows "$rows" --argjson all "$1" "$WB_LS_JQ" <<<"$list"
+}
+
+# _wb_ls_refresh_prs — KTD2: refresh the PR cache for every task that is
+# doing, in review or has a live session, skipping entries younger than 5
+# minutes; one `gh pr list` per stale task, through the router. A gh failure
+# writes state unknown (keeping the last number and url); no PR removes the
+# entry. Touches .refresh-stamp first, which the picker and the status line
+# read to start this at most once per 5 minutes.
+_wb_ls_refresh_prs() {
+  local dir now list live="" line _a session task repo slug f stem branch out entry
+  local -A fresh=() branch_of=()
+  local -a want=() files=()
+  dir="$(_wb_pr_cache_dir)"
+  mkdir -p "$dir"
+  touch "$dir/.refresh-stamp"
+  now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  while IFS= read -r f; do f="${f##*/}"; fresh[${f%.json}]=1; done \
+    < <(find "$dir" -maxdepth 1 -name '*.json' -mmin -5)
+  while IFS='|' read -r _a session task repo slug; do
+    [ -n "$repo" ] && [ -n "$slug" ] || continue
+    f="$(wb_session_task_file "$session" "$task" "$repo" "$slug" 2>/dev/null)" || continue
+    f="${f##*/}"; live+="${f%.md}"$'\n'
+  done < <(wb_session_table)
+  list="$(_wb_store --json list)" || return 1
+  mapfile -t want < <(jq -r --arg live "$live" '
+    ($live | split("\n")) as $l
+    | .tasks[] | select(.status == "doing" or .status == "review" or (.stem | IN($l[])))
+    | select(.repo != null) | "\(.stem)\t\(.repo)"' <<<"$list")
+  for line in "${want[@]}"; do
+    stem="${line%%$'\t'*}"
+    [ -z "${fresh[$stem]:-}" ] && [ -f "$TASKS_DIR/$stem.md" ] && files+=("$TASKS_DIR/$stem.md")
+  done
+  [ "${#files[@]}" -gt 0 ] || return 0
+  while IFS= read -r line; do
+    f="${line%%$'\t'*}"; f="${f##*/}"; line="${line#*$'\t'}"
+    branch_of[${f%.md}]="${line%%$'\t'*}"
+  done < <(_wb_task_info_batch "${files[@]}")
+  for line in "${want[@]}"; do
+    stem="${line%%$'\t'*}" repo="${line#*$'\t'}" branch="${branch_of[${line%%$'\t'*}]:-}"
+    [ -n "$branch" ] || continue
+    if out="$(_wb_gh_pr_list "$(wb_repo_dir "$repo")" "$branch" all number,url,state,isDraft)" \
+      && entry="$(jq -c --arg at "$now" 'max_by(.number) | if . == null then empty else
+          {number, url, state: (if .isDraft and .state == "OPEN" then "draft" else .state | ascii_downcase end),
+           checked_at: $at} end' <<<"$out" 2>/dev/null)"; then
+      if [ -z "$entry" ]; then rm -f "$dir/$stem.json"; continue; fi
+    else
+      entry="$(jq -c --arg at "$now" '{number, url, state: "unknown", checked_at: $at}' "$dir/$stem.json" 2>/dev/null)" \
+        || entry="{\"number\":null,\"url\":null,\"state\":\"unknown\",\"checked_at\":\"$now\"}"
+    fi
+    _wb_write_atomic "$dir/$stem.json" "$entry"
+  done
+}
+
+cmd_ls() {
+  local json=0 all=false refresh=0 usage="usage: wb ls --json [--all] | wb ls --refresh-prs [--json [--all]]"
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --json) json=1 ;;
+      --all) all=true ;;
+      --refresh-prs) refresh=1 ;;
+      *) _wb_die "$usage" ;;
+    esac
+    shift
+  done
+  [ "$json" = 1 ] || [ "$refresh" = 1 ] || _wb_die "$usage"
+  [ "$refresh" = 0 ] || _wb_ls_refresh_prs
+  [ "$json" = 1 ] || return 0
+  _wb_with_prefetch _wb_ls_json "$all"
+}
+
 # cmd_worktree add <repo> [<task-ref>] — give a task a worktree in another
 # repo (KTD2): create or adopt it first, record it in `worktrees:` last, so a
 # failure in between leaves an unlisted worktree that a re-run adopts.
@@ -8292,7 +8532,7 @@ _ctrl_x_confirm() {
 # follows it.
 # fzf runs it with $SHELL, so it stays plain sh that zsh also reads.
 wb_preview_cmd() {
-  printf '%s' "'$SELF' _track-line {9};" \
+  printf '%s' "'$SELF' _track-line {9} '${view_file:+$view_file.ls}';" \
     " c=\$([ -n {7} ] && '$SCRIPT_DIR/claude-card.sh' {7}); rc=\$?;" \
     " [ -n \"\$c\" ] && printf '%s\\n\\n' \"\$c\";" \
     " if [ -z \"\$c\" ] || [ \"\$rc\" = 3 ]; then" \
@@ -8310,7 +8550,7 @@ picker() {
   view_file="$(mktemp -t wb-view.XXXXXX)"
   echo normal > "$mode_file"
   echo live > "$view_file"
-  trap 'rm -f "$mode_file" "$view_file" "$view_file.cache" "$view_file.snap" "$view_file.focus" "$view_file.initpos"' EXIT
+  trap 'rm -f "$mode_file" "$view_file" "$view_file.cache" "$view_file.snap" "$view_file.focus" "$view_file.initpos" "$view_file.ls"' EXIT
 
   # The session Jet is in and the moment the picker opened, for every fzf
   # child (render/transform/preview inherit the environment) to pin the
@@ -8439,7 +8679,7 @@ if [ "${BASH_SOURCE[0]}" = "${0}" ]; then
   wb_verbs=(
     new resume restart reconcile "done" down pr-open reviewed
     task-file notes page review worktree jira-set unsafe-rewind append now
-    decide-supersede followups followup-done family week status set
+    decide-supersede followups followup-done family week status set ls
     install-hooks summary-published summary-check review-fresh friction
   )
   picker_verbs=(
@@ -8474,7 +8714,7 @@ if [ "${BASH_SOURCE[0]}" = "${0}" ]; then
         decision)          cmd_decision "$@" ;;
         decide-spec-check) cmd_decide_spec_check "$@" ;;
       esac ;;
-    render)      shift; render_rows "$@" ;;
+    render)      shift; _wb_pr_refresh_kick; render_rows "$@" ;;
     _continue-release|_continue-release-all)
       _wb_ccmd="$1"; shift
       # shellcheck source=wb-continue.sh

@@ -19,8 +19,14 @@
 #                           starts can't race a count. A marker older than
 #                           CLAUDE_AGENT_TTL_SECS counts as a lost SubagentStop and is
 #                           dropped (see agents_live).
-# Background shell commands are NOT counted: Claude Code has no hook for when
-# they start or finish.
+#   @claude_background      how many background tasks (shells, monitors,
+#                           subagents) were still running when the turn or a
+#                           subagent last stopped, from the input's
+#                           background_tasks[]; unset at 0. While set, Stop
+#                           does not light "done".
+#   @claude_hooks           claude_hooks_stamp (lib.sh) of the hooks.json this
+#                           process loaded at startup; tmux_claude_panes marks
+#                           a pane whose stamp differs as hooks-stale.
 #
 # Wired by the hooks-only session-hooks plugin
 # (claude/.claude/skills/session-hooks/hooks/hooks.json, stowed into
@@ -36,6 +42,7 @@
 #   SubagentStart    -> claude-notify-hook.sh agent-start    (a subagent began)
 #   SubagentStop     -> claude-notify-hook.sh agent-stop     (a subagent finished)
 #   SessionStart     -> claude-notify-hook.sh session-start  (claude (re)started)
+#   PostToolUse      -> claude-notify-hook.sh tool           (a tool call: a turn is running)
 #
 # Known gaps, one line each; a gap reopens only on an incident:
 # - A remote stop followed at once by a new prompt can let `start` take the
@@ -108,6 +115,41 @@ sync_working() {
   fi
 }
 
+# background_count — how many background_tasks[] entries in the input are not
+# finished, leaving out the hook's own agent: SubagentStop's list still names
+# the stopping agent as running (logged 2026-12-20). Empty when the input has
+# no background_tasks field, so the caller keeps the old count.
+background_count() {
+  command -v jq >/dev/null 2>&1 || return 0
+  printf '%s' "$input" | jq -r --arg self "$(json_field agent_id)" '
+    if has("background_tasks") then
+      [.background_tasks[]? | select(.id != $self)
+        | select((.status // "") as $s | ["completed","failed","killed","stopped","cancelled"] | index($s) | not)]
+      | length
+    else empty end' 2>/dev/null || true
+}
+
+sync_background() {
+  local n
+  n="$(background_count)"
+  [[ "$n" =~ ^[0-9]+$ ]] || return 0
+  if (( n > 0 )); then
+    tmux set -p -t "$P" @claude_background "$n" 2>/dev/null || true
+  else
+    tmux set -pu -t "$P" @claude_background 2>/dev/null || true
+  fi
+}
+
+# tool (PostToolUse) runs on every tool call. With the turn already marked and
+# nothing to clear, it is done after one tmux read, before the lock. A
+# subagent's tool calls carry agent_id and are its own markers' business: they
+# must not mark the main turn, which has already stopped.
+if [ "${1:-}" = tool ]; then
+  [[ "$input" == *'"agent_id"'* ]] && exit 0
+  IFS='|' read -r turn blocked < <(tmux display -p -t "$P" '#{@claude_turn}|#{@claude_blocked}' 2>/dev/null)
+  [ -n "${turn:-}" ] && [ "${blocked:-}" != done ] && [ "${blocked:-}" != needs-input ] && exit 0
+fi
+
 # Serialise per pane: a Stop and a SubagentStop landing together could each
 # read the other's marker before it was cleared and leave @claude_working stuck
 # at 1. Best effort: without flock, or if the lock can't be had in 2s, run anyway.
@@ -137,8 +179,9 @@ case "${1:-}" in
                 # nothing runs, light "done" only for a long-running turn, so
                 # trivial sub-30s turns don't light the indicator
     tmux set -pu -t "$P" @claude_turn 2>/dev/null || true
+    sync_background
     sync_working
-    if ! agents_live; then
+    if ! agents_live && [ -z "$(tmux show -pv -t "$P" @claude_background 2>/dev/null || true)" ]; then
       s="$(tmux show -pv -t "$P" @claude_started 2>/dev/null || true)"
       if [ -n "$s" ] && [ "$(( $(date +%s) - s ))" -ge "$CLAUDE_DONE_MIN_SECS" ]; then
         tmux set -p -t "$P" @claude_blocked done 2>/dev/null || true
@@ -161,7 +204,19 @@ case "${1:-}" in
                 # stops a second time, so unsetting must stay idempotent
     opt="$(agent_opt)"
     [ -n "$opt" ] && { tmux set -pu -t "$P" "$opt" 2>/dev/null || true; }
+    sync_background
     sync_working
+    ;;
+  tool)         # PostToolUse: a tool ran, so a turn is running even if it began
+                # without UserPromptSubmit; a "done" or "needs-input" marker is
+                # stale (an answered permission prompt keeps working)
+    [ -n "$(tmux show -pv -t "$P" @claude_turn 2>/dev/null || true)" ] ||
+      tmux set -p -t "$P" @claude_started "$(date +%s)" 2>/dev/null || true
+    case "$(tmux show -pv -t "$P" @claude_blocked 2>/dev/null || true)" in
+      done|needs-input) tmux set -pu -t "$P" @claude_blocked 2>/dev/null || true ;;
+    esac
+    tmux set -p -t "$P" @claude_turn 1 2>/dev/null || true
+    tmux set -p -t "$P" @claude_working 1 2>/dev/null || true
     ;;
   session-start) # SessionStart: a fresh claude process in this pane (wb resume,
                  # a restart after a crash) inherits the dead one's markers. Reset
@@ -171,6 +226,8 @@ case "${1:-}" in
     case "$(json_field source)" in
       startup|resume)
         tmux set -pu -t "$P" @claude_turn 2>/dev/null || true
+        tmux set -pu -t "$P" @claude_background 2>/dev/null || true
+        tmux set -p -t "$P" @claude_hooks "$(claude_hooks_stamp)" 2>/dev/null || true
         while read -r name _; do
           case "$name" in @claude_agent_*) tmux set -pu -t "$P" "$name" 2>/dev/null || true ;; esac
         done < <(tmux show -p -t "$P" 2>/dev/null)

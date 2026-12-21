@@ -16,6 +16,8 @@ FIX="$(mktemp -d -t claude-goto.XXXXXX)"
 SOCK="claude-goto-test-sock"
 REAL_TMUX="$(command -v tmux)"
 LOG="$FIX/focus.log"
+# No installed hooks.json: no pane reads hooks-stale, so the markers count.
+export SESSION_HOOKS_JSON="$FIX/no-hooks.json"
 
 mkdir -p "$FIX/bin" "$FIX/stub"
 cp "$(command -v sleep)" "$FIX/stub/claude"
