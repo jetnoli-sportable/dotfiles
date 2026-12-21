@@ -141,6 +141,10 @@ clear_opt @claude_working
 assert_eq "no hooks stamp -> stale" "stale" "$(hooks_col)"
 assert_eq "a stale pane ignores its frozen done marker" \
   "1 waiting" "$(row_for "$SESSION")"
+set_opt @claude_blocked nvim-buffer
+assert_eq "a stale pane keeps the /decide buffer marker, which no hook sets" \
+  "0 needs-input" "$(row_for "$SESSION")"
+set_opt @claude_blocked done
 set_opt @claude_hooks 12345
 assert_eq "an old hooks stamp -> stale" "stale" "$(hooks_col)"
 tmux send-keys -t "$PANE" -l -- "$(printf 'pad-%d\r\n' $(seq 1 60))✻ Harmonizing… (1m 12s · ↓ 3.1k tokens · esc to interrupt)"

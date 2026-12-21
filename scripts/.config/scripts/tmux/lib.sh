@@ -161,7 +161,11 @@ tmux_claude_panes() {
     #   any other non-empty value (needs-input / nvim-buffer / ...) -> blocked, rank 0
     # With hooks installed the content scan is a fallback for unmarked ✳ panes.
     if [ -n "$stale" ]; then
-      if [ "$status" = "waiting" ] && tmux_pane_awaiting_input "$target"; then
+      # A stale pane's hook markers are ignored, but nvim-buffer comes from
+      # /decide's open-buffer.sh, not a hook, and no screen scan can see it.
+      if [ -n "$blocked" ] && [ "$blocked" != done ] && [ "$blocked" != needs-input ]; then
+        status="needs-input"; rank=0
+      elif [ "$status" = "waiting" ] && tmux_pane_awaiting_input "$target"; then
         status="needs-input"; rank=0
       elif tmux_pane_turn_running "$target"; then
         status="working"; rank=2

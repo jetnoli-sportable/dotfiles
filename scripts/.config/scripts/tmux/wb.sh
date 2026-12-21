@@ -7147,8 +7147,9 @@ WB_PICKER_STATE_JQ='
   .tasks[] | [.stem, (if .coordinator then "1" else "" end), (.stage // .track // ""),
     ([({"approved": "P+", "drafted": "P?"}[.plan.state // ""] // empty),
       (if .review.state == "done" then "R+" else empty end),
-      (if .pr then "#\(.pr.number // "?")" + ({"draft": "d", "merged": "m", "closed": "x", "unknown": "?"}[.pr.state] // "")
-       else empty end)] | join(" "))] | @tsv'
+      (if .pr == null then empty elif .pr.number == null then "#?"
+       else "#\(.pr.number)" + ({"draft": "d", "merged": "m", "closed": "x", "unknown": "?"}[.pr.state] // "")
+       end)] | join(" "))] | @tsv'
 
 # _wb_pr_refresh_kick — the picker's reload (the render verb): start
 # `wb ls --refresh-prs` in the background, never waiting for it, when the PR
@@ -8549,7 +8550,7 @@ picker() {
   view_file="$(mktemp -t wb-view.XXXXXX)"
   echo normal > "$mode_file"
   echo live > "$view_file"
-  trap 'rm -f "$mode_file" "$view_file" "$view_file.cache" "$view_file.snap" "$view_file.focus" "$view_file.initpos"' EXIT
+  trap 'rm -f "$mode_file" "$view_file" "$view_file.cache" "$view_file.snap" "$view_file.focus" "$view_file.initpos" "$view_file.ls"' EXIT
 
   # The session Jet is in and the moment the picker opened, for every fzf
   # child (render/transform/preview inherit the environment) to pin the

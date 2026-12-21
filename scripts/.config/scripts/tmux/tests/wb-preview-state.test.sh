@@ -109,6 +109,15 @@ c4="$(line 4 | cut -f1)"
 assert_eq "a coordinator row: the coordinator colour on its cell" yes "$([[ "$c4" == *$'\033[34m@build'* ]] && echo yes)"
 assert_eq "an agent sub-row: a blank cell" "" "$(line 5 | state_cell | tr -d ' ')"
 assert_eq "a repo row: a blank cell" "" "$(line 6 | state_cell | tr -d ' ')"
+
+# PR marks, straight through the jq program. A failed first lookup leaves
+# number null (wb-store passes the cache's null through), which reads #?.
+pr_mark() { jq -r "$WB_PICKER_STATE_JQ" <<<"{\"tasks\":[{\"stem\":\"s\",\"pr\":$1}]}" | cut -f4; }
+assert_eq "an open PR" "#7" "$(pr_mark '{"number":7,"state":"open"}')"
+assert_eq "a draft PR" "#7d" "$(pr_mark '{"number":7,"state":"draft"}')"
+assert_eq "a merged PR" "#7m" "$(pr_mark '{"number":7,"state":"merged"}')"
+assert_eq "a failed lookup of a known PR" "#7?" "$(pr_mark '{"number":7,"state":"unknown"}')"
+assert_eq "a failed first lookup: number unknown" "#?" "$(pr_mark '{"number":null,"url":null,"state":"unknown"}')"
 w2="$(line 2 | cut -f1 | strip_ansi)"
 h="$(line 1 | strip_ansi)"
 assert_eq "the row is as wide as the header (its AGE cell padded to 4)" "$((${#h} + 1))" "${#w2}"
