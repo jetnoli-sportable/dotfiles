@@ -129,7 +129,6 @@ background_count() {
     else empty end' 2>/dev/null || true
 }
 
-# sync_background — store background_count in @claude_background (unset at 0).
 sync_background() {
   local n
   n="$(background_count)"

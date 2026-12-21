@@ -720,7 +720,6 @@ done
 export FZF_COLUMNS=200
 assert "U4 NAME at 200 columns is wider than at 100" '^1$' "$([ "$nw_200" -gt "$nw_100" ] && echo 1 || echo 0)"
 # fzf 0.65.2, picker()'s flags: a row of exactly 87 / 80 characters fits at 200 / 184 columns
-# (below about 180 columns NAME's floor wins and the row is wider than the pane)
 for pair in 200:87 184:80; do
   export FZF_COLUMNS="${pair%%:*}"
   w="$(u4row alpha 'x' '[b]' 1 '+ finished' s1 | disp | strip_ansi | char_len)"

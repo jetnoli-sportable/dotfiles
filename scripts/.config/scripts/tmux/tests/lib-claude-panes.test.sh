@@ -125,7 +125,7 @@ assert_eq "a running turn outranks background -> working" \
   "2 working" "$(row_for "$SESSION")"
 clear_opt @claude_background
 
-hooks_col() { # the row's fifth column: "stale" or empty
+hooks_col() {
   local rank target status task hooks
   IFS=$'\t' read -r rank target status task hooks < <(tmux_claude_panes "$SESSION")
   printf '%s' "$hooks"
@@ -133,8 +133,6 @@ hooks_col() { # the row's fifth column: "stale" or empty
 assert_eq "a pane stamped with the current hooks is not stale" "" "$(hooks_col)"
 
 # --- hooks-stale: the process loaded hooks that are no longer installed ------
-# Its markers froze when its hooks stopped running (debug-false-idle.md,
-# cause 1), so they are ignored and busy comes from the screen's footer.
 GOOD_STAMP="$(claude_hooks_stamp)"
 clear_opt @claude_hooks
 set_title "✳ Some Task"

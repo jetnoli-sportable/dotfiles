@@ -55,8 +55,6 @@ assert_eq "start records the session id on the agent's pane" 1 "$(grep -c -- '-t
 hook start
 assert_eq "no TMUX_PANE: nothing written" 0 "$(wc -l <"$CALLS")"
 
-# PostToolUse runs on every tool call, so a turn already marked with nothing
-# blocked costs one tmux read and no writes or lock.
 FAKE_DISPLAY='1|' hook tool %7
 assert_eq "tool, turn already marked: one tmux call" 1 "$(wc -l <"$CALLS")"
 assert_eq "tool, turn already marked: no writes" 0 "$(grep -c ' set ' "$CALLS")"
@@ -211,9 +209,6 @@ assert_eq "SessionStart cleanup leaves another pane's agent marker" 1 "$([ -n "$
 assert_eq "SessionStart cleanup leaves another pane's working flag" 1 "$("$REALBIN/tmux" show -pv -t "$PANE2" @claude_working)"
 
 # --- PostToolUse: any tool call proves a turn is running ---------------------
-# A turn can start without UserPromptSubmit, and a "done" or "needs-input"
-# marker otherwise outlives the turn that set it (debug-false-idle.md, causes 2
-# and 3, and an answered permission prompt).
 tool() { run tool "${1:-{\"session_id\":\"sid-1\",\"tool_name\":\"Bash\"}}"; }
 reset_pane; run start; long_turn; run done
 assert_eq "setup: a long turn lit finished" done "$(opt @claude_blocked)"
@@ -237,9 +232,6 @@ assert_eq "a subagent's tool call leaves the main turn's markers" done "$(opt @c
 assert_eq "a subagent's tool call does not mark the main turn" "" "$(opt @claude_turn)"
 
 # --- Background tasks: Stop's background_tasks[] -----------------------------
-# Payload shape logged live 2026-12-20: entries {id, type: shell|subagent,
-# status: running, ...}; a finished task leaves the list. SubagentStop carries
-# the session's list, still naming the stopping agent as running.
 bg_shell='{"session_id":"sid-1","background_tasks":[{"id":"b1","type":"shell","status":"running","command":"sleep 45"}]}'
 reset_pane; run start; long_turn; run done "$bg_shell"
 assert_eq "Stop with a running shell counts it" 1 "$(opt @claude_background)"

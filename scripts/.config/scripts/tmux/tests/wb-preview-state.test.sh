@@ -17,7 +17,7 @@ FIXTURE="$(mktemp -d -t wb-preview-state.XXXXXX)"
 trap 'rm -rf "$FIXTURE"' EXIT
 
 fail=0
-assert_eq() { # <desc> <expected> <actual>
+assert_eq() {
   if [ "$2" = "$3" ]; then
     echo "ok   - $1"
   else
@@ -36,9 +36,6 @@ mkdir -p "$XDG_STATE_HOME" "$HOME" "$CODE_DIR" "$TASKS_DIR" "$WB_PR_CACHE_DIR"
 
 BIN="$FIXTURE/bin"
 mkdir -p "$BIN"
-# The store: list.json's tasks (fix-approved is Fix, build, plan approved,
-# reviewed, PR #263 open; lane-approved is a coordinator) plus a bare task
-# with no track, plan, review or PR.
 STORE_JSON="$FIXTURE/list.json"
 jq '.tasks += [{stem: "proj--bare", repo: "proj", status: "doing", track: null, stage: null,
   stage_kind: null, plan: {state: "none", path: null}, review: {state: "none", date: null},
@@ -69,8 +66,6 @@ set +e # wb.sh sets -e; this suite intentionally captures non-zero exits
 
 for t in fix-approved bare lane-approved; do printf -- '---\nstatus: doing\n---\n# %s\n' "$t" >"$TASKS_DIR/proj--$t.md"; done
 
-# The pane scan: one live session for fix-approved, its pane busy and on
-# stale hooks.
 # shellcheck disable=SC2317 # called by wb.sh
 wb_session_table() { printf '0|proj--fix-approved|%s/proj--fix-approved.md|proj|fix-approved\n' "$TASKS_DIR"; }
 # shellcheck disable=SC2317 # called by wb.sh
@@ -78,7 +73,6 @@ tmux_claude_panes() { printf '2\tproj--fix-approved:1.0\tworking\tTitle\tstale\n
 
 export FZF_COLUMNS=200 WB_PICKER_NOW=1000000 WB_PICKER_SESSION=other
 strip_ansi() { sed -E 's/\x1b\[[0-9;]*m//g'; }
-# row <stem> [kind] — one raw picker row (13 fields) for task <stem>
 row() {
   printf 'proj\t%s\t[b]\t3\t- idle\t\t%s\t%s/%s.md\t%s\t0\t\t\t0\n' "$1" "$1" "$TASKS_DIR" "$1" "${2:-task}"
 }

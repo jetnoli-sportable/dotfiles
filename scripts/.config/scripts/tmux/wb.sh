@@ -6920,7 +6920,6 @@ wb_format_for_display() {
         cur = ENVIRON["WB_PICKER_SESSION"]
         mg = "\033[1;35m"; gr = "\033[32m"; ye = "\033[33m"; dim = "\033[90m"
         cy = "\033[36m"; bl = "\033[34m"; rs = "\033[0m"
-        # stem<TAB>coordinator 1|""<TAB>stage<TAB>marks, one line per task
         nst = split(ENVIRON["WB_PICKER_STATE"], stl, "\n")
         for (k = 1; k <= nst; k++) {
           if (split(stl[k], sf, "\t") < 4) continue
@@ -7019,8 +7018,6 @@ wb_format_for_display() {
         # them.
         br = $3; sub(/^\[/, "", br); sub(/\]$/, "", br)
         bcell[n] = padtail(br, wb)
-        # STATE: "@" for a coordinator, the stage (cut to fit), then the
-        # marks, which are never cut.
         st = ""; sco1 = 0
         if ($9 == "task") {
           stem = $8; sub(/^.*\//, "", stem); sub(/\.md$/, "", stem)
@@ -7352,11 +7349,6 @@ _wb_task_waiting() {
   return 0
 }
 
-# _track_line <ref> <doc> — the status block the preview opens with (R11):
-# Track (stage, what it waits on, a Fix intake's proposal), Plan, Review, PR
-# and Session, from <doc>, the wb ls --json document the picker's last render
-# wrote (_render_view). Then the summary page's link, when one was published.
-# Nothing when the task is not in <doc> or <doc> is missing.
 # shellcheck disable=SC2016 # jq variables, not shell ones
 WB_TRACK_BLOCK_JQ='
   def or_none: if . == null or . == "" then "none" else . end;
@@ -7907,9 +7899,6 @@ cmd_review() {
 # prefetch's pane scan. Nothing here calls the network except --refresh-prs.
 # ---------------------------------------------------------------------------
 
-# _wb_store <args>... — run wb-store on $TASKS_DIR: the binary WB_STORE_BIN
-# when set (a stub in tests, or a built binary to skip the shim's staleness
-# check), else the shim.
 _wb_store() {
   if [ -n "${WB_STORE_BIN:-}" ]; then "$WB_STORE_BIN" --store "$TASKS_DIR" "$@"; else "$WB_STORE_SHIM" "$@"; fi
 }
@@ -7940,8 +7929,6 @@ _wb_ls_session_rows() {
   done
 }
 
-# The jq program for wb ls --json. $rows is _wb_ls_session_rows' output; a
-# task with several sessions shows its most urgent one.
 # shellcheck disable=SC2016 # jq variables, not shell ones
 WB_LS_JQ='
   def state: {"needs-input": "needs-you", "done": "done", "working": "busy", "background": "background"}[.] // "idle";
@@ -7966,8 +7953,6 @@ WB_LS_JQ='
              | .pr = .pr_state | del(.pr_state)
              | .session = ($sessions[.stem] // null)]}'
 
-# _wb_ls_json <all> [<list>] — the document; <list> is wb-store's list output
-# when the caller already ran it.
 _wb_ls_json() {
   local list="${2:-}" rows
   [ -n "$list" ] || list="$(_wb_store --json list)" || return 1
@@ -8026,9 +8011,6 @@ _wb_ls_refresh_prs() {
   done
 }
 
-# cmd_ls --json [--all] | --refresh-prs [--json [--all]] — print the task
-# list as JSON (schema in docs/guides/wb-ls-json.md); done tasks only with
-# --all. --refresh-prs refreshes the PR cache first, and alone prints nothing.
 cmd_ls() {
   local json=0 all=false refresh=0 usage="usage: wb ls --json [--all] | wb ls --refresh-prs [--json [--all]]"
   while [ $# -gt 0 ]; do

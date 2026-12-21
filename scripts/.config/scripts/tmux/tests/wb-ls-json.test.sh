@@ -19,7 +19,7 @@ FIXTURE="$(mktemp -d -t wb-ls-json.XXXXXX)"
 trap 'rm -rf "$FIXTURE"' EXIT
 
 fail=0
-assert_eq() { # <desc> <expected> <actual>
+assert_eq() {
   if [ "$2" = "$3" ]; then
     echo "ok   - $1"
   else
@@ -48,7 +48,6 @@ STUB
 GH_CALLS="$FIXTURE/gh-calls"; : > "$GH_CALLS"
 GH_REPLIES="$FIXTURE/gh-replies"
 mkdir -p "$GH_REPLIES"
-# gh pr list --head <branch> ...: prints gh-replies/<branch>, fails without one.
 cat >"$BIN/gh" <<STUB
 #!/usr/bin/env bash
 echo "\$*" >> "$GH_CALLS"
@@ -81,7 +80,6 @@ mk_task shipped "done" $'track: fix\nstage: merge\nclosed: 2026-12-10\n'
 source "$WB"
 set +e # wb.sh sets -e; this suite intentionally captures non-zero exits
 
-# The pane scan: SESSIONS is wb_session_table's lines, PANES tmux_claude_panes'.
 SESSIONS="" PANES=""
 # shellcheck disable=SC2317 # called by wb.sh
 wb_session_table() { [ -z "$SESSIONS" ] || printf '%s\n' "$SESSIONS"; }
@@ -90,7 +88,7 @@ tmux_claude_panes() { [ -z "$PANES" ] || printf '%s\n' "$PANES"; }
 sess() { printf '0|proj--%s|%s/proj--%s.md|proj|%s' "$1" "$TASKS_DIR" "$1" "$1"; }
 pane() { printf '%s\tproj--%s:%s\t%s\tTitle\t%s' "$1" "$2" "$3" "$4" "${5:-}"; }
 
-q() { jq -r "$1" <<<"$out"; } # <jq filter> over the last output
+q() { jq -r "$1" <<<"$out"; }
 task() { q ".tasks[] | select(.stem == \"proj--$1\") | $2"; }
 
 # =============================================================================
@@ -160,7 +158,6 @@ assert_eq "a needs-you marker: waiting" "your answers" "$(task fix-none .session
 assert_eq "a ready continue request: waiting" "your release" "$(task lane-drafted .session.waiting)"
 assert_eq "nothing pending: waiting null" null "$(task fix-approved .session.waiting)"
 
-# Several panes take the most urgent; one stale pane makes hooks_stale true.
 SESSIONS="$(sess fix-approved)"
 PANES="$(pane 3 fix-approved 1.0 idle)
 $(pane 2 fix-approved 2.0 working)
@@ -208,7 +205,6 @@ assert_eq "no PR found: no cache entry" no "$([ -e "$WB_PR_CACHE_DIR/proj--lane-
 assert_eq "checked_at is set" yes "$([[ "$(pr lane-none .checked_at)" =~ ^20[0-9-]{8}T ]] && echo yes)"
 assert_eq "the fresh entry is untouched" 2026-12-20T10:00:00Z "$(pr fix-approved .checked_at)"
 
-# A live session makes a done task a candidate too.
 SESSIONS="$(sess shipped)"
 : >"$GH_CALLS"
 rm -f "$WB_PR_CACHE_DIR"/proj--{fix-none,fix-drafted,lane-none,lane-drafted}.json

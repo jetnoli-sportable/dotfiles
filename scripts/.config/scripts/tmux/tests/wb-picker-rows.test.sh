@@ -355,8 +355,6 @@ if command -v zsh >/dev/null 2>&1; then
   assert "preview under zsh: dormant fallback" '^TASK-FILE-BODY$' "$(preview '' "$PV/silent-task.md" zsh)"
 fi
 TL_STATE="$PV/state"
-# The status block reads the wb ls --json document the picker's render left
-# at <view_file>.ls; mk_tl adds the task to it.
 view_file="$PV/view"
 printf '{"schema_version":1,"tasks":[]}\n' > "$view_file.ls"
 mk_tl() {

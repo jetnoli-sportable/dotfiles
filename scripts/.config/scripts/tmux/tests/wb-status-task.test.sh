@@ -10,12 +10,10 @@ T="$(mktemp -d -t wb-status-task.XXXXXX)"
 trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/bin" "$T/tracks" "$T/pr"
 
-# fake tmux: `display-message -p -t S '#{@task}'` prints $FAKE_TASK
 cat > "$T/bin/tmux" <<'EOS'
 #!/usr/bin/env bash
 printf '%s\n' "${FAKE_TASK:-}"
 EOS
-# stub wb records its args
 cat > "$T/bin/wb" <<EOS
 #!/usr/bin/env bash
 echo "\$*" >> "$T/wb.calls"
@@ -32,15 +30,15 @@ cat > "$T/tracks/fix.md" <<'EOS'
 ## Permissions
 EOS
 
-mk_task() { # <file> <stage>
+mk_task() {
   printf -- '---\nstatus: doing\ntrack: fix\nstage: %s\n---\nbody\n' "$2" > "$1"
 }
 
 export PATH="$T/bin:$PATH" WB_TRACKS_DIR="$T/tracks" WB_PR_CACHE_DIR="$T/pr" WB_BIN="$T/bin/wb"
-touch "$T/pr/.refresh-stamp"   # fresh stamp unless a test says otherwise
+touch "$T/pr/.refresh-stamp"
 
 fail=0
-check() { # <name> <expected> <actual>
+check() {
   if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: expected [$2] got [$3]"; fail=1; fi
 }
 
@@ -53,7 +51,6 @@ check "no task prints nothing" "" "$(FAKE_TASK="" bash "$SCRIPT" s1)"
 mk_task "$T/proj--b.md" merge
 check "stop stage waits on you" "fix · merge · waiting: you" "$(FAKE_TASK="$T/proj--b.md" bash "$SCRIPT" s1)"
 
-# refresh: stale stamp starts wb in the background and re-stamps
 touch -d '10 minutes ago' "$T/pr/.refresh-stamp"
 rm -f "$T/wb.calls"
 FAKE_TASK="$T/proj--b.md" bash "$SCRIPT" s1 >/dev/null
