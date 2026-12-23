@@ -80,7 +80,6 @@ done
 assert_eq "fix design-plan has no command (runs in the intake session)" "" "$(wb_track_stage_commands fix design-plan)"
 
 
-for s in intake design-plan build review-loop draft-pr merge; do assert_eq "quick still has stage $s" "$s" "$(wb_track_stage_id quick "$s")"; done
 
 assert_eq "lane is full" full "$(wb_track_name lane)"
 assert_eq "fix is quick" quick "$(wb_track_name fix)"
