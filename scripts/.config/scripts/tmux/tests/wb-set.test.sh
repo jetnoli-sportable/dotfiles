@@ -961,6 +961,17 @@ refused_after_build full quick
 refused_after_build full known-fix
 refused_after_build known-fix full
 
+sw_task bk full plan
+sess bk stage plan-approved >/dev/null
+sess bk stage design >/dev/null
+out="$(sess bk track quick)"
+assert_eq "a session that steps back from a stop still can't switch the track" "1 full design" "$? $(track_of bk) $(stage_of bk)"
+assert "  naming the stop" "stopping stage 'plan-approved'" "$out"
+(as_jet cmd_set bk track quick) >/dev/null 2>&1
+assert_eq "  Jet can" "quick design-plan" "$(track_of bk) $(stage_of bk)"
+out="$(sess bk track known-fix)"
+assert_eq "  and a stop of the track before that switch no longer counts" "0 known-fix" "$? $(track_of bk)"
+
 sw_task kf-i known-fix intake
 sess kf-i track quick >/dev/null
 assert_eq "known-fix intake -> quick keeps intake" "quick intake" "$(track_of kf-i) $(stage_of kf-i)"

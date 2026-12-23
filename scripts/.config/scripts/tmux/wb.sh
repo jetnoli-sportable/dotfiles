@@ -4549,6 +4549,22 @@ _wb_stop_reached() {
   done < <(wb_track_stages "$1")
 }
 
+# _wb_stop_logged <task-file> <track> — print the last stop stage of <track> the
+# stage log shows the task entering since it was last put on that track. A move
+# back leaves _wb_stop_reached nothing to find; the log still has it.
+_wb_stop_logged() {
+  local log name t to line held="" last="" now=""
+  log="$(_wb_dossier_dir "$1")/summary/stages.log"
+  [ -f "$log" ] && name="$(wb_track_name "$2")" || return 0
+  while IFS= read -r line; do
+    IFS=$'\x1f' read -r _ t _ to _ <<<"${line//$'\t'/$'\x1f'}"
+    [ "$t" = "$last" ] || { last="$t"; now="$(wb_track_name "$t")" || now="$t"; }
+    if [ "$now" != "$name" ]; then held=""
+    elif [ "$(wb_track_stage_kind "$name" "$to")" = stop ]; then held="$to"; fi
+  done <"$log"
+  [ -z "$held" ] || printf '%s\n' "$held"
+}
+
 # _wb_set_skipped_stop <track> <stages> <old> <new> — print the first stop stage
 # strictly between <old> and <new> when <new> comes after <old> in the track's
 # order, such as jet-review for summary -> fix-rebase; print nothing otherwise
@@ -4810,7 +4826,8 @@ cmd_set() {
 
   # Only Jet switches the track once the task has reached a stop: it would
   # leave a stop behind without his say (a switch maps the stage onto the new
-  # track, so plan on full becomes quick's auto design-plan). A session may
+  # track, so plan on full becomes quick's auto design-plan). Moving back before
+  # the stop doesn't undo that. A session may
   # switch before the first stop, as at intake. An unreadable track refuses.
   # Writing the current name over an old one (full on a lane task) is no switch.
   local _wb_set_old_name=""
@@ -4824,11 +4841,12 @@ cmd_set() {
     _wb_set_at_stage="$(wb_get_frontmatter "$file" stage)"; read -r _wb_set_at_stage <<< "$_wb_set_at_stage"
     if [ -n "$_wb_set_at_track" ] && [ -n "$_wb_set_at_stage" ] && ! wb_jet_shell; then
       _wb_set_held="$(_wb_stop_reached "$_wb_set_at_track" "$_wb_set_at_stage")"
+      [ -n "$_wb_set_held" ] || _wb_set_held="$(_wb_stop_logged "$file" "$_wb_set_at_track")"
     fi
     if [ -n "$_wb_set_held" ]; then
       local _wb_set_fault
       if _wb_set_fault="$(_wb_track_store_fault)"; then echo "wb set: $_wb_set_fault" >&2
-      else echo "wb set: $(basename -- "$file") is at '$_wb_set_at_stage' on track '$_wb_set_at_track', past or at its stopping stage '$_wb_set_held'; only Jet changes its track now (wb set from his own shell)" >&2; fi
+      else echo "wb set: $(basename -- "$file") has reached the stopping stage '$_wb_set_held' of track '$_wb_set_at_track' (it is at '$_wb_set_at_stage' now); only Jet changes its track now (wb set from his own shell)" >&2; fi
       wb_task_lock_release "$file"
       exit 1
     fi
