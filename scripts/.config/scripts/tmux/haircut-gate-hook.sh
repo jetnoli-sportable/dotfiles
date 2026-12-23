@@ -44,6 +44,7 @@ esac
 
 # A review can name another checkout by path (a worktree of this or another
 # repo); the gate then checks that one, not the session's cwd.
+own="$cwd"
 target="$(review_target_repo "$args")"
 [ -n "$target" ] && cwd="$target"
 
@@ -63,11 +64,15 @@ deny() {
 # Before the other-target exit: the session that wrote the code may not review
 # it under any target, a PR number or URL included. A writer session reviewing
 # an unrelated PR from its own worktree is refused too; it can do that from a
-# fresh session.
+# fresh session. The session's own directory is checked as well as the one the
+# arguments name, so a path never takes its own task out of the check.
 sid="$(jq -r '.session_id // empty' <<<"$payload")"
 if [ -n "$sid" ]; then
-  why="$("${WB_SH:-$here/wb.sh}" review-fresh "$cwd" "$sid" 2>/dev/null)"
-  [ $? -eq 1 ] && [[ $why == "fresh-context review:"* ]] && deny "$why"
+  for dir in "$own" "$cwd"; do
+    why="$("${WB_SH:-$here/wb.sh}" review-fresh "$dir" "$sid" 2>/dev/null)"
+    [ $? -eq 1 ] && [[ $why == "fresh-context review:"* ]] && deny "$why"
+    [ "$own" != "$cwd" ] || break
+  done
 fi
 
 review_target_is_other "$cwd" "$args" && exit 0

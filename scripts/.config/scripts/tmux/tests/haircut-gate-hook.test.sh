@@ -182,6 +182,8 @@ check "path arg: cwd unswept, target swept" allow "$(skill_payload $CR "$rb" "$r
 check "path arg: no path, cwd unswept" deny "$(skill_payload $CR "" "$ra")"
 check "path arg in prose, trailing period" allow "$(skill_payload $CR "review the branch in $rb." "$ra")"
 check "path arg with base: still names the checkout" allow "$(skill_payload $CR "base:origin/development $rb" "$ra")"
+check "path arg in the prose after base: and the target is not the target" deny "$(skill_payload $CR "base:origin/development plan:docs/p.md Not doing: edits to $rb." "$ra")"
+check "  with the checkout named first, that one is" allow "$(skill_payload $CR "base:origin/development --deep $rb plan:docs/p.md Not doing: edits to $ra." "$ra")"
 check "path arg: typed command" allow "$(prompt_payload UserPromptSubmit-ce-code-review.json "$ra" "/ce-code-review $rb")"
 rc="$(new_repo pc)"
 check "path arg: cwd clean, target clean" allow "$(skill_payload $CR "$rc" "$rc")"
@@ -244,6 +246,14 @@ recorded "  and is recorded as started" 1
 check "the writer reviewing by PR number is still the writer" deny "$(skill_payload $CR 123 "$r" | writer)"
 check "  by PR URL" deny "$(skill_payload $CR https://github.com/o/r/pull/45 "$r" | writer)"
 check "  typed, naming a PR" block "$(prompt_payload UserPromptSubmit-ce-code-review.json "$r" "/ce-code-review 123" | writer)"
+wt_other="$(new_repo elsewhere)"
+cat >"$ROOT/wb-by-dir.sh" <<SH
+#!/usr/bin/env bash
+[ "\$2" = "$r" ] || exit 0
+exec "$WB_SH" "\$@"
+SH
+chmod +x "$ROOT/wb-by-dir.sh"
+(WB_SH="$ROOT/wb-by-dir.sh" && export WB_SH && check "  naming a checkout its task doesn't own" deny "$(skill_payload $CR "$wt_other" "$r" | writer)"; exit "$fail") || fail=1
 check "  a fresh session reviewing the PR passes" allow "$(skill_payload $CR 123 "$r")"
 recorded "  with no record: it is another target" 0
 commit "$r" src/app.sh "more"

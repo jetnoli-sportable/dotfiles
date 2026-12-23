@@ -235,8 +235,16 @@ assert_eq "the round's review passes the gate" "" "$(gate sess-r5 "base:HEAD~1 p
 assert_eq "  and is recorded" sess-r5 "$(rlog proj--l | tail -1 | cut -f2)"
 git -C "$L" commit -q --allow-empty -m fixes
 assert "after a fix, its second review is denied" "fixes have begun" "$(gate sess-r5)"
+git init -q "$HOME/elsewhere"
+NOT_DOING="base:HEAD~1 plan:docs/p.md Not doing: edits to ~/elsewhere."
+assert_eq "a Not doing line naming another repo: the round's review passes" "" "$(gate sess-nd "$NOT_DOING")"
+assert_eq "  and is recorded" sess-nd "$(rlog proj--l | tail -1 | cut -f2)"
+git -C "$L" commit -q --allow-empty -m fixes
+assert "  and after a fix its second review is denied" "fixes have begun" "$(gate sess-nd "$NOT_DOING")"
+assert "  as is the writer's" "entered build" "$(gate sess-build "$NOT_DOING")"
+gate sess-r5b >/dev/null
 gate sess-r6 123 >/dev/null
-assert_eq "a review of another target is not recorded" sess-r5 "$(rlog proj--l | tail -1 | cut -f2)"
+assert_eq "a review of another target is not recorded" sess-r5b "$(rlog proj--l | tail -1 | cut -f2)"
 
 echo "# wb reviewed"
 reviewed() { # <session-id> [<task stem>]
