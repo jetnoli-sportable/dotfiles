@@ -17,4 +17,4 @@ cap: default
 
 ## Permissions
 
-- When the direction proves wrong at any stage, run `wb set <task> track quick` without asking. It moves the task to `design-plan`; carry on with that stage's notes.
+- When the direction proves wrong at any stage before `merge`, run `wb set <task> track quick` without asking. It moves the task to `design-plan`; carry on with that stage's notes. Once `merge` is reached only Jet can switch it: end with `**Needs you:**` and give him that command to run.
