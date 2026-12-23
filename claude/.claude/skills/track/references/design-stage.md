@@ -1,6 +1,6 @@
 # The design stage
 
-Lane's `design` stage turns the brief into a design record, which Jet confirms
+Full's `design` stage turns the brief into a design record, which Jet confirms
 with the plan on the `plan-approved` page. It grills with the docs: read what is written first, then
 ask only what the docs leave open. It stops only to ask; Jet confirms the
 record on the `plan-approved` page.

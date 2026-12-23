@@ -40,7 +40,7 @@ assert_eq() {
 
 export WB_TRACKS_DIR="$FIX/tracks"
 mkdir -p "$WB_TRACKS_DIR"
-for t in lane fix; do
+for t in lane full fix; do
   printf '# %s\n\n## Settings\n\ncap: none\n\n## Stages\n\n- intake | auto | /track\n- plan | auto | /track\n- build | auto | /ce-work\n- summary | auto | /track\n- jet-review | stop\n\n## Permissions\n\n- x\n\n## Stop conditions\n\n- x\n\n## Turn endings\n\n- x\n\n## Stage notes\n\n### intake\n\nx\n' "$t" >"$WB_TRACKS_DIR/$t.md"
 done
 
@@ -115,6 +115,10 @@ assert "  with the gate's reason" "changed since the last recorded publish" "$ou
 publish proj--a >/dev/null
 ( cmd_summary_check proj--a ) >/dev/null 2>&1
 assert_eq "  exit 0 once the republish is recorded" 0 "$?"
+
+mk_task proj--l full intake
+out="$( (move proj--l plan) )"
+assert_eq "Full is gated as Lane is" 1 "$?"
 
 mk_task proj--f fix intake
 out="$( (move proj--f plan) )"

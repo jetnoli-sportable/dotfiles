@@ -1,1 +1,0 @@
-Every stage, stops included: right after each stage move, republish the execution summary and record it (`wb summary-published <task> <link> <slug>`). The move prints the reminder. A move is refused while the page has an unpublished change, and from `plan` on while the ID chain is broken; the refusal names the record or the link to fix.

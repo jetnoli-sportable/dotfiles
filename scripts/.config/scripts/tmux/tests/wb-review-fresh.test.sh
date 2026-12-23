@@ -97,6 +97,21 @@ log_move proj--c fix design-plan build sess-front
 fresh "$CODE_DIR/proj/.worktrees/c" sess-front
 assert_eq "Fix: the session that moved into build is refused" 1 "$RC"
 
+mk_wt i
+mk_task proj--i i full review
+log_move proj--i lane plan-approved build sess-lane
+log_move proj--i full haircut review sess-review
+fresh "$CODE_DIR/proj/.worktrees/i" sess-lane
+assert_eq "a build logged under the track's old name still counts" 1 "$RC"
+
+mk_wt j
+mk_task proj--j j known-fix build
+log_move proj--j known-fix intake build sess-wrong
+CLAUDE_CODE_SESSION_ID=sess-wrong bash "$WB" set proj--j track quick >/dev/null 2>&1
+assert_eq "known-fix build -> quick lands on design-plan" "stage: design-plan" "$(grep '^stage:' "$TASKS_DIR/proj--j.md")"
+fresh "$CODE_DIR/proj/.worktrees/j" sess-wrong
+assert_eq "  and the session that built stays refused" 1 "$RC"
+
 mk_wt d
 mk_task proj--d d lane review
 log_move proj--d lane intake research sess-front

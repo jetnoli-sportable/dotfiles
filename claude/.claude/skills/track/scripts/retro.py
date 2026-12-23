@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""retro.py - a track run's numbers and friction notes, for the retro at Lane's merge stop.
+"""retro.py - a track run's numbers and friction notes, for the retro at Full's merge stop.
 
 Usage: retro.py <task-file>
 

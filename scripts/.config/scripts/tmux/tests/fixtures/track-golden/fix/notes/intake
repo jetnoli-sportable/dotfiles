@@ -1,2 +1,0 @@
-- Write the brief in `$dossier/brief.md`: what the fix is, why, and what done looks like. Propose the track in one line (`**Track:** fix — <reason>`, format in `/track`). Work too large for Fix gets `**Track:** lane` and a switch with `wb set "$task_file" track lane`.
-- Run `wb set "$task_file" stage design-plan` and carry on in this session.

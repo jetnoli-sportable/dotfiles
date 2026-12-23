@@ -80,10 +80,11 @@ PLAN="$WT/docs/plans/2026-12-01-0900-feat-shelf-labels-plan.md"
 tf() { printf '%s/%s.md\n' "$TASKS_DIR" "$1"; }
 field() { wb_get_frontmatter "$(tf "$1")" "$2"; }
 as_session() { ( export CLAUDE_CODE_SESSION_ID="$SID_OLD"; "$@" ) 2>&1; }
+save_entry() { printf '## Handoffs\n\n### 2026-12-12 10:00 — wb-save\n\n**Done:** x\n\n**Next:** go on\n'; }
 # mk_task <stem> <track> <stage> — a task with the chain fixture's records and a save entry
 mk_task() {
   sed -e '/^## Handoffs/,$d' -e "s/^track: .*/track: $2/" -e "s/^stage: .*/stage: $3/" -e "s#^worktree:.*#worktree: .worktrees/x#" "$CHAIN/chain-task.md" >"$(tf "$1")"
-  printf '## Handoffs\n\n### 2026-12-12 10:00 — wb-save\n\n**Done:** x\n\n**Next:** go on\n' >>"$(tf "$1")"
+  save_entry >>"$(tf "$1")"
   rm -rf "${TASKS_DIR:?}/dossiers/$1"
   cp -R "$CHAIN/dossiers/chain-task" "$TASKS_DIR/dossiers/$1"
 }
@@ -117,6 +118,59 @@ assert_eq "  the session that built can't stamp the review" build \
 mk_task proj--a patch build
 arm proj--a "/ce-code-review" >/dev/null
 assert_eq "  a command of a later stage waits" ready "$(wbc_get proj--a state)"
+
+# restart <stem> <command> — save and arm as a session, then pick up as a fresh
+# one; prints the pick-up
+restart() {
+  sed -i '/^## Handoffs/,$d' "$(tf "$1")"; save_entry >>"$(tf "$1")"
+  arm "$1" "$2" >/dev/null
+  [ "$(wbc_get "$1" state)" = armed ] || { echo "not armed: $(wbc_get "$1" reason)"; return 1; }
+  _wbc_lock "$1"; wbc_set test "$1" restarting test "new_session_id=$SID_NEW"; _wbc_unlock "$1"
+  ( export CLAUDE_CODE_SESSION_ID="$SID_NEW"; wbc_pickup "$(wbc_get "$1" id)" ) 2>&1
+}
+
+echo "# known-fix, intake to merge"
+(cmd_new --planned --track known-fix chain-repo known) >/dev/null 2>&1
+assert_eq "wb new --track known-fix" "known-fix intake" "$(field chain-repo--known track) $(field chain-repo--known stage)"
+mk_task proj--k known-fix intake
+restart proj--k "/ce-work $TASKS_DIR/dossiers/proj--k/brief.md" >/dev/null
+assert_eq "the brief starts the build" build "$(field proj--k stage)"
+restart proj--k /haircut >/dev/null
+assert_eq "  build restarts into haircut" haircut "$(field proj--k stage)"
+restart proj--k /ce-code-review >/dev/null
+assert_eq "  haircut into review" review "$(field proj--k stage)"
+for s in draft-pr merge; do
+  as_session cmd_set proj--k stage "$s" >/dev/null
+  assert_eq "  wb set moves it to $s" "$s" "$(field proj--k stage)"
+done
+mk_task proj--k known-fix build
+as_session cmd_set proj--k track quick >/dev/null
+restart proj--k "/ce-work docs/plans/$(basename "$PLAN")" >/dev/null
+assert_eq "a wrong direction: quick, and its plan starts a new build" "quick build" "$(field proj--k track) $(field proj--k stage)"
+
+echo "# tasks on the tracks' old names"
+for p in "lane full" "fix quick"; do
+  old="${p% *}" now="${p#* }"
+  (cmd_new --planned --track "$old" chain-repo "named-$old") >/dev/null 2>&1
+  assert_eq "wb new --track $old writes $now" "$now intake" "$(field "chain-repo--named-$old" track) $(field "chain-repo--named-$old" stage)"
+  mk_task "chain-repo--held-$old" "$old" build
+  out="$( (cmd_new --planned --track "$now" chain-repo "held-$old") 2>&1)"
+  refute "wb new --track $now on a task recorded as $old: already on it" "is already on track" "$out"
+  assert_eq "  and the task is left as it is" "$old build" "$(field "chain-repo--held-$old" track) $(field "chain-repo--held-$old" stage)"
+done
+mk_task proj--o fix build
+out="$(restart proj--o /haircut)"
+assert_eq "a fix task restarts on, its track untouched" "fix haircut" "$(field proj--o track) $(field proj--o stage)"
+assert "  and its pick-up prints the track's block" "^- Commit, push and open PRs" "$out"
+mk_task proj--o lane intake
+as_session cmd_summary_published proj--o https://claude.ai/artifact/abc slug >/dev/null
+as_session cmd_set proj--o stage research >/dev/null
+assert_eq "a lane task moves on, its track untouched" "lane research" "$(field proj--o track) $(field proj--o stage)"
+mk_task proj--o lane build
+as_session cmd_summary_published proj--o https://claude.ai/artifact/abc slug >/dev/null
+out="$(restart proj--o /haircut)"
+assert_eq "  and restarts on" "lane haircut" "$(field proj--o track) $(field proj--o stage)"
+assert "  and its pick-up prints Full's own lines" "wb summary-published" "$out"
 
 echo "# a renamed stage"
 sed -i 's/^kind: auto$/&\nreplaces: trim/' "$FIX/track/stages/haircut.md"

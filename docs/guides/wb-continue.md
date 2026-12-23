@@ -217,8 +217,9 @@ A second arm from the same session changes nothing, and your own typed
 `/wb-continue` resets the count.
 
 The leg closes when the lane reaches its next stopping stage, when the task's
-`track:` changes, and when the task is done (`wb done`). A task on the Fix track,
-a task with no track, and a lane you have not started keep the cap of 3.
+`track:` changes, and when the task is done (`wb done`). A task on the Quick or
+Known-fix track, a task with no track, and a lane you have not started keep the
+cap of 3.
 
 A crash can leave a leg's marker behind (its file is still called the run
 marker), which keeps the cap lifted for that task.

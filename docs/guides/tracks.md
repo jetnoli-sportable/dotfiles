@@ -1,7 +1,7 @@
 ---
 title: tracks
 status: current
-tile: Put a task on the Lane or Fix track, so it runs from intake to Jet's review, stopping only where it should.
+tile: Put a task on the Full, Quick or Known-fix track, so it runs from intake to Jet's review, stopping only where it should.
 group: skills
 kind: guide
 updated: 2026-12-23
@@ -17,20 +17,38 @@ session may do without asking. `wb continue` reads the definition to decide
 which session-written restart may run by itself, and the
 [`/track`](wb-continue.md) skill carries out each stage's instructions.
 
-Two tracks ship.
+Three tracks ship.
 
-- **Lane** is for large work, from task creation to merge. Stages in order:
+- **Full** (`full`) is for large work: several units, or a stack of PRs. Stages in order:
   `intake`, `research`, `design`, `plan`, `plan-approved`, `build`, `haircut`,
   `review`, `fix`, `cut-stack`, `summary`, `jet-review`, `fix-rebase`, `merge`.
   It stops at `plan-approved` (you approve the design record and the plan
   together), `jet-review` and `merge`, and at `design` only when it has
   questions for you. Its restart cap is lifted once you start a leg,
   the stretch from one stopping stage to the next (below), and two gates guard its stage moves (below).
-- **Fix** is for small work. Stages: `intake`, `design-plan`, `build`,
+- **Quick** (`quick`) is for small work, one branch and one PR, with a design
+  question or a plan to write. Stages: `intake`, `design-plan`, `build`,
   `haircut`, `review`, `draft-pr`, `merge`. It stops at `merge`, and at
   `design-plan` only when design questions are open. It keeps the restart cap
   of 3: `intake` and `design-plan` share the first session, so `review` is
   the third restart.
+- **Known-fix** (`known-fix`) is for a problem whose cause and fix are already
+  known. Stages: `intake`, `build`, `haircut`, `review`, `draft-pr`, `merge`.
+  There is no design or plan: the brief names the cause, the fix and done-when,
+  and the build works from it. It stops at `merge` and has the same restart cap.
+
+**Old names.** Full was called `lane` and Quick was called `fix`. Both names
+still work wherever a track is named. A task that has `track: lane` or
+`track: fix` carries on as it is, and `wb` writes the current name the next time
+you set its track. `wb set <task> track full` on a `lane` task is a rename: it
+keeps the stage, at any stage.
+
+**When a known fix turns out wrong.** From the build on, a track can't be
+switched, with one exception: `wb set <task> track quick` on a Known-fix task
+moves it to `design-plan`. The session designs and plans there, and keeps or
+reverts the code as the new design says. The session that wrote the code still
+can't review it. The move keeps the restart count, so a late one can reach the
+cap of 3; the next restart then waits in the ready list for your release.
 
 On a tracked task the session commits, pushes and opens draft PRs without
 asking, and never merges. Between stopping stages a turn ends with
@@ -39,11 +57,11 @@ a stopping stage or a stop condition.
 
 ## Try it now
 
-Put a task on the Lane track at creation, or switch an existing one:
+Put a task on the Full track at creation, or switch an existing one:
 
 ```
-wb new --track lane <repo> <slug>
-wb set <task> track lane && wb set <task> stage intake
+wb new --track full <repo> <slug>
+wb set <task> track full && wb set <task> stage intake
 ```
 
 A new task starts at `intake`; an existing one with no stage needs it set. The session writes the brief, researches, grills you on
@@ -76,6 +94,8 @@ file of its own that any track can list. They are in the `/track` skill,
 | `stages/<id>.md` | `## Settings`: the stage's `kind`, `commands` and facts (below). `## Notes`: what `/track <id>` carries out |
 | `shared.md` | The permissions, stop conditions and turn endings every track has. The pick-up prints these, then the track's own |
 
+`old_names:` in a track's settings lists the names it had before.
+
 To add a track, write one file in `tracks/`. Nothing else changes: `wb` takes its
 behaviour from the stages it lists. A track can change a stage's setting for
 itself, as in `- design | kind: stop`, when the stage file already has that
@@ -85,10 +105,10 @@ setting.
 |---|---|
 | `kind: auto` or `kind: stop` | A `stop` stage waits for you |
 | `commands: /a, /b` | The stage restarts into a fresh session with one of these. Without it, the stage carries on in the same session |
-| `writes_code: yes` | A session that entered this stage can't review the code, and from the first such stage on the track can't be switched |
+| `writes_code: yes` | A session that entered this stage can't review the code, and from the first such stage on the track can't be switched, except as `ends_planning` says |
 | `id_chain: from-here` | The ID chain is checked on each move from this stage on |
 | `stamp_plan: yes` | Your move off this stage stamps the approved plan |
-| `ends_planning: yes` | The plan shows as approved once the task is past this stage |
+| `ends_planning: yes` | The plan shows as approved once the task is past this stage. A task on a track with no such stage can switch after its build has started, to a track where this stage is `auto`, and lands on it |
 | `switch_to: <id>, <id>` | Where a task here lands when its track is switched and the new track has no such stage: the first of these the new track has |
 | `replaces: <id>, <id>` | Old ids of this stage. A task recorded at one still works |
 
@@ -112,7 +132,7 @@ stage's id. `/ce-work`, `/haircut` and the reviews keep their argument rules fro
 
 | Event | What happens |
 |---|---|
-| You type `/wb-continue …` while a Lane task sits at a stopping stage | The request is armed and a leg opens (a marker file under `wb/continue/run/`) |
+| You type `/wb-continue …` while a Full task sits at a stopping stage | The request is armed and a leg opens (a marker file under `wb/continue/run/`) |
 | A session arms a restart | No leg opens. A session-written restart at a stopping stage waits in the ready list with "stopping stage" |
 | You release a restart waiting at a stopping stage (picker, <kbd>prefix</kbd> <kbd>y</kbd> or `wb continue release`) | The stage moves on and a leg opens, as for a typed `/wb-continue`; a release that moves nothing opens none |
 | Fresh session picks up a restart | `wb continue pickup` sets `stage:` to the stage the command belongs to, and prints the task's track, stage, permissions and overrides |
@@ -120,13 +140,13 @@ stage's id. `/ce-work`, `/haircut` and the reviews keep their argument rules fro
 | The leg's stall count can't be saved | The leg stops; the request says the count could not be saved |
 | `wb set <task> stage <stopping stage>`, a change of `track:`, or `wb done` | The leg closes |
 
-A stage with no restart command (Lane's `research`, `cut-stack` and `summary`,
-Fix's `design-plan` and `draft-pr`) runs in the session that finished the stage before it, and
-that session sets `stage:` itself with `wb set`. Lane's `review` session fixes
+A stage with no restart command (Full's `research`, `cut-stack` and `summary`,
+Quick's `design-plan`, and `draft-pr`) runs in the session that finished the stage before it, and
+that session sets `stage:` itself with `wb set`. Full's `review` session fixes
 nothing: it restarts into `fix`, so the code is never changed by the session
 that reviewed it.
 
-**Lane's gates.** Every Lane stage move (`wb set`, a session's restart, your
+**Full's gates.** Every Full stage move (`wb set`, a session's restart, your
 release) passes two checks first, and is refused, naming what to fix, when one
 fails. A restart the checks refused stays refused on release until they pass:
 
@@ -141,13 +161,13 @@ fails. A restart the checks refused stays refused on release until they pass:
 
 Your move off `plan-approved` also stamps the approved plan, so a later edit to
 it with no line under its `### Plan changes` shows as a warning on the summary.
-A task on Fix is never checked. The full flow, including the manual removal of
+A task on Quick or Known-fix is never checked. The full flow, including the manual removal of
 a stale run marker, is in [wb-continue](wb-continue.md).
 
 **Fresh-context review.** A code review must come from a session that did not
 write the code. The stage log names the session that entered each stage, and
-a session that entered a code-writing stage (Lane's `build`, `fix` and
-`fix-rebase`, Fix's `build`) is refused a review: the haircut gate denies
+a session that entered a code-writing stage (Full's `build`, `fix` and
+`fix-rebase`, the other tracks' `build`) is refused a review: the haircut gate denies
 `/ce-code-review` before it starts (it asks `wb review-fresh <dir>
 <session-id>`), and `wb reviewed` refuses to stamp. The restart into `review`
 gives the review its fresh session. Untracked tasks are not checked.
@@ -160,7 +180,7 @@ At `merge` the session offers the retro, and you can skip it in one word.
 `claude/.claude/skills/track/scripts/retro.py <task-file>` prints the run's
 time and restarts per stage, your overrides (moves made from your shell),
 findings by outcome and the friction notes by stage. From those the session
-drafts edits to Lane's stage notes as a PR, which you merge or close.
+drafts edits to Full's stage notes as a PR, which you merge or close.
 
 **Records and permissions.** The lane writes its own records with `wb append`
 (`## Built`, `## Findings`, `## Merge order`). The formats of every record,
@@ -182,7 +202,7 @@ passes.
 - `wb continue stage` is an existing verb: it records a `/wb-continue` save as a
   ready request. It has nothing to do with a task's `stage:`.
 - `lanes-check.sh` is about weekend runs of agent work. It has nothing to do with
-  the Lane track.
+  a track.
 
 ## Known rough edges
 
@@ -197,9 +217,9 @@ passes.
   on subagents. Not yet seen in a real run.
 - `wb page` and any other direct `wb-store` call read the tracks in `~/.claude`, so
   a new stage file needs a re-stow before they can read the tracks that list it.
-- Only Lane and Fix exist. A Research and a Design track wait for Lane v2's
-  sign-off.
-- A gate bug blocks every Lane stage move. Each refusal names the record or
+- Only Full, Quick and Known-fix exist. There is no track for research or design
+  work alone.
+- A gate bug blocks every Full stage move. Each refusal names the record or
   link it failed on; fix that, or move the stage from your own shell after
   fixing it.
 - The shape step, the Design exit check and the mutation-testing trial stay by hand.

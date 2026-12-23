@@ -59,7 +59,7 @@ its surface (for example `/weekly-review`) keeps it, and may take the answers
 back and record them itself. A calling skill's or track's question threshold
 wins over the counts here: `grilling` asks up to three questions in chat and
 puts four or more on one page, with follow-ups as later rounds on it
-(`grilling/SKILL.md`, used by Lane's `design` stage and Fix's `design-plan`).
+(`grilling/SKILL.md`, used by Full's `design` stage and Quick's `design-plan`).
 
 For both, open the buffer (section 3) and publish the page (section 4) in the
 same turn; each is cleared on its own once its items are recorded.

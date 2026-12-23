@@ -884,6 +884,74 @@ sw_task sw-h lane intake
 assert "a track switch logs a stage-log line under the new track" \
   $'\tfix\tintake\tintake\tsess-h$' "$(cat "$TASKS_DIR/dossiers/proj--sw-h/summary/stages.log" 2>/dev/null)"
 
+unset WB_TRACKS_DIR
+echo "# the shipped tracks: old names, renames and the wrong-direction move"
+track_of() { wb_get_frontmatter "$TASKS_DIR/proj--$1.md" track; }
+sess() { (CLAUDE_CODE_SESSION_ID=sess-x cmd_set "$@") 2>&1; }
+slog_of() { cat "$TASKS_DIR/dossiers/proj--$1/summary/stages.log" 2>/dev/null; }
+
+mk_task "proj--rn-a.md" rn-a
+for p in "lane full" "fix quick"; do
+  out="$(sess rn-a track "${p% *}")"
+  assert_eq "wb set track ${p% *} writes ${p#* }" "0 ${p#* }" "$? $(track_of rn-a)"
+done
+assert_eq "  and it is known under neither old name" 0 "$(grep -cE '^track: (lane|fix)$' "$TASKS_DIR/proj--rn-a.md")"
+
+for st in intake plan plan-approved build review jet-review merge; do
+  sw_task "rn-$st" lane "$st"
+  out="$(sess "rn-$st" track full)"
+  assert_eq "a session renames lane to full at $st, keeping the stage" "0 full $st" "$? $(track_of "rn-$st") $(stage_of "rn-$st")"
+  assert_eq "  which is no move: nothing in the stage log" "" "$(slog_of "rn-$st")"
+done
+sw_task rn-l lane build
+out="$(sess rn-l track lane)"
+assert_eq "lane written again on a lane task past build: full, same stage" "0 full build" "$? $(track_of rn-l) $(stage_of rn-l)"
+sw_task rn-f fix review
+out="$(sess rn-f track quick)"
+assert_eq "fix is renamed to quick past build" "0 quick review" "$? $(track_of rn-f) $(stage_of rn-f)"
+sw_task rn-x lane build
+out="$(sess rn-x track quick)"
+assert_eq "an old name is held like the new one: lane at build -> quick refused" "1 lane build" "$? $(track_of rn-x) $(stage_of rn-x)"
+
+for st in build haircut review draft-pr; do
+  sw_task "wd-$st" known-fix "$st"
+  out="$(sess "wd-$st" track quick)"
+  assert_eq "known-fix at $st -> quick lands on design-plan" "0 quick design-plan" "$? $(track_of "wd-$st") $(stage_of "wd-$st")"
+  assert "  logged under quick with the session" $'\tquick\t'"$st"$'\tdesign-plan\tsess-x$' "$(slog_of "wd-$st")"
+done
+sw_task wd-old known-fix build
+out="$(sess wd-old track fix)"
+assert_eq "  also when asked for as fix" "0 quick design-plan" "$? $(track_of wd-old) $(stage_of wd-old)"
+sw_task wd-m known-fix merge
+out="$(sess wd-m track quick)"
+assert_eq "at the merge stop a session can't make the move" "1 known-fix merge" "$? $(track_of wd-m) $(stage_of wd-m)"
+(as_jet cmd_set wd-m track quick) >/dev/null 2>&1
+assert_eq "  Jet can" "quick design-plan" "$(track_of wd-m) $(stage_of wd-m)"
+refused_after_build() { # <old track> <new track>
+  sw_task "no-$1-$2" "$1" build
+  out="$(sess "no-$1-$2" track "$2")"
+  assert_eq "after build, $1 -> $2 is refused" "1 $1 build" "$? $(track_of "no-$1-$2") $(stage_of "no-$1-$2")"
+}
+refused_after_build quick full
+refused_after_build quick known-fix
+refused_after_build full quick
+refused_after_build full known-fix
+refused_after_build known-fix full
+
+sw_task kf-i known-fix intake
+sess kf-i track quick >/dev/null
+assert_eq "known-fix intake -> quick keeps intake" "quick intake" "$(track_of kf-i) $(stage_of kf-i)"
+for p in "quick intake" "quick design-plan" "full research" "full design" "full plan"; do
+  sw_task kf-t "${p% *}" "${p#* }"
+  sess kf-t track known-fix >/dev/null
+  assert_eq "$p -> known-fix lands on intake" "known-fix intake" "$(track_of kf-t) $(stage_of kf-t)"
+done
+sw_task kf-p full plan-approved
+out="$(sess kf-p track known-fix)"
+assert_eq "full plan-approved -> known-fix is Jet's" "1 full" "$? $(track_of kf-p)"
+(as_jet cmd_set kf-p track known-fix) >/dev/null 2>&1
+assert_eq "  and lands on intake" "known-fix intake" "$(track_of kf-p) $(stage_of kf-p)"
+
 mk_task "proj--plan-f.md" plan-f
 out="$(cmd_set plan-f plan docs/plans/x.md 2>&1)"; rc=$?
 assert_eq "plan: settable" 0 "$rc"

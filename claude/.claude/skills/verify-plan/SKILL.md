@@ -109,7 +109,7 @@ When code review is done:
 4. Run `record-run <verify.json> <run-state-dir>`. It replaces the `run` section each time. Without a page there is no Submit record, so it warns that `meta/submitted.json` is missing; that warning is expected for a chat run. Show any other `verify-plan.py: warning:` line to Jet before going on.
 5. Set `stage: "results"`, `check`, `build`. Say how many steps passed, failed, skipped and were not run, and name any test that is planned and not built.
 
-**On a Lane task, run the steps one at a time so the live page follows** (the task's `verify.json` is at `$TASKS_DIR/dossiers/<stem>/verify/verify.json`):
+**On a Full task, run the steps one at a time so the live page follows** (the task's `verify.json` is at `$TASKS_DIR/dossiers/<stem>/verify/verify.json`):
 
 - `step-start` records the step as running and prints that the execution summary needs republishing; republish it. It is refused while the page has an unpublished change (`wb summary-check`), so the previous step's result must already be published. It is also refused for any step whose `access` is more than `local`.
 - Run the step, saving what it printed to a file. `step-finish ... --outcome passed|failed --output-file <file>` records the result and the output. Republish and record the publish with `wb summary-published` before the next `step-start`.

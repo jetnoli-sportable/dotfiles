@@ -1,0 +1,20 @@
+# Known-fix track
+
+The track for a problem whose cause and fix are already known (one branch, one PR): a brief, then the build to a PR as on Quick. It has no design or plan, and stops only at the merge. When the direction proves wrong, the task moves to `quick` at `design-plan`.
+
+## Settings
+
+cap: default
+
+## Stages
+
+- intake
+- build
+- haircut
+- review
+- draft-pr
+- merge
+
+## Permissions
+
+- When the direction proves wrong at any stage, run `wb set <task> track quick` without asking. It moves the task to `design-plan`; carry on with that stage's notes.

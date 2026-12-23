@@ -28,7 +28,7 @@ When a word in play could mean two things, ask about it in the earliest round, a
 Write a settled term down the moment it settles. Where it goes depends on its scope. "The repo" is the task's `repo:` field, or the current checkout when there is no task, so a work task's term never lands in this repo's glossary.
 
 - **A term that outlives the task** goes in the repo's glossary when it has one. With no glossary, it goes in the repo's concepts file or a similar vocabulary file, and you offer to create a glossary.
-- **A task-scoped term** goes under Vocabulary in `design-record.md` on a Lane task, or as `wb decision "Term: <term>"` otherwise.
+- **A task-scoped term** goes under Vocabulary in `design-record.md` on a tracked task, or as `wb decision "Term: <term>"` otherwise.
 
 A new glossary entry is one or two sentences saying what the term is, then an `_Avoid_:` line naming the rejected synonyms. It holds no implementation detail: no paths, no function names. Leave existing entries as they are.
 
@@ -83,7 +83,7 @@ Finding facts is your job, never Jet's. When a frontier question needs a fact fr
 
 When the frontier is empty, run a review round if either of these holds:
 
-- the grilling settled a plan or a design, such as Lane's design stage, Fix's design-plan or a standalone grilling of a plan;
+- the grilling settled a plan or a design, such as Full's design stage, Quick's design-plan or a standalone grilling of a plan;
 - the session was large, or of high value, impact or risk.
 
 Two read-only reviewers check the agreed plan or design, each a fresh agent on a different model through the Agent tool:

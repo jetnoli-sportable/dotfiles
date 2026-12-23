@@ -19,8 +19,12 @@ writes_code: yes
 
 ### When the track has a `draft-pr` stage
 
-- Run `/ce-work` with the plan or the fix description. Tests first.
+- Run `/ce-work` with the plan, or the brief when there is no plan. Tests first.
 - Commit, and write the `## Built` line.
+
+### When the track has no planning stage (`plan` or `design-plan`)
+
+- When the direction proves wrong, run `wb set "$task_file" track quick`. It moves the task to `design-plan`. Carry on with that stage's notes in this session, and keep or revert the code as the new design says.
 
 ### Last, on every track
 

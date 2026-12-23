@@ -58,7 +58,7 @@
 #                                    refresh the PR cache (one gh call per doing, review or live task
 #                                    whose entry is over 5 minutes old) first; alone, prints nothing
 #   wb summary-published <task-ref> <link> <slug>
-#                                    record a publish of a Lane task's execution summary
+#                                    record a publish of a Full task's execution summary
 #                                    (summary/page.json); a stage move is refused while the
 #                                    page rebuilt from the records differs from the last one
 #   wb track show <name> [--section permissions|stop-conditions|turn-endings | --notes <stage>]
@@ -1986,7 +1986,7 @@ _wb_new_track_locked() {
   [ -n "$2" ] || return 0
   local cur; cur="$(wb_get_frontmatter "$1" track)"; read -r cur <<<"$cur"
   if [ -n "$cur" ]; then
-    [ "$cur" = "$2" ] || echo "wb new: $(basename -- "$1") is already on track '$cur'; left as it is (wb set <task> track $2 switches it)" >&2
+    [ "$(wb_track_name "$cur")" = "$2" ] || echo "wb new: $(basename -- "$1") is already on track '$cur'; left as it is (wb set <task> track $2 switches it)" >&2
     return 0
   fi
   wb_fm_write "$1" track "$2" stage intake
@@ -2086,8 +2086,10 @@ cmd_new() {
     _wb_die "wb new: --body-file '$body_file' is not a readable file"
   fi
 
-  if [ -n "$track_name" ] && ! wb_track_cap "$track_name" >/dev/null; then
-    _wb_die "wb new: $(_wb_track_refusal "$track_name")"
+  if [ -n "$track_name" ]; then
+    local track_now
+    track_now="$(wb_track_name "$track_name")" || _wb_die "wb new: $(_wb_track_refusal "$track_name")"
+    track_name="$track_now"
   fi
 
   local repo slug
@@ -3396,6 +3398,14 @@ wb_track_stage_id() {
   _wb_track_resolve "$recs" "$2"
 }
 
+# wb_track_name <track> — the track's current name, which an old name also
+# finds; non-zero for a track that can't be read.
+wb_track_name() {
+  local recs
+  recs="$(_wb_track_records "$1")" || return 1
+  awk -F'\t' '$1 == "name" { print $2 }' <<<"$recs"
+}
+
 wb_track_stages() {
   local recs
   recs="$(_wb_track_records "$1")" || return 1
@@ -4332,7 +4342,8 @@ wb_stage_log_append() {
     >> "$dir/stages.log" 2>/dev/null || true
 }
 
-_wb_track_has_live_page() { [ "$1" = lane ]; }
+# lane is full's old name, still on tasks written before the rename.
+_wb_track_has_live_page() { [ "$1" = full ] || [ "$1" = lane ]; }
 
 _wb_track_script() { _wb_track_skill_path "scripts/$1"; }
 
@@ -4527,7 +4538,8 @@ cmd_summary_check() {
 # children by it. track: names a track definition (wb_track_list) and stage:
 # one of that track's stages; setting track keeps the task's place where the
 # new track has one (_wb_track_switch_stage) and is refused once build has
-# started, and either change can close the task's open run
+# started, except from a track with no planning to one that has it
+# (_wb_track_replan_stage), and either change can close the task's open run
 # (wb_run_marker_remove). plan: names the task's plan file, a path in its repo. A forward stage jump
 # over a stop stage is refused (_wb_set_skipped_stop), and so is any forward
 # move off a stop stage from a Claude session (! wb_jet_shell).
@@ -4552,6 +4564,17 @@ _wb_track_switch_stage() {
     wb_track_stage_id "$3" "$want" && return 0
   done
   return 0
+}
+
+# _wb_track_replan_stage <old track> <new track> — where a task whose build has
+# started lands when its direction proves wrong: the new track's planning
+# stage. Only when the old track had none and the new one runs without a stop;
+# non-zero for any other pair.
+_wb_track_replan_stage() {
+  local plan
+  [ -z "$(_wb_track_first_with "$1" ends_planning yes)" ] || return 1
+  plan="$(_wb_track_first_with "$2" ends_planning yes)"
+  [ -n "$plan" ] && [ "$(wb_track_stage_kind "$2" "$plan")" = auto ] && printf '%s\n' "$plan"
 }
 
 # _wb_stop_reached <track> <stage> — print the first stop stage at or before
@@ -4726,7 +4749,9 @@ cmd_set() {
           || _wb_die "wb set: branch '$value' is not a valid git branch name"
         ;;
       track)
-        wb_track_cap "$value" >/dev/null || _wb_die "wb set: $(_wb_track_refusal "$value")"
+        local _wb_set_name
+        _wb_set_name="$(wb_track_name "$value")" || _wb_die "wb set: $(_wb_track_refusal "$value")"
+        value="$_wb_set_name"
         ;;
       tags|stage|rung|plan) ;;   # free text here — stage is checked against the task's track under the lock
     esac
@@ -4792,11 +4817,17 @@ cmd_set() {
 
   # Only Jet clears the stage at a stop, or switches the track once the task
   # has reached a stop: either would leave a stop behind without his say (a
-  # switch maps the stage onto the new track, so plan on Lane becomes Fix's
+  # switch maps the stage onto the new track, so plan on full becomes quick's
   # auto design-plan; a cleared stage skips the checks below). A session may
   # switch before the first stop, as at intake. An unreadable track refuses.
+  # Writing the current name over an old one (full on a lane task) is no switch.
+  local _wb_set_old_name=""
+  if [ "$field" = track ] && [ "$unset_req" -eq 0 ]; then
+    read -r _wb_set_old_name <<< "$old"
+    _wb_set_old_name="$(wb_track_name "$_wb_set_old_name")" || read -r _wb_set_old_name <<< "$old"
+  fi
   if { [ "$field" = stage ] && [ "$unset_req" -eq 1 ]; } \
-    || { [ "$field" = track ] && { [ "$unset_req" -eq 1 ] || [ "$(printf '%s' "$old" | tr -d '[:space:]')" != "$value" ]; }; }; then
+    || { [ "$field" = track ] && { [ "$unset_req" -eq 1 ] || [ "$_wb_set_old_name" != "$value" ]; }; }; then
     local _wb_set_at_track _wb_set_at_stage _wb_set_held=""
     _wb_set_at_track="$(wb_get_frontmatter "$file" track)"; read -r _wb_set_at_track <<< "$_wb_set_at_track"
     _wb_set_at_stage="$(wb_get_frontmatter "$file" stage)"; read -r _wb_set_at_stage <<< "$_wb_set_at_stage"
@@ -4881,14 +4912,15 @@ cmd_set() {
     local _wb_set_old_track; read -r _wb_set_old_track <<< "$old"
     _wb_set_sw_old_stage="$(wb_get_frontmatter "$file" stage)"; read -r _wb_set_sw_old_stage <<< "$_wb_set_sw_old_stage"
     if [ -n "$_wb_set_old_track" ] && [ -n "$_wb_set_sw_old_stage" ]; then
-      if [ "$_wb_set_old_track" != "$value" ] && _wb_stage_at_or_after "$_wb_set_old_track" \
+      if [ "$_wb_set_old_name" = "$value" ] || ! _wb_stage_at_or_after "$_wb_set_old_track" \
         "$(_wb_track_first_with "$_wb_set_old_track" writes_code yes)" "$_wb_set_sw_old_stage"; then
+        _wb_set_new_stage="$(_wb_track_switch_stage "$_wb_set_old_track" "$_wb_set_sw_old_stage" "$value")"
+      elif ! _wb_set_new_stage="$(_wb_track_replan_stage "$_wb_set_old_track" "$value")"; then
         echo "wb set: $(basename -- "$file") is at '$_wb_set_sw_old_stage' on track '$_wb_set_old_track'; the track can't change once build has started" >&2
         wb_task_lock_release "$file"
         exit 1
       fi
-      _wb_set_new_stage="$(_wb_track_switch_stage "$_wb_set_old_track" "$_wb_set_sw_old_stage" "$value")"
-      [ "$_wb_set_old_track" = "$value" ] || _wb_set_sw_log=1
+      [ "$_wb_set_old_name" = "$value" ] || _wb_set_sw_log=1
     fi
   fi
   [ "$field" != "track" ] || _wb_set_close_run=1
