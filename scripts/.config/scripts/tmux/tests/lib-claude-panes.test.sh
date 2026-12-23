@@ -145,6 +145,18 @@ set_opt @claude_blocked nvim-buffer
 assert_eq "a stale pane keeps the /decide buffer marker, which no hook sets" \
   "0 needs-input" "$(row_for "$SESSION")"
 set_opt @claude_blocked done
+set_opt @claude_working 1
+assert_eq "a stale pane trusts @claude_working, and still ignores done" \
+  "2 working" "$(row_for "$SESSION")"
+set_opt @claude_blocked needs-input
+assert_eq "a stale pane ignores a needs-input marker" \
+  "2 working" "$(row_for "$SESSION")"
+set_opt @claude_blocked done
+clear_opt @claude_working
+set_opt @claude_background 2
+assert_eq "a stale pane trusts @claude_background" \
+  "2 background" "$(row_for "$SESSION")"
+clear_opt @claude_background
 set_opt @claude_hooks 12345
 assert_eq "an old hooks stamp -> stale" "stale" "$(hooks_col)"
 tmux send-keys -t "$PANE" -l -- "$(printf 'pad-%d\r\n' $(seq 1 60))✻ Harmonizing… (1m 12s · ↓ 3.1k tokens · esc to interrupt)"
@@ -155,6 +167,10 @@ for _ in $(seq 1 50); do   # the pty echo lands a moment after send-keys
 done
 assert_eq "a stale pane whose footer shows a running turn -> working" \
   "2 working" "$(row_for "$SESSION")"
+set_opt @claude_background 2
+assert_eq "a stale pane's running footer outranks @claude_background" \
+  "2 working" "$(row_for "$SESSION")"
+clear_opt @claude_background
 set_opt @claude_hooks "$GOOD_STAMP"
 clear_opt @claude_blocked
 
@@ -177,6 +193,10 @@ clear_opt @claude_blocked
 set_opt @claude_working 1
 assert_eq "modal-scan fallback still outranks @claude_working" \
   "0 needs-input" "$(row_for "$SESSION")"
+clear_opt @claude_hooks
+assert_eq "a stale pane's modal outranks @claude_working too" \
+  "0 needs-input" "$(row_for "$SESSION")"
+set_opt @claude_hooks "$GOOD_STAMP"
 
 # --- glyph fallback intact for a pane with no hook data ----------------------
 set_title "⠋ Some Task"

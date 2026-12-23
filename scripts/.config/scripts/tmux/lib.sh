@@ -92,15 +92,18 @@ tmux_pane_awaiting_input() {
     || "$screen" == *'Do you want to proceed'* || "$screen" == *'Do you want to run'* ]]
 }
 
-# tmux_pane_turn_running <target> — true when the pane's footer shows Claude's
-# running-turn line, "<verb>… (12s · …" or "(1m 12s · …". The busy signal for a
-# hooks-stale pane, whose markers no longer move.
+# Claude's running-turn footer line, e.g. "✻ Harmonizing… (1m 12s · ↓ 3.1k tokens".
+CLAUDE_RUNNING_LINE_RE='…[[:space:]]\(([0-9]+[hms][[:space:]]?)+·'
+
+# tmux_pane_turn_running <target> — true when the pane's footer shows
+# CLAUDE_RUNNING_LINE_RE. The extra busy signal for a hooks-stale pane, which
+# may have missed the event that sets @claude_working.
 tmux_pane_turn_running() {
-  local -a lines; local line re='…[[:space:]]\(([0-9]+[hms][[:space:]]?)+·'
+  local -a lines; local line
   mapfile -t lines < <(tmux capture-pane -p -t "$1" 2>/dev/null)
   local from=$(( ${#lines[@]} > 20 ? ${#lines[@]} - 20 : 0 ))
   for line in "${lines[@]:from}"; do
-    [[ "$line" =~ $re ]] && return 0
+    [[ "$line" =~ $CLAUDE_RUNNING_LINE_RE ]] && return 0
   done
   return 1
 }
@@ -112,9 +115,12 @@ tmux_pane_turn_running() {
 # blocking you first. background: the turn ended but background tasks it
 # started (shells, monitors, subagents) still run (@claude_background).
 # hooks is "stale" when the pane's @claude_hooks stamp is missing or isn't
-# claude_hooks_stamp: that process loaded hooks that are no longer installed,
-# so its markers are frozen and are ignored; busy comes from the screen footer
-# (tmux_pane_turn_running). Empty otherwise, and when no hooks.json is installed.
+# claude_hooks_stamp: that process loaded hooks other than the installed ones,
+# so it may have missed events. @claude_working and @claude_background are
+# still trusted, and the screen footer (tmux_pane_turn_running) can upgrade the
+# pane to working; done and needs-input are ignored. A process whose hooks
+# stopped running keeps its last working/background value until it restarts.
+# Empty otherwise, and when no hooks.json is installed.
 # Pass a session name to scope to just that session's panes (used by wb's
 # per-session urgency check); omit to scan every session (claude-sessions.sh).
 # See tmux_pane_awaiting_input for the "needs input" modal-detection note —
@@ -160,17 +166,13 @@ tmux_claude_panes() {
     #   "done"  -> a long turn just finished (Stop hook); awaiting you, rank 1
     #   any other non-empty value (needs-input / nvim-buffer / ...) -> blocked, rank 0
     # With hooks installed the content scan is a fallback for unmarked ✳ panes.
+    # A stale pane's done and needs-input may be out of date, so they are
+    # ignored. nvim-buffer comes from /decide's open-buffer.sh, not a hook, and
+    # no screen scan can see it, so it counts on any pane.
     if [ -n "$stale" ]; then
-      # A stale pane's hook markers are ignored, but nvim-buffer comes from
-      # /decide's open-buffer.sh, not a hook, and no screen scan can see it.
-      if [ -n "$blocked" ] && [ "$blocked" != done ] && [ "$blocked" != needs-input ]; then
-        status="needs-input"; rank=0
-      elif [ "$status" = "waiting" ] && tmux_pane_awaiting_input "$target"; then
-        status="needs-input"; rank=0
-      elif tmux_pane_turn_running "$target"; then
-        status="working"; rank=2
-      fi
-    elif [ "$blocked" = done ]; then
+      case "$blocked" in done|needs-input) blocked="" ;; esac
+    fi
+    if [ "$blocked" = done ]; then
       status="done"; rank=1
     elif [ -n "$blocked" ]; then
       status="needs-input"; rank=0
@@ -178,6 +180,8 @@ tmux_claude_panes() {
       status="needs-input"; rank=0
     elif [ "$status" = "waiting" ] && [ "$working" = "1" ]; then
       status="working"; rank=2   # @claude_working: a turn is actually running (see above)
+    elif [ -n "$stale" ] && tmux_pane_turn_running "$target"; then
+      status="working"; rank=2
     elif [ "$status" = "waiting" ] && [ -n "$background" ]; then
       status="background"; rank=2
     fi
@@ -293,8 +297,9 @@ CLAUDE_AGENT_TTL_SECS=7200
 # claude_hooks_stamp — a short hash of the installed session-hooks hooks.json
 # ($SESSION_HOOKS_JSON overrides the path); empty when it can't be read.
 # claude-notify-hook.sh stamps it on the pane at startup, and tmux_claude_panes
-# compares: a process keeps the hooks it loaded, so after a hook change (or a
-# plugin rename, as in #259) its state markers are stale until it restarts.
+# compares: a process keeps the hooks it loaded, so after a hook change it may
+# miss events until it restarts, and after a plugin rename (as in #259) its
+# hooks may not run at all, which leaves its markers at their last value.
 claude_hooks_stamp() {
   local f="${SESSION_HOOKS_JSON:-$HOME/.claude/skills/session-hooks/hooks/hooks.json}" sum
   sum="$(cksum <"$f" 2>/dev/null)" || return 0
