@@ -4386,10 +4386,10 @@ wb_stage_record_move() {
 # this round is on record and the code has changed since. A loop stage (one with
 # `max_rounds`) reviews before it writes, so entering it is no bar, except under
 # an old id its `old_writers` lists. Non-zero when it may. While wb-store can't
-# read tracks, any session in the stage log is held.
+# read the track, or any track, a session in its stage log is held.
 wb_review_fresh_reason() {
   [ -n "$2" ] || return 1
-  local dir log hit="" t to sid line writes fault stem old loop
+  local dir log hit="" t to sid line writes stem old loop
   dir="$(_wb_dossier_dir "$1")/summary"
   log="$dir/stages.log"
   [ -f "$log" ] || log=/dev/null
@@ -4403,8 +4403,8 @@ wb_review_fresh_reason() {
       [ "$writes" = yes ] || continue
       old="$(wb_track_stage_fact "$t" "$to" old_writers)"
       [ -n "$(wb_track_stage_fact "$t" "$to" max_rounds)" ] && [[ ",${old// /}," != *",$to,"* ]] || hit="$to"
-    elif fault="$(_wb_track_store_fault)"; then
-      echo "fresh-context review: can't tell whether this session wrote the code (it entered $to on $stem): $fault"
+    else
+      echo "fresh-context review: can't tell whether this session wrote the code (it entered $to on $stem): $(_wb_track_refusal "$t")"
       return 0
     fi
   done <"$log"

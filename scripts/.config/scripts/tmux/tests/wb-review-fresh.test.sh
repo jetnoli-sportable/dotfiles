@@ -153,6 +153,15 @@ mk_task proj--h h other fix-rebase
 log_move proj--h other "" fix-rebase sess-other-loop
 fresh "$CODE_DIR/proj/.worktrees/h" sess-other-loop
 assert_eq "any stage with a max_rounds setting is a loop stage" 0 "$RC"
+mk_wt k
+mk_task proj--k k quick build
+log_move proj--k quick design-plan build sess-k
+cp "$FIX/track/tracks/quick.md" "$FIX/quick.good"
+echo 'bad line' >>"$FIX/track/tracks/quick.md"
+fresh "$CODE_DIR/proj/.worktrees/k" sess-k
+assert_eq "a track file that doesn't parse: the session in its log is refused" 1 "$RC"
+assert "  naming the track" "track 'quick'" "$OUT"
+cp "$FIX/quick.good" "$FIX/track/tracks/quick.md"
 unset WB_TRACKS_DIR
 real_store="$WB_STORE_BIN"
 export WB_STORE_BIN="$FIX/no-wb-store"
