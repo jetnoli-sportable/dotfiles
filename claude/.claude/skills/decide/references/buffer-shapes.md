@@ -98,7 +98,8 @@ reversible.
 Per finding: a Recommendation, the recommended fix first, one to four real
 alternatives, then Defer and Skip last. Never a flat Apply / Defer / Skip row.
 Lead a design-call finding with its big-picture tie (which rung or goal owns
-it, why it surfaces now), and say why a previously deferred item has come back.
+it, why it surfaces now), and say why a previously deferred item has come back
+and what fixing it is worth now.
 
 ~~~markdown
 # Triage: <review or PR, with a plain description>

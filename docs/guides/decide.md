@@ -144,7 +144,8 @@ Known gaps, one line each; a gap reopens only on an incident:
 
 ## Next steps / reverting
 
-Flag anything unhelpful or confusing and it lands in `learnings.md`. The three
+Flag anything unhelpful or confusing and it lands in `learnings.md`, which holds
+at most 10 entries and is cleared by [/weekly-review](weekly-review.md). The three
 retired skills' guides ([decision-buffer](decision-buffer.md),
 [decision-page](decision-page.md), [review-page](review-page.md)) stay as
 history. To bypass for one decision, say "just ask in chat".

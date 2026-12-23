@@ -139,6 +139,9 @@ Take the PR's "How to test" section from the walkthrough steps left for Jet: eac
 
 ## Learnings ledger
 
-Append one dated line to `learnings.md` whenever Jet flags a verification
-document, page or walkthrough as unhelpful, confusing or wrong, in his own
-words. Never copy work content into it.
+When Jet flags a verification document, page or walkthrough as unhelpful,
+confusing or wrong, and the fix isn't made there and then, add one dated entry
+to `learnings.md` in his own words. Never copy work content into it. It is
+staging: at most 10 entries, cleared by `/weekly-review`. `../track/shared.md`
+(Permissions) says what counts as a lesson, where it goes, and what a session
+outside dotfiles does instead.
