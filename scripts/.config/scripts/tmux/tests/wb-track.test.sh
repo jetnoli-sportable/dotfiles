@@ -107,7 +107,6 @@ assert "known-fix build: a wrong direction moves to quick" 'wb set "\$task_file"
 assert "  and carries on at design-plan, keeping or reverting the code" "design-plan.*(keep|revert)" "$out"
 refute "design-plan: every plan is written with /ce-plan" "one-file fix" "$(note quick design-plan)"
 
-# Scenario: the review round's notes and the stopping rules, on every track.
 SKILL_DIR="$(dirname "$(wb_track_dir)")"
 for t in full quick known-fix; do
   out="$(note "$t" build)"

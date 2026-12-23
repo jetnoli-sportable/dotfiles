@@ -166,7 +166,7 @@ land() { # <stem> — the pick-up half of hop
   _wbc_lock "$1"; wbc_set test "$1" restarting test "new_session_id=$AT"; _wbc_unlock "$1"
   OUT="$( ( export CLAUDE_CODE_SESSION_ID="$AT"; wbc_pickup "$(wbc_get "$1" id)" ) 2>&1)"
 }
-start() { HOPS=$((HOPS + 1)); AT="sess-hop-$HOPS"; } # a session no restart started
+start() { HOPS=$((HOPS + 1)); AT="sess-hop-$HOPS"; }
 round_line() { sed -n 's/^Round: //p' <<<"$OUT"; }
 fixes() { git -C "$WT" commit -q --allow-empty -m "fix the round's findings"; }
 last_log() { tail -n 1 "$TASKS_DIR/dossiers/$1/summary/stages.log"; }

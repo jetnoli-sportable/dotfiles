@@ -377,8 +377,6 @@ _wbc_chain_depth() {
 
 _wbc_cap_reason() { printf 'the restart chain reached its cap (depth %s, cap %s); a release starts a new chain\n' "$1" "$2"; }
 
-# _wbc_chain_cap <track> — WB_CONTINUE_CHAIN_CAP, else the track's `cap:` when
-# it is a number, else 3.
 _wbc_chain_cap() {
   local cap="${WB_CONTINUE_CHAIN_CAP:-}"
   [[ "$cap" =~ ^[1-9][0-9]*$ ]] || cap="$([ -z "$1" ] || wb_track_cap "$1" 2>/dev/null)"
@@ -411,8 +409,6 @@ _wbc_round_limit() {
     || echo "$3 has had its $max rounds (max_rounds); only Jet can start another, by a release or a typed /wb-continue"
 }
 
-# _wbc_record_review <task-file> <session> — the session's review of the task is
-# starting: at a loop stage, note the stage and the task's branch tips.
 _wbc_record_review() {
   local track stage log
   track="$(wb_get_frontmatter "$1" track)"; read -r track <<<"$track"
