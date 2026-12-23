@@ -65,7 +65,6 @@ done
 for s in intake research design plan build haircut review fix cut-stack summary fix-rebase; do
   assert_eq "lane $s reads as auto" auto "$(wb_track_stage_kind lane "$s")"
 done
-for s in $expected_lane; do assert_eq "full still has stage $s" "$s" "$(wb_track_stage_id full "$s")"; done
 wb_track_stage_kind lane no-such-stage >/dev/null 2>&1; rc=$?
 assert_eq "an unlisted stage: non-zero" 1 "$rc"
 

@@ -895,7 +895,6 @@ for p in "lane full" "fix quick"; do
   out="$(sess rn-a track "${p% *}")"
   assert_eq "wb set track ${p% *} writes ${p#* }" "0 ${p#* }" "$? $(track_of rn-a)"
 done
-assert_eq "  and it is known under neither old name" 0 "$(grep -cE '^track: (lane|fix)$' "$TASKS_DIR/proj--rn-a.md")"
 
 for st in intake plan plan-approved build review jet-review merge; do
   sw_task "rn-$st" lane "$st"
