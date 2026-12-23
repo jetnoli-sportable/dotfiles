@@ -4,16 +4,18 @@
 Usage: execution-summary.py <task-file>
 
 Reads the task file (## Built, ## Findings, ## Merge order), the dossier's
-decisions/ (defaults), open-items/ (follow-ups and notes), friction/ (friction
-notes), summary/stages.log (the stage timeline), summary/prs.json, the optional
-summary/glance.json (headline, needs, per-PR chips, diagrams, diffs) and the
-optional verify/verify.json, the ID chain from id-chain.py (with the plan's
-### Plan changes), and the wb state directory's restart row and needs-you marker
-for what the run is waiting on. It writes <dossier>/execution-summary.html. The
+decisions/ (defaults), open-items/ (follow-ups and notes), summary/stages.log
+(the stage timeline), summary/prs.json, the optional summary/glance.json
+(headline, needs, per-PR chips, diagrams, diffs) and the optional
+verify/verify.json, the ID chain from id-chain.py (with the plan's ### Plan
+changes), and the wb state directory's restart row and needs-you marker for
+what the run is waiting on. It writes <dossier>/execution-summary.html. The
 dossier is <task dir>/dossiers/<task stem>. Record formats are in the track
-skill's references/records.md. Every record it could not read is listed on the
-page under "Could not read" and printed to stderr; the exit code stays 0. Each
-section with no record says "Nothing recorded", so the page builds at intake.
+skill's references/ (short-records.md, records.md). Every record it could not
+read is listed on the page under "Could not read" and printed to stderr; the
+exit code stays 0. Each section with no record says "Nothing recorded", so the
+page builds at intake. A walkthrough run recorded against another revision
+shows as stale.
 
 Python 3, standard library only. The generator makes no network call. SVG
 diagrams (drawn with diagram.py) are checked against an allowlist and inlined.
@@ -105,10 +107,8 @@ def strip_frontmatter(text):
 
 def record_fields(line):
     """A `- a | b | c [| ...]` record line split on ` | `, or None (the id-chain.py split)."""
-    if not line.startswith("- "):
-        return None
-    f = [x.strip() for x in line[2:].split(" | ")]
-    return f if len(f) >= 3 and all(f[:3]) else None
+    f = load_id_chain().fields(line)
+    return f if f and len(f) >= 3 and all(f[:3]) else None
 
 
 def split_cites(f):
@@ -136,13 +136,13 @@ def parse_built(lines, unread):
 
 def parse_findings(lines, unread):
     """(outcome, ref, text, cites, rejected) per `## Findings` line. An R10 line (flagged-*)
-    must have five fields: the fourth is the alternative it rejected, the last its cites."""
+    must end in the alternative it rejected and its cites. ref is "" on a line that has none."""
     rows = []
     for line in lines:
         if not line.strip():
             continue
-        f = record_fields(line)
-        if not f or f[0] not in OUTCOMES:
+        f = load_id_chain().finding_fields(line)
+        if not f or len(f) < 3 or not f[2] or f[0] not in OUTCOMES or not (f[1] or f[0] in load_id_chain().REFLESS):
             unread.append(("Findings", line))
             continue
         mid, cites = split_cites(f)
@@ -173,37 +173,6 @@ def parse_stage_log(dossier, unread):
             continue
         rows.append(tuple(x.strip() for x in f))
     return rows
-
-
-def front_matter(text):
-    """(front matter dict, body lines) of a record file."""
-    fm, lines = {}, text.splitlines()
-    if lines and lines[0] == "---":
-        for i, line in enumerate(lines[1:], 1):
-            if line == "---":
-                return fm, lines[i + 1:]
-            k, sep, v = line.partition(":")
-            if sep:
-                fm[k.strip()] = v.strip()
-    return fm, lines
-
-
-def read_friction(dossier, unread):
-    """(time, stage, title, body, kind) per friction/ note, by file name."""
-    out, d = [], os.path.join(dossier, "friction")
-    try:
-        names = sorted(n for n in os.listdir(d) if n.endswith(".md"))
-    except OSError:
-        return out
-    for n in names:
-        fm, body = front_matter(read_text(os.path.join(d, n)) or "")
-        while body and not body[0].strip():
-            body.pop(0)
-        if not fm.get("stage") or not body or not body[0].startswith("# "):
-            unread.append(("Friction", "friction/%s: needs a stage: line and a # title" % n))
-            continue
-        out.append((fm.get("time", ""), fm["stage"], body[0][2:].strip(), "\n".join(body[1:]).strip(), fm.get("kind", "")))
-    return out
 
 
 def state_dir():
@@ -291,8 +260,14 @@ def show_time(t):
     return '<time title="%s">%s %s</time>' % (esc(t), m.group(1), m.group(2)) if m else esc(t)
 
 
+def show_ref(ref, cites):
+    """A finding's ref and cites, whichever it has."""
+    return " · ".join((["<code>%s</code>" % esc(ref)] if ref else []) + ([esc(cites)] if cites else []))
+
+
 def parse_merge_order(lines, unread):
-    """Lines of the last `### <date time>` block only; earlier blocks are history."""
+    """Lines of the last `### <date time>` block only; earlier blocks are history. Only older
+    tasks have one: prs.json is now the one record of PR order."""
     blocks, cur = [], None
     for line in lines:
         if BLOCK_RE.match(line):
@@ -771,7 +746,6 @@ def build_page(task_path):
     findings = [f for f in allfind if f[0] not in FLAGGED]
     flagged = [f for f in allfind if f[0] in FLAGGED]
     stages = parse_stage_log(dossier, unread)
-    friction = read_friction(dossier, unread)
     order = parse_merge_order(secs.get("Merge order", []), unread)
     prs = load_json_record(dossier, "summary/prs.json", unread,
                            lambda d: None if isinstance(d, list) else "not an array")
@@ -877,10 +851,7 @@ def build_page(task_path):
         wait_html = "<ul>%s</ul>" % "".join("<li><b>%s</b> %s</li>" % (esc(w), h) for w, h in waits)
     else:
         wait_html = none_recorded("no open /decide surface and no restart request, so the run is with the agent.")
-    # Waiting on reads wb state outside the dossier, which every save, arm and
-    # release rewrites; the live-page gate leaves this span out of its hash.
-    out.append(h2("where", "Where the run is") + where + '<h3 id="waiting">Waiting on</h3>'
-               + "<!-- wb:volatile -->" + wait_html + "<!-- /wb:volatile -->")
+    out.append(h2("where", "Where the run is") + where + '<h3 id="waiting">Waiting on</h3>' + wait_html)
 
     if stages:
         trs = "".join("<tr><td>%s</td><td><b>%s</b></td><td class=\"who\">%s</td><td class=\"who\">%s</td><td>%s</td></tr>"
@@ -895,9 +866,9 @@ def build_page(task_path):
 
     if flagged:
         blocks = "".join(
-            '<div class="card flagged"><h3>%s</h3><p>%s <span class="ref"><code>%s</code> · %s</span></p>'
+            '<div class="card flagged"><h3>%s</h3><p>%s <span class="ref">%s</span></p>'
             "<p><b>Rejected:</b> %s</p></div>"
-            % (md(txt, "md", inline=True), chip("warn", FLAGGED[oc]), esc(ref), esc(cites), esc(rej))
+            % (md(txt, "md", inline=True), chip("warn", FLAGGED[oc]), show_ref(ref, cites), esc(rej))
             for oc, ref, txt, cites, rej in flagged)
         flagged_html = ('<p class="muted">Taken under R10 without asking; each needs your confirmation. '
                         "Reject one as you would any review comment.</p><div class=\"cards\">%s</div>" % blocks)
@@ -925,8 +896,7 @@ def build_page(task_path):
             legend = '<div class="legend">%s</div>' % "".join(legend_items)
         out.append(h2("order", "Merge order") + '<div class="flow">%s</div>%s' % (steps, legend))
     else:
-        out.append(h2("order", "Merge order")
-                   + none_recorded("no merge order in the task file and no summary/prs.json."))
+        out.append(h2("order", "Merge order") + none_recorded("no summary/prs.json."))
 
     if figures:
         key = ('<div class="key"><i class="k-new"></i>new in this change<i class="k-gone"></i>removed'
@@ -988,9 +958,8 @@ def build_page(task_path):
 
     groups = []
     for outcome, heading, state in OUTCOME_GROUPS:
-        fr = "".join('<div class="row">%s%s<span class="ref"><code>%s</code>%s</span></div>'
-                     % (chip(state, outcome.replace("-", " ")), md(txt, "md", inline=True), esc(ref),
-                        " · %s" % esc(cites) if cites else "")
+        fr = "".join('<div class="row">%s%s<span class="ref">%s</span></div>'
+                     % (chip(state, outcome.replace("-", " ")), md(txt, "md", inline=True), show_ref(ref, cites))
                      for oc, ref, txt, cites, _ in findings if oc == outcome)
         if fr:
             groups.append('<h3>%s</h3><div class="list">%s</div>' % (heading, fr))
@@ -1045,15 +1014,6 @@ def build_page(task_path):
     else:
         pc_html = none_recorded("no plan changes after approval.")
     out.append(h2("plan-changes", "Plan changes after approval") + pc_html)
-
-    if friction:
-        fn = "".join('<div class="card"><p><span class="stage">%s</span> <span class="who">%s</span></p><h3>%s</h3>%s</div>'
-                     % (esc(st), show_time(tm_) if tm_ else "", md(ttl, "md", inline=True), md(body) if body else "")
-                     for tm_, st, ttl, body, _ in friction)
-        friction_html = '<div class="cards">%s</div>' % fn
-    else:
-        friction_html = none_recorded("no friction notes in the dossier.")
-    out.append(h2("friction", "Friction notes") + friction_html)
 
     if built:
         bt = "".join("<tr><td>%s</td><td><code>%s</code></td><td>%s</td><td>%s</td></tr>"

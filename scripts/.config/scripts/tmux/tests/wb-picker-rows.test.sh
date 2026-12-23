@@ -370,7 +370,7 @@ printf '{\n  "link": "https://claude.ai/artifact/tl-1",\n  "slug": "tl-1",\n  "s
   > "$FIXTURE_TASKS/dossiers/proj--tl-lane/summary/page.json"
 tl_dormant="$(XDG_STATE_HOME="$TL_STATE" preview '' "$FIXTURE_TASKS/proj--tl-lane.md")"
 assert "track line, dormant Lane row: track, stage and what it waits on" '^Track +lane · build · waiting: restart armed' "$tl_dormant"
-assert "  and the summary link" 'https://claude.ai/artifact/tl-1' "$tl_dormant"
+assert "  and the summary link, from a page.json that still has a sha256" 'https://claude.ai/artifact/tl-1' "$tl_dormant"
 tl_live="$(XDG_STATE_HOME="$TL_STATE" preview %5 "$FIXTURE_TASKS/proj--tl-lane.md")"
 assert "track line, live row with a card: the same line" '^Track +lane · build · waiting: restart armed' "$tl_live"
 assert "  above the card" '^Track +lane · build.*CARD %5' "$(printf '%s' "$tl_live" | tr '\n' ' ')"

@@ -156,7 +156,8 @@ lacks "v2 Findings line: cites not in the text" "stage per stage | R2"
 has "step detail: command, checks, expected, output" '<dt>Command</dt><dd><code>bash scripts/track.test.sh</code></dd>' '<dt>Checks</dt><dd>The reader parses every track file</dd>' '<dt>Expected</dt><dd>all passed, exit 0</dd>' '<dt>Output</dt><dd><pre class="out">PASS: lane parses' 'all passed</pre></dd>'
 has "step with an instruction shows it" '<dt>Instruction</dt><dd>Open execution-summary.html in a browser</dd>'
 before "step detail follows its pass chip" '<b>S1</b><span>Run the track reader tests</span><span class="who">agent</span><span class="chip ok"><b>✓</b>passed</span>' '<dt>Command</dt><dd><code>bash scripts/track.test.sh</code></dd>'
-has "friction note with stage and text" 'id="friction"' '<span class="stage">build</span>' "The build note names an old flag" 'The note says `--strict`; the script only takes `--check`.'
+lacks "an old task's friction/ folder is ignored" "The build note names an old flag"
+lacks "  with no friction section" 'id="friction"'
 [ "$(count 'class="card flagged"')" = 2 ] && pass "each R10 item has its own block" || fail "each R10 item has its own block ($(count 'class="card flagged"'))"
 has "R10 item with the alternative it rejected" 'id="flagged"' "Friction notes sort by file name, not time" "fix applied" "<p><b>Rejected:</b> prefer the note&#x27;s time: field and sort on it</p>" "choice taken" "read wb/continue.log for the last state"
 before "R10 items come before the merge order" 'id="flagged"' 'id="order"'
@@ -525,6 +526,14 @@ run
 has "merge order from task file, state unknown" "#201" "#202" "unknown" "The track and stage fields"
 before "task-file order kept" 'id="pr-201"' 'id="pr-202"'
 
+fresh prsonly
+sed -i '/^## Merge order/,/^## Handoffs/{/^## Handoffs/!d}' "$TASK"
+run
+before "no Merge order block: prs.json gives the order (201, 202)" 'id="pr-dotfiles-201"' 'id="pr-dotfiles-202"'
+before "  (202, 31)" 'id="pr-dotfiles-202"' 'id="pr-widgets-31"'
+has "  on the merge strip too" 'id="order"' '<span class="n">3</span> <span class="r">widgets #31</span>'
+lacks "  with nothing unreadable" "Could not read"
+
 fresh waiting
 mkdir -p "$STATE/wb/needs-you" "$STATE/wb/continue/summary-task"
 printf 'page https://claude.ai/artifact/abc 3\n' >"$STATE/wb/needs-you/summary-task"
@@ -557,10 +566,39 @@ printf 'not a stage line\n' >>"$DOSSIER/summary/stages.log"
 run
 before "bad stage-log line sits under Could not read" "Could not read</h2>" "not a stage line"
 
-fresh badfriction
-printf -- '---\nstage: build\n---\n' >"$DOSSIER/friction/2026-12-02-1800-empty.md"
+# The new lines sit in the same file as the fixture's old ones.
+fresh newfindings
+python3 - "$TASK" <<'PY2'
+import sys
+p = sys.argv[1]
+t = open(p).read()
+new = """- fixed | New fix without cites
+- fixed | New fix citing a requirement | R1
+- fixed | New fix naming `a | b` in its text | U4
+- parked | dotfiles--new-parked | New parked finding | R2
+- known-gap | New gap, because nobody hits it
+- known-gap | New gap with cites | R2
+- flagged-fix | New flagged fix | the way not taken | U4
+- flagged-choice | New flagged choice | the other option | R1, R2
+- flagged-choice | New flagged choice with no cites | the other option
+- fixed | 5d6e7f8
+"""
+open(p, "w").write(t.replace("\n## Merge order", new + "\n## Merge order", 1))
+PY2
 run
-has "friction note without a title is listed" "Could not read" "friction/2026-12-02-1800-empty.md"
+[ "$RC" = 0 ] && pass "old and new Findings lines in one file exit 0" || fail "old and new Findings lines in one file exit 0 (rc=$RC)"
+has "new fixed line without cites" '<span class="md" data-md data-inline>New fix without cites</span><span class="ref"></span>'
+has "new fixed line with cites" '<span class="md" data-md data-inline>New fix citing a requirement</span><span class="ref">R1</span>'
+has "new fixed line with a bar in its text" '<span class="md" data-md data-inline>New fix naming `a | b` in its text</span><span class="ref">U4</span>'
+has "new parked line keeps its task" 'New parked finding</span><span class="ref"><code>dotfiles--new-parked</code> · R2</span>'
+has "new known gaps" 'New gap, because nobody hits it</span><span class="ref"></span>' 'New gap with cites</span><span class="ref">R2</span>'
+has "new flagged lines" 'New flagged fix</span></h3><p><span class="chip warn"><b>!</b>fix applied</span> <span class="ref">U4</span></p><p><b>Rejected:</b> the way not taken</p>' \
+  'New flagged choice</span></h3>' "<b>Rejected:</b> the other option"
+before "new flagged line without cites sits under Could not read" "Could not read</h2>" "- flagged-choice | New flagged choice with no cites | the other option"
+before "  so does a commit id with no finding" "Could not read</h2>" "<code>- fixed | 5d6e7f8</code>"
+has "old lines beside them read as before" 'Arm path ignores a missing definition</span><span class="ref"><code>5d6e7f8</code></span>' \
+  'Timeline shows no time spent per stage</span><span class="ref"><code>-</code> · R2</span>' '<span class="ref"><code>8091a2b</code> · U4</span>'
+has "reviewed counts new and old findings" 'title="7f8091a, dotfiles--stage-log-rotation, 8091a2b, New fix citing a requirement, New fix naming `a, New flagged fix, New flagged choice"'
 
 fresh shortflag
 sed -i 's/^- flagged-choice | 91a2b3c | .*/- flagged-choice | 91a2b3c | No alternative given | R2/' "$TASK"
@@ -574,7 +612,7 @@ lacks "intake: no Could not read" "Could not read"
 lacks "intake: no could-not-read line in any section" "could not read"
 has "intake: stage chip and timeline" '<span class="stage">intake</span>' 'id="timeline"' '<time title="2026-12-12T09:00:00+0200">2026-12-12 09:00</time></td><td><b>intake</b></td><td class="who">start</td>'
 has "intake: waiting on" 'id="waiting"' "Nothing recorded: no open /decide surface and no restart request"
-has "intake: each new section falls back" "Nothing recorded: no plan yet (the task file has no plan: field)." "Nothing recorded: no friction notes in the dossier." "Nothing recorded: no items flagged under R10." "Nothing recorded: no plan changes after approval." "Nothing recorded: no findings under ## Findings in the task file."
+has "intake: each new section falls back" "Nothing recorded: no plan yet (the task file has no plan: field)." "Nothing recorded: no items flagged under R10." "Nothing recorded: no plan changes after approval." "Nothing recorded: no findings under ## Findings in the task file."
 cp "$PAGE" "$WORK/intake-first.html"
 run
 cmp -s "$WORK/intake-first.html" "$PAGE" && pass "intake: two runs are byte-identical" || fail "intake: two runs are byte-identical"

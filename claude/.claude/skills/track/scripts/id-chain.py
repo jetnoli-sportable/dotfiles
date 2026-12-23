@@ -7,7 +7,7 @@ Reads the task file's `plan:` field and its `## Built` and `## Findings` records
 the plan's `### Requirements` and `### Plan changes`, the dossier's
 design-record.md and verify/verify.json. The dossier is
 <task dir>/dossiers/<task stem>. Formats are in the track skill's
-references/records.md.
+references/ (short-records.md, records.md).
 
 The plan path is relative to the repo. The repo is --repo when given, else
 $CODE_DIR/<repo>/<worktree> (CODE_DIR defaults to ~/code) when the task has a
@@ -38,6 +38,8 @@ DESIGN_DEF_RE = re.compile(r"^- (D[DIA]\d+)\.\s")
 DESIGN_REF_RE = re.compile(r"\bD[DIA]\d+\b")
 R_LIST_RE = re.compile(r"^R\d+(\s*,\s*R\d+)*$")
 UNIT_RE = re.compile(r"^U\d+$")
+COMMIT_RE = re.compile(r"^([0-9a-f]{7,40}|-)$")
+REFLESS = ("fixed", "known-gap", "flagged-fix", "flagged-choice")
 STAMP = "plan-approved.json"
 
 
@@ -86,6 +88,15 @@ def fields(line):
     if not line.startswith("- "):
         return None
     return [f.strip() for f in line[2:].split(" | ")]
+
+
+def finding_fields(line):
+    """fields() of a `## Findings` line, always with the ref second. Lines used to
+    carry a commit id or `-` there; the REFLESS outcomes no longer do and get ""."""
+    f = fields(line)
+    if f and len(f) > 1 and f[0] in REFLESS and not COMMIT_RE.match(f[1]):
+        f.insert(1, "")
+    return f
 
 
 def cited_rids(field):
@@ -142,17 +153,17 @@ def parse_built(lines):
 
 
 def parse_findings(lines):
-    """[(ref, [cited R-IDs or unit ids])]; a v1 line cites nothing."""
+    """[(ref, or the finding's text without one, [cited R-IDs or unit ids])]; a v1 line cites nothing."""
     out = []
     for line in lines:
-        f = fields(line)
+        f = finding_fields(line)
         if not f or len(f) < 3:
             continue
         cites = []
         if len(f) >= 4:
             last = f[-1]
             cites = [last] if UNIT_RE.match(last) else cited_rids(last)
-        out.append((f[1], cites))
+        out.append((f[1] or f[2], cites))
     return out
 
 

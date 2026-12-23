@@ -915,7 +915,7 @@ wbch_release_target() {
 # wbch_armed_target_ok <stem> — CALLER HOLDS continue-<stem>. Re-runs the
 # stage-transition checks on the target an arm recorded, since the arm's check
 # may have failed, or the session may have changed what a check reads since
-# (a friction note, a plan edit), and the pick-up writes the target unchecked.
+# (a plan edit), and the pick-up writes the target unchecked.
 # Returns 1 with the reason in WBCH_MOVE_REFUSAL when the checks refuse it.
 wbch_armed_target_ok() {
   local stem="$1" tf armed_to armed_track from

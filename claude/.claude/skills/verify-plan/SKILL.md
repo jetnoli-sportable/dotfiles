@@ -109,11 +109,11 @@ When code review is done:
 4. Run `record-run <verify.json> <run-state-dir>`. It replaces the `run` section each time. Without a page there is no Submit record, so it warns that `meta/submitted.json` is missing; that warning is expected for a chat run. Show any other `verify-plan.py: warning:` line to Jet before going on.
 5. Set `stage: "results"`, `check`, `build`. Say how many steps passed, failed, skipped and were not run, and name any test that is planned and not built.
 
-**On a Full task, run the steps one at a time so the live page follows** (the task's `verify.json` is at `$TASKS_DIR/dossiers/<stem>/verify/verify.json`):
+**On a Full task, record the steps one at a time** (the task's `verify.json` is at `$TASKS_DIR/dossiers/<stem>/verify/verify.json`):
 
-- `step-start` records the step as running and prints that the execution summary needs republishing; republish it. It is refused while the page has an unpublished change (`wb summary-check`), so the previous step's result must already be published. It is also refused for any step whose `access` is more than `local`.
-- Run the step, saving what it printed to a file. `step-finish ... --outcome passed|failed --output-file <file>` records the result and the output. Republish and record the publish with `wb summary-published` before the next `step-start`.
-- A step that touches the cloud is never run by you. `step-handover` records it as handed to Jet (outcome `handed-over`, by `jet`, no output) and prints its command card: the command, what it does, read-only or mutating, where, the risk and what to paste back. Give Jet that card, then republish.
+- `step-start` records the step as running. It is refused for any step whose `access` is more than `local`.
+- Run the step, saving what it printed to a file. `step-finish ... --outcome passed|failed --output-file <file>` records the result and the output.
+- A step that touches the cloud is never run by you. `step-handover` records it as handed to Jet (outcome `handed-over`, by `jet`, no output) and prints its command card: the command, what it does, read-only or mutating, where, the risk and what to paste back. Give Jet that card.
 
 These commands write the same `run` section `record-run` does, so use one route per run: `record-run` replaces the whole section from the exported page state.
 
