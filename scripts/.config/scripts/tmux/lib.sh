@@ -92,12 +92,8 @@ tmux_pane_awaiting_input() {
     || "$screen" == *'Do you want to proceed'* || "$screen" == *'Do you want to run'* ]]
 }
 
-# Claude's running-turn footer line, e.g. "✻ Harmonizing… (1m 12s · ↓ 3.1k tokens".
 CLAUDE_RUNNING_LINE_RE='…[[:space:]]\(([0-9]+[hms][[:space:]]?)+·'
 
-# tmux_pane_turn_running <target> — true when the pane's footer shows
-# CLAUDE_RUNNING_LINE_RE. The extra busy signal for a hooks-stale pane, which
-# may have missed the event that sets @claude_working.
 tmux_pane_turn_running() {
   local -a lines; local line
   mapfile -t lines < <(tmux capture-pane -p -t "$1" 2>/dev/null)
@@ -115,11 +111,7 @@ tmux_pane_turn_running() {
 # blocking you first. background: the turn ended but background tasks it
 # started (shells, monitors, subagents) still run (@claude_background).
 # hooks is "stale" when the pane's @claude_hooks stamp is missing or isn't
-# claude_hooks_stamp: that process loaded hooks other than the installed ones,
-# so it may have missed events. @claude_working and @claude_background are
-# still trusted, and the screen footer (tmux_pane_turn_running) can upgrade the
-# pane to working; done and needs-input are ignored. A process whose hooks
-# stopped running keeps its last working/background value until it restarts.
+# claude_hooks_stamp: that process loaded hooks other than the installed ones.
 # Empty otherwise, and when no hooks.json is installed.
 # Pass a session name to scope to just that session's panes (used by wb's
 # per-session urgency check); omit to scan every session (claude-sessions.sh).
@@ -166,9 +158,8 @@ tmux_claude_panes() {
     #   "done"  -> a long turn just finished (Stop hook); awaiting you, rank 1
     #   any other non-empty value (needs-input / nvim-buffer / ...) -> blocked, rank 0
     # With hooks installed the content scan is a fallback for unmarked ✳ panes.
-    # A stale pane's done and needs-input may be out of date, so they are
-    # ignored. nvim-buffer comes from /decide's open-buffer.sh, not a hook, and
-    # no screen scan can see it, so it counts on any pane.
+    # Ignore the values hooks set, which may be out of date on a stale pane.
+    # nvim-buffer comes from /decide's open-buffer.sh, not a hook, so it counts.
     if [ -n "$stale" ]; then
       case "$blocked" in done|needs-input) blocked="" ;; esac
     fi
@@ -297,9 +288,7 @@ CLAUDE_AGENT_TTL_SECS=7200
 # claude_hooks_stamp — a short hash of the installed session-hooks hooks.json
 # ($SESSION_HOOKS_JSON overrides the path); empty when it can't be read.
 # claude-notify-hook.sh stamps it on the pane at startup, and tmux_claude_panes
-# compares: a process keeps the hooks it loaded, so after a hook change it may
-# miss events until it restarts, and after a plugin rename (as in #259) its
-# hooks may not run at all, which leaves its markers at their last value.
+# compares: a process keeps the hooks it loaded until it restarts.
 claude_hooks_stamp() {
   local f="${SESSION_HOOKS_JSON:-$HOME/.claude/skills/session-hooks/hooks/hooks.json}" sum
   sum="$(cksum <"$f" 2>/dev/null)" || return 0

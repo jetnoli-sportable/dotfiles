@@ -76,8 +76,6 @@ strip_ansi() { sed -E 's/\x1b\[[0-9;]*m//g'; }
 row() {
   printf 'proj\t%s\t[b]\t3\t- idle\t\t%s\t%s/%s.md\t%s\t0\t\t\t0\n' "$1" "$1" "$TASKS_DIR" "$1" "${2:-task}"
 }
-# state_cell — the STATE cell of the display line on stdin: the text under the
-# header's STATE, up to its BRANCH ($out, line 1).
 state_cell() {
   local header before_state before_branch text
   header="$(line 1 | strip_ansi)"
@@ -175,7 +173,6 @@ _wb_pr_refresh_kick
 sleep 2.5
 assert_eq "a fresh stamp: nothing runs" "" "$(cat "$KICKS")"
 
-# The real verb in its own process: the refresh touches the stamp as it starts.
 rm -f "$WB_PR_CACHE_DIR/.refresh-stamp"
 bash "$WB" render "$MF" "$VF" >/dev/null 2>&1
 for _ in $(seq 1 50); do
