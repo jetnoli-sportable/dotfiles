@@ -201,10 +201,22 @@ EOF2
 mk_task proj--again quick build
 start; hop proj--again "/track $LOOP"; fixes; hop proj--again "/track $LOOP"
 assert_eq "two rounds in" "2 of 3" "$(round_line)"
-sed -i '/^## Handoffs/,$d' "$(tf proj--again)"; save_entry >>"$(tf proj--again)"
-( export CLAUDE_CODE_SESSION_ID="$AT"; wbc_stage "$(tf proj--again)" ) >/dev/null 2>&1
-land proj--again
+stay() { # <stem> — session $AT saves without a move, and a fresh one picks it up
+  sed -i '/^## Handoffs/,$d' "$(tf "$1")"; save_entry >>"$(tf "$1")"
+  ( export CLAUDE_CODE_SESSION_ID="$AT"; wbc_stage "$(tf "$1")" ) >/dev/null 2>&1
+  land "$1"
+}
+_wbc_record_review "$(tf proj--again)" "$AT"
+stay proj--again
 assert_eq "a restart that moves no stage is the same round" "2 of 3" "$(round_line)"
+assert_eq "  whose session may still review before the fixes" "" "$(wb_review_fresh_reason "$(tf proj--again)" "$AT")"
+fixes
+assert "  and not after them" "fixes have begun" "$(wb_review_fresh_reason "$(tf proj--again)" "$AT")"
+mk_task proj--stay quick build
+start; stay proj--stay
+assert "a build carried on in a fresh session: that one wrote the code too" "entered build" "$(wb_review_fresh_reason "$(tf proj--stay)" "$AT")"
+hop proj--stay "/track $LOOP"
+assert_eq "  and the round after it is the first" "1 of 3" "$(round_line)"
 (cmd_set proj--again stage build; cmd_set proj--again stage "$LOOP") >/dev/null 2>&1
 start; hop proj--again "/track $LOOP"
 assert_eq "a move back to build starts the count again" "2 of 3" "$(round_line)"

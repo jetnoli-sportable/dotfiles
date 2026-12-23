@@ -476,6 +476,25 @@ _wbc_record_review() {
     "$(_wbc_progress "$1" "$stage" "$(_wbc_tip "$(_wbc_worktree "$1")")")" "$(_wbc_code_snapshot "$1")" >>"$log" 2>/dev/null || true
 }
 
+# _wbc_carry_session <task-file> <old session> <new session> — a restart that
+# moves no stage carries the old session's work on, so the review gate holds the
+# new one as it held the old: logged into a stage that writes code, or given the
+# old session's review in a loop stage. A stage-log line there would count as a
+# round.
+_wbc_carry_session() {
+  local track stage dir row
+  track="$(wb_get_frontmatter "$1" track)"; read -r track <<<"$track"
+  stage="$(wb_get_frontmatter "$1" stage)"; read -r stage <<<"$stage"
+  [ -n "$track" ] && stage="$(wb_track_stage_id "$track" "$stage")" || return 0
+  if [ -n "$(wb_track_stage_fact "$track" "$stage" max_rounds)" ]; then
+    dir="$(_wb_dossier_dir "$1")/summary"
+    row="$(awk -F'\t' -v OFS='\t' -v s="$2" -v n="$3" 's != "" && $2 == s { $2 = n; l = $0 } END { print l }' "$dir/reviews.log" 2>/dev/null)"
+    [ -z "$row" ] || printf '%s\n' "$row" >>"$dir/reviews.log" 2>/dev/null || true
+  elif [ "$(wb_track_stage_fact "$track" "$stage" writes_code)" = yes ]; then
+    wb_stage_log_append "$1" "$track" "$stage" "$stage" "$3"
+  fi
+}
+
 # _wbc_fixes_begun <task-file> <session> — prints the loop stage of the session's
 # recorded review when the code has changed since. Non-zero otherwise. A line
 # with no snapshot (older) counts any uncommitted tracked change.
@@ -1064,6 +1083,8 @@ wbc_pickup() {
     wb_set_frontmatter "$task_file" stage "$target"
     wb_stage_record_move "$task_file" "$(wbc_get "$stem" track)" "$from" "$target" "${CLAUDE_CODE_SESSION_ID:-}"
     [ "$(wbc_get "$stem" stage_by)" != release ] || moved="Stage moved from ${from:-none} to $target on Jet's release."
+  else
+    _wbc_carry_session "$task_file" "$old" "${CLAUDE_CODE_SESSION_ID:-}"
   fi
   wb_task_lock_release "$task_file"
   local marks; marks="$(wb_continue_state_root)/picked-up"
