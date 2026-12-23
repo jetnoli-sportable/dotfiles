@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # status-right segment: the current session's task state on one line, e.g.
 #   fix · build · #263 ready      fix · merge · waiting: you
-# with the track in its own colour.
 # It runs every status-interval (5s), so it never calls `wb ls`: the session's
 # @task option names the task file, the frontmatter gives track and stage, the
 # track definition (`wb-store track`) says whether the stage is a stop stage, and the PR state

@@ -35,7 +35,6 @@ check() {
   if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: expected [$2] got [$3]"; fail=1; fi
 }
 
-# lit <track> — the track as the segment prints it: Mocha yellow, then the bar's text colour
 lit() { printf '#[fg=#f9e2af]%s#[fg=#cdd6f4]' "$1"; }
 
 mk_task "$T/proj--a.md" build

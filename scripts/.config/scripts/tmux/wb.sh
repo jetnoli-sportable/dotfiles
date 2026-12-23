@@ -4799,7 +4799,6 @@ cmd_set() {
     fi
   fi
 
-  # A task on a track always has a stage: clearing the track clears both.
   if [ "$field" = stage ] && [ "$unset_req" -eq 1 ]; then
     local _wb_set_on_track; _wb_set_on_track="$(wb_get_frontmatter "$file" track)"; read -r _wb_set_on_track <<< "$_wb_set_on_track"
     if [ -n "$_wb_set_on_track" ]; then
