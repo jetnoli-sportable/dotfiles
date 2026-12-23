@@ -3375,7 +3375,6 @@ _wb_track_store_fault() {
   echo "wb-store can't read tracks ($(_wb_store_reason <<<"$err")); get a build with the track command: git pull in ~/code/wb-store, then run $WB_STORE_SHIM --bin-path"
 }
 
-# _wb_track_refusal <track> — one line on why the track can't be used.
 _wb_track_refusal() {
   local err known
   _wb_track_store_fault && return 0
@@ -3384,7 +3383,6 @@ _wb_track_refusal() {
   echo "track '$1' has no definition wb-store can read (known tracks: ${known% }): $(_wb_store_reason <<<"$err")"
 }
 
-# _wb_track_resolve <records> <stage> — the id the track lists for <stage>.
 _wb_track_resolve() {
   awk -F'\t' -v s="$2" '
     $1 == "stage" && $2 == s { print s; f = 1; exit }
@@ -3392,7 +3390,6 @@ _wb_track_resolve() {
     END { exit(f ? 0 : 1) }' <<<"$1"
 }
 
-# wb_track_stage_id <track> <stage> — non-zero when the track has no such stage.
 wb_track_stage_id() {
   local recs
   recs="$(_wb_track_records "$1")" || return 1
@@ -3433,7 +3430,6 @@ wb_track_stage_fact() {
   awk -F'\t' -v s="$id" -v k="$3" '$1 == "fact" && $2 == s && $3 == k { print $4 }' <<<"$recs"
 }
 
-# _wb_track_first_with <track> <key> <value> — the first stage with that fact.
 _wb_track_first_with() {
   _wb_track_records "$1" | awk -F'\t' -v k="$2" -v v="$3" '$1 == "fact" && $3 == k && $4 == v && !f { print $2; f = 1 }'
 }
@@ -3450,7 +3446,6 @@ wb_track_section() { _wb_track_show "$1" --section "$2" 2>/dev/null; }
 # does not parse is left out rather than listed half-read.
 wb_track_list() { _wb_store track list 2>/dev/null || true; }
 
-# cmd_track — `wb-store track` with wb's choice of track directory.
 cmd_track() {
   case "${1:-}" in
     show|list) ;;

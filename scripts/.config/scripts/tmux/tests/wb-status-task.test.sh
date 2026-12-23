@@ -44,7 +44,6 @@ check "no task prints nothing" "" "$(FAKE_TASK="" bash "$SCRIPT" s1)"
 mk_task "$T/proj--b.md" merge
 check "stop stage waits on you" "fix · merge · waiting: you" "$(FAKE_TASK="$T/proj--b.md" bash "$SCRIPT" s1)"
 
-# shown <task-file> <wb-store> — exit code, stdout and stderr
 shown() { FAKE_TASK="$1" WB_STORE_BIN="$2" bash "$SCRIPT" s1 2>"$T/err"; echo "$? $(cat "$T/err")"; }
 check "no wb-store: no error, no waiting mark" $'fix · merge\n0 ' "$(shown "$T/proj--b.md" "$T/bin/none")"
 printf '#!/bin/sh\necho "Error: unknown command" >&2\nexit 1\n' > "$T/bin/old-store"; chmod +x "$T/bin/old-store"

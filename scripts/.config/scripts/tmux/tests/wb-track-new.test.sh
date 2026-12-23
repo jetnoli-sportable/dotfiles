@@ -2,8 +2,6 @@
 # Adding a track is one file: a track made only of existing stages works through
 # wb new, wb set and wb continue with no code change. And a wb-store that is
 # missing, fails, or has no `track` command stops every stage move by name.
-# The facts behind each gate are covered in wb-id-chain-gate, wb-review-fresh
-# and wb-set.
 # Run: bash scripts/.config/scripts/tmux/tests/wb-track-new.test.sh
 set -uo pipefail
 

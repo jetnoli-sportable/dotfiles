@@ -10,8 +10,6 @@ if ! "$WB_STORE_BIN" track --help >/dev/null 2>&1; then
   exit 1
 fi
 
-# track_skill_copy <dir> — copy the shipped tracks, stages and shared lines into
-# <dir>, for a suite that adds its own track. WB_TRACKS_DIR is then <dir>/tracks.
 track_skill_copy() {
   local skill; skill="$(dirname "${BASH_SOURCE[0]}")/../../../../../claude/.claude/skills/track"
   mkdir -p "$1" && cp -R "$skill/tracks" "$skill/stages" "$skill/shared.md" "$1/"

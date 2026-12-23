@@ -39,8 +39,6 @@ assert_eq() {
   fi
 }
 
-# lane and patch are made of stage files, so they carry the facts the gates
-# read; stack is an old single-file track, which has none.
 track_skill_copy "$FIX/track"
 export WB_TRACKS_DIR="$FIX/track/tracks"
 STAGES="$FIX/track/stages"

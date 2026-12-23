@@ -204,7 +204,6 @@ for t in lane fix; do
   done
 done
 
-# Scenario: which track directory is used.
 
 mkdir -p "$HOME/.claude/skills/track/tracks"
 cp "$SEC/demo.md" "$HOME/.claude/skills/track/tracks/"
@@ -212,7 +211,6 @@ assert_eq "the checkout's tracks win over the stowed ones" "fix lane" "$(wb_trac
 assert_eq "WB_TRACKS_DIR wins over both" "demo" "$(WB_TRACKS_DIR="$SEC" wb_track_list)"
 assert_eq "an option is never read as a track name" 1 "$(wb_track_cap --help >/dev/null 2>&1; echo $?)"
 
-# Scenario: an id a stage took over still finds that stage.
 
 NEW="$FIXTURE/renamed"
 track_skill_copy "$NEW"

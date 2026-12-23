@@ -229,7 +229,6 @@ assert_eq "fix fixture: stages and kinds" \
 assert_eq "lane fixture: stages and kinds" \
   "intake:auto research:auto design:auto plan:auto plan-approved:stop build:auto haircut:auto review:auto fix:auto cut-stack:auto summary:auto jet-review:stop fix-rebase:auto merge:stop" \
   "$(kinds lane)"
-# broken.md repeats a stage; wb-store rejects it.
 assert_eq "broken fixture: the track is undefined" "fail" "$(wb_track_stage_kind broken build >/dev/null 2>&1 && echo ok || echo fail)"
 
 exit "$fail"
