@@ -78,6 +78,11 @@ if err="$(CLAUDE_CODE_SESSION_ID="$sid" "$wb" reviewed "$session" 2>&1 >/dev/nul
 else
   for folder in "${eligible[@]}"; do : >"$folder/.wb-stamp-failed"; done
   err="${err%%$'\n'*}"
+  # A review round stamps its own review before its fixes: already done, no news.
+  if [[ "$err" == *"its fixes have begun"* ]]; then
+    task="$(timeout 2 tmux show -t "=$session:" -v @task 2>/dev/null)"
+    [ "$(sed -n 's/^reviewed: *//p' "$task" 2>/dev/null | head -n 1)" != "$(date +%F)" ] || exit 0
+  fi
   case "$err" in
     *"fresh-context review:"*) m="wb: $session's task not stamped as reviewed: ${err#*fresh-context review: }" ;;
     *) m="wb: stamping $session's task as reviewed failed ($err). Run \`wb reviewed\` yourself." ;;

@@ -4,7 +4,7 @@ The track for small work (one branch, one PR) with a design question or a plan t
 
 ## Settings
 
-cap: default
+cap: 4
 old_names: fix
 
 ## Stages
@@ -12,7 +12,6 @@ old_names: fix
 - intake
 - design-plan
 - build
-- haircut
-- review
+- review-loop | max_rounds: 3
 - draft-pr
 - merge

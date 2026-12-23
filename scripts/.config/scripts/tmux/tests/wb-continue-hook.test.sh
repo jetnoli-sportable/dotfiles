@@ -594,6 +594,56 @@ assert_eq "no run marker: the hook sends it to ready with the cap reason" \
   "ready the restart chain reached its cap (depth 3, cap 3); a release starts a new chain" "$(state_of "$STEM") $(reason_of "$STEM")"
 end_case
 
+for depth in 3 4; do
+  new_case
+  track_case build quick
+  mkdir -p "$XDG_STATE_HOME/wb/continue/born"; echo "$depth" >"$XDG_STATE_HOME/wb/continue/born/$SID"
+  WB_CONTINUE_CHAIN_CAP=9 arm_req "/track review-loop"
+  stop_clean
+  if [ "$depth" = 3 ]; then
+    wait_log "event=hook-claim"
+    assert "a track's numeric cap (quick, 4), depth 3: the hook claims it" "event=hook-claim stem=$STEM" "$(log_text)"
+  else
+    assert_eq "  depth 4: the hook sends it to ready, naming the track's cap" \
+      "ready the restart chain reached its cap (depth 4, cap 4); a release starts a new chain" "$(state_of "$STEM") $(reason_of "$STEM")"
+  fi
+  end_case
+done
+
+echo "# a review round restarts into the next one"
+rounds_log() { cat "$TASKS_DIR/dossiers/$STEM/summary/stages.log"; }
+rounds_ran() { # <n> — the stage log of a task that has had n rounds
+  mkdir -p "$TASKS_DIR/dossiers/$STEM/summary"
+  local i; for i in $(seq "$1"); do printf '2026-12-12T10:00:00+0000\tquick\treview-loop\treview-loop\tsess-round-%s\n' "$i"; done >"$TASKS_DIR/dossiers/$STEM/summary/stages.log"
+}
+new_live_case
+track_case review-loop quick
+rounds_ran 1
+arm_req "/track review-loop"
+echo pickup >"$FIX/claude-mode"
+stop_clean
+wait_gone "$STEM" 15
+assert_eq "the Stop hook restarts the loop stage into itself" "0 review-loop" "$? $(wb_get_frontmatter "$(tf "$STEM")" stage)"
+NEW="$(awk 'p { print; exit } $0 == "--session-id" { p = 1 }' "$FIX/claude-argv-1")"
+assert "  the stage log gains a line with the new session's id" "	review-loop	review-loop	$NEW\$" "$(rounds_log | tail -1)"
+assert "  the pick-up prints the round" "^Round: 2 of 3$" "$(pickup_out)"
+end_case
+
+new_case
+track_case review-loop quick
+rounds_ran 3
+arm_req "/track review-loop"
+snap_req
+assert "a session's restart past the last round waits, naming the limit" "^ready .*3 rounds.*max_rounds" "$(state_of "$STEM") $(reason_of "$STEM")"
+out="$(export CLAUDE_CODE_SESSION_ID=some-other-id; wbc_release "$(tf "$STEM")" 2>&1)"
+assert "  a release from inside Claude is refused" "^$STEM: refused: .*3 rounds" "$out"
+echo pickup >"$FIX/claude-mode"
+as_jet wbc_release "$(tf "$STEM")" >/dev/null 2>&1
+wait_gone "$STEM" 15
+assert_eq "  Jet's release starts another" 0 "$?"
+assert "  counted past the limit" "^Round: 4 of 3$" "$(pickup_out)"
+end_case
+
 new_case
 open_run
 arm_req "/ce-code-review"

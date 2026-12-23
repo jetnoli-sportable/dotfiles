@@ -14,7 +14,7 @@
 
 - The task reached a stopping stage.
 - `design` or `design-plan` has questions the docs leave open: ask them through the `grilling` skill, which picks chat or one `/decide` page, and stop until Jet answers.
-- A design choice comes up that the design record (when there is one), the plan and the decisions don't cover.
+- A choice would change a requirement, a scope line (in or out) or a key decision of the approved plan. On a track with no approval stop, the frozen scope is the brief's done-when and Not doing lines, the plan and the recorded decisions, as they stand when the build is armed. A choice that can't easily be undone also stops the run. Any other reversible choice is made, recorded `flagged-choice` (`flagged-fix` for a fix) in `## Findings`, and shown at the next stop.
 - The same check fails twice after a fix.
 - The next step touches another lane's branch, a shared branch or a teammate's PR.
 - The next step needs a live cloud command or a Terraform write: put it on a command card instead.

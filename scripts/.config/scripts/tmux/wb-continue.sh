@@ -377,8 +377,67 @@ _wbc_chain_depth() {
 
 _wbc_cap_reason() { printf 'the restart chain reached its cap (depth %s, cap %s); a release starts a new chain\n' "$1" "$2"; }
 
+# _wbc_chain_cap <track> — WB_CONTINUE_CHAIN_CAP, else the track's `cap:` when
+# it is a number, else 3.
 _wbc_chain_cap() {
-  if [[ "${WB_CONTINUE_CHAIN_CAP:-}" =~ ^[1-9][0-9]*$ ]]; then printf '%s\n' "$WB_CONTINUE_CHAIN_CAP"; else echo 3; fi
+  local cap="${WB_CONTINUE_CHAIN_CAP:-}"
+  [[ "$cap" =~ ^[1-9][0-9]*$ ]] || cap="$([ -z "$1" ] || wb_track_cap "$1" 2>/dev/null)"
+  [[ "$cap" =~ ^[1-9][0-9]*$ ]] || cap=3
+  printf '%s\n' "$cap"
+}
+
+# --- review rounds ---------------------------------------------------------------
+# A loop stage is one with a `max_rounds` fact: each fresh session that enters it
+# runs one round.
+
+# _wbc_rounds <task-file> <track> <stage> — rounds of the loop stage so far: the
+# unbroken run of lines at the end of the stage log that moved into it, under
+# its own id or one it replaced.
+_wbc_rounds() {
+  local log; log="$(_wb_dossier_dir "$1")/summary/stages.log"
+  [ -f "$log" ] || { echo 0; return 0; }
+  awk -F'\t' -v want="$3" '
+    FNR == NR { if ($1 == "stage") id[$2] = $2; else if ($1 == "alias" && !($2 in id)) id[$2] = $3; next }
+    { n = id[$4] == want ? n + 1 : 0 }
+    END { print n + 0 }' <(_wb_track_records "$2") "$log"
+}
+
+# _wbc_round_limit <task-file> <track> <stage> — why a session's own restart may
+# not start another round of <stage>; nothing when it may.
+_wbc_round_limit() {
+  local max; max="$(wb_track_stage_fact "$2" "$3" max_rounds)"
+  [ -n "$max" ] || return 0
+  [ "$(_wbc_rounds "$1" "$2" "$3")" -lt "$max" ] 2>/dev/null \
+    || echo "$3 has had its $max rounds (max_rounds); only Jet can start another, by a release or a typed /wb-continue"
+}
+
+# _wbc_record_review <task-file> <session> — the session's review of the task is
+# starting: at a loop stage, note the stage and the task's branch tips.
+_wbc_record_review() {
+  local track stage log
+  track="$(wb_get_frontmatter "$1" track)"; read -r track <<<"$track"
+  stage="$(wb_get_frontmatter "$1" stage)"; read -r stage <<<"$stage"
+  [ -n "$track" ] && stage="$(wb_track_stage_id "$track" "$stage")" \
+    && [ -n "$(wb_track_stage_fact "$track" "$stage" max_rounds)" ] || return 0
+  log="$(_wb_dossier_dir "$1")/summary/reviews.log"
+  mkdir -p "${log%/*}" 2>/dev/null || return 0
+  printf '%s\t%s\t%s\n' "$(date '+%Y-%m-%dT%H:%M:%S%z')" "$2" \
+    "$(_wbc_progress "$1" "$stage" "$(_wbc_tip "$(_wbc_worktree "$1")")")" >>"$log" 2>/dev/null || true
+}
+
+# _wbc_fixes_begun <task-file> <session> — prints the loop stage of the session's
+# recorded review when the code has changed since: a branch tip moved, or a
+# tracked file has an uncommitted change. Non-zero otherwise.
+_wbc_fixes_begun() {
+  local seen wt entry
+  seen="$(awk -F'\t' -v s="$2" '$2 == s { l = $3 } END { print l }' "$(_wb_dossier_dir "$1")/summary/reviews.log" 2>/dev/null)"
+  [ -n "$seen" ] || return 1
+  wt="$(_wbc_worktree "$1")"
+  if [ "$(_wbc_progress "$1" "${seen%% *}" "$(_wbc_tip "$wt")")" = "$seen" ]; then
+    { echo "$wt"; while IFS= read -r entry; do echo "$(wb_repo_dir "${entry%%/*}")/${entry#*/}"; done < <(_wb_task_worktrees "$1" quiet); } |
+      while IFS= read -r wt; do GIT_OPTIONAL_LOCKS=0 git -C "$wt" status --porcelain -uno 2>/dev/null; done | grep -q . || return 1
+  fi
+  printf '%s\n' "${seen%% *}"
 }
 
 # --- runs ------------------------------------------------------------------------
@@ -760,8 +819,9 @@ _wbc_make() {
     move_refusal="$(_wb_track_store_fault)" || true
   fi
 
-  local state reason no_hook=0 cap
-  cap="$(_wbc_chain_cap)"
+  local state reason no_hook=0 cap round_limit=""
+  cap="$(_wbc_chain_cap "$track")"
+  [ -z "$target_stage" ] || round_limit="$(_wbc_round_limit "$task_file" "$track" "$target_stage")"
   _wbc_hooked || no_hook=1
   if [ "$verb" = stage ]; then state=ready; reason="saved; waits for a release"
   elif [ -e "${XDG_STATE_HOME:-$HOME/.local/state}/wb/disable-continue" ]; then
@@ -770,6 +830,7 @@ _wbc_make() {
   elif [ "$decline" = 1 ]; then state=ready; reason="the session declined an automatic restart"
   elif [ -n "$move_refusal" ]; then state=ready; reason="$(_wbc_oneline "$move_refusal")"
   elif [ "$typed" = 1 ]; then state=armed; reason="typed by Jet"
+  elif [ -n "$round_limit" ]; then state=ready; reason="$round_limit"
   elif [ "$run_open" = 0 ] && [ "$depth" -ge "$cap" ]; then
     state=ready; reason="$(_wbc_cap_reason "$depth" "$cap")"
   elif [ "$auto_rc" != 0 ]; then state=ready; reason="$WBC_AUTO_REASON"
@@ -856,7 +917,7 @@ _wbc_refuse_msg() {
 # behind a marker so none can pass for a pick-up line. Nothing for an
 # untracked task. A definition that cannot be read gets one notice line.
 _wbc_track_block() {
-  local file="$1" track stage text over
+  local file="$1" track stage text over max
   track="$(wb_get_frontmatter "$file" track)"
   [ -n "$track" ] || return 0
   stage="$(wb_get_frontmatter "$file" stage)"
@@ -866,6 +927,8 @@ _wbc_track_block() {
     if [ -n "$stage" ]; then
       echo "Stage: $stage"
       echo "Stage instructions: /track $stage"
+      max="$(wb_track_stage_fact "$track" "$stage" max_rounds)" || max=""
+      [ -z "$max" ] || echo "Round: $(_wbc_rounds "$file" "$track" "$stage") of $max"
     else echo "Stage: none recorded"; fi
     echo "These apply to the whole session."
     echo "Permissions:"; printf '%s\n' "$text"
@@ -943,6 +1006,8 @@ wbc_pickup() {
   local target from moved=""; target="$(wbc_get "$stem" stage)"
   if [ -n "$target" ] && [ "$(wbc_get "$stem" track)" = "$(wb_get_frontmatter "$task_file" track)" ]; then
     from="$(wb_get_frontmatter "$task_file" stage)"; read -r from <<<"$from"
+    # Armed before the track changed, the target can be an id another stage took over.
+    target="$(wb_track_stage_id "$(wbc_get "$stem" track)" "$target" || echo "$target")"
     wb_set_frontmatter "$task_file" stage "$target"
     wb_stage_record_move "$task_file" "$(wbc_get "$stem" track)" "$from" "$target" "${CLAUDE_CODE_SESSION_ID:-}"
     [ "$(wbc_get "$stem" stage_by)" != release ] || moved="Stage moved from ${from:-none} to $target on Jet's release."

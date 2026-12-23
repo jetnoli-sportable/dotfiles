@@ -67,9 +67,10 @@
 #   wb pr-open [<session>]           exit 0 if the session's branch has an open PR, 1 otherwise
 #   wb reviewed [<session>]          stamp a task's reviewed: field (marks /ce-code-review done);
 #                                    refused from a session that wrote the task's code
-#   wb review-fresh <dir> <session-id>
-#                                    exit 1, with the reason, when the task owning <dir> records
-#                                    <session-id> entering a code-writing stage (the haircut gate asks)
+#   wb review-fresh <dir> <session-id> [--record]
+#                                    exit 1, with the reason, when <session-id> may not review the
+#                                    task owning <dir>: it wrote the code, or began fixing what it
+#                                    reviewed; --record notes that its review starts (the haircut gate asks)
 #   wb task-file [--edit]            print the current session's task file path (via @task);
 #                                    --edit opens it in $EDITOR instead (what prefix+t runs)
 #   wb jira-set <repo>--<slug> <url> stamp a created Jira ticket URL into a task's jira: field
@@ -3131,16 +3132,19 @@ cmd_reviewed() {
 }
 
 cmd_review_fresh() {
-  [ $# -eq 2 ] || _wb_die "usage: wb review-fresh <dir> <session-id>"
+  { [ $# -eq 2 ] || { [ $# -eq 3 ] && [ "$3" = --record ]; }; } || _wb_die "usage: wb review-fresh <dir> <session-id> [--record]"
   local top rel repo task why
   top="$(git -C "$1" rev-parse --show-toplevel 2>/dev/null)" || return 0
   rel="${top#"$CODE_DIR"/}"
   [ "$rel" != "$top" ] || return 0
   repo="${rel%%/*}"
   task="$(wb_worktree_other_owner "$repo" "${rel#*/}" "")" || return 0
-  why="$(wb_review_fresh_reason "$task" "$2")" || return 0
-  echo "$why"
-  return 1
+  why="$(wb_review_fresh_reason "$task" "$2")" && { echo "$why"; return 1; }
+  if [ -n "${3:-}" ]; then
+    # shellcheck source=/dev/null
+    source "$SCRIPT_DIR/wb-continue.sh"
+    _wbc_record_review "$task" "$2"
+  fi
 }
 
 # cmd_jira_set <repo>--<slug> <url> — stamp a created Jira ticket's URL into
@@ -4378,13 +4382,17 @@ wb_stage_record_move() {
 }
 
 # wb_review_fresh_reason <task-file> <session-id> — why this session may not
-# review the task's code: it entered a stage that writes code. Non-zero when it
-# may. While wb-store can't read tracks, any session in the stage log is held.
+# review the task's code: it entered a stage that writes code, or its review of
+# this round is on record and the code has changed since. A loop stage (one with
+# `max_rounds`) reviews before it writes, so entering it is no bar, except under
+# an old id its `old_writers` lists. Non-zero when it may. While wb-store can't
+# read tracks, any session in the stage log is held.
 wb_review_fresh_reason() {
   [ -n "$2" ] || return 1
-  local log hit="" t to sid line writes fault stem
-  log="$(_wb_dossier_dir "$1")/summary/stages.log"
-  [ -f "$log" ] || return 1
+  local dir log hit="" t to sid line writes fault stem old loop
+  dir="$(_wb_dossier_dir "$1")/summary"
+  log="$dir/stages.log"
+  [ -f "$log" ] || log=/dev/null
   stem="$(basename -- "$1" .md)"
   # Tabs are whitespace to read, so runs of them collapse and an empty field
   # (a blank from-stage) would shift the rest: split on a non-space byte.
@@ -4392,14 +4400,23 @@ wb_review_fresh_reason() {
     IFS=$'\x1f' read -r _ t _ to sid <<<"${line//$'\t'/$'\x1f'}"
     [ "$sid" = "$2" ] || continue
     if writes="$(wb_track_stage_fact "$t" "$to" writes_code)"; then
-      [ "$writes" != yes ] || hit="$to"
+      [ "$writes" = yes ] || continue
+      old="$(wb_track_stage_fact "$t" "$to" old_writers)"
+      [ -n "$(wb_track_stage_fact "$t" "$to" max_rounds)" ] && [[ ",${old// /}," != *",$to,"* ]] || hit="$to"
     elif fault="$(_wb_track_store_fault)"; then
       echo "fresh-context review: can't tell whether this session wrote the code (it entered $to on $stem): $fault"
       return 0
     fi
   done <"$log"
-  [ -n "$hit" ] || return 1
-  echo "fresh-context review: this session wrote the code (it entered $hit on $stem). Run the review from a fresh session, for example a /wb-continue restart into review."
+  if [ -n "$hit" ]; then
+    echo "fresh-context review: this session wrote the code (it entered $hit on $stem). Run the review from a fresh session, for example a /wb-continue restart into the track's review stage."
+    return 0
+  fi
+  [ -f "$dir/reviews.log" ] || return 1
+  # shellcheck source=/dev/null
+  source "$SCRIPT_DIR/wb-continue.sh"
+  loop="$(_wbc_fixes_begun "$1" "$2")" || return 1
+  echo "fresh-context review: this session has reviewed $stem and its fixes have begun, so the next review needs a fresh round: arm /wb-continue /track $loop."
 }
 
 # A target the track doesn't list, such as a v1 stage a restart recorded before

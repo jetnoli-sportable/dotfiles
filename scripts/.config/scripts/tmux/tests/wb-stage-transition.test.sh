@@ -200,6 +200,14 @@ assert_eq "  and appends exactly one stage-log line" 1 "$(slog_lines proj--c)"
 assert "  whose session is the new session's id, not the arming one's" \
   "^${TS_RE}	lane	research	plan	${SID_NEW}$" "$(slog proj--c)"
 
+mk_task proj--s lane plan
+arm_as_session proj--s "/track plan"
+assert_eq "a stage's own command restarts it into itself: armed for the same stage" "armed plan" "$(wbc_get proj--s state) $(wbc_get proj--s stage)"
+restarting proj--s "$SID_NEW"
+pickup_as "$SID_NEW" "$(wbc_get proj--s id)" >/dev/null
+assert_eq "  the pick-up leaves the stage" plan "$(stage_of proj--s)"
+assert "  and logs a line with the new session's id" "^${TS_RE}	lane	plan	plan	${SID_NEW}$" "$(slog proj--s)"
+
 WB_STAGE_CHECKS=(fail_check)
 mk_task proj--d lane research
 arm_as_session proj--d "/track plan"

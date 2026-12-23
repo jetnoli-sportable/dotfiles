@@ -2,7 +2,8 @@
 # Claude Code hook: stops a review of the current branch (/ce-code-review via
 # the Skill tool, or typed as a slash command) until /haircut has swept the
 # branch's latest code commit, and stops one from a session that wrote the
-# task's code (`wb review-fresh`). One script for PreToolUse (matcher Skill) and
+# task's code (`wb review-fresh`, which also records each review of the branch
+# that passes). One script for PreToolUse (matcher Skill) and
 # UserPromptSubmit, told apart by hook_event_name. Anything it can't evaluate
 # passes: no output, exit 0.
 
@@ -71,9 +72,14 @@ fi
 
 review_target_is_other "$cwd" "$args" && exit 0
 
+pass() {
+  [ -z "$sid" ] || "${WB_SH:-$here/wb.sh}" review-fresh "$cwd" "$sid" --record >/dev/null 2>&1
+  exit 0
+}
+
 base="$(review_target_default_branch "$cwd")"
-[ -n "$base" ] || exit 0
-mb="$(git -C "$cwd" merge-base "$base" HEAD 2>/dev/null)" || exit 0
+[ -n "$base" ] || pass
+mb="$(git -C "$cwd" merge-base "$base" HEAD 2>/dev/null)" || pass
 
 # Newest first in topological order, not by timestamp: commit dates can run
 # backwards after a rebase or amend. Whichever of "code commit" and "haircut
@@ -91,7 +97,7 @@ while IFS=$'\t' read -r sha subject; do
     break
   fi
 done < <(git -C "$cwd" log --topo-order --format='%H%x09%s' "$mb..HEAD" 2>/dev/null)
-[ -n "$unswept" ] || exit 0
+[ -n "$unswept" ] || pass
 
 # A sweep that found nothing to trim makes no commit; it records the HEAD it
 # swept in this worktree's git dir instead. That counts when the newest code
@@ -103,7 +109,7 @@ if [ -n "$clean_file" ] && [ -f "$clean_file" ]; then
   if [ -n "$swept" ] &&
     git -C "$cwd" merge-base --is-ancestor "$unswept_sha" "$swept" 2>/dev/null &&
     git -C "$cwd" merge-base --is-ancestor "$swept" HEAD 2>/dev/null; then
-    exit 0
+    pass
   fi
 fi
 

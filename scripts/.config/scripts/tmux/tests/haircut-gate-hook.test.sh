@@ -29,11 +29,17 @@ export WB_SH="$ROOT/wb-stub.sh"
 cat >"$WB_SH" <<'SH'
 #!/usr/bin/env bash
 [ "$1" = review-fresh ] || exit 0
+[ "${4:-}" != --record ] || echo "$2 $3" >>"$WB_RECORDS"
 [ "$3" = writer ] || exit 0
 echo "fresh-context review: this session wrote the code (it entered build on proj--a)."
 exit 1
 SH
 chmod +x "$WB_SH"
+export WB_RECORDS="$ROOT/records"
+recorded() { # <label> <expected count of reviews recorded since the last call>
+  local n; n="$(cat "$WB_RECORDS" 2>/dev/null | wc -l)"; rm -f "$WB_RECORDS"
+  if [ "$n" = "$2" ]; then echo "ok   - $1"; else echo "FAIL - $1: expected $2, got $n"; fail=1; fi
+}
 
 fail=0
 [ -x "$GATE" ] || {
@@ -230,12 +236,22 @@ case "$reason" in *"fresh-context review"*"build"*) echo "ok   - deny reason nam
   fail=1
   ;;
 esac
+rm -f "$WB_RECORDS"
 check "typed review from the session that wrote the code" block "$(prompt_payload UserPromptSubmit-ce-code-review.json "$r" | writer)"
+recorded "a refused review is not recorded" 0
 check "a fresh session, branch swept" allow "$(skill_payload $CR "" "$r")"
+recorded "  and is recorded as started" 1
 check "the writer reviewing by PR number is still the writer" deny "$(skill_payload $CR 123 "$r" | writer)"
 check "  by PR URL" deny "$(skill_payload $CR https://github.com/o/r/pull/45 "$r" | writer)"
 check "  typed, naming a PR" block "$(prompt_payload UserPromptSubmit-ce-code-review.json "$r" "/ce-code-review 123" | writer)"
 check "  a fresh session reviewing the PR passes" allow "$(skill_payload $CR 123 "$r")"
+recorded "  with no record: it is another target" 0
+commit "$r" src/app.sh "more"
+check "an unswept branch, fresh session" deny "$(skill_payload $CR "" "$r")"
+recorded "  is not recorded" 0
+clean_mark "$r"
+check "  swept with nothing to trim" allow "$(skill_payload $CR "" "$r")"
+recorded "  is recorded" 1
 (WB_SH="$ROOT/nope.sh" && check "wb.sh missing: the writer passes this check" allow "$(skill_payload $CR "" "$r" | writer)") || fail=1
 
 # --- cases the gate cannot evaluate pass -------------------------------

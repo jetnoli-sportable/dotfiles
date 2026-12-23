@@ -57,7 +57,8 @@ Look up the next stage in the `wb track show` list:
   `wb set "$task_file" stage <id>` and carry on with its notes.
 - **Commands** (`auto`, then `<command>,<command>`): it runs in a fresh session.
   Run `/wb-continue` with its first command. `/track` takes the stage id, as in
-  `/wb-continue /track fix`. The pick-up moves `stage:` itself.
+  `/wb-continue /track review-loop`. The pick-up moves `stage:` itself. A stage
+  whose notes say so restarts into itself with the same command.
 - **Stop** (`stop`): run `wb set "$task_file" stage <id>`, carry out
   the stop's own notes (Full's `plan-approved` writes the review page there),
   and end the turn with `**Needs you:**`. Setting a stop stage closes
@@ -81,6 +82,7 @@ never edit the task file by hand.
 | `## Built` | One line per unit. |
 | `## Findings` | One line per finding. |
 | `design-record.md` | A term settles at `intake`; Full's `research` and `design` stages. Updated in place. |
+| `summary/round-<n>.md` | A review round saves its report, and again after its fixes. |
 | Defaults | A question comes up that the plan or the decisions already answer. Record the answer instead of asking. |
 | Follow-ups | Something is parked to its own task. On a tracked task, park without asking first. |
 | `### Plan changes` (Full) | Every edit to the plan after `plan-approved`. |

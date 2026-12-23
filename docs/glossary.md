@@ -20,7 +20,7 @@ all, <kbd>prefix</kbd> <kbd>y</kbd> in the pane). A save lands here when it
 shouldn't restart by itself: a session's own continue for anything but a stage
 on the automatic list (a read-only code review, `/ce-work` with a plan path, a
 bare `/haircut`), one whose git state changed after the save, one at the end of a
-3-restart chain, a declined one, one Jet was looking at, or a
+restart chain, a declined one, one Jet was looking at, or a
 `/wb-continue stay` save with a next command. See
 [wb-continue](guides/wb-continue.md).
 
@@ -30,7 +30,7 @@ A Claude session that a `/wb-continue` restart (or a release) started. Its first
 prompt is `/wb-continue-pickup <request-id>`, and it is recorded in
 `~/.local/state/wb/continue/born/<session-id>`, which holds its restart chain
 depth. A restart-born session may restart itself again by its own choice until
-its restart chain depth reaches 3; a `/wb-continue` Jet types there
+its restart chain depth reaches the cap (3, or its track's own number); a `/wb-continue` Jet types there
 still counts as typed and starts a new chain.
 
 ## Frontmatter

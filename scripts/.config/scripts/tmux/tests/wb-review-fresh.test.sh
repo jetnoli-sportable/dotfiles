@@ -76,6 +76,17 @@ assert_eq "  also from a subdirectory of the worktree" 1 "$RC"
 fresh "$CODE_DIR/proj/.worktrees/a" sess-review
 assert_eq "a restarted session (a new id) passes" 0 "$RC"
 assert_eq "  silently" "" "$OUT"
+for t in lane full; do
+  mk_wt "old-$t"
+  mk_task "proj--old-$t" "old-$t" "$t" fix
+  log_move "proj--old-$t" "$t" build haircut sess-haircut
+  log_move "proj--old-$t" "$t" review fix sess-fix
+  fresh "$CODE_DIR/proj/.worktrees/old-$t" sess-fix
+  assert_eq "$t: a session that entered the old fix stage is refused" 1 "$RC"
+  assert "  and the reason names fix" "entered fix" "$OUT"
+  fresh "$CODE_DIR/proj/.worktrees/old-$t" sess-haircut
+  assert_eq "  one that entered the old haircut stage passes" 0 "$RC"
+done
 
 fresh "$CODE_DIR/proj/.worktrees/a" ""
 assert_eq "no session id: passes" 0 "$RC"
@@ -126,7 +137,7 @@ fresh "$CODE_DIR/proj/.worktrees/g" sess-blank
 assert_eq "a move into build from a blank stage still names its session" 1 "$RC"
 
 track_skill_copy "$FIX/track"
-printf '# Patch\n\n## Settings\n\ncap: default\n\n## Stages\n\n- build\n- review\n- merge\n' >"$FIX/track/tracks/patch.md"
+printf '# Patch\n\n## Settings\n\ncap: default\n\n## Stages\n\n- build\n- review-loop\n- merge\n' >"$FIX/track/tracks/patch.md"
 export WB_TRACKS_DIR="$FIX/track/tracks"
 mk_wt h
 mk_task proj--h h patch review
@@ -136,6 +147,12 @@ assert_eq "a made-up track with a writes_code stage gets the check" 1 "$RC"
 sed -i '/^writes_code:/d' "$FIX/track/stages/build.md"
 fresh "$CODE_DIR/proj/.worktrees/h" sess-patch
 assert_eq "  and loses it with the fact" 0 "$RC"
+sed -i 's/^writes_code: yes$/&\nmax_rounds: 2/' "$FIX/track/stages/fix-rebase.md"
+printf '# Other\n\n## Settings\n\ncap: default\n\n## Stages\n\n- fix-rebase\n- merge\n' >"$FIX/track/tracks/other.md"
+mk_task proj--h h other fix-rebase
+log_move proj--h other "" fix-rebase sess-other-loop
+fresh "$CODE_DIR/proj/.worktrees/h" sess-other-loop
+assert_eq "any stage with a max_rounds setting is a loop stage" 0 "$RC"
 unset WB_TRACKS_DIR
 real_store="$WB_STORE_BIN"
 export WB_STORE_BIN="$FIX/no-wb-store"
@@ -157,18 +174,83 @@ assert_eq "a worktree no task owns passes" 0 "$RC"
 fresh "$FIX" sess-build
 assert_eq "a directory outside any repo passes" 0 "$RC"
 
+echo "# a review round: the review comes before the session's own fixes"
+record() { OUT="$(bash "$WB" review-fresh "$1" "$2" --record 2>&1)"; RC=$?; }
+rlog() { cat "$TASKS_DIR/dossiers/$1/summary/reviews.log" 2>/dev/null; }
+mk_wt l; mk_wt l2
+printf 'one\n' >"$CODE_DIR/proj/.worktrees/l/a.txt"
+git -C "$CODE_DIR/proj/.worktrees/l" add a.txt; git -C "$CODE_DIR/proj/.worktrees/l" commit -q -m code
+mkdir -p "$CODE_DIR/other/.worktrees"; mv "$CODE_DIR/proj/.worktrees/l2" "$CODE_DIR/other/.worktrees/l2"
+L="$CODE_DIR/proj/.worktrees/l" L2="$CODE_DIR/other/.worktrees/l2"
+mk_task proj--l l quick review-loop
+sed -i 's#^worktree: .*#&\nworktrees: other/.worktrees/l2#' "$TASKS_DIR/proj--l.md"
+log_move proj--l quick build review-loop sess-r1
+printf 'two\n' >>"$L/a.txt"
+fresh "$L" sess-r1
+assert_eq "no review recorded yet: uncommitted changes don't matter" 0 "$RC"
+git -C "$L" commit -q -am haircut
+record "$L" sess-r1
+assert_eq "a review that starts is recorded" 0 "$RC"
+assert_eq "  with the session, the stage and each worktree's tip" \
+  "sess-r1 review-loop $(git -C "$L" rev-parse HEAD) $(git -C "$L2" rev-parse HEAD)" "$(rlog proj--l | cut -f2- | tr '\t' ' ')"
+: >"$L/new-file"
+fresh "$L" sess-r1
+assert_eq "nothing committed or edited since: it may review again (an untracked file is no fix)" 0 "$RC"
+printf 'three\n' >>"$L/a.txt"
+record "$L" sess-r1
+assert_eq "a tracked file edited: a second review is refused" 1 "$RC"
+assert "  saying the fixes have begun and the next review needs a fresh round" "^fresh-context review:.*fixes have begun.*fresh round.*/track review-loop" "$OUT"
+assert_eq "  and is not recorded" 1 "$(rlog proj--l | wc -l)"
+git -C "$L" commit -q -am fixes
+fresh "$L" sess-r1
+assert_eq "the fixes committed: still refused" 1 "$RC"
+log_move proj--l quick review-loop review-loop sess-r2
+record "$L" sess-r2
+assert_eq "the next round's session may review" 0 "$RC"
+git -C "$L2" commit -q --allow-empty -m fixes
+fresh "$L" sess-r2
+assert_eq "a commit in the task's other worktree counts" 1 "$RC"
+log_move proj--l quick build review-loop sess-build
+log_move proj--l quick design-plan build sess-build
+record "$L" sess-build
+assert_eq "a session that built and then entered the round is refused" 1 "$RC"
+assert "  as the writer" "entered build" "$OUT"
+record "$L" sess-stay
+assert_eq "a session at the loop stage with no stage move of its own is recorded too" "0 sess-stay" "$RC $(rlog proj--l | tail -1 | cut -f2)"
+git -C "$L" commit -q --allow-empty -m fixes
+fresh "$L" sess-stay
+assert_eq "  so its second review is refused" 1 "$RC"
+mk_wt m
+mk_task proj--m m quick draft-pr
+record "$CODE_DIR/proj/.worktrees/m" sess-m
+assert_eq "outside a loop stage nothing is recorded" "0 " "$RC $(rlog proj--m)"
+
+echo "# the haircut gate records the review it lets through"
+git -C "$L" checkout -q -b feat/l
+gate() {
+  jq -n --arg c "$L" --arg s "$1" --arg a "${2:-}" '{hook_event_name:"PreToolUse",tool_name:"Skill",cwd:$c,session_id:$s,tool_input:{skill:"ce-code-review",args:$a}}' |
+    WB_SH="$WB" bash "$SELF_DIR/haircut-gate-hook.sh"
+}
+assert_eq "the round's review passes the gate" "" "$(gate sess-r5 "base:HEAD~1 plan:docs/p.md Not doing: 2 more tracks")"
+assert_eq "  and is recorded" sess-r5 "$(rlog proj--l | tail -1 | cut -f2)"
+git -C "$L" commit -q --allow-empty -m fixes
+assert "after a fix, its second review is denied" "fixes have begun" "$(gate sess-r5)"
+gate sess-r6 123 >/dev/null
+assert_eq "a review of another target is not recorded" sess-r5 "$(rlog proj--l | tail -1 | cut -f2)"
+
 echo "# wb reviewed"
-reviewed() {
+reviewed() { # <session-id> [<task stem>]
+  local file="$TASKS_DIR/${2:-proj--a}.md"
   OUT="$(
     # shellcheck disable=SC1090
     source "$WB"
     set +e
-    wb_session_task_file() { printf '%s\n' "$TASKS_DIR/proj--a.md"; }
+    wb_session_task_file() { printf '%s\n' "$file"; }
     CLAUDE_CODE_SESSION_ID="$1" cmd_reviewed sess 2>&1
   )"
   RC=$?
 }
-stamp() { sed -n 's/^reviewed: *//p' "$TASKS_DIR/proj--a.md"; }
+stamp() { sed -n 's/^reviewed: *//p' "$TASKS_DIR/${1:-proj--a}.md"; }
 
 reviewed sess-build
 assert_eq "wb reviewed from the session that wrote the code: refused" 1 "$RC"
@@ -178,6 +260,16 @@ assert_eq "  and nothing is stamped" "" "$(stamp)"
 reviewed sess-review
 assert_eq "wb reviewed from a fresh session: stamps" 0 "$RC"
 assert_eq "  today's date" "$(date +%F)" "$(stamp)"
+
+record "$L" sess-r7
+printf 'four\n' >>"$L/a.txt"
+reviewed sess-r7 proj--l
+assert_eq "wb reviewed once the round's fixes have begun: refused" 1 "$RC"
+assert "  saying so" "fixes have begun" "$OUT"
+assert_eq "  and nothing is stamped" "" "$(stamp proj--l)"
+git -C "$L" checkout -q -- a.txt
+reviewed sess-r7 proj--l
+assert_eq "wb reviewed between the review and the fixes: stamps" "0 $(date +%F)" "$RC $(stamp proj--l)"
 
 [ "$fail" = 0 ] && echo "PASS" || echo "FAILED"
 exit "$fail"

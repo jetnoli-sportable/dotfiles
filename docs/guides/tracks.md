@@ -20,35 +20,54 @@ which session-written restart may run by itself, and the
 Three tracks ship.
 
 - **Full** (`full`) is for large work: several units, or a stack of PRs. Stages in order:
-  `intake`, `research`, `design`, `plan`, `plan-approved`, `build`, `haircut`,
-  `review`, `fix`, `cut-stack`, `summary`, `jet-review`, `fix-rebase`, `merge`.
+  `intake`, `research`, `design`, `plan`, `plan-approved`, `build`,
+  `review-loop`, `cut-stack`, `summary`, `jet-review`, `fix-rebase`, `merge`.
   It stops at `plan-approved` (you approve the design record and the plan
   together), `jet-review` and `merge`, and at `design` only when it has
   questions for you. Its restart cap is lifted once you start a leg,
   the stretch from one stopping stage to the next (below), and two gates guard its stage moves (below).
 - **Quick** (`quick`) is for small work, one branch and one PR, with a design
   question or a plan to write. Stages: `intake`, `design-plan`, `build`,
-  `haircut`, `review`, `draft-pr`, `merge`. It stops at `merge`, and at
-  `design-plan` only when design questions are open. It keeps the restart cap
-  of 3: `intake` and `design-plan` share the first session, so `review` is
-  the third restart.
+  `review-loop`, `draft-pr`, `merge`. It stops at `merge`, and at
+  `design-plan` only when design questions are open. Its restart cap is 4: the
+  build and three review rounds.
 - **Known-fix** (`known-fix`) is for a problem whose cause and fix are already
-  known. Stages: `intake`, `build`, `haircut`, `review`, `draft-pr`, `merge`.
+  known. Stages: `intake`, `build`, `review-loop`, `draft-pr`, `merge`.
   There is no design or plan: the brief names the cause, the fix and done-when,
   and the build works from it. It stops at `merge` and has the same restart cap.
+
+**Review rounds.** One round of `review-loop` is one fresh session: it runs
+`/haircut` and `/ce-code-review`, stamps the review, saves the report as
+`summary/round-<n>.md` in the task's dossier, then makes its fixes. When the
+review reported a P0 or P1 it restarts into the next round, up to 4 rounds on
+Full and 3 on the others. Otherwise it goes on to the next stage. When the last
+round still reported one, the fix is made and tested, and the next stop tells you
+it was not re-reviewed. The pick-up prints `Round: 2 of 4`, counted from the
+unbroken run of review rounds at the end of the stage log. A session's own restart
+past the limit waits in the ready list; your release, or a `/wb-continue` you
+type, starts another round.
+
+**What a run stops for.** A choice that would change a requirement, a scope line
+or a key decision of the approved plan. On Quick and Known-fix, which have no
+approval stop, that means the brief's done-when and Not doing lines, the plan and
+the recorded decisions, as they stood when the build was armed. The session makes
+any other reversible choice itself, records it as `flagged-choice` or
+`flagged-fix`, and shows it at the next stop.
 
 **Old names.** Full was called `lane` and Quick was called `fix`. Both names
 still work wherever a track is named. A task that has `track: lane` or
 `track: fix` carries on as it is, and `wb` writes the current name the next time
 you set its track. `wb set <task> track full` on a `lane` task is a rename: it
-keeps the stage, at any stage.
+keeps the stage, at any stage. `haircut`, `review` and `fix` were stages of their
+own before `review-loop`. A task recorded at one, or a restart armed for one,
+carries on in `review-loop`.
 
 **When a known fix turns out wrong.** From the build on, a track can't be
 switched, with one exception: `wb set <task> track quick` on a Known-fix task
 moves it to `design-plan`. The session designs and plans there, and keeps or
 reverts the code as the new design says. The session that wrote the code still
 can't review it. The move keeps the restart count, so a late one can reach the
-cap of 3; the next restart then waits in the ready list for your release.
+cap; the next restart then waits in the ready list for your release.
 
 On a tracked task the session commits, pushes and opens draft PRs without
 asking, and never merges. Between stopping stages a turn ends with
@@ -90,7 +109,7 @@ file of its own that any track can list. They are in the `/track` skill,
 
 | File | Holds |
 |---|---|
-| `tracks/<name>.md` | `## Settings`: `cap: none` (an open leg lifts the restart cap) or `cap: default`. `## Stages`: one `- <id>` line per stage, in order. `## Permissions`, `## Stop conditions` and `## Turn endings`, each optional: the lines only this track has |
+| `tracks/<name>.md` | `## Settings`: `cap: none` (an open leg lifts the restart cap), a number, or `cap: default` (3). `## Stages`: one `- <id>` line per stage, in order. `## Permissions`, `## Stop conditions` and `## Turn endings`, each optional: the lines only this track has |
 | `stages/<id>.md` | `## Settings`: the stage's `kind`, `commands` and facts (below). `## Notes`: what `/track <id>` carries out |
 | `shared.md` | The permissions, stop conditions and turn endings every track has. The pick-up prints these, then the track's own |
 
@@ -106,6 +125,8 @@ setting.
 | `kind: auto` or `kind: stop` | A `stop` stage waits for you |
 | `commands: /a, /b` | The stage restarts into a fresh session with one of these. Without it, the stage carries on in the same session |
 | `writes_code: yes` | A session that entered this stage can't review the code, and from the first such stage on the track can't be switched, except as `ends_planning` says |
+| `max_rounds: <n>` | A loop stage: each fresh session that enters it runs one review round, up to `<n>` by its own restarts. The session reviews before it writes, so entering the stage doesn't bar it from the review |
+| `old_writers: <id>, <id>` | Which ids in `replaces` were stages that wrote code first. A session that entered one still can't review |
 | `id_chain: from-here` | The ID chain is checked on each move from this stage on |
 | `stamp_plan: yes` | Your move off this stage stamps the approved plan |
 | `ends_planning: yes` | The plan shows as approved once the task is past this stage. A task on a track with no such stage can switch after its build has started, to a track where this stage is `auto`, and lands on it |
@@ -142,9 +163,7 @@ stage's id. `/ce-work`, `/haircut` and the reviews keep their argument rules fro
 
 A stage with no restart command (Full's `research`, `cut-stack` and `summary`,
 Quick's `design-plan`, and `draft-pr`) runs in the session that finished the stage before it, and
-that session sets `stage:` itself with `wb set`. Full's `review` session fixes
-nothing: it restarts into `fix`, so the code is never changed by the session
-that reviewed it.
+that session sets `stage:` itself with `wb set`.
 
 **Full's ID-chain gate.** From `plan` on, every Full stage move (`wb set`, a
 session's restart, your release) first runs `id-chain.py --check`. It must find
@@ -166,11 +185,14 @@ stage move waits on it.
 
 **Fresh-context review.** A code review must come from a session that did not
 write the code. The stage log names the session that entered each stage, and
-a session that entered a code-writing stage (Full's `build`, `fix` and
-`fix-rebase`, the other tracks' `build`) is refused a review: the haircut gate denies
-`/ce-code-review` before it starts (it asks `wb review-fresh <dir>
-<session-id>`), and `wb reviewed` refuses to stamp. The restart into `review`
-gives the review its fresh session. Untracked tasks are not checked.
+a session that entered a code-writing stage (`build`, and Full's `fix-rebase`)
+is refused a review: the haircut gate denies `/ce-code-review` before it starts
+(it asks `wb review-fresh <dir> <session-id>`), and `wb reviewed` refuses to
+stamp. A session in `review-loop` reviews first and fixes after. The gate records
+its review, with the task's branch tips, in the dossier's `summary/reviews.log`.
+Once a tip has moved or a tracked file has uncommitted changes, that session can
+neither review nor stamp again: the next review needs a fresh round. Untracked
+tasks are not checked.
 
 **Records and permissions.** The lane writes its own records with `wb append`
 (`## Built`, `## Findings`). The formats every track uses, defaults and

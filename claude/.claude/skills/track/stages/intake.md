@@ -23,10 +23,10 @@ commands: /track
 
 ### When `design-plan` comes next
 
-- Write the brief in `$dossier/brief.md`: what the fix is, why, and what done looks like. Propose the track in one line (`**Track:** quick — <reason>`).
+- Write the brief in `$dossier/brief.md`: what the fix is, why, what done looks like, and a `Not doing:` line for what is out of scope. Propose the track in one line (`**Track:** quick — <reason>`).
 - Run `wb set "$task_file" stage design-plan` and carry on in this session.
 
 ### When `build` comes next
 
-- Write the brief in `$dossier/brief.md`: the cause, the fix, and done-when. If any of the three is not known, it is not a known fix: run `wb set "$task_file" track quick` and follow the notes above for `design-plan`. Propose the track in one line (`**Track:** known-fix — <reason>`).
+- Write the brief in `$dossier/brief.md`: the cause, the fix, done-when, and a `Not doing:` line for what is out of scope. If any of the first three is not known, it is not a known fix: run `wb set "$task_file" track quick` and follow the notes above for `design-plan`. Propose the track in one line (`**Track:** known-fix — <reason>`).
 - Arm `/wb-continue /ce-work <brief path>`.

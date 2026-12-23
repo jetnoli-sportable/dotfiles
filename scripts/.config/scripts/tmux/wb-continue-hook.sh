@@ -242,11 +242,11 @@ wbch_stop() {
     elif [ -s "$(wb_needs_you_file "$stem")" ]; then
       reason="waiting: a /decide surface is open"
     elif [ "$(wbc_get "$stem" typed)" != 1 ] && [ "$run_open" = 0 ] && [[ "$(wbc_get "$stem" chain_depth)" =~ ^[0-9]+$ ]] \
-      && [ "$(wbc_get "$stem" chain_depth)" -ge "$(_wbc_chain_cap)" ]; then
+      && [ "$(wbc_get "$stem" chain_depth)" -ge "$(_wbc_chain_cap "$(wbc_get "$stem" track)")" ]; then
       # Again here, in the hook's own environment: the arm's cap came from the session's.
       new_state=ready
       event=hook-ready
-      reason="$(_wbc_cap_reason "$(wbc_get "$stem" chain_depth)" "$(_wbc_chain_cap)")"
+      reason="$(_wbc_cap_reason "$(wbc_get "$stem" chain_depth)" "$(_wbc_chain_cap "$(wbc_get "$stem" track)")")"
     elif [ "$(wbc_get "$stem" typed)" != 1 ] && [ "$run_open" = 0 ] && wbch_looking "$TMUX_PANE"; then
       new_state=ready
       event=hook-ready
@@ -886,12 +886,17 @@ wbch_at_stop() {
 # nothing and opens no run: only Jet moves a task off a stop stage. Returns 1,
 # with the reason in WBCH_MOVE_REFUSAL, when the stage-transition checks refuse
 # the move; the request then stays unreleased. Any release, Jet's or not, first
-# re-checks a target the arm recorded.
+# re-checks a target the arm recorded, and only Jet's may go past a loop stage's
+# max_rounds.
 wbch_release_target() {
   local stem="$1" jet="$2" tf
   WBCH_MOVE_REFUSAL=""
   if [ "$(wbc_get "$stem" stage_by)" = release ]; then target_kv=(stage= stage_by=); fi
   wbch_armed_target_ok "$stem" || return 1
+  if [ "$jet" != 1 ] && [ -n "$(wbc_get "$stem" stage)" ]; then
+    WBCH_MOVE_REFUSAL="$(_wbc_round_limit "$(wbc_get "$stem" task_file)" "$(wbc_get "$stem" track)" "$(wbc_get "$stem" stage)")"
+    [ -z "$WBCH_MOVE_REFUSAL" ] || return 1
+  fi
   if ! wbch_at_stop "$stem"; then
     # A wb-store that can't say where the task is must not pass for "not at a stop".
     if [ -n "$WBCH_STOP_TRACK" ] && [ -n "$WBCH_STOP_STAGE" ]; then

@@ -8,6 +8,11 @@ writes_code: yes
 
 ## Notes
 
+### First, on every track
+
+- Put this line in every build prompt, the `/ce-work` call and each subagent's prompt included: "Make the minimal change: nothing the plan or the brief doesn't ask for."
+- When a question interrupts the build, finish the units that don't depend on the answer first, then ask.
+
 ### When the track has a `cut-stack` stage
 
 - Run `/ce-work` with the plan. Test-first per unit: write the plan's failing test, see it fail, make it pass, run the suite, then commit citing the unit's R-IDs.
@@ -28,4 +33,4 @@ writes_code: yes
 
 ### Last, on every track
 
-- Don't run `/haircut` or a review in this session. Arm `/wb-continue /haircut`.
+- Don't run `/haircut` or a review in this session. Arm `/wb-continue /track review-loop`.
