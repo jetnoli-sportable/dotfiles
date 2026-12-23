@@ -79,7 +79,7 @@ Carry any `KILL:` line into the Retro as a one-line item: that check goes log-on
 **6. The learnings files** — lessons staged in dotfiles skills since the last review:
 
 ```bash
-tail -n +1 claude/.claude/skills/*/learnings.md
+tail -n +1 ~/code/dotfiles/claude/.claude/skills/*/learnings.md
 ```
 
 They are cleared in "Clear the learnings files" below.
