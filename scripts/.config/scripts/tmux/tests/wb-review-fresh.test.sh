@@ -192,7 +192,7 @@ git -C "$L" commit -q -am haircut
 record "$L" sess-r1
 assert_eq "a review that starts is recorded" 0 "$RC"
 assert_eq "  with the session, the stage and each worktree's tip" \
-  "sess-r1 review-loop $(git -C "$L" rev-parse HEAD) $(git -C "$L2" rev-parse HEAD)" "$(rlog proj--l | cut -f2- | tr '\t' ' ')"
+  "sess-r1 review-loop $(git -C "$L" rev-parse HEAD) $(git -C "$L2" rev-parse HEAD)" "$(rlog proj--l | cut -f2,3 | tr '\t' ' ')"
 : >"$L/new-file"
 fresh "$L" sess-r1
 assert_eq "nothing committed or edited since: it may review again (an untracked file is no fix)" 0 "$RC"
@@ -210,6 +210,25 @@ assert_eq "the next round's session may review" 0 "$RC"
 git -C "$L2" commit -q --allow-empty -m fixes
 fresh "$L" sess-r2
 assert_eq "a commit in the task's other worktree counts" 1 "$RC"
+printf 'x\n' >"$L2/b.txt"; git -C "$L2" add b.txt; git -C "$L2" commit -q -m code
+record "$L" sess-two
+printf 'fix\n' >>"$L2/b.txt"
+fresh "$L" sess-two
+assert_eq "an uncommitted fix in the other worktree counts" 1 "$RC"
+printf 'fix\n' >>"$L/a.txt"
+fresh "$L" sess-two
+assert_eq "  and so do uncommitted fixes in both" 1 "$RC"
+sed -i '$s/\t[^\t]*$//' "$TASKS_DIR/dossiers/proj--l/summary/reviews.log"
+fresh "$L" sess-two
+assert_eq "  also on a line with no snapshot" 1 "$RC"
+git -C "$L" checkout -q -- a.txt
+record "$L" sess-dirty
+record "$L" sess-dirty
+assert_eq "a worktree that was dirty before the review doesn't count" 0 "$RC"
+printf 'more\n' >>"$L2/b.txt"
+fresh "$L" sess-dirty
+assert_eq "  until it is edited again" 1 "$RC"
+git -C "$L2" checkout -q -- b.txt
 log_move proj--l quick build review-loop sess-build
 log_move proj--l quick design-plan build sess-build
 record "$L" sess-build
@@ -224,6 +243,31 @@ mk_wt m
 mk_task proj--m m quick draft-pr
 record "$CODE_DIR/proj/.worktrees/m" sess-m
 assert_eq "outside a loop stage nothing is recorded" "0 " "$RC $(rlog proj--m)"
+
+echo "# a stack in one worktree"
+mk_wt st
+mk_task proj--st st quick review-loop
+ST="$CODE_DIR/proj/.worktrees/st"
+git -C "$ST" update-ref refs/remotes/origin/main HEAD
+git -C "$ST" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
+for br in s s2; do git -C "$ST" checkout -q -b "$br"; git -C "$ST" commit -q --allow-empty -m "$br"; done
+git -C "$ST" checkout -q s
+record "$ST" sess-st
+git -C "$ST" checkout -q s2
+record "$ST" sess-st
+assert_eq "checking out the next branch is no fix" 0 "$RC"
+git -C "$ST" checkout -q -b s3
+fresh "$ST" sess-st
+assert_eq "  nor is naming a new branch" 0 "$RC"
+git -C "$ST" commit -q --allow-empty -m fix; git -C "$ST" checkout -q s
+fresh "$ST" sess-st
+assert_eq "  a commit on it is" 1 "$RC"
+git -C "$ST" branch -q -D s3
+fresh "$ST" sess-st
+assert_eq "  gone with it" 0 "$RC"
+git -C "$ST" checkout -q s2; git -C "$ST" commit -q --allow-empty -m fix; git -C "$ST" checkout -q s
+fresh "$ST" sess-st
+assert_eq "a commit on a branch that is not checked out is a fix" 1 "$RC"
 
 echo "# the haircut gate records the review it lets through"
 git -C "$L" checkout -q -b feat/l

@@ -410,6 +410,60 @@ _wbc_round_limit() {
     || echo "$3 has had its $max rounds (max_rounds); only Jet can start another, by a release or a typed /wb-continue"
 }
 
+_wbc_task_trees() {
+  local entry
+  _wbc_worktree "$1"
+  while IFS= read -r entry; do printf '%s/%s\n' "$(wb_repo_dir "${entry%%/*}")" "${entry#*/}"; done < <(_wb_task_worktrees "$1" quiet)
+}
+
+# _wbc_stack_refs <worktree> — `<sha>:<branch>` for each branch of the stack
+# checked out there: every local branch holding the first commit HEAD has past
+# the default branch. Only HEAD's own when there is no such commit or no known
+# default branch.
+_wbc_stack_refs() {
+  local g=(env GIT_OPTIONAL_LOCKS=0 git -C "$1") def mb first=""
+  def="$("${g[@]}" symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null)" \
+    && mb="$("${g[@]}" merge-base "$def" HEAD 2>/dev/null)" \
+    && first="$("${g[@]}" rev-list --first-parent --reverse "$mb..HEAD" 2>/dev/null)"
+  printf '%s:%s\n' "$(_wbc_tip "$1")" "$("${g[@]}" symbolic-ref -q --short HEAD 2>/dev/null)"
+  [ -z "$first" ] || "${g[@]}" for-each-ref --contains "${first%%$'\n'*}" --format='%(objectname):%(refname:lstrip=2)' refs/heads 2>/dev/null
+}
+
+# _wbc_code_snapshot <task-file> — the code of every worktree the task has, on
+# one line: per worktree `tree=<hash of its uncommitted tracked changes>`, then
+# its _wbc_stack_refs.
+_wbc_code_snapshot() {
+  local wt out="" ref
+  while IFS= read -r wt; do
+    out+=" tree=$({ GIT_OPTIONAL_LOCKS=0 git -C "$wt" status --porcelain -uno; GIT_OPTIONAL_LOCKS=0 git -C "$wt" diff HEAD --binary --no-ext-diff; } 2>/dev/null | sha256sum | cut -c1-16)"
+    while IFS= read -r ref; do out+=" $ref"; done < <(_wbc_stack_refs "$wt" | sort -u)
+  done < <(_wbc_task_trees "$1")
+  printf '%s\n' "${out# }"
+}
+
+# _wbc_same_code <old snapshot> <new snapshot> — true when they hold the same
+# uncommitted changes, no branch of the old one has moved, and no branch of the
+# new one is at a commit the old one lacks. So checking out the next branch of
+# the stack, or naming a new one, is no change.
+_wbc_same_code() {
+  awk -v old="$1" -v new="$2" 'BEGIN {
+    n = split(old, o, " "); m = split(new, w, " ")
+    for (i = 1; i <= n; i++) if (o[i] ~ /^tree=/) ot[++t] = o[i]; else {
+      c = index(o[i], ":"); r = substr(o[i], c + 1); sha[t, substr(o[i], 1, c - 1)] = 1; if (r != "") at[t, r] = substr(o[i], 1, c - 1)
+    }
+    for (i = 1; i <= m; i++) if (w[i] ~ /^tree=/) { if (w[i] != ot[++u]) exit 1 } else {
+      c = index(w[i], ":"); s = substr(w[i], 1, c - 1); r = substr(w[i], c + 1)
+      if (!((u, s) in sha) || ((u, r) in at && at[u, r] != s)) exit 1
+      seen[u, r] = 1
+    }
+    if (t != u) exit 1
+    for (k in at) if (!(k in seen)) exit 1
+  }'
+}
+
+# _wbc_record_review <task-file> <session> — a line in summary/reviews.log for a
+# review that starts in a loop stage: time, session, the stage and the tips,
+# then the code snapshot the review reads.
 _wbc_record_review() {
   local track stage log
   track="$(wb_get_frontmatter "$1" track)"; read -r track <<<"$track"
@@ -418,21 +472,23 @@ _wbc_record_review() {
     && [ -n "$(wb_track_stage_fact "$track" "$stage" max_rounds)" ] || return 0
   log="$(_wb_dossier_dir "$1")/summary/reviews.log"
   mkdir -p "${log%/*}" 2>/dev/null || return 0
-  printf '%s\t%s\t%s\n' "$(date '+%Y-%m-%dT%H:%M:%S%z')" "$2" \
-    "$(_wbc_progress "$1" "$stage" "$(_wbc_tip "$(_wbc_worktree "$1")")")" >>"$log" 2>/dev/null || true
+  printf '%s\t%s\t%s\t%s\n' "$(date '+%Y-%m-%dT%H:%M:%S%z')" "$2" \
+    "$(_wbc_progress "$1" "$stage" "$(_wbc_tip "$(_wbc_worktree "$1")")")" "$(_wbc_code_snapshot "$1")" >>"$log" 2>/dev/null || true
 }
 
 # _wbc_fixes_begun <task-file> <session> — prints the loop stage of the session's
-# recorded review when the code has changed since: a branch tip moved, or a
-# tracked file has an uncommitted change. Non-zero otherwise.
+# recorded review when the code has changed since. Non-zero otherwise. A line
+# with no snapshot (older) counts any uncommitted tracked change.
 _wbc_fixes_begun() {
-  local seen wt entry
-  seen="$(awk -F'\t' -v s="$2" '$2 == s { l = $3 } END { print l }' "$(_wb_dossier_dir "$1")/summary/reviews.log" 2>/dev/null)"
+  local seen snap="" wt dirty
+  seen="$(awk -F'\t' -v s="$2" '$2 == s { l = $3 "\t" $4 } END { print l }' "$(_wb_dossier_dir "$1")/summary/reviews.log" 2>/dev/null)"
+  [[ "$seen" != *$'\t'* ]] || { snap="${seen#*$'\t'}"; seen="${seen%%$'\t'*}"; }
   [ -n "$seen" ] || return 1
-  wt="$(_wbc_worktree "$1")"
-  if [ "$(_wbc_progress "$1" "${seen%% *}" "$(_wbc_tip "$wt")")" = "$seen" ]; then
-    { echo "$wt"; while IFS= read -r entry; do echo "$(wb_repo_dir "${entry%%/*}")/${entry#*/}"; done < <(_wb_task_worktrees "$1" quiet); } |
-      while IFS= read -r wt; do GIT_OPTIONAL_LOCKS=0 git -C "$wt" status --porcelain -uno 2>/dev/null; done | grep -q . || return 1
+  if [ -n "$snap" ]; then
+    ! _wbc_same_code "$snap" "$(_wbc_code_snapshot "$1")" || return 1
+  elif [ "$(_wbc_progress "$1" "${seen%% *}" "$(_wbc_tip "$(_wbc_worktree "$1")")")" = "$seen" ]; then
+    dirty="$(_wbc_task_trees "$1" | while IFS= read -r wt; do GIT_OPTIONAL_LOCKS=0 git -C "$wt" status --porcelain -uno 2>/dev/null; done)"
+    [ -n "$dirty" ] || return 1
   fi
   printf '%s\n' "${seen%% *}"
 }
