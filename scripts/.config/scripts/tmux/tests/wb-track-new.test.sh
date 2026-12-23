@@ -221,6 +221,19 @@ hop proj--again ""
 eval "$(declare -f real__wbc_typed_info | sed 's/^real_//')"
 assert_eq "Jet's typed restart goes past the limit" "4 of 3" "$(round_line)"
 
+echo "# a round logged under the old stage ids counts once"
+rounds_of() { # <track> <stage>... — rounds counted after moves through the stages
+  local t="$1" from="" s log="$TASKS_DIR/dossiers/proj--w/summary/stages.log"; shift
+  mk_task proj--w "$t" build; mkdir -p "${log%/*}"; : >"$log"
+  for s in "$@"; do printf '2026-12-12T10:00:00+0000\t%s\t%s\t%s\ts\n' "$t" "$from" "$s" >>"$log"; from="$s"; done
+  _wbc_rounds "$(tf proj--w)" "$t" "$LOOP"
+}
+for t in lane fix; do
+  assert_eq "$t: haircut, review and fix are one round" 1 "$(rounds_of "$t" build haircut review fix)"
+  assert_eq "  a review-loop round after them is the second" 2 "$(rounds_of "$t" build haircut review fix "$LOOP")"
+  assert_eq "  two old passes are two" 2 "$(rounds_of "$t" build haircut review fix haircut review fix)"
+done
+
 echo "# tasks and restarts recorded at the old review stages"
 while read -r t old next; do
   for cmd in "/haircut" "/ce-code-review" "/track $old" "/track $LOOP"; do

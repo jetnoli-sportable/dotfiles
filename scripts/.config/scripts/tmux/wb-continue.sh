@@ -390,13 +390,14 @@ _wbc_chain_cap() {
 
 # _wbc_rounds <task-file> <track> <stage> — rounds of the loop stage so far: the
 # unbroken run of lines at the end of the stage log that moved into it, under
-# its own id or one it replaced.
+# its own id or one it replaced. The ids it replaced were one round between
+# them (haircut, review, fix), so only the first of them starts another.
 _wbc_rounds() {
   local log; log="$(_wb_dossier_dir "$1")/summary/stages.log"
   [ -f "$log" ] || { echo 0; return 0; }
   awk -F'\t' -v want="$3" '
-    FNR == NR { if ($1 == "stage") id[$2] = $2; else if ($1 == "alias" && !($2 in id)) id[$2] = $3; next }
-    { n = id[$4] == want ? n + 1 : 0 }
+    FNR == NR { if ($1 == "stage") id[$2] = $2; else if ($1 == "alias" && !($2 in id)) { id[$2] = $3; if (!($3 in first)) first[$3] = $2 }; next }
+    { if (id[$4] != want) n = 0; else if ($4 == want || n == 0 || $4 == first[want]) n++ }
     END { print n + 0 }' <(_wb_track_records "$2") "$log"
 }
 
