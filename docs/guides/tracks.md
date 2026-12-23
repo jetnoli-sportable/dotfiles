@@ -54,6 +54,14 @@ log since the task last entered another stage that writes code, so moving on to
 past the limit waits in the ready list; your release, or a `/wb-continue` you
 type, starts another round.
 
+**The line at a stop.** When a task moves to a stopping stage, `wb set` prints one
+line from the saved round reports, which the session repeats at `jet-review` and
+`merge`: `haircut done · review: 2 rounds, no P0 or P1 left · tests passed`. It
+covers the code as of the last round, and it only informs: it never holds a move.
+
+**Learnings.** A lesson from a run goes to one place (a hook or lint, a test, a
+skill edit or a decision) or is dropped.
+
 **What a run stops for.** A choice that would change a requirement, a scope line
 or a key decision of the approved plan. On Quick and Known-fix, which have no
 approval stop, that means the brief's done-when and Not doing lines, the plan and
@@ -87,16 +95,16 @@ Put a task on the Full track at creation, or switch an existing one:
 
 ```
 wb new --track full <repo> <slug>
-wb set <task> track full && wb set <task> stage intake
+wb set <task> track full
 ```
 
-A new task starts at `intake`; an existing one with no stage needs it set. The session writes the brief, researches, grills you on
+Either way a task with no stage starts at the track's first, `intake`. The session writes the brief, researches, grills you on
 what the docs leave open (it waits only for your answers), plans, and stops at
 `plan-approved` with a review page of the design record and the plan. `wb set` refuses a track with no definition and a stage the track does
 not list. Once a task has reached a stopping stage, only you, from your own
 shell, can switch its track; a session can switch it only before the first
-stop. Only you clear the stage at a stop, and a stage set from blank can't jump
-past a stop. When you approve the plan, type the command yourself:
+stop. A task on a track always has a stage: `wb set <task> stage --unset` is
+refused, and `wb set <task> track --unset` clears both. When you approve the plan, type the command yourself:
 
 ```
 /wb-continue /ce-work docs/plans/<plan>.md

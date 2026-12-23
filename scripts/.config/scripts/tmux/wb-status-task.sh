@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # status-right segment: the current session's task state on one line, e.g.
 #   fix · build · #263 ready      fix · merge · waiting: you
+# with the track in its own colour.
 # It runs every status-interval (5s), so it never calls `wb ls`: the session's
 # @task option names the task file, the frontmatter gives track and stage, the
 # track definition (`wb-store track`) says whether the stage is a stop stage, and the PR state
@@ -21,8 +22,11 @@ track=$(fm track)
 stage=$(fm stage)
 [ -n "$track" ] || exit 0
 
-out="$track"
-[ -n "$stage" ] && out="$out · $stage"
+# Theme colours (catppuccin mocha): the track in yellow, then back to the text
+# colour the rest of status-right uses. #[default] would drop the bar's own.
+# tmux expands this output as a format, so a # from the task file is doubled.
+out="#[fg=#f9e2af]${track//#/##}#[fg=#cdd6f4]"
+[ -n "$stage" ] && out="$out · ${stage//#/##}"
 
 # The built wb-store, never wb-store.sh, which can start a build. The track
 # directory is wb.sh's wb_track_dir choice.

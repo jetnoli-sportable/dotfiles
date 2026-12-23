@@ -702,6 +702,7 @@ mk_task "proj--set-tr.md" set-tr
 out="$(cmd_set "set-tr" track lane 2>&1)"; rc=$?
 assert_eq "track lane: exit 0" 0 "$rc"
 assert "track lane: frontmatter written" '^track: lane$' "$(cat "$TASKS_DIR/proj--set-tr.md")"
+assert "track lane: a task with no stage starts at the track's first" '^stage: plan-approved$' "$(cat "$TASKS_DIR/proj--set-tr.md")"
 
 out="$(cmd_set "set-tr" track nosuch 2>&1)"; rc=$?
 assert_eq "track nosuch: exit 1" 1 "$rc"
@@ -710,10 +711,10 @@ assert "track nosuch: names the known tracks" "lane" "$out"
 assert "track nosuch: names fix too" "fix" "$out"
 assert "track nosuch: field untouched" '^track: lane$' "$(cat "$TASKS_DIR/proj--set-tr.md")"
 
-out="$(as_jet cmd_set "set-tr" stage build 2>&1)"; rc=$?
+mk_task "proj--set-blank.md" set-blank "track: lane" "stage:"
+out="$(as_jet cmd_set "set-blank" stage build 2>&1)"; rc=$?
 assert_eq "blank -> build (over plan-approved): refused, a blank stage is before the first" 1 "$rc"
 assert "  names plan-approved" "skips the stopping stage 'plan-approved'" "$out"
-(as_jet cmd_set "set-tr" stage plan-approved) >/dev/null 2>&1
 out="$(as_jet cmd_set "set-tr" stage build 2>&1)"; rc=$?
 assert_eq "stage build on lane task: exit 0" 0 "$rc"
 assert "stage build: frontmatter written" '^stage: build$' "$(cat "$TASKS_DIR/proj--set-tr.md")"
@@ -735,8 +736,13 @@ assert_eq "session: a track switch at a stop stage is refused" 1 "$rc"
 assert "  naming the stop" "stopping stage 'plan-approved'" "$out"
 assert "  track stays lane" '^track: lane$' "$(cat "$TASKS_DIR/proj--set-tr.md")"
 out="$(CLAUDE_CODE_SESSION_ID=sess-x cmd_set "set-tr" stage --unset 2>&1)"; rc=$?
-assert_eq "session: stage --unset at a stop stage is refused" 1 "$rc"
+assert_eq "session: stage --unset on a track is refused" 1 "$rc"
+assert "  naming the way off the track" "track 'lane'.*track --unset" "$out"
 assert "  stage stays plan-approved" '^stage: plan-approved$' "$(cat "$TASKS_DIR/proj--set-tr.md")"
+out="$(as_jet cmd_set "set-tr" stage "" 2>&1)"; rc=$?
+assert_eq "  from Jet's shell too" "1 plan-approved" "$rc $(wb_get_frontmatter "$TASKS_DIR/proj--set-tr.md" stage)"
+out="$(cmd_set "set-notrack" stage --unset 2>&1)"; rc=$?
+assert_eq "stage --unset with no track: exit 0" 0 "$rc"
 mk_marker proj--set-tr
 out="$(as_jet cmd_set "set-tr" track fix 2>&1)"; rc=$?
 assert_eq "track change: exit 0" 0 "$rc"
@@ -829,6 +835,7 @@ mk_track_def() {
 mk_track_def lane intake research 'design | kind: stop' plan plan-approved build review-loop merge
 mk_track_def fix intake design-plan build review-loop merge
 mk_track_def patch intake 'design-plan | switch_to: nosuch, plan' build merge
+mk_track_def short plan build merge
 export WB_TRACKS_DIR="$TRACKS_V2"
 sw_task() { mk_task "proj--$1.md" "$1" "track: $2" "stage: $3"; }
 stage_of() { wb_get_frontmatter "$TASKS_DIR/proj--$1.md" stage; }
@@ -879,6 +886,18 @@ assert_eq "lane review (after build) -> fix: refused" lane "$(wb_get_frontmatter
 sw_task sw-g lane design
 (cmd_set sw-g track lane) >/dev/null 2>&1
 assert_eq "the same track again keeps the stage" design "$(stage_of sw-g)"
+mk_task "proj--sw-n.md" sw-n
+for p in short:plan lane:intake; do
+  sw_task sw-l lane ""
+  (cmd_set sw-l track "${p%:*}") >/dev/null 2>&1
+  assert_eq "lane with a blank stage -> ${p%:*}: its first stage" "${p#*:}" "$(stage_of sw-l)"
+done
+(cmd_set sw-n track short) >/dev/null 2>&1
+assert_eq "no track and no stage line -> short: its first stage" plan "$(stage_of sw-n)"
+sw_task sw-m lane research
+(CLAUDE_CODE_SESSION_ID=sess-m cmd_set sw-m track short) >/dev/null 2>&1
+assert_eq "a switch with no matching stage: the new track's first" plan "$(stage_of sw-m)"
+assert "  logged as the move it is" $'\tshort\tresearch\tplan\tsess-m$' "$(cat "$TASKS_DIR/dossiers/proj--sw-m/summary/stages.log" 2>/dev/null)"
 sw_task sw-h lane intake
 (CLAUDE_CODE_SESSION_ID=sess-h cmd_set sw-h track fix) >/dev/null 2>&1
 assert "a track switch logs a stage-log line under the new track" \

@@ -63,6 +63,7 @@ cap: none
 - plan | auto | /track
 - plan-approved | stop
 - build | auto | /ce-work, /track
+- jet-review | stop
 
 ## Permissions
 
@@ -129,6 +130,47 @@ mk_task proj--u
 (cmd_set proj--u priority P1) >/dev/null 2>&1
 assert_eq "an untracked task's wb set writes no stage log" no \
   "$([ -e "$TASKS_DIR/dossiers/proj--u/summary/stages.log" ] && echo yes || echo no)"
+
+echo "# the line at a stop"
+round() { # <n> <p0> <p1> <tests> <exit>
+  mkdir -p "$ROUNDS"
+  printf -- '---\np0: %s\np1: %s\ntests: %s\nexit: %s\n---\n\nreport\n' "$2" "$3" "$4" "$5" >"$ROUNDS/round-$1.md"
+}
+# at_stop — a move of proj--l to its stop: the exit code, then all it printed after the first line
+at_stop() {
+  mk_task proj--l lane build
+  local o r
+  o="$(CLAUDE_CODE_SESSION_ID=sess-l cmd_set proj--l stage jet-review 2>"$FIX/err")"; r=$?
+  printf '%s %s%s' "$r" "$(tail -n +2 <<<"$o")" "$(cat "$FIX/err")"
+}
+ROUNDS="$TASKS_DIR/dossiers/proj--l/summary"
+assert_eq "no reports" "0 no review round saved" "$(at_stop)"
+mkdir -p "$ROUNDS/old-rounds"
+printf -- '---\np0: 1\n---\n' >"$ROUNDS/old-rounds/round-7.md"
+assert_eq "an earlier build's reports don't count" "0 no review round saved" "$(at_stop)"
+round 1 0 2 "bash run.sh" 1
+assert_eq "a P1 in the last round, failing tests" \
+  "0 haircut done · review: 1 round, the last reported 0 P0 and 2 P1, whose fixes were not re-reviewed · tests failed (exit 1)" "$(at_stop)"
+round 2 0 0 "bash run.sh" 0
+assert_eq "a clean last round" "0 haircut done · review: 2 rounds, no P0 or P1 left · tests passed" "$(at_stop)"
+out="$(CLAUDE_CODE_SESSION_ID=sess-l cmd_set proj--l stage jet-review 2>&1)"
+assert "  the stage it already has prints it again" "^haircut done · review: 2 rounds" "$(tail -n 1 <<<"$out")"
+round 2 0 0 "" ""
+assert "tests and exit still empty: not recorded" "no P0 or P1 left · tests not recorded$" "$(at_stop)"
+round 9 0 1 "bash run.sh" 1
+round 10 0 0 "bash run.sh" 0
+assert_eq "round 10 comes after round 9" "0 haircut done · review: 4 rounds, no P0 or P1 left · tests passed" "$(at_stop)"
+printf 'p0: 0\nexit: zero\n' >"$ROUNDS/round-11.md"
+MALFORMED="0 haircut done · review: 5 rounds, the last one's findings not recorded · tests not recorded"
+assert_eq "a malformed last report" "$MALFORMED" "$(at_stop)"
+round 11 none "" "bash run.sh" "0 (mostly)"
+assert_eq "  or one with values that are no numbers" "$MALFORMED" "$(at_stop)"
+round 11 0 0 "bash run.sh" 0
+chmod 000 "$ROUNDS/round-11.md"
+[ -r "$ROUNDS/round-11.md" ] || assert_eq "  or one that can't be read" "$MALFORMED" "$(at_stop)"
+mk_task proj--l lane research
+out="$(CLAUDE_CODE_SESSION_ID=sess-l cmd_set proj--l stage plan 2>&1)"
+refute "a stage that is no stop prints no line" "review" "$out"
 
 echo "# the target must be a stage of the track"
 mk_task proj--t lane research

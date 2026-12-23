@@ -158,9 +158,9 @@ has "step with an instruction shows it" '<dt>Instruction</dt><dd>Open execution-
 before "step detail follows its pass chip" '<b>S1</b><span>Run the track reader tests</span><span class="who">agent</span><span class="chip ok"><b>✓</b>passed</span>' '<dt>Command</dt><dd><code>bash scripts/track.test.sh</code></dd>'
 lacks "an old task's friction/ folder is ignored" "The build note names an old flag"
 lacks "  with no friction section" 'id="friction"'
-[ "$(count 'class="card flagged"')" = 2 ] && pass "each R10 item has its own block" || fail "each R10 item has its own block ($(count 'class="card flagged"'))"
-has "R10 item with the alternative it rejected" 'id="flagged"' "Friction notes sort by file name, not time" "fix applied" "<p><b>Rejected:</b> prefer the note&#x27;s time: field and sort on it</p>" "choice taken" "read wb/continue.log for the last state"
-before "R10 items come before the merge order" 'id="flagged"' 'id="order"'
+[ "$(count 'class="card flagged"')" = 2 ] && pass "each flagged item has its own block" || fail "each flagged item has its own block ($(count 'class="card flagged"'))"
+has "flagged item with the alternative it rejected" 'id="flagged"' "Decided during the run without asking you; each needs your confirmation." "Friction notes sort by file name, not time" "fix applied" "<p><b>Rejected:</b> prefer the note&#x27;s time: field and sort on it</p>" "choice taken" "read wb/continue.log for the last state"
+before "flagged items come before the merge order" 'id="flagged"' 'id="order"'
 has "plan changes after approval" 'id="plan-changes"' '<tr><td>2026-12-02 10:00</td><td>Reworded R2 to name the restart row</td><td>R2</td></tr>'
 
 cp "$PAGE" "$WORK/first.html"
@@ -602,7 +602,7 @@ has "reviewed counts new and old findings" 'title="7f8091a, dotfiles--stage-log-
 fresh shortflag
 sed -i 's/^- flagged-choice | 91a2b3c | .*/- flagged-choice | 91a2b3c | No alternative given | R2/' "$TASK"
 run
-before "R10 item without its rejected alternative sits under Could not read" "Could not read</h2>" "- flagged-choice | 91a2b3c | No alternative given | R2"
+before "flagged item without its rejected alternative sits under Could not read" "Could not read</h2>" "- flagged-choice | 91a2b3c | No alternative given | R2"
 
 fresh intake intake-task
 run
@@ -611,7 +611,7 @@ lacks "intake: no Could not read" "Could not read"
 lacks "intake: no could-not-read line in any section" "could not read"
 has "intake: stage chip and timeline" '<span class="stage">intake</span>' 'id="timeline"' '<time title="2026-12-12T09:00:00+0200">2026-12-12 09:00</time></td><td><b>intake</b></td><td class="who">start</td>'
 has "intake: waiting on" 'id="waiting"' "Nothing recorded: no open /decide surface and no restart request"
-has "intake: each new section falls back" "Nothing recorded: no plan yet (the task file has no plan: field)." "Nothing recorded: no items flagged under R10." "Nothing recorded: no plan changes after approval." "Nothing recorded: no findings under ## Findings in the task file."
+has "intake: each new section falls back" "Nothing recorded: no plan yet (the task file has no plan: field)." "Nothing recorded: no flagged-fix or flagged-choice lines under ## Findings." "Nothing recorded: no plan changes after approval." "Nothing recorded: no findings under ## Findings in the task file."
 cp "$PAGE" "$WORK/intake-first.html"
 run
 cmp -s "$WORK/intake-first.html" "$PAGE" && pass "intake: two runs are byte-identical" || fail "intake: two runs are byte-identical"

@@ -159,6 +159,7 @@ for p in "full jet-review" "quick merge" "known-fix merge"; do
   out="$(note "$t" "$s")"
   assert "$t $s: says when the last round's fixes were not re-reviewed" 'summary/round-<n>\.md.*not re-reviewed' "$out"
   assert "  and shows the flagged items" "flagged" "$out"
+  assert "  and the line wb set prints at a stop" "the line .wb set. printed" "$out"
 done
 short="$(cat "$SKILL_DIR/references/short-records.md")"
 for k in "p0: " "p1: " "tests: " "exit: "; do assert "short-records gives the round file's $k" "^$k" "$short"; done
