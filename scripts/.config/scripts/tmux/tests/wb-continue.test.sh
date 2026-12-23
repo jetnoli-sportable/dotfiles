@@ -332,12 +332,12 @@ assert_eq "stack at review, session /track fix-findings: armed" "armed fix-findi
   "$(lane proj--k5 '/track fix-findings') $(wbc_get proj--k5 stage)"
 assert_eq "stack at review, session /track summary: ready" ready "$(lane proj--k5 '/track summary')"
 assert "  the reason names the next stage, fix-findings" 'fix-findings' "$(wbc_get proj--k5 reason)"
-echo 4 > "$BORN"
+echo 5 > "$BORN"
 mk_tracked proj--k6 fix build
-assert_eq "a track with a number for its cap (fix, 4): depth 4 is ready, naming it" \
-  "ready the restart chain reached its cap (depth 4, cap 4); a release starts a new chain" \
+assert_eq "a track with a number for its cap (fix, 5): depth 5 is ready, naming it" \
+  "ready the restart chain reached its cap (depth 5, cap 5); a release starts a new chain" \
   "$(lane proj--k6 '/track build') $(wbc_get proj--k6 reason)"
-assert_eq "  WB_CONTINUE_CHAIN_CAP wins over it, upwards" armed "$(WB_CONTINUE_CHAIN_CAP=5 lane proj--k6 '/track build')"
+assert_eq "  WB_CONTINUE_CHAIN_CAP wins over it, upwards" armed "$(WB_CONTINUE_CHAIN_CAP=6 lane proj--k6 '/track build')"
 echo 3 > "$BORN"
 assert_eq "  and downwards" "the restart chain reached its cap (depth 3, cap 2); a release starts a new chain" \
   "$(WB_CONTINUE_CHAIN_CAP=2 lane proj--k6 '/track build' >/dev/null; wbc_get proj--k6 reason)"
@@ -1243,9 +1243,9 @@ fi
 mk_tracked proj--u11 stack build
 mkdir -p "$RUN"; : > "$RUN/proj--u11"
 wb_set_frontmatter "$(tf proj--u11)" track fix
-echo 4 > "$XDG_STATE_HOME/wb/continue/born/s11-a"
+echo 5 > "$XDG_STATE_HOME/wb/continue/born/s11-a"
 assert_eq "a marker on a track with a numeric cap is no open run: the cap holds" \
-  "ready the restart chain reached its cap (depth 4, cap 4); a release starts a new chain" \
+  "ready the restart chain reached its cap (depth 5, cap 5); a release starts a new chain" \
   "$(as_sess s11-a lane proj--u11 '/track build') $(wbc_get proj--u11 reason)"
 rm -f "$XDG_STATE_HOME/wb/continue/born/s11-a"
 

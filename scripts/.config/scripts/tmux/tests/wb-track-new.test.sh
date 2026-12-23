@@ -233,6 +233,15 @@ hop proj--again ""
 eval "$(declare -f real__wbc_typed_info | sed 's/^real_//')"
 assert_eq "Jet's typed restart goes past the limit" "4 of 3" "$(round_line)"
 
+mk_task proj--kq known-fix intake
+start; hop proj--kq "/ce-work $PLAN"
+( export CLAUDE_CODE_SESSION_ID="$AT"; cmd_set proj--kq track quick ) >/dev/null 2>&1
+hop proj--kq "/ce-work $PLAN"
+for n in 1 2 3; do
+  fixes; hop proj--kq "/track $LOOP"
+  assert_eq "a wrong known-fix build, then quick: round $n starts by itself" "$n of 3" "$(round_line)"
+done
+
 echo "# a round logged under the old stage ids counts once"
 rounds_of() { # <track> <stage>... — rounds counted after moves through the stages
   local t="$1" from="" s log="$TASKS_DIR/dossiers/proj--w/summary/stages.log"; shift

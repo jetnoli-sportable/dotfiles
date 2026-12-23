@@ -70,7 +70,7 @@ wb_track_stage_kind lane no-such-stage >/dev/null 2>&1; rc=$?
 assert_eq "an unlisted stage: non-zero" 1 "$rc"
 
 assert_eq "lane cap is none" none "$(wb_track_cap lane)"
-assert_eq "fix cap is 4: one build and three rounds" 4 "$(wb_track_cap fix)"
+assert_eq "fix cap is 5: a wrong known-fix build, one build and three rounds" 5 "$(wb_track_cap fix)"
 assert_eq "fix stages in order" "intake design-plan build review-loop draft-pr merge" "$(wb_track_stages fix | tr '\n' ' ' | sed 's/ $//')"
 assert_eq "fix merge reads as stop" stop "$(wb_track_stage_kind fix merge)"
 assert_eq "fix draft-pr reads as auto" auto "$(wb_track_stage_kind fix draft-pr)"
@@ -257,6 +257,7 @@ assert_eq "turn endings printed verbatim" "End each reply with a line." "$(WB_TR
 # old names; and every stage of every track has instructions.
 
 for t in lane fix; do
+  assert "$t: the single-file track's records list stages to check" '^[1-9]' "$(grep -c '^stage' "$GOLDEN/$t.records")"
   while IFS=$'\x1f' read -r _ s kind cmds; do
     assert_eq "$t $s: still a stage, and still $kind" "$kind" "$(wb_track_stage_kind "$t" "$s")"
     assert_eq "  that takes the commands it took" "" "$(comm -23 <(tr ',' '\n' <<<"$cmds" | sed '/^$/d' | sort) <(wb_track_stage_commands "$t" "$s" | sort))"

@@ -51,7 +51,7 @@ execution: code
 - KTD1. **`wb-store track show <name>`** prints the assembled track as the tab-separated `cap` and `stage` records `_wb_track_parse` prints today, plus facts and settings. `wb.sh` keeps its `wb_track_*` functions as thin callers, so their users don't change.
 - KTD2. **Layout** under the `track` skill: `stages/<id>.md`, `tracks/<name>.md`, and one `shared.md` for permissions, stop conditions and turn endings. A track adds only its own extra lines.
 - KTD3. **Old names are data:** a track lists its old names, a stage lists the ids it replaced. `haircut`, `review` and `fix` resolve to `review-loop` once U5 lands.
-- KTD4. **Restart cap becomes a number** where needed. `quick` and `known-fix` need 4: one build and three rounds. `full` keeps `none`.
+- KTD4. **Restart cap becomes a number** where needed. `known-fix` needs 4: one build and three rounds. `quick` needs 5, so a task that moved there after a wrong `known-fix` build still gets its three rounds. `full` keeps `none`.
 - KTD5. **A missing or failing `wb-store` stops a stage move** with an error naming it. The status bar shows nothing rather than an error.
 - KTD6. **The approved-plan hash stays a warning.** Stopping rules are stage notes, not a gate.
 
@@ -150,3 +150,5 @@ Generated from verify.json by `verify-plan.py render`. Change verify.json and re
 - **A live `lane` run:** `dotfiles--system-diff-view` picks up each change as it merges. R4's tests cover its stage ids.
 
 ### Plan changes
+
+- 2026-12-24 01:52 | Raised the restart cap of `quick` from 4 to 5, so a task moved over from `known-fix` can start its third review round by itself (KTD4; approved by Jet in chat) | R9

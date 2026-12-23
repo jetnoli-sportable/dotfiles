@@ -594,18 +594,18 @@ assert_eq "no run marker: the hook sends it to ready with the cap reason" \
   "ready the restart chain reached its cap (depth 3, cap 3); a release starts a new chain" "$(state_of "$STEM") $(reason_of "$STEM")"
 end_case
 
-for depth in 3 4; do
+for depth in 4 5; do
   new_case
   track_case build quick
   mkdir -p "$XDG_STATE_HOME/wb/continue/born"; echo "$depth" >"$XDG_STATE_HOME/wb/continue/born/$SID"
   WB_CONTINUE_CHAIN_CAP=9 arm_req "/track review-loop"
   stop_clean
-  if [ "$depth" = 3 ]; then
+  if [ "$depth" = 4 ]; then
     wait_log "event=hook-claim"
-    assert "a track's numeric cap (quick, 4), depth 3: the hook claims it" "event=hook-claim stem=$STEM" "$(log_text)"
+    assert "a track's numeric cap (quick, 5), depth 4: the hook claims it" "event=hook-claim stem=$STEM" "$(log_text)"
   else
-    assert_eq "  depth 4: the hook sends it to ready, naming the track's cap" \
-      "ready the restart chain reached its cap (depth 4, cap 4); a release starts a new chain" "$(state_of "$STEM") $(reason_of "$STEM")"
+    assert_eq "  depth 5: the hook sends it to ready, naming the track's cap" \
+      "ready the restart chain reached its cap (depth 5, cap 5); a release starts a new chain" "$(state_of "$STEM") $(reason_of "$STEM")"
   fi
   end_case
 done
