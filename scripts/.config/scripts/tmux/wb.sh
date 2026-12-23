@@ -4921,7 +4921,11 @@ cmd_set() {
       [ "$_wb_set_old_name" = "$value" ] || _wb_set_sw_log=1
     fi
   fi
-  [ "$field" != "track" ] || _wb_set_close_run=1
+  # Any write of track: closes the run but a rename (full over lane).
+  if [ "$field" = track ]; then
+    local _wb_set_raw; read -r _wb_set_raw <<< "$old"
+    [ "$unset_req" -eq 0 ] && [ "$_wb_set_old_name" = "$value" ] && [ "$_wb_set_raw" != "$value" ] || _wb_set_close_run=1
+  fi
   local _wb_set_stem; _wb_set_stem="$(basename -- "$file" .md)"
 
   # R26: `tags:` is additive, never a replace — merge the argv value into

@@ -902,6 +902,11 @@ for st in intake plan plan-approved build review jet-review merge; do
   assert_eq "a session renames lane to full at $st, keeping the stage" "0 full $st" "$? $(track_of "rn-$st") $(stage_of "rn-$st")"
   assert_eq "  which is no move: nothing in the stage log" "" "$(slog_of "rn-$st")"
 done
+sw_task rn-run lane build
+run_of="$(wb_run_marker_path proj--rn-run)"
+mkdir -p "${run_of%/*}"; : >"$run_of"
+sess rn-run track full >/dev/null
+assert_eq "a rename keeps the open run" "full yes" "$(track_of rn-run) $([ -e "$run_of" ] && echo yes || echo no)"
 sw_task rn-l lane build
 out="$(sess rn-l track lane)"
 assert_eq "lane written again on a lane task past build: full, same stage" "0 full build" "$? $(track_of rn-l) $(stage_of rn-l)"
