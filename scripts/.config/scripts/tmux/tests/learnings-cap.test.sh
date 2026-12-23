@@ -1,7 +1,5 @@
 #!/usr/bin/env bash
-# learnings.md files are staging: at most 10 entries each, cleared by
-# /weekly-review. An entry is one line starting "- YYYY-MM-DD "; its
-# continuation lines and sub-bullets are indented and don't count.
+# learnings.md files hold at most 10 entries each, cleared by /weekly-review.
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../../.." && pwd)"
@@ -38,7 +36,6 @@ strays() {
   ' "$1"
 }
 
-# Prints why a file breaks the rule; prints nothing when it is fine.
 problems() {
   local n
   n="$(entries "$1")"
@@ -55,7 +52,6 @@ for f in "$SKILLS"/*/learnings.md; do
   if [ -z "$p" ]; then ok "${f#"$REPO"/} has $(entries "$f") entries, each in the counted format"; else bad "${f#"$REPO"/}: $p"; fi
 done
 
-# The counter itself, on a copy of a real file filled to the cap.
 fixture="$TMP/learnings.md"
 cp "$SKILLS/verify-plan/learnings.md" "$fixture"
 while [ "$(entries "$fixture")" -lt "$CAP" ]; do
