@@ -1,6 +1,6 @@
 ---
 name: haircut
-description: "Use when Jet types /haircut or says \"comment sweep\", \"trim the comments\", \"clean up comments before review\", \"drop unnecessary tests\" or \"trim the tests\". Also run it unasked after implementation and any simplification pass, before any code review starts."
+description: "Use when Jet types /haircut or says \"comment sweep\", \"trim the comments\", \"clean up comments before review\", \"drop unnecessary tests\" or \"trim the tests\", or types /haircut plan <plan path> or asks \"is this plan over-engineered\" (cuts a written plan). Also run the code sweep unasked after implementation and any simplification pass, before any code review starts."
 ---
 
 # haircut
@@ -16,6 +16,9 @@ scrutiny. A redundant test is more code to read and maintain.
 It edits code only to delete tests the branch added that clearly meet the
 bar, in their own commit after a passing test run. Everything else it
 touches is a comment, so it is safe to run unasked.
+
+`/haircut plan <plan path>` cuts a written plan instead. Follow
+`references/plan-haircut.md` and skip the rest of this file.
 
 ## Scope
 

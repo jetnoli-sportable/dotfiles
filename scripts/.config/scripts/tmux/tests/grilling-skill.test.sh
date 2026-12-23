@@ -5,6 +5,7 @@ REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../../.." && pwd)"
 SKILLS="$REPO/claude/.claude/skills"
 SKILL="$SKILLS/grilling/SKILL.md"
 LICENSE="$SKILLS/grilling/LICENSE"
+CUT="$SKILLS/haircut/references/plan-haircut.md"
 
 fail=0
 ok() { echo "ok   - $1"; }
@@ -23,21 +24,21 @@ pin "$SKILL" "**Four or more:** on one \`/decide\` page" "four or more questions
 pin "$SKILL" "the repo's glossary, so" "read first includes the glossary"
 pin "$SKILL" "Later rounds go on that same page" "later rounds go on the same page"
 pin "$SKILL" "_Avoid_" "glossary entries name rejected synonyms"
-pin "$SKILL" "Sonnet" "the review round uses a Sonnet reviewer"
-pin "$SKILL" "Fable" "the review round uses a Fable reviewer"
-pin "$SKILL" "sizing-test.md" "the over-engineering reviewer is briefed with sizing-test.md"
 pin "$SKILL" "Settled" "with no wb task, a Settled list in chat"
-pin "$SKILL" "plan-haircut" "the review round notes the plan-haircut step"
+pin "$SKILL" "haircut/references/plan-haircut.md" "the review round briefs its reviewers from the plan haircut"
+pin "$SKILL" "before a plan is written" "on a tracked task, the round reviews the design and the plan haircut the plan"
+pin "$SKILL" "Questions the plan haircut raised" "the plan haircut's questions start no second review round"
 pin "$SKILL" "every fact looked up" "done waits for every lookup"
 pin "$LICENSE" "MIT" "LICENSE keeps the MIT text"
 pin "$LICENSE" "Matt Pocock" "LICENSE keeps the credit to Matt Pocock"
 
+pin "$SKILLS/haircut/SKILL.md" "references/plan-haircut.md" "/haircut plan leads to the plan haircut"
+pin "$CUT" "**Over-engineering**, on Sonnet" "the over-engineering reviewer is Sonnet"
+pin "$CUT" "**Gaps**, on Fable" "the gaps reviewer is Fable"
+pin "$CUT" "remove, defer or reorder" "the over-engineering reviewer only cuts"
 for f in sequencing-checks.md sizing-test.md; do
-  if [ -f "$SKILLS/pragmatic-review/references/$f" ]; then
-    ok "pragmatic-review/references/$f exists"
-  else
-    bad "pragmatic-review/references/$f is gone; grilling's review round reads it, so repoint grilling/SKILL.md first"
-  fi
+  pin "$CUT" "$f" "the over-engineering reviewer is briefed with $f"
+  if [ -f "$SKILLS/haircut/references/$f" ]; then ok "haircut/references/$f exists"; else bad "haircut/references/$f is gone; plan-haircut.md briefs a reviewer with it"; fi
 done
 
 if [ -e "$SKILLS/wait-what" ]; then bad "wait-what is back; grilling is the glossary's reader"; else ok "wait-what is removed"; fi

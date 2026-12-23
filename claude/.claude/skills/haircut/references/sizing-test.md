@@ -1,9 +1,9 @@
 # Sizing test
 
-The right-sizing pass gives every step one verdict. This file holds the
+Every step of a plan gets one verdict. This file holds the
 test that decides it, the rule for foundations, and two traps to check
 before cutting anything that looks like hardening. All of it is general;
-the business context from the learnings file and the interview decides how
+the business context in the brief and the recorded decisions decides how
 each condition comes out for a given step.
 
 ## Where the test comes from
@@ -14,7 +14,7 @@ scope-guardian reviewer of the Compound Engineering plugin's
 section 5). It is restated here, not linked, because the plugin cache path
 carries the plugin's version number and a link would break on the next
 update. The difference: scope-guardian judges a step against the plan's own
-goals; this skill judges it against the business the plan is for.
+goals; this test judges it against the business the plan is for.
 
 ## The test
 
@@ -43,14 +43,14 @@ Every step gets exactly one:
 | **needed now** | Core to what was asked, or passes the test in the current order | Which condition it passes, or that it is the core |
 | **needed later** | Fails the test today, but a foreseeable event would make it pass | The trigger: the volume, consumer, date or incident that makes it needed |
 | **not needed** | Fails the test, and nothing on the roadmap would change that | Why neither condition holds |
-| **move** | Needed, but in the wrong place | Its new position in the revised order (points at the sequencing pass) |
+| **move** | Needed, but in the wrong place | Its new position in the revised order (from `sequencing-checks.md`) |
 
 A trigger is a concrete, observable event ("a second team starts reading
 this table", "more than one deploy a day"), never "when we scale" or "if it
 becomes a problem".
 
 When you can't tell whether a step passes, say so, pick the verdict you'd
-default to, and add a question to the interview naming the fact that would
+default to, and add a question naming the fact that would
 settle it. Never guess silently.
 
 ## Steps already built or in flight
@@ -125,9 +125,9 @@ not after.
 
 ## Folding in extra work
 
-When a review turns up a same-shaped problem the plan left out, fold it into
-the plan only if confidence is high and the change is low-risk (for example
-test-only, applying a pattern already proven elsewhere in the plan).
-Anything uncertain or touching production behaviour stays out until it is
-an observed problem, recorded as "needed later" with that observation as
+When a review turns up a same-shaped problem the plan left out, never fold it
+into the plan. Raise it as a question if confidence is high and the change is
+low-risk (for example test-only, applying a pattern already proven elsewhere in
+the plan). Anything uncertain or touching production behaviour stays out until
+it is an observed problem, recorded as "needed later" with that observation as
 the trigger.

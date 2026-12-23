@@ -29,12 +29,18 @@ Three tracks ship.
 - **Quick** (`quick`) is for small work, one branch and one PR, with a design
   question or a plan to write. Stages: `intake`, `design-plan`, `build`,
   `review-loop`, `draft-pr`, `merge`. It stops at `merge`, and at
-  `design-plan` only when design questions are open. Its restart cap is 5: the
+  `design-plan` only when the design or the plan haircut has questions for you. Its restart cap is 5: the
   build, three review rounds, and one known-fix build that turned out wrong.
 - **Known-fix** (`known-fix`) is for a problem whose cause and fix are already
   known. Stages: `intake`, `build`, `review-loop`, `draft-pr`, `merge`.
   There is no design or plan: the brief names the cause, the fix and done-when,
   and the build works from it. It stops at `merge`. Its restart cap is 4.
+
+**The plan haircut.** Full and Quick run `/haircut plan` on the written plan,
+before the build. Two reviewers read it separately, one for over-engineering and
+one for gaps. Cuts that touch nothing you answered yourself (an `(asked)` item)
+are applied, recorded as `flagged-choice` and shown at the next stop. Anything
+else, additions included, is a question that stops the run.
 
 **Review rounds.** One round of `review-loop` is one fresh session: it runs
 `/haircut` and `/ce-code-review`, stamps the review, saves the report as

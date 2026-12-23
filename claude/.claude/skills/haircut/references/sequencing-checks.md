@@ -1,6 +1,6 @@
 # Sequencing checks
 
-The checklist the sequencing pass runs over every step. One entry per
+The checklist to run over every step of a plan. One entry per
 pattern: what it is, how to recognise it in a plan, and an example. Each
 entry is a general rule about how plans go wrong, never a fact about one
 business. Business context only changes how hard a finding bites, not
@@ -116,7 +116,7 @@ would list it in.
   either a missing link in the plan (some consumer isn't written down) or
   not needed.
 - **Move it to:** nowhere. Give it a "not needed" verdict, or ask which
-  consumer was meant and add that to the review's questions.
+  consumer was meant.
 - **Example:** "U7: emit usage metrics" when no dashboard, alert or report
   in the plan or roadmap reads them.
 
@@ -131,4 +131,4 @@ would list it in.
    gets no line.
 
 Propose one order. If two orders are close, pick one and mention the other
-in a single line in the review's context section.
+in a single line.
