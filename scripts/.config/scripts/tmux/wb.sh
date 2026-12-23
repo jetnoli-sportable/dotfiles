@@ -3398,8 +3398,6 @@ wb_track_stage_id() {
   _wb_track_resolve "$recs" "$2"
 }
 
-# wb_track_name <track> — the track's current name, which an old name also
-# finds; non-zero for a track that can't be read.
 wb_track_name() {
   local recs
   recs="$(_wb_track_records "$1")" || return 1

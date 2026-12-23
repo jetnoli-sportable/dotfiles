@@ -81,20 +81,16 @@ assert_eq "fix design-plan has no command (runs in the intake session)" "" "$(wb
 
 for s in intake design-plan build haircut review draft-pr merge; do assert_eq "quick still has stage $s" "$s" "$(wb_track_stage_id quick "$s")"; done
 
-# Scenario: a renamed track is found by its old name, and an old name gives the
-# current one.
 assert_eq "lane is full" full "$(wb_track_name lane)"
 assert_eq "fix is quick" quick "$(wb_track_name fix)"
 assert_eq "a current name is itself" known-fix "$(wb_track_name known-fix)"
 out="$(wb_track_name nosuch)"; rc=$?
 assert_eq "an unknown track has no name: non-zero, nothing printed" "1 " "$rc $out"
 
-# Scenario: known-fix goes from intake to the build with no design or plan.
 assert_eq "known-fix stages in order" "intake build haircut review draft-pr merge" "$(wb_track_stages known-fix | paste -sd' ')"
 assert_eq "known-fix cap is default" default "$(wb_track_cap known-fix)"
 assert_eq "known-fix has no planning stage" "" "$(_wb_track_first_with known-fix ends_planning yes)"
 
-# Scenario: the notes that name the tracks and the moves between them.
 note() { cmd_track show "$1" --notes "$2"; }
 for t in full quick known-fix; do
   out="$(note "$t" intake)"
