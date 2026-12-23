@@ -161,7 +161,7 @@ Two stacks, merged in this order: wb-store U1 → U2 → U3 (core), then U4, U5,
 
 ### Plan changes
 
-- 2026-12-23: U10's first run scored System 18/30 against raw 28/30, meeting the stop condition. Jet chose to fix the spec and rerun (decision "How the build responds to the first comprehension run"). Added U6b (`ground.why`, `ground.left_out`, Chose `over`, spec-doc and check fixes, coverage rule); amended R24 and the stop condition to two gating comparisons (decision "A test that the System view helps understanding", superseding the 2026-12-18 one); added a thin-PR fourth sample, reported only (decision "A thin-PR sample in the comprehension rerun"); U7 and U9 wait for the rerun.
+- 2026-12-23 22:45 | U10's first run scored System 18/30 against raw 28/30, meeting the stop condition; Jet chose to fix the spec and rerun. Added U6b (ground.why, ground.left_out, Chose over, spec-doc and check fixes, coverage rule); amended R24 and the stop condition to a floor and an added-value comparison; added a thin-PR fourth sample, reported only; U7 and U9 wait for the rerun | R24, U6b, U10
 
 ---
 
