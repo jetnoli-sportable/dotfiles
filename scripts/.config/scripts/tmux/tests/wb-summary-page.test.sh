@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Tests for the execution summary's publish record: `wb summary-published`
 # writes the link and slug to summary/page.json, and no stage move waits on it.
-# Also: the verbs removed with the old page gate stay gone, callers included.
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

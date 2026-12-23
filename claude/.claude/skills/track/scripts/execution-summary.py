@@ -261,7 +261,6 @@ def show_time(t):
 
 
 def show_ref(ref, cites):
-    """A finding's ref and cites, whichever it has."""
     return " · ".join((["<code>%s</code>" % esc(ref)] if ref else []) + ([esc(cites)] if cites else []))
 
 

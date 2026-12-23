@@ -566,7 +566,6 @@ printf 'not a stage line\n' >>"$DOSSIER/summary/stages.log"
 run
 before "bad stage-log line sits under Could not read" "Could not read</h2>" "not a stage line"
 
-# The new lines sit in the same file as the fixture's old ones.
 fresh newfindings
 python3 - "$TASK" <<'PY2'
 import sys
