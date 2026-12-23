@@ -1,16 +1,13 @@
 # Comprehension test
 
-This test checks that the System view helps a reader understand a change.
-On each sample, one fresh agent answers five fixed questions from the raw PR
-and diff. A second fresh agent answers the same questions from the System
-view. A third agent scores both answer sets against the sample's digest,
-without knowing which set came from which side. Run it on the first build
-and again at the end. If the System side scores lower than the raw side,
-stop and report it.
+This test checks that the System view helps a reader understand a change. It
+runs on the first build, again after the spec fixes, and at the end. Two
+comparisons gate the build.
 
 A sample is a finished change with a digest. The digest is a hand-written
-account of what the change does and why. It is the scoring key, so no
-answerer ever sees it.
+account of what the change does and why, with a **fact list** under each
+question. It is the scoring key, so no answerer ever sees it. Sample-specific
+scope notes (what a question should not be marked down for) go in the digest.
 
 ## The five questions
 
@@ -23,67 +20,103 @@ Ask them in this wording, every run, on every sample:
 4. What was chosen over what, and why?
 5. What does this change leave out, or leave for later?
 
+## The two comparisons
+
+- **Floor.** Raw (PR body or bodies, commits, diff) against the System view
+  page alone.
+- **Added value.** Both sides get the PR body and commits. One adds the
+  diff. The other adds the System view page.
+
+The System answerer reads a page dump in the page's default state: code rows
+folded to key lines, hidden text hidden. No route JSON and no `spec.json` is
+anywhere in reach. The System answerer may follow the view's own code rows
+but must not read the diff file by file.
+
 ## Scoring
 
-The scorer gets the digest, the questions, this rubric and the two answer
-sets, labelled only A and B in an order you pick at random and write down.
-For each answer set and each question it gives:
+One scorer per sample gets the digest, the questions, this rubric and the
+answer sets, labelled by letter in a random order you write down. It marks,
+blind to side:
 
-- **2:** correct, and covers the digest's key facts for that question.
-- **1:** partly right, or right but missing key facts.
-- **0:** wrong, or missing.
-- **Contradictions:** the number of claims that contradict the digest.
+- **0-2 per question.** 2: correct and covers the key facts. 1: partly
+  right or missing key facts. 0: wrong or missing.
+- **Fact count per question:** how many of the digest's listed facts the
+  answer states.
+- **Contradictions:** claims that contradict the digest.
 
-A set's total is out of 10. A claim the digest does not mention is neither
-credit nor contradiction. For example, if the digest says "the export job
-now retries twice" and an answer says "the export job never retries", that
-is one contradiction.
+A claim the digest does not cover is neither credit nor contradiction at
+this stage. The auditor settles it.
+
+## The auditor
+
+A fresh auditor, blind to which side wrote what, takes every answer claim
+the digest does not cover and checks it against the code at head. It marks
+each **true**, **false** or **unverifiable**. Verified-true extras are
+reported per side beside the score. False extras count as contradictions.
 
 ## Run procedure
 
+One prompt template serves every sample and every role (answerers,
+auditor, scorer). Only the inputs change.
+
 For each sample:
 
-1. **Recreate the change.** The sample's branch is usually merged and its
-   worktree gone. Make a scratch repo under the run's scratch directory that
-   borrows the real repo's objects through `.git/objects/info/alternates`.
-   Set `origin/<default>` and `origin/HEAD` in it to the sample's base, and
-   check out a branch at the sample's head. A `git worktree add` shares the
-   real repo's refs, so once the PR has merged its merge-base is the head
-   itself and the diff is empty. When the sample spans several PRs off one
-   base in the same repo, merge them in the scratch repo only.
+1. **Recreate the change.** The branch is usually merged and its worktree
+   gone. Make a scratch repo that borrows the real repo's objects through
+   `.git/objects/info/alternates`. Set `origin/<default>` and `origin/HEAD`
+   to the sample's base and check out a branch at its head. A
+   `git worktree add` shares the real repo's refs, so once merged the
+   merge-base is the head and the diff is empty. For a sample of several
+   PRs off one base in one repo, merge them in the scratch repo only.
 2. **Recreate the task.** Make a scratch store with a task file whose
    `repo`, `branch`, `worktree`, `worktrees` and `plan` point at the scratch
-   repos, and a dossier holding copies of the task's plan and decisions.
-   Point wb-store at it with `TASKS_DIR` and `CODE_DIR`. Confirm with
-   `wb-store system check <task> --json` that `view_head` is the sample's
-   head.
+   repos. The scratch task gives the spec writer the plan, decisions and
+   design record only. It gets no PR body, and no commit prose beyond what
+   the repo history holds. Point wb-store at it with `TASKS_DIR` and
+   `CODE_DIR`, and confirm `wb-store system check <task> --json` shows the
+   sample's head as `view_head`.
 3. **Write the spec.** A fresh agent follows only this skill and loops on
-   `wb-store system check` until it is clean. Record the time it took and
-   the final check output. If the diff is too large for the check or the
-   page, record that and go on to the next sample.
-4. **Collect the two inputs.** Raw: the PR body or bodies, the diff and the
-   commit messages, saved as files. System: the route's JSON from
-   `GET /t/<task>/system?view=full` and a text dump of the rendered System
-   overlay from a headless browser. Stop the server and browser after.
-5. **Answer.** Start two fresh agents on the same model and effort, each
-   given the five questions and one input. Neither sees the digest, the
-   plan, the design record or the other's answers. The System answerer may
-   follow the view's own code rows but must not read the diff file by file.
-   Time each one.
-6. **Score.** Start a fresh scorer with the digest, the questions, this
-   rubric and the two sets as A and B. Record its raw output.
+   `wb-store system check` until clean. Record its time and the final
+   check output. If the diff is too large for the check or page, record that
+   and go on.
+4. **Collect inputs.** Raw files: PR bodies, commits, diff. System: a text
+   dump of the page in its default state. Stop the server and browser after.
+5. **Answer.** Start fresh answerers on the same model and effort, one per
+   arm, each with the five questions and its inputs. None sees the digest,
+   plan, design record or another's answers. Record each answerer's time per
+   arm.
+6. **Audit, then score.** Run the auditor, then the scorer.
+
+## Thin-PR sample
+
+A sample whose PR body is thin or human-written is run and reported the
+same way but never gates. It shows what the view adds where the body says
+little.
+
+## Stop rule
+
+After the rerun:
+
+- **Continue** when the floor is within 3 points of raw in total (no
+  sample more than 2 behind) and, in the added-value comparison, the view
+  side's fact recall is at least the diff side's and it has more verified
+  extras on 2 of 3 gating samples, with no more contradictions.
+- **Narrow** when the floor trails by 4 or more but extras appear on 2 of
+  3. Narrowing cuts the view to a map and risk overlay. Jet decides, since
+  it narrows the firm scope.
+- **Stop** the feature otherwise.
+
+The final run repeats this on the finished build.
 
 ## Results
 
-Write the results to the task's dossier under `comprehension/<run>/`,
-never to a repo. Name the run, for example `first-run` or `final-run`. Keep
-in that folder:
+Write results to the task's dossier under `comprehension/<run>/`, never to
+a repo (for example `first-run`, `rerun`, `final-run`). Keep:
 
-- `results.md`: per sample, the raw and System scores (unblinded after
-  scoring), the contradiction counts, each answerer's time, the spec
-  writing time and check result, and one paragraph on where the System
-  view helped or hurt. Then the totals and the verdict against the stop
-  condition.
-- Each answer set and the scorer's raw output, one file each.
+- `results.md`: per sample and per arm, the scores, fact counts,
+  contradictions, verified-true extras, answerer times, spec-writing time
+  and check result, and a paragraph on where the view helped or hurt. Then
+  totals, thin-PR sample separately, and the verdict against the stop rule.
+- Each answer set, the auditor's output and the scorer's raw output.
 
-Delete the scratch repos and stores when the run is recorded.
+Delete the scratch repos and stores once the run is recorded.

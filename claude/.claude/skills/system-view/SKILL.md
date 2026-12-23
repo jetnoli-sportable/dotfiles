@@ -75,8 +75,12 @@ Read the diff first, always. Then read whichever of these exist:
 
 When none exist, read the PR body and the commit messages. Use
 `gh pr view`, or `pgh` for a repo outside the work org, and
-`git log --format='%h %s%n%b' <base>..<head>`. These are the fallback,
-because they restate the change rather than explain it.
+`git log --format='%h %s%n%b' <base>..<head>`. These are the fallback
+(DD6), because they restate the change rather than explain it. Use them for
+`why` and `left_out` only when no plan or decision exists.
+
+When a later decision contradicts the plan, the decision wins. Write what
+the decision says, not the plan.
 
 Note which record each fact came from while you read. Every sentence you
 write later needs that source.
@@ -130,9 +134,35 @@ For each element, write the was and now lines, the key lines and the items.
 - **Items.** These are the risks, failure paths, cons, pros and trades. A
   risk needs the rubric facts in `<skill>/references/rubric.md`. Read it
   before you write any risk.
+- **Why.** `ground.why` is one cited item, at most two sentences: why the
+  change exists. Take it from the plan's problem statement.
+- **Left out.** `ground.left_out` is up to five cited items: what the
+  change does not do, or leaves for later. Take them from the plan's Not
+  doing list and from parked follow-ups.
+- **Chose items.** A decision that rejected an option becomes a Chose item.
+  Its required `over` names the rejected option.
 - **Overview.** The three overview cells say what the system is, what it
   did before and what it does now. The who-sees rows say who notices a
   difference and where.
+
+Note that `src` and `reasons[].at` are lists, even for one entry.
+
+Example, invented. A plan's problem statement says nightly reports time out
+because each one is built in one request. Its Not doing list says
+"per-user schedules" and a later decision picked a queue over cron.
+
+```json
+"ground": {
+  "why": {"t": "Nightly reports time out because each is built in one request.",
+          "src": [["plan", "Problem statement"]]},
+  "left_out": [{"t": "Per-user report schedules stay fixed at 02:00.",
+                "src": [["plan", "Not doing"]]}]
+}
+```
+
+and in the report builder's trades, a Chose item with
+`"over": "a cron job per report"`, sourced to that decision. The spec doc's
+"Why and left out" section has the full shape and the caps.
 
 Every reason, risk, pro, con, example and definition cites a source, or
 carries a "no source" flag that the page counts. Follow
@@ -155,13 +185,14 @@ Fix every error and run it again. The spec is clean when all of these hold:
   differs from the level wb-store derived from your facts. Fix the fact
   that is wrong. If the facts are right, take the derived level.
 - No `warning:` lines remain.
-- Every hunk sits on an element, and every changed line has a reason. Leave
-  a hunk off every element only when no element fits, such as a lockfile
-  or a generated file. Say so in your report.
+- Every hunk sits on an element, and every changed line has a reason. Only
+  a lockfile or a generated file may sit off every element. Say so in your
+  report.
 - Each "no source" and "restated" count is one you can defend. See
   `sources.md`.
 
-The "not judged" line lists added code comments that claim every, never or
+The universal-word check (see `sources.md`) applies to code comments only,
+not to spec prose. The "not judged" line lists added code comments that claim every, never or
 always and sit off key lines. wb-store judges such a comment only when it
 is a key line. If one of them states a rule the change relies on and its
 element has fewer than three key lines, make it a key line. Otherwise

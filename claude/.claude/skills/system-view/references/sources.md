@@ -19,7 +19,8 @@ Prefer a source a reviewer can open and check against the code:
 4. A record of intent: the plan, a task decision, the design record, a
    contract, a review comment or the task file. Name the item, such as
    "plan R4" or "decision D3".
-5. The PR body or a commit message.
+5. The PR body or a commit message. For `ground.why` and
+   `ground.left_out`, use these only when no plan or decision exists (DD6).
 6. Your own inference, marked as inferred, with what you inferred from.
 
 Put the proof first. A source marked as context only supports the one
@@ -45,24 +46,32 @@ not add, such as the caller that needed the new code. Accept a restated
 reason only when no record exists. That is common for a small fix with no
 plan.
 
-## Universal words
+## Why and left out
 
-A sentence that says every, all, never, always or only needs at least one
-checked source: a claim, a code range, a test, a capture, a tag, a CI run,
-a file or a doc. A plan or a PR body cannot prove "never". Either cite the
-line that makes it true, or say what you checked instead, such as "the two
-callers in this repo".
+`ground.why` (one item, at most two sentences) comes from the plan's
+problem statement. `ground.left_out` (up to five items) comes from its Not
+doing list and parked follow-ups. Cite the plan section. Use the PR body
+and commits only when no plan or decision exists. A later decision that
+contradicts the plan wins; cite the decision.
 
-The check ignores case and meaning. Naming the review page's All layout
-trips it, and so does "only" in "the only caller". Reword, or cite a
-checked source anyway.
+A decision that rejected an option becomes a Chose item, and its required
+`over` names that option. Example, invented: decision D2 picked a queue
+over a cron job per report, so the item says what was chosen and
+`over: "a cron job per report"`, sourced to D2.
 
-## Code comments
+`src` and `reasons[].at` are lists, even with one entry.
+
+## Universal words, in code comments only
 
 wb-store finds added code comments that claim every, never or always. It
 judges such a comment only when it sits on a key line, and lists the rest
 as not judged. If a comment like that carries a rule the change depends on,
-make its line a key line, and check that the code keeps the promise.
+make its line a key line, and check that the code keeps the promise. A
+claim, a code range, a test, a capture, a tag, a CI run, a file or a doc
+counts as a checked source; a plan or PR body cannot prove "never".
+
+The check does not read spec prose, so a sentence in the spec may say
+"every" or "only" freely. Still cite what you checked for a sweeping claim.
 
 ## Line numbers
 
