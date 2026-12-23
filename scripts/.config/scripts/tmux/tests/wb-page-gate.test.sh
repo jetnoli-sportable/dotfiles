@@ -9,6 +9,8 @@ set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WB="$SELF_DIR/wb.sh"
+# shellcheck disable=SC1091
+source "$SELF_DIR/tests/track-store.sh"
 FIX="$(mktemp -d -t wb-page-gate.XXXXXX)"
 
 export HOME="$FIX/home" XDG_STATE_HOME="$FIX/state" CODE_DIR="$FIX/code" TASKS_DIR="$FIX/tasks"

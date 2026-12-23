@@ -1,0 +1,15 @@
+cap	none
+stage	intake	auto	/track
+stage	research	auto	
+stage	design	auto	
+stage	plan	auto	/ce-plan,/track
+stage	plan-approved	stop	
+stage	build	auto	/ce-work,/track
+stage	haircut	auto	/haircut
+stage	review	auto	/ce-code-review,/track
+stage	fix	auto	/track
+stage	cut-stack	auto	
+stage	summary	auto	
+stage	jet-review	stop	
+stage	fix-rebase	auto	/track
+stage	merge	stop	

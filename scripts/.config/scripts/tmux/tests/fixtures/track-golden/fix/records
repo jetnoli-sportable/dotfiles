@@ -1,0 +1,8 @@
+cap	default
+stage	intake	auto	/track
+stage	design-plan	auto	
+stage	build	auto	/ce-work,/track
+stage	haircut	auto	/haircut
+stage	review	auto	/ce-code-review,/track
+stage	draft-pr	auto	
+stage	merge	stop	

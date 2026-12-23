@@ -1,0 +1,2 @@
+- Run `/haircut` on the branch diff and commit its result.
+- Arm `/wb-continue /ce-code-review`.

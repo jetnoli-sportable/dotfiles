@@ -569,7 +569,7 @@ _wbc_slash_name() {
 # command (for /track, only when <rest> is the stage's own id).
 _wbc_stage_lists() {
   wb_track_stage_commands "$1" "$2" | grep -Fxq -- "$3" || return 1
-  [ "$3" != /track ] || [ "$4" = "$2" ]
+  [ "$3" != /track ] || [ "$(wb_track_stage_id "$1" "$4")" = "$2" ]
 }
 
 # _wbc_track_lists <track> <slash-name> <rest> — some stage of the track lists
@@ -605,6 +605,7 @@ _wbc_track_target() {
   if [ -z "$stage" ]; then
     WBC_TRACK_REASON="the task has track $track but no stage recorded"; return 1
   fi
+  ! i="$(wb_track_stage_id "$track" "$stage")" || stage="$i"
   for i in "${!ids[@]}"; do [ "${ids[$i]}" = "$stage" ] && idx=$i; done
   if [ "$idx" -lt 0 ]; then
     WBC_TRACK_REASON="stage $stage is not one of track $track's stages in its definition"; return 1
@@ -754,6 +755,9 @@ _wbc_make() {
   local move_refusal=""
   if [ -n "$target_stage" ] && [ "$target_stage" != "$cur_stage" ]; then
     move_refusal="$(wb_stage_move_check "$task_file" "$track" "$cur_stage" "$target_stage")" || true
+    [ -z "$move_refusal" ] || move_refusal="the move to $target_stage is refused: $move_refusal"
+  elif [ -n "$track" ] && [ -z "$target_stage" ]; then
+    move_refusal="$(_wb_track_store_fault)" || true
   fi
 
   local state reason no_hook=0 cap
@@ -764,7 +768,7 @@ _wbc_make() {
     state=ready; reason="the wb-continue hooks are switched off (wb/disable-continue exists)"
   elif [ "$no_hook" = 1 ]; then state=ready; reason="$WBC_NO_HOOK_REASON"
   elif [ "$decline" = 1 ]; then state=ready; reason="the session declined an automatic restart"
-  elif [ -n "$move_refusal" ]; then state=ready; reason="the move to $target_stage is refused: $move_refusal"
+  elif [ -n "$move_refusal" ]; then state=ready; reason="$(_wbc_oneline "$move_refusal")"
   elif [ "$typed" = 1 ]; then state=armed; reason="typed by Jet"
   elif [ "$run_open" = 0 ] && [ "$depth" -ge "$cap" ]; then
     state=ready; reason="$(_wbc_cap_reason "$depth" "$cap")"

@@ -1,0 +1,189 @@
+#!/usr/bin/env bash
+# Adding a track is one file: a track made only of existing stages works through
+# wb new, wb set and wb continue with no code change. And a wb-store that is
+# missing, fails, or has no `track` command stops every stage move by name.
+# The facts behind each gate are covered in wb-id-chain-gate, wb-review-fresh
+# and wb-set.
+# Run: bash scripts/.config/scripts/tmux/tests/wb-track-new.test.sh
+set -uo pipefail
+
+SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+WB="$SELF_DIR/wb.sh"
+# shellcheck disable=SC1091
+source "$SELF_DIR/tests/track-store.sh"
+CHAIN="$(cd "$SELF_DIR/../../../../claude/.claude/skills/track/fixtures/chain-task" && pwd)"
+FIX="$(mktemp -d -t wb-track-new.XXXXXX)"
+
+export HOME="$FIX/home" XDG_STATE_HOME="$FIX/state" CODE_DIR="$FIX/code" TASKS_DIR="$FIX/tasks"
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
+mkdir -p "$HOME" "$XDG_STATE_HOME" "$CODE_DIR" "$TASKS_DIR/dossiers"
+unset TMUX TMUX_PANE CLAUDE_CODE_SESSION_ID WBC_TRANSCRIPT WB_CONTINUE_TEST
+trap 'rm -rf "${FIX:?}"' EXIT
+
+fail=0
+assert() { # <desc> <expected-regex> <actual>
+  if printf '%s' "$3" | grep -qE -- "$2"; then echo "ok   - $1"
+  else echo "FAIL - $1"; echo "       expected match: $2"; echo "       got: $(printf '%s' "$3" | head -8)"; fail=1; fi
+}
+refute() { # <desc> <regex that must NOT match> <actual>
+  if printf '%s' "$3" | grep -qE -- "$2"; then echo "FAIL - $1"; echo "       unexpected match: $2"; echo "       got: $(printf '%s' "$3" | head -8)"; fail=1
+  else echo "ok   - $1"; fi
+}
+assert_eq() { # <desc> <expected> <actual>
+  if [ "$2" = "$3" ]; then echo "ok   - $1"; else echo "FAIL - $1 (expected '$2', got '$3')"; fail=1; fi
+}
+
+track_skill_copy "$FIX/track"
+export WB_TRACKS_DIR="$FIX/track/tracks"
+cat >"$WB_TRACKS_DIR/patch.md" <<'EOF'
+# Patch track
+
+A plan and a build, with a draft PR.
+
+## Settings
+
+cap: default
+
+## Stages
+
+- intake
+- plan
+- build
+- haircut
+- review
+- draft-pr
+- merge
+
+## Permissions
+
+- PATCH-ONLY may skip the page.
+EOF
+
+# shellcheck disable=SC1090
+source "$WB"
+# shellcheck disable=SC1091
+source "$SELF_DIR/wb-continue.sh"
+# shellcheck disable=SC1091
+source "$SELF_DIR/tests/as-jet.sh"
+# shellcheck disable=SC2034 # read by as_jet
+AS_JET_DIR="$FIX"
+set +e
+
+SID_OLD=sess-old-1 SID_NEW=sess-new-2
+mkdir -p "$XDG_STATE_HOME/wb/continue/hooked" && : >"$XDG_STATE_HOME/wb/continue/hooked/$SID_OLD"
+git init -q "$CODE_DIR/chain-repo"
+WT="$CODE_DIR/chain-repo/.worktrees/x"
+mkdir -p "$WT"
+cp -R "$CHAIN/repo/." "$WT/"
+git -C "$WT" init -q && git -C "$WT" add . && git -C "$WT" commit -q -m init
+PLAN="$WT/docs/plans/2026-12-01-0900-feat-shelf-labels-plan.md"
+
+tf() { printf '%s/%s.md\n' "$TASKS_DIR" "$1"; }
+field() { wb_get_frontmatter "$(tf "$1")" "$2"; }
+as_session() { ( export CLAUDE_CODE_SESSION_ID="$SID_OLD"; "$@" ) 2>&1; }
+# mk_task <stem> <track> <stage> — a task with the chain fixture's records and a save entry
+mk_task() {
+  sed -e '/^## Handoffs/,$d' -e "s/^track: .*/track: $2/" -e "s/^stage: .*/stage: $3/" -e "s#^worktree:.*#worktree: .worktrees/x#" "$CHAIN/chain-task.md" >"$(tf "$1")"
+  printf '## Handoffs\n\n### 2026-12-12 10:00 — wb-save\n\n**Done:** x\n\n**Next:** go on\n' >>"$(tf "$1")"
+  rm -rf "${TASKS_DIR:?}/dossiers/$1"
+  cp -R "$CHAIN/dossiers/chain-task" "$TASKS_DIR/dossiers/$1"
+}
+arm() { ( export CLAUDE_CODE_SESSION_ID="$SID_OLD"; printf '%s' "$2" | wbc_arm "$(tf "$1")" ) 2>&1; }
+
+printf -- '---\nstatus: planned\nrepo:\nbranch:\nworktree:\nparent:\ntags: []\ncreated:\nclosed:\n---\n# Title\n' >"$TASKS_DIR/TEMPLATE.md"
+
+echo "# a third track, added as one file"
+(cmd_new --planned --track patch chain-repo made-up) >/dev/null 2>&1
+assert_eq "wb new --track patch: on the track, at intake" "patch intake" \
+  "$(field chain-repo--made-up track) $(field chain-repo--made-up stage)"
+
+mk_task proj--a patch intake
+out="$(as_session cmd_set proj--a stage plan)"; assert_eq "wb set stage: intake -> plan" "0 plan" "$? $(field proj--a stage)"
+sed -i 's/^- R1\. \(.*\) (DD1)$/- R1. \1/' "$PLAN"
+out="$(as_session cmd_set proj--a stage build)"; rc=$?
+assert_eq "  plan -> build with a broken ID chain is refused" "1 plan" "$rc $(field proj--a stage)"
+assert "  naming the broken link" "R1.*design" "$out"
+git -C "$WT" checkout -q -- .
+
+arm proj--a "/ce-work docs/plans/$(basename "$PLAN")" >/dev/null
+assert_eq "wb continue arm: plan -> build" "armed build" "$(wbc_get proj--a state) $(wbc_get proj--a stage)"
+_wbc_lock proj--a; wbc_set test proj--a restarting test "new_session_id=$SID_NEW"; _wbc_unlock proj--a
+out="$( ( export CLAUDE_CODE_SESSION_ID="$SID_NEW"; wbc_pickup "$(wbc_get proj--a id)" ) 2>&1)"
+assert_eq "  the pick-up moves the stage" build "$(field proj--a stage)"
+assert "  and prints the shared permissions" "^- Commit, push and open PRs" "$out"
+assert "  and the track's own" "^- PATCH-ONLY" "$out"
+refute "  and none of Lane's" "wb summary-published" "$out"
+assert_eq "  the session that built can't stamp the review" build \
+  "$(wb_review_fresh_reason "$(tf proj--a)" "$SID_NEW" | grep -o 'entered [a-z-]*' | cut -d' ' -f2)"
+mk_task proj--a patch build
+arm proj--a "/ce-code-review" >/dev/null
+assert_eq "  a command of a later stage waits" ready "$(wbc_get proj--a state)"
+
+echo "# a renamed stage"
+sed -i 's/^kind: auto$/&\nreplaces: trim/' "$FIX/track/stages/haircut.md"
+mk_task proj--r patch trim
+out="$(as_session cmd_set proj--r stage review)"; rc=$?
+assert_eq "a task recorded at the old id moves on" "0 review" "$rc $(field proj--r stage)"
+mk_task proj--r patch trim
+arm proj--r "/ce-code-review" >/dev/null
+assert_eq "  and restarts on" "armed review" "$(wbc_get proj--r state) $(wbc_get proj--r stage)"
+sed -i 's/^kind: auto$/&\nreplaces: make/' "$FIX/track/stages/build.md"
+mk_task proj--r patch plan
+arm proj--r "/track make" >/dev/null
+assert_eq "  /track with an old id targets the new stage" "armed build" "$(wbc_get proj--r state) $(wbc_get proj--r stage)"
+mk_task proj--r patch build
+as_session cmd_set proj--r stage trim >/dev/null
+assert_eq "  wb set with the old id writes the new one" haircut "$(field proj--r stage)"
+mk_task proj--r patch trim
+out="$(as_session cmd_set proj--r stage merge)"
+assert_eq "  a move to a stop stage from it passes" merge "$(field proj--r stage)"
+
+echo "# wb-store can't read tracks"
+cat >"$FIX/old-store" <<'EOF'
+#!/bin/sh
+echo 'Error: unknown command "track" for "wb-store"' >&2
+echo "Run 'wb-store --help' for usage." >&2
+exit 1
+EOF
+chmod +x "$FIX/old-store"
+real_store="$WB_STORE_BIN"
+broken() { # <desc> — every way in, with WB_STORE_BIN as it is now
+  mk_task proj--b lane build
+  out="$(as_session cmd_set proj--b stage haircut)"; rc=$?
+  assert_eq "$1: wb set stage is refused" "1 build" "$rc $(field proj--b stage)"
+  assert "  naming wb-store and how to get it" "wb-store.*(git pull|--bin-path)" "$out"
+  refute "  not an unknown track" "no definition" "$out"
+  mk_task proj--b fix intake
+  out="$(as_session cmd_set proj--b track lane)"; rc=$?
+  assert_eq "$1: wb set track is refused" "1 fix" "$rc $(field proj--b track)"
+  assert "  naming wb-store" "wb-store can't read tracks" "$out"
+  refute "  not an unknown track" "known tracks" "$out"
+  out="$(as_session cmd_set proj--b track --unset)"
+  assert "$1: a session's track --unset names wb-store too" "wb-store can't read tracks" "$out"
+  out="$( (cmd_new --planned --track lane chain-repo "none") 2>&1)"; rc=$?
+  assert_eq "$1: wb new --track is refused, nothing written" "1 no" "$rc $([ -e "$(tf chain-repo--none)" ] && echo yes || echo no)"
+  assert "  naming wb-store" "wb-store can't read tracks" "$out"
+  mk_task proj--b lane build
+  arm proj--b "/haircut" >/dev/null
+  assert_eq "$1: a session's restart waits" ready "$(wbc_get proj--b state)"
+  assert "  naming wb-store" "wb-store can't read tracks" "$(wbc_get proj--b reason)"
+  out="$(cmd_track show lane 2>&1)"; rc=$?
+  assert "$1: wb track fails, naming wb-store" "^1 .*wb-store can't read tracks" "$rc $(printf '%s' "$out" | tr '\n' ' ')"
+}
+export WB_STORE_BIN="$FIX/none"; broken "no binary"
+assert "  the message says what went wrong" "No such file" "$out"
+export WB_STORE_BIN="$FIX/old-store"; broken "no track command"
+assert "  the message says what went wrong" 'unknown command "track"' "$out"
+unset WB_STORE_BIN
+mk_task proj--b lane build
+out="$(as_session cmd_set proj--b stage haircut)"
+assert "no WB_STORE_BIN and no source to build: the shim's own reason is shown" "wb-store can't read tracks.*no source at" "$out"
+export WB_STORE_BIN="$real_store"
+
+rm "$FIX/track/stages/haircut.md"
+mk_task proj--b patch build
+out="$(as_session cmd_set proj--b stage review)"
+assert "a track with a missing stage file: the refusal names the file" "stages/haircut.md" "$out"
+
+exit "$fail"

@@ -892,8 +892,14 @@ wbch_release_target() {
   WBCH_MOVE_REFUSAL=""
   if [ "$(wbc_get "$stem" stage_by)" = release ]; then target_kv=(stage= stage_by=); fi
   wbch_armed_target_ok "$stem" || return 1
+  if ! wbch_at_stop "$stem"; then
+    # A wb-store that can't say where the task is must not pass for "not at a stop".
+    if [ -n "$WBCH_STOP_TRACK" ] && [ -n "$WBCH_STOP_STAGE" ]; then
+      WBCH_MOVE_REFUSAL="$(_wb_track_store_fault)" && return 1
+    fi
+    return 0
+  fi
   [ "$jet" = 1 ] || return 0
-  wbch_at_stop "$stem" || return 0
   _wbc_track_target "$WBCH_STOP_TRACK" "$WBCH_STOP_STAGE" "$(wbc_command_full "$stem")" 0 || return 0
   [ -n "$WBC_TRACK_TARGET" ] || return 0
   tf="$(wbc_get "$stem" task_file)"

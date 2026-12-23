@@ -12,6 +12,8 @@ set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WB="$SELF_DIR/wb.sh"
+# shellcheck disable=SC1091
+source "$SELF_DIR/tests/track-store.sh"
 HOOK="${HOOK:-$SELF_DIR/wb-continue-hook.sh}"
 PAYLOADS="$SELF_DIR/tests/fixtures/hook-payloads"
 FIX="$(mktemp -d -t wb-continue-hook.XXXXXX)"
@@ -558,9 +560,9 @@ RUN="$XDG_STATE_HOME/wb/continue/run"
 has_run() { [ -e "$RUN/$STEM" ] && echo yes || echo no; }
 # pickup_out — the first fresh Claude's pick-up output, once it has printed its last line
 pickup_out() { local _; for _ in $(seq 50); do /usr/bin/grep -q "^Picked up the save" "$FIX/claude-pickup-1.out" 2>/dev/null && break; sleep 0.1; done; cat "$FIX/claude-pickup-1.out" 2>/dev/null; }
-TRACKS="$FIX/tracks-v1"
-mkdir -p "$TRACKS"
-cp "$SELF_DIR/tests/fixtures/tracks/stack.md" "$SELF_DIR/../../../../claude/.claude/skills/track/tracks/"{lane,fix}.md "$TRACKS/"
+TRACKS="$FIX/v1/tracks"
+track_skill_copy "$FIX/v1"
+cp "$SELF_DIR/tests/fixtures/tracks/stack.md" "$TRACKS/"
 export WB_TRACKS_DIR="$TRACKS"
 tm set-environment -g WB_TRACKS_DIR "$TRACKS"
 track_case() { wb_set_frontmatter "$(tf "$STEM")" track "${2:-stack}"; wb_set_frontmatter "$(tf "$STEM")" stage "$1"; }
@@ -707,11 +709,22 @@ refute "  the next Stop does not claim it" 'event=hook-claim' "$(log_text)"
 assert_eq "  the stage stays haircut" haircut "$(wb_get_frontmatter "$(tf "$STEM")" stage)"
 end_case
 
+new_case
+track_case plan-approved
+stage_req
+real_store="$WB_STORE_BIN"
+export WB_STORE_BIN="$FIX/no-wb-store"
+out="$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
+export WB_STORE_BIN="$real_store"
+assert "wb-store missing: a release at a stop stage is refused, naming it" "^$STEM: refused: wb-store can't read tracks" "$out"
+assert_eq "  the request stays ready and the stage unmoved" "ready plan-approved" \
+  "$(state_of "$STEM") $(wb_get_frontmatter "$(tf "$STEM")" stage)"
+end_case
+
 # WB_TRACKS_DIR replaces the default lookup, so lane is copied beside capped;
 # the helper and the pick-up run from the tmux server, so it needs it too.
-CAPPED_TRACKS="$FIX/tracks-capped"
-mkdir -p "$CAPPED_TRACKS"
-cp "$(wb_track_file lane)" "$CAPPED_TRACKS/lane.md"
+CAPPED_TRACKS="$FIX/capped/tracks"
+track_skill_copy "$FIX/capped"
 printf '# capped\n\n## Settings\n\ncap: default\n\n## Stages\n\n- approve | stop\n- build | auto | /ce-work, /track\n- done | stop\n\n## Permissions\n\n- x\n\n## Stop conditions\n\n- x\n\n## Turn endings\n\n- x\n\n## Stage notes\n\n### build\n\nx\n' >"$CAPPED_TRACKS/capped.md"
 
 SAVED_BODY="$ENTRY_BODY"

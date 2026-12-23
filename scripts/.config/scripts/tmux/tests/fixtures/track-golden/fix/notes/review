@@ -1,0 +1,4 @@
+- Run `/ce-code-review` on the branch.
+- Fix each finding the review says to fix, commit, and record it `fixed` in `## Findings`.
+- Judge each remaining finding with `ce-pov` against five conditions: the direction is clear with no design choice; it is well scoped; it is small; it is low risk; it does not affect other work. All five hold: fix it and record it `fixed-now`. Any fails: park it to a new task and record it `parked`.
+- Then run `wb set "$task_file" stage draft-pr` and carry on with the draft-pr notes in this session. The stage has no restart command, which keeps the fix inside the restart cap.

@@ -2,7 +2,7 @@
 # Tests for `wb ls --json` (cmd_ls) and `wb ls --refresh-prs`. Same harness
 # convention as wb-track.test.sh: fixture HOME/TASKS_DIR, source wb.sh,
 # set +e. wb-store is a stub (WB_STORE_BIN) that prints
-# fixtures/wb-ls/list.json, which the real `wb-store --json list` printed for
+# fixtures/wb-ls/list.json (its `track` command is the real one), which the real `wb-store --json list` printed for
 # the task files mk_task writes below (tracks from fixtures/tracks, one PR
 # cache entry for proj--fix-approved). The pane scan is stubbed by
 # overriding wb_session_table and tmux_claude_panes; gh is a stub on PATH
@@ -13,6 +13,9 @@ set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WB="$SELF_DIR/wb.sh"
+# shellcheck disable=SC1091
+source "$SELF_DIR/tests/track-store.sh"
+REAL_STORE="$WB_STORE_BIN"
 FIXTURES="$SELF_DIR/tests/fixtures"
 
 FIXTURE="$(mktemp -d -t wb-ls-json.XXXXXX)"
@@ -42,6 +45,7 @@ mkdir -p "$BIN"
 STORE_CALLS="$FIXTURE/store-calls"
 cat >"$BIN/wb-store" <<STUB
 #!/usr/bin/env bash
+case " \$* " in *" track "*) exec "$REAL_STORE" "\$@" ;; esac
 echo "\$*" >> "$STORE_CALLS"
 cat "$FIXTURES/wb-ls/list.json"
 STUB
@@ -212,8 +216,8 @@ cmd_ls --refresh-prs >/dev/null
 assert_eq "a live done task is looked up" 1 "$(grep -c -- '--head shipped ' "$GH_CALLS")"
 
 # =============================================================================
-# KTD8: the bash track reader gives the same stage kinds as wb-store's Go
-# reader for the shared fixtures (wb-store's testdata/tracks, copied here).
+# KTD8: wb still reads the old single-file tracks (fixtures/tracks, copied
+# from wb-store's testdata/tracks) through wb-store.
 # =============================================================================
 kinds() {
   local s out=""
@@ -225,7 +229,7 @@ assert_eq "fix fixture: stages and kinds" \
 assert_eq "lane fixture: stages and kinds" \
   "intake:auto research:auto design:auto plan:auto plan-approved:stop build:auto haircut:auto review:auto fix:auto cut-stack:auto summary:auto jet-review:stop fix-rebase:auto merge:stop" \
   "$(kinds lane)"
-# broken.md repeats a stage; wb-store's Go reader rejects it too.
+# broken.md repeats a stage; wb-store rejects it.
 assert_eq "broken fixture: the track is undefined" "fail" "$(wb_track_stage_kind broken build >/dev/null 2>&1 && echo ok || echo fail)"
 
 exit "$fail"

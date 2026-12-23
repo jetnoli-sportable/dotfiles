@@ -11,6 +11,8 @@
 set -uo pipefail
 
 WB="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/wb.sh"
+# shellcheck disable=SC1091
+source "$(dirname "$WB")/tests/track-store.sh"
 FIXTURE_CODE="$(mktemp -d -t wb-new-code.XXXXXX)"
 FIXTURE_TASKS="$(mktemp -d -t wb-new-tasks.XXXXXX)"
 FIXTURE_BIN="$(mktemp -d -t wb-new-bin.XXXXXX)"

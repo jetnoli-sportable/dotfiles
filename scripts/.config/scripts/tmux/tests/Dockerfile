@@ -12,6 +12,9 @@
 #     bash scripts/.config/scripts/tmux/tests/wb-new.test.sh
 # Run the whole suite:
 #   docker run --rm -v "$(pwd)":/repo:ro -w /repo wb-tests
+# The suites that read tracks need a wb-store with the `track` command
+# (tests/track-store.sh); add to either run:
+#   -v "$HOME/.local/bin/wb-store":/wb-store:ro -e WB_STORE_BIN=/wb-store
 
 FROM ubuntu:24.04
 

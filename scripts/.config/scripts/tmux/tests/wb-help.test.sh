@@ -94,7 +94,7 @@ assert_eq "dispatch verb scrape found a plausible number of verbs" 1 \
   "$([ "${#verbs[@]}" -ge 15 ] && echo 1 || echo 0)"
 missing=""
 for v in "${verbs[@]}"; do
-  printf '%s' "$out" | grep -qE "^  wb $v( |\$)" || missing="$missing $v"
+  grep -qE "^  wb $v( |\$)" <<<"$out" || missing="$missing $v"
 done
 assert_eq "every public dispatch verb appears in wb help" "" "$missing"
 

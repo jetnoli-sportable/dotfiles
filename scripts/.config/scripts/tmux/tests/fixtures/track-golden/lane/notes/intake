@@ -1,0 +1,3 @@
+- Write the brief in `$dossier/brief.md`: what the work is and why. State only the scope that is already firm; `design` settles the rest. Propose the track in one line (`**Track:** lane — <reason>`, format in `/track`). A task too small for Lane gets `**Track:** fix` and a switch with `wb set "$task_file" track fix`.
+- Build the execution summary (`python3 ~/.claude/skills/track/scripts/execution-summary.py "$task_file"`), publish it with the Artifact tool, and record the first publish with `wb summary-published`. Give Jet the link.
+- Run `wb set "$task_file" stage research` and carry on in this session.

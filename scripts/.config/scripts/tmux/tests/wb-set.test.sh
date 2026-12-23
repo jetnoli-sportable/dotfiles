@@ -10,6 +10,8 @@ set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WB="$SELF_DIR/wb.sh"
+# shellcheck disable=SC1091
+source "$SELF_DIR/tests/track-store.sh"
 
 # Jet's own shell: a Claude session's id would turn on its stop-stage guard.
 unset CLAUDE_CODE_SESSION_ID
@@ -818,16 +820,15 @@ assert "path: still listed in the store rows" "proj--set-path.md" "$(_wb_store_r
 unset WB_TRACKS_DIR
 
 
-TRACKS_V2="$FIXTURE/tracks-v2"
-mkdir -p "$TRACKS_V2"
+TRACKS_V2="$FIXTURE/v2/tracks"
+track_skill_copy "$FIXTURE/v2"
 mk_track_def() {
   local n="$1"; shift
-  { printf '# %s\n\n## Settings\n\ncap: none\n\n## Stages\n\n' "$n"; printf -- '- %s\n' "$@"
-    printf '\n## Permissions\n\n- x\n\n## Stop conditions\n\n- x\n\n## Turn endings\n\n- x\n\n## Stage notes\n\n### intake\n\nx\n'; } > "$TRACKS_V2/$n.md"
+  { printf '# %s\n\n## Settings\n\ncap: none\n\n## Stages\n\n' "$n"; printf -- '- %s\n' "$@"; } > "$TRACKS_V2/$n.md"
 }
-mk_track_def lane 'intake | auto | /track' 'research | auto | /track' 'design | stop' 'plan | auto | /track' \
-  'plan-approved | stop' 'build | auto | /ce-work' 'review | auto | /ce-code-review' 'merge | stop'
-mk_track_def fix 'intake | auto | /track' 'design-plan | auto | /track' 'build | auto | /ce-work' 'review | auto | /ce-code-review' 'merge | stop'
+mk_track_def lane intake research 'design | kind: stop' plan plan-approved build review merge
+mk_track_def fix intake design-plan build review merge
+mk_track_def patch intake 'design-plan | switch_to: nosuch, plan' build merge
 export WB_TRACKS_DIR="$TRACKS_V2"
 sw_task() { mk_task "proj--$1.md" "$1" "track: $2" "stage: $3"; }
 stage_of() { wb_get_frontmatter "$TASKS_DIR/proj--$1.md" stage; }
@@ -857,6 +858,15 @@ assert_eq "lane plan-approved -> fix: design-plan" design-plan "$(stage_of sw-c)
 sw_task sw-d fix design-plan
 (cmd_set sw-d track lane) >/dev/null 2>&1
 assert_eq "fix design-plan -> lane: design" design "$(stage_of sw-d)"
+sw_task sw-i patch design-plan
+(cmd_set sw-i track lane) >/dev/null 2>&1
+assert_eq "a made-up track's switch_to: the first listed stage the new track has" plan "$(stage_of sw-i)"
+sw_task sw-j lane research
+(cmd_set sw-j track patch) >/dev/null 2>&1
+assert_eq "lane research -> a made-up track with design-plan: design-plan" design-plan "$(stage_of sw-j)"
+sw_task sw-k patch build
+out="$(cmd_set sw-k track lane 2>&1)"; rc=$?
+assert_eq "a made-up track's writes_code stage holds the track too" 1 "$rc"
 sw_task sw-e lane build
 out="$(cmd_set sw-e track fix 2>&1)"; rc=$?
 assert_eq "lane build -> fix: refused" 1 "$rc"
