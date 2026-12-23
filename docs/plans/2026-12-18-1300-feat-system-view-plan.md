@@ -18,7 +18,7 @@ execution: code
 - **Product authority:** Jet. The design record for this task (`DD1`-`DD24`, `DI1`-`DI6`, `DA1`-`DA4`) is the product contract; each requirement below cites the IDs it serves. The round-6 mockup in the task's dossier is the approved look.
 - **Means:** an agent writes a spec into the task's dossier; wb-store validates it against the page's own diff and derives every rule-set field (layout, risk level, "older", counts) in Go; a thin `system.js` draws the result (KTD1, KTD3).
 - **Authority:** requirements win on behaviour; KTDs win on mechanism within them; a unit overrides neither.
-- **Stop conditions for the build:** a requirement proves unbuildable as written; a unit would change a design-record decision; the comprehension test's first run (U10) scores the System side lower than the raw side.
+- **Stop conditions for the build:** a requirement proves unbuildable as written; a unit would change a design-record decision; the comprehension rerun (U10, after U6b) meets its stop rule: the System view alone trails raw by 4 or more points and the added-value comparison shows no verified extras on 2 of 3 samples, or any gain rests on `why` items sourced only from the PR body. (The first run's condition, System lower than raw, was met on 2026-12-20; see Plan changes.)
 - **Execution profile:** test-first in Go for every server rule (U1-U7); `system.js` stays pure drawing, checked by the walkthrough and a headless-browser pass, since wb-store has no JS test harness.
 - **Who ships:** the agent opens one draft PR per unit, stacked per repo; Jet merges.
 - **Open blockers:** none.
@@ -71,7 +71,7 @@ The review page shows a change as files and lines (All, One) and as names and fo
 **Agent side and proof**
 
 - R23. A dotfiles skill tells an agent how to write the spec: what to read, the source rules, the rubric, and how-tos for captures and CI plan rows; it ends by running wb-store's spec check. (DD5, DD6, DD18, DD20)
-- R24. A comprehension test runs on the first build and again at the end: one fresh agent answers five fixed review questions from the raw PR and diff, another from the System view, and both are scored against the sample's digest. (DD24, DA1)
+- R24. A comprehension test runs on the first build and again at the end, with two comparisons. Floor: one fresh agent answers five fixed review questions from the raw PR and diff, another from the System view alone. Added value: both get the PR body and commits, one adds the diff, the other the System view, and a blind auditor checks each claim the digest does not cover against the code. All answers are scored against the sample's digest. (DD24 as amended 2026-12-23, DA1)
 
 ### Key Decisions
 
@@ -157,7 +157,11 @@ flowchart TB
 
 ### Sequencing
 
-Two stacks, merged in this order: wb-store U1 → U2 → U3 (core), then U4, U5, U6, U7 each on the core; dotfiles U8 after U3 is pushed, U9 after U7, U10's first run after U8 and its final run after U9. U4-U7 are independent of each other and stack in that order only to keep one chain.
+Two stacks, merged in this order: wb-store U1 → U2 → U3 (core), then U4, U5, U6, U6b, U7 each on the core; dotfiles U8 after U3 is pushed, U9 after U7, U10's first run after U8, its rerun after U6b and the skill's why/left_out steps, and its final run after U9. U7 and U9 wait until the rerun clears its stop rule. U4-U7 are independent of each other and stack in that order only to keep one chain.
+
+### Plan changes
+
+- 2026-12-23: U10's first run scored System 18/30 against raw 28/30, meeting the stop condition. Jet chose to fix the spec and rerun (decision "How the build responds to the first comprehension run"). Added U6b (`ground.why`, `ground.left_out`, Chose `over`, spec-doc and check fixes, coverage rule); amended R24 and the stop condition to two gating comparisons (decision "A test that the System view helps understanding", superseding the 2026-12-18 one); added a thin-PR fourth sample, reported only (decision "A thin-PR sample in the comprehension rerun"); U7 and U9 wait for the rerun.
 
 ---
 
@@ -300,6 +304,23 @@ Two stacks, merged in this order: wb-store U1 → U2 → U3 (core), then U4, U5,
   - A `.tf` name in a changed file links like any other declaration, with no module resolution.
 - **Verification:** hovering a linked name shows its card; jump and back keep scroll position; an ambiguous call shows the candidates card.
 
+### U6b. The change-level why, what is left out, and spec-writer fixes
+
+- **Goal:** the spec can say why the change exists and what it leaves out, so the view carries the story on a page that shows no PR body; and the spec format stops tripping its writers.
+- **Requirements:** R1, R2, R3, R10, R24 (added 2026-12-23, see Plan changes)
+- **Dependencies:** U6
+- **Files (wb-store):** `internal/review/system.go` (`SpecGround` gains `why` and `left_out`; Chose items gain `over`; coverage rule; error messages), `templates/system.js` and `review.css` (overview cells; decision text inline), `docs/system-spec.md`; tests in `system_test.go`. **(dotfiles):** `claude/.claude/skills/system-view/SKILL.md` and `references/sources.md`.
+- **Approach:** `ground.why` is one `{t, src}` of at most two sentences; `ground.left_out` is up to five `{t, src}` items. Both are optional in the format, cited like any claim, and drawn as overview cells beside the system, was/now and who sees a difference. A Chose item needs `over`, the option it was chosen over, and its decision's text shows inline, not only on hover. The doc shows that `src` and `reasons[].at` are lists, defines `repos[].base`, `edges[].full` and `key`, and the source error names the real cause. The first-match error names the element that took the hunk. The universal-word check runs on code comments only (DD17's scope), not on spec prose. A hunk off every element fails the check unless its file is a lockfile or generated. The skill writes `why` from the plan's problem statement and `left_out` from its Not doing list and parked items (PR body only as DD6's fallback), says a later decision wins over the plan, and turns a decision's rejected option into a Chose item's `over`.
+- **Test scenarios:**
+  - A spec with `why` and `left_out` renders both in the overview; one without them still passes.
+  - A `why` with no source fails; `left_out` past five items fails.
+  - A Chose item without `over` fails.
+  - A non-generated, non-lockfile file off every element fails; a lockfile off every element passes.
+  - A universal word in a lede no longer fails; one in a judged code comment still does.
+  - The first-match error names the element that took the hunk.
+  - A string where `src` expects a list gets an error that says `src` is a list.
+- **Verification:** the task's own spec, refreshed, renders `why` and `left_out` in the overview.
+
 ### U7. CI Terraform plan rows
 
 - **Goal:** Terraform elements show quoted plan rows per environment with their commit, link and flags.
@@ -339,9 +360,9 @@ Two stacks, merged in this order: wb-store U1 → U2 → U3 (core), then U4, U5,
 - **Requirements:** R24
 - **Dependencies:** U8 for the first run; U9 for the final run
 - **Files (dotfiles):** `claude/.claude/skills/system-view/references/comprehension-test.md` (the five questions, the scoring rubric, the run procedure); results go to the task's dossier under `comprehension/`, not the repo.
-- **Approach:** for each bake-off sample with a digest, one fresh agent answers the five questions from the PR and diff, another from the System view's JSON and page; a third agent scores both against the digest, blind to which is which. Record scores and the time each took. The samples are merged PRs whose task worktrees are gone, and the review page needs a worktree, so the procedure recreates a scratch worktree and a scratch task per sample at its base and head before writing its spec.
+- **Approach:** for each bake-off sample with a digest, the floor comparison has one fresh agent answer the five questions from the PR and diff and another from the System view page alone (a dump in the page's default state: code rows folded to key lines, hidden text hidden, no route JSON or spec file in reach). The added-value comparison gives both answerers the PR body and commits, one with the diff and one with the System view. A fresh auditor, blind to which side wrote what, checks every claim the digest does not cover against the code at head (true, false, unverifiable). A scorer marks every answer set against the digest, blind to its side, with the 0-2 scale and a per-question fact count. Spec writers never get the PR body. One prompt template serves every sample. A thin-PR fourth sample is reported but does not gate. Record scores and the time each took. The samples are merged PRs whose task worktrees are gone, and the review page needs a worktree, so the procedure recreates a scratch worktree and a scratch task per sample at its base and head before writing its spec.
 - **Test expectation:** none in-repo -- the run is the test.
-- **Verification:** the first run's results are in the dossier and the System side scores at least as well as the raw side; the final run repeats it on the finished build.
+- **Verification:** each run's results are in the dossier. The rerun continues the build when the floor is within 3 points of raw in total (no sample more than 2 behind) and, in the added-value comparison, the view side's fact recall is at least the diff side's and it has more verified extras on 2 of 3 samples with no more contradictions. It narrows the view to a map and risk overlay (Jet decides, since it narrows the firm scope) when the floor trails by 4 or more but extras appear on 2 of 3; otherwise it stops the feature. The final run repeats it on the finished build.
 
 ---
 
