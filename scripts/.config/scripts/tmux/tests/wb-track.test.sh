@@ -107,7 +107,6 @@ assert "known-fix build: a wrong direction moves to quick" 'wb set "\$task_file"
 assert "  and carries on at design-plan, keeping or reverting the code" "design-plan.*(keep|revert)" "$out"
 refute "design-plan: every plan is written with /ce-plan" "one-file fix" "$(note quick design-plan)"
 
-# Scenario: the plan haircut runs on the written plan, before what is built on it.
 steps() { grep -oE '`/ce-plan`|`/haircut plan <plan path>`|Run `/verify-plan`|id-chain\.py --check|`/wb-continue /ce-work <plan path>`' <<<"$1" | awk '!s[$0]++' | paste -sd' '; }
 assert_eq "full plan: plan, haircut, verification, ID chain, in that order" \
   '`/ce-plan` `/haircut plan <plan path>` Run `/verify-plan` id-chain.py --check' "$(steps "$(note full plan)")"
