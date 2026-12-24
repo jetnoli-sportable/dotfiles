@@ -429,9 +429,8 @@ _wbc_stack_refs() {
   [ -z "$first" ] || "${g[@]}" for-each-ref --contains "${first%%$'\n'*}" --format='%(objectname):%(refname:lstrip=2)' refs/heads 2>/dev/null
 }
 
-# _wbc_code_snapshot <task-file> — the code of every worktree the task has, on
-# one line: per worktree `tree=<hash of its uncommitted tracked changes>`, then
-# its _wbc_stack_refs.
+# _wbc_code_snapshot <task-file> — one line: per worktree of the task, `tree=<hash
+# of its uncommitted tracked changes>`, then its _wbc_stack_refs.
 _wbc_code_snapshot() {
   local wt out="" ref
   while IFS= read -r wt; do
@@ -441,10 +440,8 @@ _wbc_code_snapshot() {
   printf '%s\n' "${out# }"
 }
 
-# _wbc_same_code <old snapshot> <new snapshot> — true when they hold the same
-# uncommitted changes, no branch of the old one has moved, and no branch of the
-# new one is at a commit the old one lacks. So checking out the next branch of
-# the stack, or naming a new one, is no change.
+# _wbc_same_code <old snapshot> <new snapshot> — checking out the next branch of
+# the stack, or naming a new one, is no change; a commit on any branch of it is.
 _wbc_same_code() {
   awk -v old="$1" -v new="$2" 'BEGIN {
     n = split(old, o, " "); m = split(new, w, " ")
@@ -461,9 +458,8 @@ _wbc_same_code() {
   }'
 }
 
-# _wbc_record_review <task-file> <session> — a line in summary/reviews.log for a
-# review that starts in a loop stage: time, session, the stage and the tips,
-# then the code snapshot the review reads.
+# _wbc_record_review <task-file> <session> — reviews.log fields: time, session,
+# stage and tips, code snapshot.
 _wbc_record_review() {
   local track stage log
   track="$(wb_get_frontmatter "$1" track)"; read -r track <<<"$track"
@@ -476,11 +472,8 @@ _wbc_record_review() {
     "$(_wbc_progress "$1" "$stage" "$(_wbc_tip "$(_wbc_worktree "$1")")")" "$(_wbc_code_snapshot "$1")" >>"$log" 2>/dev/null || true
 }
 
-# _wbc_carry_session <task-file> <old session> <new session> — a restart that
-# moves no stage carries the old session's work on, so the review gate holds the
-# new one as it held the old: logged into a stage that writes code, or given the
-# old session's review in a loop stage. A stage-log line there would count as a
-# round.
+# _wbc_carry_session <task-file> <old session> <new session> — in a loop stage the
+# new session gets the old one's review: a stage-log line would count as a round.
 _wbc_carry_session() {
   local track stage dir row
   track="$(wb_get_frontmatter "$1" track)"; read -r track <<<"$track"

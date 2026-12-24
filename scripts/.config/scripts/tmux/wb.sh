@@ -4420,10 +4420,8 @@ wb_review_fresh_reason() {
   echo "fresh-context review: this session has reviewed $stem and its fixes have begun, so the next review needs a fresh round: arm /wb-continue /track $loop."
 }
 
-# wb_review_unrecorded_reason <task-file> <session-id> — why a session in a review
-# round may not stamp: no review of its own is on record, so nothing shows
-# whether its fixes came first. Being in a round means the task is at a loop
-# stage, or the stage log has the session entering one. Non-zero when it may.
+# wb_review_unrecorded_reason <task-file> <session-id> — with no review on record,
+# nothing shows whether a review round's fixes came first. Non-zero when it may stamp.
 wb_review_unrecorded_reason() {
   [ -n "$2" ] || return 1
   local dir t to sid line loop="" stem
