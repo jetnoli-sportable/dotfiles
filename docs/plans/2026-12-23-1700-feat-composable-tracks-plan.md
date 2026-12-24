@@ -116,20 +116,20 @@ Generated from verify.json by `verify-plan.py render`. Change verify.json and re
 
 ### Tests
 
-- **T1** [integration, planned] Assembled lane and fix match the bash parser (R1, R2)
-- **T2** [integration, planned] A new track needs only a file (R2, R3)
-- **T3** [integration, planned] wb gates follow facts (R1, R3)
-- **T4** [integration, planned] Old track names and stage ids resolve (R4)
-- **T5** [integration, planned] known-fix runs and moves to quick (R5)
-- **T6** [integration, planned] No refusal over a stale page (R6)
-- **T7** [integration, planned] Removed commands and skill leave no callers (R7, R17)
-- **T8** [integration, planned] Short and old records both parse (R8)
-- **T9** [integration, planned] Rounds repeat and stop (R9, R10)
-- **T10** [integration, planned] A writer can't stamp its own review (R11)
-- **T11** [integration, planned] Stage notes carry the agreed rules (R12, R13, R14, R15, R16, R18, R20, R23)
-- **T12** [integration, planned] Learnings stay under the cap (R19)
-- **T13** [integration, planned] Status bar colour and filled stage (R21)
-- **T14** [integration, planned] Status line at a stop (R22)
+- **T1** [integration, built] Assembled lane and fix match the bash parser (R1, R2)
+- **T2** [integration, built] A new track needs only a file (R2, R3)
+- **T3** [integration, built] wb gates follow facts (R1, R3)
+- **T4** [integration, built] Old track names and stage ids resolve (R4)
+- **T5** [integration, built] known-fix runs and moves to quick (R5)
+- **T6** [integration, built] No refusal over a stale page (R6)
+- **T7** [integration, built] Removed commands and skill leave no callers (R7, R17)
+- **T8** [integration, built] Short and old records both parse (R8)
+- **T9** [integration, built] Rounds repeat and stop (R9, R10)
+- **T10** [integration, built] A writer can't stamp its own review (R11)
+- **T11** [integration, built] Stage notes carry the agreed rules (R12, R13, R14, R15, R16, R18, R20, R23)
+- **T12** [integration, built] Learnings stay under the cap (R19)
+- **T13** [integration, built] Status bar colour and filled stage (R21)
+- **T14** [integration, built] Status line at a stop (R22)
 
 ### Walkthrough
 
