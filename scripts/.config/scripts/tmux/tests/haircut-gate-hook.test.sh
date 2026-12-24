@@ -128,6 +128,14 @@ commit "$r" docs/plan.txt "docs only"
 commit "$r" notes.md "md only"
 check "haircut then docs/md-only commits" allow "$(skill_payload $CR "" "$r")"
 
+commit "$r" src/app.sh "unswept again"
+check "words, then the path, then base:, from another checkout" deny "$(skill_payload $CR "Review the checkout at $r base:origin/development" "$(new_repo a2)")"
+g -C "$r" checkout -q --detach
+check "detached, the session that wrote the code" deny "$(skill_payload $CR "" "$r" | jq '.session_id="writer"')"
+rm -f "$WB_RECORDS"
+check "  another session" allow "$(skill_payload $CR "" "$r" | jq '.session_id="fresh"')"
+recorded "  and its review is recorded" 1
+
 r="$(new_repo b)"
 commit "$r" src/a.sh "code"
 g -C "$r" commit -q --allow-empty -m 'chore: trim comments (haircut, nothing to trim)'

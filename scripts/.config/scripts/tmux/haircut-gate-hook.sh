@@ -49,7 +49,6 @@ target="$(review_target_repo "$args")"
 [ -n "$target" ] && cwd="$target"
 
 git -C "$cwd" rev-parse --is-inside-work-tree >/dev/null 2>&1 || exit 0
-git -C "$cwd" symbolic-ref -q HEAD >/dev/null 2>&1 || exit 0
 
 deny() {
   if [ "$event" = PreToolUse ]; then
@@ -82,6 +81,7 @@ pass() {
   exit 0
 }
 
+git -C "$cwd" symbolic-ref -q HEAD >/dev/null 2>&1 || pass # detached: no branch to sweep
 base="$(review_target_default_branch "$cwd")"
 [ -n "$base" ] || pass
 mb="$(git -C "$cwd" merge-base "$base" HEAD 2>/dev/null)" || pass
