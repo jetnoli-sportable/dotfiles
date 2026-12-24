@@ -7712,7 +7712,7 @@ _wb_page_start() {
   mkdir -p "$(dirname "$log")" "$(dirname "$pidfile")"
   _wb_page_stop_old "$pidfile"
   : > "$log"
-  _wb_page_detach "$WB_STORE_SHIM" "$verb" --no-open --port "$port" ${stem:+"$stem"} >>"$log" 2>&1 </dev/null
+  WB_TRACKS_DIR="$(wb_track_dir)" _wb_page_detach "$WB_STORE_SHIM" "$verb" --no-open --port "$port" ${stem:+"$stem"} >>"$log" 2>&1 </dev/null
   pid=$!
   printf '%s\n' "$pid" > "$pidfile"
   for i in $(seq 1 50); do

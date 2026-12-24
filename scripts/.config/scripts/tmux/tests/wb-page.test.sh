@@ -52,6 +52,7 @@ cat > "$SHIM" <<STUB
 #!/usr/bin/env bash
 if [ "\$1" = --bin-path ]; then echo "$BIN"; exit 0; fi
 echo "\$*" >> "$SERVE_LOG"
+echo "\${WB_TRACKS_DIR:-}" > "$FIXTURE/serve-tracks"
 echo "wb-store serve: http://127.0.0.1:8768/task/\${@: -1}"
 STUB
 chmod +x "$SHIM"
@@ -200,6 +201,7 @@ assert_eq "exit 0" 0 "$rc"
 assert_eq "the new server's URL, from its first line" "http://127.0.0.1:8768/task/dotfiles--lone" "$out"
 assert_eq "started serve --no-open from the first port, for the task" "serve --no-open --port 8766 dotfiles--lone" "$(cat "$SERVE_LOG")"
 assert "recorded the server's pid" '^[0-9]+$' "$(cat "$PIDFILE" 2>/dev/null)"
+assert_eq "told where wb reads the tracks" "$(wb_track_dir)" "$(cat "$FIXTURE/serve-tracks")"
 assert "logged to wb's state directory" "wb-store serve: http://127.0.0.1:8768/" "$(cat "$XDG_STATE_HOME/wb/page-server.log")"
 
 echo "# no server at all: start one"
