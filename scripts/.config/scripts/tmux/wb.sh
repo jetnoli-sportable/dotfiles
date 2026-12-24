@@ -1977,12 +1977,14 @@ _wb_new_fast_forward() {
 
 # _wb_new_track_locked <task-file> <track> — `wb new --track`: put a task that has no
 # track yet on <track> at intake. A task already on a track keeps it (wb set
-# track switches).
+# track switches), and a blank stage: becomes that track's first.
 _wb_new_track_locked() {
   [ -n "$2" ] || return 0
   local cur; cur="$(wb_get_frontmatter "$1" track)"; read -r cur <<<"$cur"
   if [ -n "$cur" ]; then
     [ "$(wb_track_name "$cur")" = "$2" ] || echo "wb new: $(basename -- "$1") is already on track '$cur'; left as it is (wb set <task> track $2 switches it)" >&2
+    local stage first; stage="$(wb_get_frontmatter "$1" stage)"; read -r stage <<<"$stage"
+    [ -n "$stage" ] || { first="$(wb_track_stages "$cur" | head -n 1)" && [ -n "$first" ] && wb_fm_write "$1" stage "$first"; } || true
     return 0
   fi
   wb_fm_write "$1" track "$2" stage intake

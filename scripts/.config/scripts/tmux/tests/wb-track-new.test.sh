@@ -308,6 +308,9 @@ arm proj--ren "/track $LOOP" >/dev/null
 (cmd_set proj--ren track full) >/dev/null 2>&1
 land proj--ren
 assert_eq "renamed while a restart waits: the pick-up still moves the stage" "full $LOOP 1 of 4" "$(field proj--ren track) $(field proj--ren stage) $(round_line)"
+sed -i 's/^stage: .*/stage:/' "$(tf chain-repo--held-fix)"
+(cmd_new --planned --track quick chain-repo held-fix) >/dev/null 2>&1
+assert_eq "wb new --track on a task with a track and no stage writes its first stage" "fix intake" "$(field chain-repo--held-fix track) $(field chain-repo--held-fix stage)"
 mk_task proj--o fix build
 out="$(restart proj--o /haircut)"
 assert_eq "a fix task restarts on, its track untouched" "fix review-loop" "$(field proj--o track) $(field proj--o stage)"
