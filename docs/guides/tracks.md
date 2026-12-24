@@ -192,7 +192,8 @@ stamp. A session in `review-loop` reviews first and fixes after. The gate record
 its review, with the task's branch tips, in the dossier's `summary/reviews.log`.
 Once a tip has moved or a tracked file has uncommitted changes, that session can
 neither review nor stamp again: the next review needs a fresh round. Untracked
-tasks are not checked.
+tasks are not checked. In a review round, `wb reviewed`
+also refuses a session that has no review of its own on record.
 
 **Records and permissions.** The lane writes its own records with `wb append`
 (`## Built`, `## Findings`). The formats every track uses, defaults and

@@ -319,6 +319,19 @@ assert "  naming build" "build" "$OUT"
 assert_eq "  and nothing is stamped" "" "$(stamp)"
 
 reviewed sess-review
+assert_eq "wb reviewed in a round with no review on record: refused" 1 "$RC"
+assert "  saying so" "no review by this session is on record" "$OUT"
+sed -i 's/^stage: .*/stage: cut-stack/' "$TASKS_DIR/proj--a.md"
+reviewed sess-review
+assert_eq "  also once the task has left the round" "1 " "$RC $(stamp)"
+sed -i 's/^stage: .*/stage: review/' "$TASKS_DIR/proj--a.md"
+reviewed ""
+assert_eq "  Jet's own shell may" "0 $(date +%F)" "$RC $(stamp)"
+sed -i 's/^reviewed: .*/reviewed:/' "$TASKS_DIR/proj--a.md"
+reviewed sess-elsewhere proj--e
+assert_eq "  and so may a session on an untracked task" "0 $(date +%F)" "$RC $(stamp proj--e)"
+record "$CODE_DIR/proj/.worktrees/a" sess-review
+reviewed sess-review
 assert_eq "wb reviewed from a fresh session: stamps" 0 "$RC"
 assert_eq "  today's date" "$(date +%F)" "$(stamp)"
 

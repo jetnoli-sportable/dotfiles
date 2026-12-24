@@ -3124,6 +3124,7 @@ cmd_reviewed() {
   _wb_resolve_session_and_task reviewed session task_file "${1:-}"
   local why
   why="$(wb_review_fresh_reason "$task_file" "${CLAUDE_CODE_SESSION_ID:-}")" && _wb_die "wb reviewed: $why"
+  why="$(wb_review_unrecorded_reason "$task_file" "${CLAUDE_CODE_SESSION_ID:-}")" && _wb_die "wb reviewed: $why"
 
   _wb_lock "$task_file"
   wb_set_frontmatter "$task_file" reviewed "$(date +%F)"
@@ -4417,6 +4418,31 @@ wb_review_fresh_reason() {
   source "$SCRIPT_DIR/wb-continue.sh"
   loop="$(_wbc_fixes_begun "$1" "$2")" || return 1
   echo "fresh-context review: this session has reviewed $stem and its fixes have begun, so the next review needs a fresh round: arm /wb-continue /track $loop."
+}
+
+# wb_review_unrecorded_reason <task-file> <session-id> — why a session in a review
+# round may not stamp: no review of its own is on record, so nothing shows
+# whether its fixes came first. Being in a round means the task is at a loop
+# stage, or the stage log has the session entering one. Non-zero when it may.
+wb_review_unrecorded_reason() {
+  [ -n "$2" ] || return 1
+  local dir t to sid line loop="" stem
+  dir="$(_wb_dossier_dir "$1")/summary"
+  ! awk -F'\t' -v s="$2" '$2 == s { f = 1 } END { exit !f }' "$dir/reviews.log" 2>/dev/null || return 1
+  t="$(wb_get_frontmatter "$1" track)"; read -r t <<<"$t"
+  to="$(wb_get_frontmatter "$1" stage)"; read -r to <<<"$to"
+  [ -z "$t" ] || loop="$(wb_track_stage_fact "$t" "$to" max_rounds)"
+  if [ -z "$loop" ] && [ -f "$dir/stages.log" ]; then
+    while IFS= read -r line; do
+      IFS=$'\x1f' read -r _ t _ to sid <<<"${line//$'\t'/$'\x1f'}"
+      [ "$sid" = "$2" ] || continue
+      loop="$(wb_track_stage_fact "$t" "$to" max_rounds)"
+      [ -z "$loop" ] || break
+    done <"$dir/stages.log"
+  fi
+  [ -n "$loop" ] || return 1
+  stem="$(basename -- "$1" .md)"
+  echo "fresh-context review: no review by this session is on record for $stem, so it can't be stamped. Run /ce-code-review with base:<base> on the task's checkout, then stamp before the first fix."
 }
 
 # A target the track doesn't list, such as a v1 stage a restart recorded before
