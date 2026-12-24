@@ -4549,9 +4549,8 @@ _wb_stop_reached() {
   done < <(wb_track_stages "$1")
 }
 
-# _wb_stop_logged <task-file> <track> — print the last stop stage of <track> the
-# stage log shows the task entering since it was last put on that track. A move
-# back leaves _wb_stop_reached nothing to find; the log still has it.
+# _wb_stop_logged <task-file> <track> — the last stop entered since the task was put
+# on <track>. A move back leaves _wb_stop_reached nothing to find; the log has it.
 _wb_stop_logged() {
   local log name t to line held="" last="" now=""
   log="$(_wb_dossier_dir "$1")/summary/stages.log"
