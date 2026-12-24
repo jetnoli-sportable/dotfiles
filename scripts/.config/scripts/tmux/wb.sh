@@ -4391,7 +4391,7 @@ wb_stage_record_move() {
 
 # wb_review_fresh_reason <task-file> <session-id> — why this session may not
 # review the task's code: it entered a stage that writes code, or the code has
-# changed since its review or its round's start (_wbc_round_spent). A loop stage (one with
+# changed since its review or its round's start. A loop stage (one with
 # `max_rounds`) reviews before it writes, so entering it is no bar, except under
 # an old id its `old_writers` lists. Non-zero when it may. While wb-store can't
 # read the track, or any track, a session in its stage log is held.

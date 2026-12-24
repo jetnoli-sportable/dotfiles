@@ -393,8 +393,8 @@ _wbc_chain_cap() {
 
 # _wbc_rounds <task-file> <track> <stage> — rounds of the loop stage since the task
 # last entered another stage that writes code: the stage-log lines that moved into
-# it, under its own id or one it replaced. The ids it replaced were one round between
-# them (haircut, review, fix), so only the first of them starts another.
+# it, under its own id or one it replaced. The ids it replaced were one round
+# between them (haircut, review, fix), so only the first of them starts another.
 _wbc_rounds() {
   local log; log="$(_wb_dossier_dir "$1")/summary/stages.log"
   [ -f "$log" ] || { echo 0; return 0; }
@@ -420,7 +420,7 @@ _wbc_task_trees() {
 }
 
 # _wbc_default_ref <worktree> — the default branch as the review gate finds it,
-# else a local main or master. Nothing when there is none.
+# else a local main or master.
 _wbc_default_ref() {
   local ref
   for ref in "$(review_target_default_branch "$1")" main master; do
@@ -464,9 +464,8 @@ _wbc_code_snapshot() {
   printf '%s\n' "${out# }"
 }
 
-# _wbc_only_haircuts <worktree> <old sha> <new sha> [<other known sha>...] — every
-# commit <new sha> adds is a haircut's. One that a rebase only copied, or that the
-# default branch already has, is not new.
+# _wbc_only_haircuts <worktree> <old sha> <new sha> [<other known sha>...] — a commit
+# that a rebase only copied, or that the default branch already has, is not new.
 _wbc_only_haircuts() {
   local wt="$1" range="$2...$3" def subjects
   shift 3
