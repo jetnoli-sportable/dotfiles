@@ -25,9 +25,10 @@ think of the plan.
 ## 2. Apply or ask
 
 An `(asked)` item is a line of the design record, or a recorded decision, that
-came from Jet's own answer. With no design record, the brief's done-when and Not
-doing lines count as `(asked)` too. A cut touches one when it removes, weakens
-or delays what the item says. To check, follow the cut from its unit to the requirements
+came from Jet's own answer. When there is no design record, or it has no scope items under `## Scope` (intake
+may have written only a Vocabulary), the brief's done-when and Not doing lines
+count as `(asked)` too. A cut touches one when it removes, weakens or delays
+what the item says. To check, follow the cut from its unit to the requirements
 it serves, and from those to the items they cite.
 
 - **A cut that touches no `(asked)` item:** apply it to the plan and list it.

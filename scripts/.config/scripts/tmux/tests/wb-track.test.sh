@@ -115,6 +115,9 @@ assert_eq "quick design-plan: plan, haircut, then the build is armed" \
   '`/ce-plan` `/haircut plan <plan path>` `/wb-continue /ce-work <plan path>`' "$(steps "$out")"
 assert "  and no plan skips it" 'every plan gets it' "$out"
 assert "full plan-approved: shows the cuts it applied" 'cuts the plan haircut applied' "$(note full plan-approved)"
+assert "the plan haircut protects the brief when the design record has no scope, a Vocabulary-only one included" \
+  'no design record, or it has no scope items under `## Scope`.*Vocabulary.*done-when and Not doing lines count as `\(asked\)`' \
+  "$(paste -sd' ' "$(dirname "$(wb_track_dir)")/../haircut/references/plan-haircut.md")"
 for t in full quick; do
   assert "$t: stops for the plan haircut's questions" 'plan haircut raises.*`grilling`' "$(wb_track_section "$t" stop-conditions)"
 done
