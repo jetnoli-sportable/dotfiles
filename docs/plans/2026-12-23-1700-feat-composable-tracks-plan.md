@@ -152,3 +152,10 @@ Generated from verify.json by `verify-plan.py render`. Change verify.json and re
 ### Plan changes
 
 - 2026-12-24 01:52 | Raised the restart cap of `quick` from 4 to 5, so a task moved over from `known-fix` can start its third review round by itself (KTD4; approved by Jet in chat) | R9
+- 2026-12-24 22:33 | A round's session may add only haircut commits before its review, and a session with no line in `reviews.log` is held to the last one; both came from the second review (approved by Jet in chat) | R11
+- 2026-12-24 22:33 | In a review round, `wb reviewed` refuses a session with no review of its own on record (approved by Jet in chat) | R11
+- 2026-12-24 22:33 | Once a task has reached a stop, only Jet switches its track, also after a move back before the stop (approved by Jet in chat) | R13
+- 2026-12-24 22:33 | `fix-rebase` answers PR comments in chat, with replies for Jet to post, and never replies on the PR (approved by Jet in chat) | U2
+- 2026-12-25 15:57 | The gate reads git's log of each of the task's worktrees instead of comparing the stack's branch tips; a commit made from another worktree is not seen (approved by Jet in chat) | R11
+- 2026-12-25 15:57 | A session can't review once code was committed in the task's worktrees after it started, at any stage (approved by Jet in chat) | R11
+- 2026-12-25 15:57 | Jet's own `wb set <task> stage review-loop` starts a round, also when the task is already there (approved by Jet in chat) | R11
