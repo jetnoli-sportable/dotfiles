@@ -185,6 +185,10 @@ assert_eq "a directory outside any repo passes" 0 "$RC"
 
 echo "# a review round: the review comes before the session's own fixes"
 record() { OUT="$(bash "$WB" review-fresh "$1" "$2" --record 2>&1)"; RC=$?; }
+begin() { # <stem> <session> — what a pick-up into the round records
+  # shellcheck disable=SC1090,SC1091
+  ( source "$WB"; source "$SELF_DIR/wb-continue.sh"; set +e; _wbc_record_round "$TASKS_DIR/$1.md" "$2" start )
+}
 rlog() { cat "$TASKS_DIR/dossiers/$1/summary/reviews.log" 2>/dev/null; }
 mk_wt l; mk_wt l2
 printf 'one\n' >"$CODE_DIR/proj/.worktrees/l/a.txt"
@@ -194,14 +198,15 @@ L="$CODE_DIR/proj/.worktrees/l" L2="$CODE_DIR/other/.worktrees/l2"
 mk_task proj--l l quick review-loop
 sed -i 's#^worktree: .*#&\nworktrees: other/.worktrees/l2#' "$TASKS_DIR/proj--l.md"
 log_move proj--l quick build review-loop sess-r1
+begin proj--l sess-r1
 printf 'two\n' >>"$L/a.txt"
 fresh "$L" sess-r1
-assert_eq "no review recorded yet: uncommitted changes don't matter" 0 "$RC"
-git -C "$L" commit -q -am haircut
+assert_eq "an uncommitted edit before the round's review: refused" 1 "$RC"
+assert "  saying only a haircut may come first" "^fresh-context review:.*only a haircut.*/track review-loop" "$OUT"
+git -C "$L" commit -q -am 'chore: trim comments (haircut)'
 record "$L" sess-r1
 assert_eq "a review that starts is recorded" 0 "$RC"
-assert_eq "  with the session, the stage and each worktree's tip" \
-  "sess-r1 review-loop $(git -C "$L" rev-parse HEAD) $(git -C "$L2" rev-parse HEAD)" "$(rlog proj--l | cut -f2,3 | tr '\t' ' ')"
+assert_eq "  with the session and the stage" "sess-r1 review review-loop" "$(rlog proj--l | tail -1 | cut -f2-4 | tr '\t' ' ')"
 : >"$L/new-file"
 fresh "$L" sess-r1
 assert_eq "nothing committed or edited since: it may review again (an untracked file is no fix)" 0 "$RC"
@@ -209,17 +214,19 @@ printf 'three\n' >>"$L/a.txt"
 record "$L" sess-r1
 assert_eq "a tracked file edited: a second review is refused" 1 "$RC"
 assert "  saying the fixes have begun and the next review needs a fresh round" "^fresh-context review:.*fixes have begun.*fresh round.*/track review-loop" "$OUT"
-assert_eq "  and is not recorded" 1 "$(rlog proj--l | wc -l)"
+assert_eq "  and is not recorded" 2 "$(rlog proj--l | wc -l)"
 git -C "$L" commit -q -am fixes
 fresh "$L" sess-r1
 assert_eq "the fixes committed: still refused" 1 "$RC"
 log_move proj--l quick review-loop review-loop sess-r2
+begin proj--l sess-r2
 record "$L" sess-r2
 assert_eq "the next round's session may review" 0 "$RC"
 git -C "$L2" commit -q --allow-empty -m fixes
 fresh "$L" sess-r2
 assert_eq "a commit in the task's other worktree counts" 1 "$RC"
 printf 'x\n' >"$L2/b.txt"; git -C "$L2" add b.txt; git -C "$L2" commit -q -m code
+begin proj--l sess-two
 record "$L" sess-two
 printf 'fix\n' >>"$L2/b.txt"
 fresh "$L" sess-two
@@ -227,10 +234,8 @@ assert_eq "an uncommitted fix in the other worktree counts" 1 "$RC"
 printf 'fix\n' >>"$L/a.txt"
 fresh "$L" sess-two
 assert_eq "  and so do uncommitted fixes in both" 1 "$RC"
-sed -i '$s/\t[^\t]*$//' "$TASKS_DIR/dossiers/proj--l/summary/reviews.log"
-fresh "$L" sess-two
-assert_eq "  also on a line with no snapshot" 1 "$RC"
 git -C "$L" checkout -q -- a.txt
+begin proj--l sess-dirty
 record "$L" sess-dirty
 record "$L" sess-dirty
 assert_eq "a worktree that was dirty before the review doesn't count" 0 "$RC"
@@ -243,11 +248,23 @@ log_move proj--l quick design-plan build sess-build
 record "$L" sess-build
 assert_eq "a session that built and then entered the round is refused" 1 "$RC"
 assert "  as the writer" "entered build" "$OUT"
+begin proj--l sess-r3
+record "$L" sess-r3
 record "$L" sess-stay
-assert_eq "a session at the loop stage with no stage move of its own is recorded too" "0 sess-stay" "$RC $(rlog proj--l | tail -1 | cut -f2)"
+assert_eq "a session with no line of its own may review while the code is as last recorded" "0 sess-stay" "$RC $(rlog proj--l | tail -1 | cut -f2)"
 git -C "$L" commit -q --allow-empty -m fixes
 fresh "$L" sess-stay
-assert_eq "  so its second review is refused" 1 "$RC"
+assert_eq "  not once it has changed" 1 "$RC"
+fresh "$L" sess-cleared
+assert_eq "  nor may the session a /clear starts then" 1 "$RC"
+CLAUDE_CODE_SESSION_ID=sess-cleared bash "$WB" set proj--l stage draft-pr >/dev/null 2>&1
+CLAUDE_CODE_SESSION_ID=sess-cleared bash "$WB" set proj--l stage review-loop >/dev/null 2>&1
+fresh "$L" sess-cleared
+assert_eq "  also after it moves the stage out and back" 1 "$RC"
+begin proj--l sess-r4
+fresh "$L" sess-r4
+assert_eq "  the next round's may" 0 "$RC"
+
 mk_wt m
 mk_task proj--m m quick draft-pr
 record "$CODE_DIR/proj/.worktrees/m" sess-m
@@ -259,8 +276,10 @@ mk_task proj--st st quick review-loop
 ST="$CODE_DIR/proj/.worktrees/st"
 git -C "$ST" update-ref refs/remotes/origin/main HEAD
 git -C "$ST" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
+begin proj--st sess-none
 for br in s s2; do git -C "$ST" checkout -q -b "$br"; git -C "$ST" commit -q --allow-empty -m "$br"; done
 git -C "$ST" checkout -q s
+begin proj--st sess-st
 record "$ST" sess-st
 git -C "$ST" checkout -q s2
 record "$ST" sess-st
@@ -278,8 +297,70 @@ git -C "$ST" checkout -q s2; git -C "$ST" commit -q --allow-empty -m fix; git -C
 fresh "$ST" sess-st
 assert_eq "a commit on a branch that is not checked out is a fix" 1 "$RC"
 
+HC='chore: trim comments (haircut)'
+code() { echo "$2" >>"$1/$2.sh"; git -C "$1" add -A; git -C "$1" commit -q -m "$3"; }
+stack() { # <name> [no-head] — repo $CODE_DIR/<name>, its worktree $ST at s1 of s1 <- s2, task <name>--st
+  local r="$CODE_DIR/$1"
+  git init -q -b main "$r"; git -C "$r" commit -q --allow-empty -m init
+  git -C "$r" update-ref refs/remotes/origin/main main
+  [ -n "${2:-}" ] || git -C "$r" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
+  ST="$r/.worktrees/st"
+  git -C "$r" worktree add -q -b s1 "$ST" main; code "$ST" one s1
+  git -C "$ST" checkout -q -b s2; code "$ST" two s2; git -C "$ST" checkout -q s1
+  stack_task "$1--st" "$1" st review-loop
+}
+stack_task() { # <stem> <repo> <worktree> <stage>
+  mk_task "$1" "$3" quick "$4"; sed -i "s/^repo: .*/repo: $2/" "$TASKS_DIR/$1.md"
+}
+stack nohead no-head
+begin nohead--st sess-n; record "$ST" sess-n; git -C "$ST" checkout -q s2
+fresh "$ST" sess-n
+assert_eq "no origin/HEAD: the next branch is no fix either" 0 "$RC"
+
+stack lanes
+git -C "$ST" checkout -q s2
+git -C "$CODE_DIR/lanes" worktree add -q "$CODE_DIR/lanes/.worktrees/below" s1
+git -C "$CODE_DIR/lanes" worktree add -q -b s3 "$CODE_DIR/lanes/.worktrees/above" s2
+stack_task lanes--below lanes below build; stack_task lanes--above lanes above build
+begin lanes--st sess-o; record "$ST" sess-o
+code "$CODE_DIR/lanes/.worktrees/below" b "below"; code "$CODE_DIR/lanes/.worktrees/above" a "above"
+fresh "$ST" sess-o
+assert_eq "commits by the tasks stacked below and above are not this one's fixes" 0 "$RC"
+git -C "$CODE_DIR/lanes" worktree add -q -b s4 "$CODE_DIR/lanes/.worktrees/spare" s2
+code "$CODE_DIR/lanes/.worktrees/spare" x "a fix elsewhere"
+fresh "$ST" sess-o
+assert_eq "  a commit in a worktree no task owns is" 1 "$RC"
+
+stack merged
+git -C "$ST" checkout -q s2
+begin merged--st sess-m; record "$ST" sess-m
+git -C "$CODE_DIR/merged" merge -q --no-ff -m "merge s1" s1
+git -C "$CODE_DIR/merged" update-ref refs/remotes/origin/main main
+fresh "$ST" sess-m
+assert_eq "the bottom branch merged during the review is no fix" 0 "$RC"
+git -C "$ST" checkout -q s1; code "$ST" m "fix on s1"; git -C "$ST" checkout -q s2
+fresh "$ST" sess-m
+assert_eq "  a commit on it still is" 1 "$RC"
+
+echo "# before a round's first review, only a haircut"
+stack hc
+begin hc--st sess-h
+code "$ST" one "test: drop redundant tests (haircut)"; code "$ST" one "$HC"
+git -C "$ST" rebase -q --onto s1 "s1~2" s2 2>/dev/null
+code "$ST" two "$HC"
+fresh "$ST" sess-h
+assert_eq "haircut commits, and the branch above rebased onto them: may review" "0 s2" "$RC $(git -C "$ST" rev-parse --abbrev-ref HEAD)"
+code "$ST" three "feature"; code "$ST" three "$HC"
+fresh "$ST" sess-h
+assert_eq "a code commit under a haircut: refused" 1 "$RC"
+begin hc--st sess-h2
+git -C "$ST" checkout -q -b s5; code "$ST" five "feature"
+fresh "$ST" sess-h2
+assert_eq "  also on a branch made since" 1 "$RC"
+
 echo "# the haircut gate records the review it lets through"
 git -C "$L" checkout -q -b feat/l
+begin proj--l sess-r5
 gate() {
   jq -n --arg c "$L" --arg s "$1" --arg a "${2:-}" '{hook_event_name:"PreToolUse",tool_name:"Skill",cwd:$c,session_id:$s,tool_input:{skill:"ce-code-review",args:$a}}' |
     WB_SH="$WB" bash "$SELF_DIR/haircut-gate-hook.sh"
@@ -289,12 +370,14 @@ assert_eq "  and is recorded" sess-r5 "$(rlog proj--l | tail -1 | cut -f2)"
 git -C "$L" commit -q --allow-empty -m fixes
 assert "after a fix, its second review is denied" "fixes have begun" "$(gate sess-r5)"
 git init -q "$HOME/elsewhere"
+begin proj--l sess-nd
 NOT_DOING="base:HEAD~1 plan:docs/p.md Not doing: edits to ~/elsewhere."
 assert_eq "a Not doing line naming another repo: the round's review passes" "" "$(gate sess-nd "$NOT_DOING")"
 assert_eq "  and is recorded" sess-nd "$(rlog proj--l | tail -1 | cut -f2)"
 git -C "$L" commit -q --allow-empty -m fixes
 assert "  and after a fix its second review is denied" "fixes have begun" "$(gate sess-nd "$NOT_DOING")"
 assert "  as is the writer's" "entered build" "$(gate sess-build "$NOT_DOING")"
+begin proj--l sess-r5b
 gate sess-r5b >/dev/null
 gate sess-r6 123 >/dev/null
 assert_eq "a review of another target is not recorded" sess-r5b "$(rlog proj--l | tail -1 | cut -f2)"
@@ -335,6 +418,9 @@ reviewed sess-review
 assert_eq "wb reviewed from a fresh session: stamps" 0 "$RC"
 assert_eq "  today's date" "$(date +%F)" "$(stamp)"
 
+begin proj--l sess-r7
+reviewed sess-r7 proj--l
+assert "wb reviewed with only the round's start on record: refused" "no review by this session is on record" "$OUT"
 record "$L" sess-r7
 printf 'four\n' >>"$L/a.txt"
 reviewed sess-r7 proj--l

@@ -42,8 +42,9 @@ Three tracks ship.
 review reported a P0 or P1 it restarts into the next round, up to 4 rounds on
 Full and 3 on the others. Otherwise it goes on to the next stage. When the last
 round still reported one, the fix is made and tested, and the next stop tells you
-it was not re-reviewed. The pick-up prints `Round: 2 of 4`, counted from the
-unbroken run of review rounds at the end of the stage log. A session's own restart
+it was not re-reviewed. The pick-up prints `Round: 2 of 4`, counted in the stage
+log since the task last entered another stage that writes code, so moving on to
+`draft-pr` and back doesn't start the count again. A session's own restart
 past the limit waits in the ready list; your release, or a `/wb-continue` you
 type, starts another round.
 
@@ -188,12 +189,23 @@ write the code. The stage log names the session that entered each stage, and
 a session that entered a code-writing stage (`build`, and Full's `fix-rebase`)
 is refused a review: the haircut gate denies `/ce-code-review` before it starts
 (it asks `wb review-fresh <dir> <session-id>`), and `wb reviewed` refuses to
-stamp. A session in `review-loop` reviews first and fixes after. The gate records
-its review, with the task's branch tips, in the dossier's `summary/reviews.log`.
-Once a tip has moved or a tracked file has uncommitted changes, that session can
-neither review nor stamp again: the next review needs a fresh round. Untracked
-tasks are not checked. In a review round, `wb reviewed`
-also refuses a session that has no review of its own on record.
+stamp. A session in `review-loop` reviews first and fixes after. The dossier's
+`summary/reviews.log` holds the state of the task's code (branch tips and
+uncommitted changes) at each round's pick-up and at each review the gate lets
+through:
+
+- Before its review, a round's session may add only haircut commits. Any other
+  commit or edit and it can't review.
+- After its review, any commit or edit begins its fixes. It can neither review
+  nor stamp again.
+- A session with no line of its own, such as one a `/clear` started mid-round, is
+  held to the last line in the log.
+
+Each refusal asks for a fresh round (`/wb-continue /track review-loop`). A branch
+checked out in another open task's worktree is not compared, and merging a lower
+branch of the stack is no change. Your own `wb set <task> stage review-loop`
+starts a round too. Untracked tasks are not checked. In a review round,
+`wb reviewed` also refuses a session that has no review of its own on record.
 
 **Records and permissions.** The lane writes its own records with `wb append`
 (`## Built`, `## Findings`). The formats every track uses, defaults and

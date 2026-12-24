@@ -928,7 +928,7 @@ wbch_armed_target_ok() {
   armed_to="$(wbc_get "$stem" stage)"; armed_track="$(wbc_get "$stem" track)"
   tf="$(wbc_get "$stem" task_file)"
   [ -n "$armed_to" ] && [ "$(wbc_get "$stem" stage_by)" != release ] && [ -f "$tf" ] || return 0
-  [ "$armed_track" = "$(wb_get_frontmatter "$tf" track)" ] || return 0
+  wb_track_same "$armed_track" "$(wb_get_frontmatter "$tf" track)" || return 0
   from="$(wb_get_frontmatter "$tf" stage)"; read -r from <<<"$from"
   [ "$from" != "$armed_to" ] || return 0
   WBCH_MOVE_REFUSAL="$(wb_stage_move_check "$tf" "$armed_track" "$from" "$armed_to")" && return 0

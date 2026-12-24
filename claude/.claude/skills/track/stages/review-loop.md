@@ -13,7 +13,7 @@ old_writers: fix
 
 One fresh session runs one whole round, from the first step, whichever command started it. The pick-up prints `Round: <n> of <max>`.
 
-- Run `/haircut` on the diff of the task's branch or branches, and commit its result on the branch that holds each change.
+- Run `/haircut` on the diff of the task's branch or branches, and commit its result on the branch that holds each change. Commit and edit nothing else before the review, or the gate refuses it.
 - Run `/ce-code-review base:<the base /haircut used> plan:<plan path>` on each branch's checkout, with the brief's path when there is no plan. After those, add the Not doing lines of the brief and the plan, and ask it to report what the diff misses and what was never asked for. Review every checkout before you fix anything.
 - Run `wb reviewed` before the first fix. Once the fixes begin, this session can neither stamp nor review again.
 - Save the report as `$dossier/summary/round-<n>.md` (format in `/track`). At round 1, first move any `round-*.md` an earlier build left into `summary/old-rounds/`.

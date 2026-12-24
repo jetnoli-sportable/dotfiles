@@ -218,8 +218,8 @@ A second arm from the same session changes nothing, and your own typed
 
 The leg closes when the lane reaches its next stopping stage, when the task's
 `track:` changes, and when the task is done (`wb done`). A task with no track, and a lane
-you have not started, keep the cap of 3. Quick and Known-fix have a cap of 4,
-which their tracks set.
+you have not started, keep the cap of 3. Quick has a cap of 5
+and Known-fix a cap of 4, which their tracks set.
 
 A crash can leave a leg's marker behind (its file is still called the run
 marker), which keeps the cap lifted for that task.

@@ -43,6 +43,9 @@
 # stage_by=release marks a target stage Jet's release recorded at a stopping
 # stage (wbch_release_target), not the arm.
 
+# shellcheck source=/dev/null
+source "${BASH_SOURCE[0]%/*}/lib-review-target.sh"
+
 WBC_FIELDS=(id stem task_file state reason typed declined restart_born command
   session_id pane tmux_session model entry_sha entry_heading tip tree_sha
   worktree created updated new_session_id chain_depth save_tip save_tree
@@ -388,16 +391,16 @@ _wbc_chain_cap() {
 # A loop stage is one with a `max_rounds` fact: each fresh session that enters it
 # runs one round.
 
-# _wbc_rounds <task-file> <track> <stage> — rounds of the loop stage so far: the
-# unbroken run of lines at the end of the stage log that moved into it, under
-# its own id or one it replaced. The ids it replaced were one round between
+# _wbc_rounds <task-file> <track> <stage> — rounds of the loop stage since the task
+# last entered another stage that writes code: the stage-log lines that moved into
+# it, under its own id or one it replaced. The ids it replaced were one round between
 # them (haircut, review, fix), so only the first of them starts another.
 _wbc_rounds() {
   local log; log="$(_wb_dossier_dir "$1")/summary/stages.log"
   [ -f "$log" ] || { echo 0; return 0; }
   awk -F'\t' -v want="$3" '
-    FNR == NR { if ($1 == "stage") id[$2] = $2; else if ($1 == "alias" && !($2 in id)) { id[$2] = $3; if (!($3 in first)) first[$3] = $2 }; next }
-    { if (id[$4] != want) n = 0; else if ($4 == want || n == 0 || $4 == first[want]) n++ }
+    FNR == NR { if ($1 == "stage") id[$2] = $2; else if ($1 == "alias" && !($2 in id)) { id[$2] = $3; if (!($3 in first)) first[$3] = $2 } else if ($1 == "fact" && $3 == "writes_code" && $4 == "yes") writes[$2] = 1; next }
+    { if (id[$4] != want) { if (id[$4] in writes) n = 0 } else if ($4 == want || n == 0 || $4 == first[want]) n++ }
     END { print n + 0 }' <(_wb_track_records "$2") "$log"
 }
 
@@ -416,17 +419,38 @@ _wbc_task_trees() {
   while IFS= read -r entry; do printf '%s/%s\n' "$(wb_repo_dir "${entry%%/*}")" "${entry#*/}"; done < <(_wb_task_worktrees "$1" quiet)
 }
 
-# _wbc_stack_refs <worktree> — `<sha>:<branch>` for each branch of the stack
-# checked out there: every local branch holding the first commit HEAD has past
-# the default branch. Only HEAD's own when there is no such commit or no known
-# default branch.
+# _wbc_default_ref <worktree> — the default branch as the review gate finds it,
+# else a local main or master. Nothing when there is none.
+_wbc_default_ref() {
+  local ref
+  for ref in "$(review_target_default_branch "$1")" main master; do
+    [ -n "$ref" ] && git -C "$1" rev-parse -q --verify "$ref^{commit}" >/dev/null 2>&1 || continue
+    printf '%s\n' "$ref"; return 0
+  done
+}
+
+# _wbc_stack_refs <worktree> <task-file> — `<sha>:<branch>` for the branch checked
+# out there and for each other local branch of its stack: those holding the first
+# commit HEAD has past the default branch. A branch checked out in another open
+# task's worktree is that task's, not this one's.
 _wbc_stack_refs() {
-  local g=(env GIT_OPTIONAL_LOCKS=0 git -C "$1") def mb first=""
-  def="$("${g[@]}" symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null)" \
-    && mb="$("${g[@]}" merge-base "$def" HEAD 2>/dev/null)" \
+  local g=(env GIT_OPTIONAL_LOCKS=0 git -C "$1") def mb first="" cur ref path rel
+  cur="$("${g[@]}" symbolic-ref -q --short HEAD 2>/dev/null)" || cur=""
+  printf '%s:%s\n' "$(_wbc_tip "$1")" "$cur"
+  def="$(_wbc_default_ref "$1")"
+  [ -n "$def" ] && mb="$("${g[@]}" merge-base "$def" HEAD 2>/dev/null)" \
     && first="$("${g[@]}" rev-list --first-parent --reverse "$mb..HEAD" 2>/dev/null)"
-  printf '%s:%s\n' "$(_wbc_tip "$1")" "$("${g[@]}" symbolic-ref -q --short HEAD 2>/dev/null)"
-  [ -z "$first" ] || "${g[@]}" for-each-ref --contains "${first%%$'\n'*}" --format='%(objectname):%(refname:lstrip=2)' refs/heads 2>/dev/null
+  [ -n "$first" ] || return 0
+  while IFS=$'\t' read -r ref path; do
+    [ "${ref#*:}" != "$cur" ] || continue
+    rel="${path#"$CODE_DIR"/}"
+    [ -z "$path" ] || [ "$rel" = "$path" ] || ! wb_worktree_other_owner "${rel%%/*}" "${rel#*/}" "$2" >/dev/null || continue
+    printf '%s\n' "$ref"
+  done < <("${g[@]}" for-each-ref --contains "${first%%$'\n'*}" --format='%(objectname):%(refname:lstrip=2)%09%(worktreepath)' refs/heads 2>/dev/null)
+}
+
+_wbc_tree_hash() {
+  { GIT_OPTIONAL_LOCKS=0 git -C "$1" status --porcelain -uno; GIT_OPTIONAL_LOCKS=0 git -C "$1" diff HEAD --binary --no-ext-diff; } 2>/dev/null | sha256sum | cut -c1-16
 }
 
 # _wbc_code_snapshot <task-file> — one line: per worktree of the task, `tree=<hash
@@ -434,75 +458,108 @@ _wbc_stack_refs() {
 _wbc_code_snapshot() {
   local wt out="" ref
   while IFS= read -r wt; do
-    out+=" tree=$({ GIT_OPTIONAL_LOCKS=0 git -C "$wt" status --porcelain -uno; GIT_OPTIONAL_LOCKS=0 git -C "$wt" diff HEAD --binary --no-ext-diff; } 2>/dev/null | sha256sum | cut -c1-16)"
-    while IFS= read -r ref; do out+=" $ref"; done < <(_wbc_stack_refs "$wt" | sort -u)
+    out+=" tree=$(_wbc_tree_hash "$wt")"
+    while IFS= read -r ref; do out+=" $ref"; done < <(_wbc_stack_refs "$wt" "$1" | sort -u)
   done < <(_wbc_task_trees "$1")
   printf '%s\n' "${out# }"
 }
 
-# _wbc_same_code <old snapshot> <new snapshot> — checking out the next branch of
-# the stack, or naming a new one, is no change; a commit on any branch of it is.
-_wbc_same_code() {
-  awk -v old="$1" -v new="$2" 'BEGIN {
-    n = split(old, o, " "); m = split(new, w, " ")
-    for (i = 1; i <= n; i++) if (o[i] ~ /^tree=/) ot[++t] = o[i]; else {
-      c = index(o[i], ":"); r = substr(o[i], c + 1); sha[t, substr(o[i], 1, c - 1)] = 1; if (r != "") at[t, r] = substr(o[i], 1, c - 1)
-    }
-    for (i = 1; i <= m; i++) if (w[i] ~ /^tree=/) { if (w[i] != ot[++u]) exit 1 } else {
-      c = index(w[i], ":"); s = substr(w[i], 1, c - 1); r = substr(w[i], c + 1)
-      if (!((u, s) in sha) || ((u, r) in at && at[u, r] != s)) exit 1
-      seen[u, r] = 1
-    }
-    if (t != u) exit 1
-    for (k in at) if (!(k in seen)) exit 1
-  }'
+# _wbc_only_haircuts <worktree> <old sha> <new sha> [<other known sha>...] — every
+# commit <new sha> adds is a haircut's. One that a rebase only copied, or that the
+# default branch already has, is not new.
+_wbc_only_haircuts() {
+  local wt="$1" range="$2...$3" def subjects
+  shift 3
+  def="$(_wbc_default_ref "$wt")"
+  subjects="$(git -C "$wt" log --cherry-pick --right-only --no-merges --format=%s "$range" --not "$@" ${def:+"$def"} 2>/dev/null)" || return 1
+  ! grep -qvE '^(chore: trim comments|test: drop redundant tests) \(haircut' <<<"${subjects:-chore: trim comments (haircut}"
 }
 
-# _wbc_record_review <task-file> <session> — reviews.log fields: time, session,
-# stage and tips, code snapshot.
-_wbc_record_review() {
-  local track stage log
+# _wbc_code_moved <task-file> <snapshot> <start|review> — the task's code has
+# changed since the snapshot. Checking out another branch of the stack, naming a
+# new one, or a branch leaving the stack is no change. Since a round's start,
+# neither is a haircut commit.
+_wbc_code_moved() {
+  local wt tree tok sha name base u=0
+  local -a snap trees=() refs=()
+  local -A at known
+  read -ra snap <<<"$2"
+  for tok in "${snap[@]}"; do
+    if [[ "$tok" == tree=* ]]; then trees+=("${tok#tree=}"); refs+=(""); else refs[-1]+="$tok "; fi
+  done
+  while IFS= read -r wt; do
+    [ "$u" -lt "${#trees[@]}" ] || return 0
+    tree="$(_wbc_tree_hash "$wt")"
+    [ "$tree" = "${trees[u]}" ] || { [ "$3" = start ] && [ "$tree" = "$(sha256sum </dev/null | cut -c1-16)" ]; } || return 0
+    at=() known=()
+    for tok in ${refs[u]}; do
+      known["${tok%%:*}"]=1
+      [ -z "${tok#*:}" ] || at["${tok#*:}"]="${tok%%:*}"
+    done
+    while IFS= read -r tok; do
+      sha="${tok%%:*}"; name="${tok#*:}"; base=""
+      [ -z "$name" ] || base="${at["$name"]:-}"
+      [ "$sha" != "$base" ] || continue
+      [ -n "$base" ] || [ -z "${known["$sha"]:-}" ] || continue
+      [ "$3" = start ] || return 0
+      tok="$base"; [ -n "$tok" ] || for tok in "${!known[@]}"; do break; done
+      unset "known[$tok]"
+      _wbc_only_haircuts "$wt" "$tok" "$sha" "${!known[@]}" || return 0
+      known["$tok"]=1
+    done < <(_wbc_stack_refs "$wt" "$1"
+      for name in "${!at[@]}"; do git -C "$wt" for-each-ref --format='%(objectname):%(refname:lstrip=2)' "refs/heads/$name" 2>/dev/null; done)
+    u=$((u + 1))
+  done < <(_wbc_task_trees "$1")
+  [ "$u" -ne "${#trees[@]}" ]
+}
+
+_wbc_loop_stage() {
+  local track stage
   track="$(wb_get_frontmatter "$1" track)"; read -r track <<<"$track"
   stage="$(wb_get_frontmatter "$1" stage)"; read -r stage <<<"$stage"
   [ -n "$track" ] && stage="$(wb_track_stage_id "$track" "$stage")" \
-    && [ -n "$(wb_track_stage_fact "$track" "$stage" max_rounds)" ] || return 0
+    && [ -n "$(wb_track_stage_fact "$track" "$stage" max_rounds)" ] && printf '%s\n' "$stage"
+}
+
+# _wbc_record_round <task-file> <session> <start|review> — in a loop stage, one line
+# in reviews.log: time, session, start or review, stage, code snapshot.
+_wbc_record_round() {
+  local stage log
+  stage="$(_wbc_loop_stage "$1")" || return 0
   log="$(_wb_dossier_dir "$1")/summary/reviews.log"
   mkdir -p "${log%/*}" 2>/dev/null || return 0
-  printf '%s\t%s\t%s\t%s\n' "$(date '+%Y-%m-%dT%H:%M:%S%z')" "$2" \
-    "$(_wbc_progress "$1" "$stage" "$(_wbc_tip "$(_wbc_worktree "$1")")")" "$(_wbc_code_snapshot "$1")" >>"$log" 2>/dev/null || true
+  printf '%s\t%s\t%s\t%s\t%s\n' "$(date '+%Y-%m-%dT%H:%M:%S%z')" "$2" "$3" "$stage" "$(_wbc_code_snapshot "$1")" >>"$log" 2>/dev/null || true
 }
 
 # _wbc_carry_session <task-file> <old session> <new session> — in a loop stage the
-# new session gets the old one's review: a stage-log line would count as a round.
+# new session gets the old one's line: a stage-log line would count as a round.
 _wbc_carry_session() {
-  local track stage dir row
+  local track stage log row
+  if _wbc_loop_stage "$1" >/dev/null; then
+    log="$(_wb_dossier_dir "$1")/summary/reviews.log"
+    row="$(awk -F'\t' -v OFS='\t' -v s="$2" -v n="$3" 's != "" && $2 == s { $2 = n; l = $0 } END { print l }' "$log" 2>/dev/null)"
+    [ -z "$row" ] || printf '%s\n' "$row" >>"$log" 2>/dev/null || true
+    return 0
+  fi
   track="$(wb_get_frontmatter "$1" track)"; read -r track <<<"$track"
   stage="$(wb_get_frontmatter "$1" stage)"; read -r stage <<<"$stage"
   [ -n "$track" ] && stage="$(wb_track_stage_id "$track" "$stage")" || return 0
-  if [ -n "$(wb_track_stage_fact "$track" "$stage" max_rounds)" ]; then
-    dir="$(_wb_dossier_dir "$1")/summary"
-    row="$(awk -F'\t' -v OFS='\t' -v s="$2" -v n="$3" 's != "" && $2 == s { $2 = n; l = $0 } END { print l }' "$dir/reviews.log" 2>/dev/null)"
-    [ -z "$row" ] || printf '%s\n' "$row" >>"$dir/reviews.log" 2>/dev/null || true
-  elif [ "$(wb_track_stage_fact "$track" "$stage" writes_code)" = yes ]; then
-    wb_stage_log_append "$1" "$track" "$stage" "$stage" "$3"
-  fi
+  [ "$(wb_track_stage_fact "$track" "$stage" writes_code)" != yes ] || wb_stage_log_append "$1" "$track" "$stage" "$stage" "$3"
 }
 
-# _wbc_fixes_begun <task-file> <session> — prints the loop stage of the session's
-# recorded review when the code has changed since. Non-zero otherwise. A line
-# with no snapshot (older) counts any uncommitted tracked change.
-_wbc_fixes_begun() {
-  local seen snap="" wt dirty
-  seen="$(awk -F'\t' -v s="$2" '$2 == s { l = $3 "\t" $4 } END { print l }' "$(_wb_dossier_dir "$1")/summary/reviews.log" 2>/dev/null)"
-  [[ "$seen" != *$'\t'* ]] || { snap="${seen#*$'\t'}"; seen="${seen%%$'\t'*}"; }
-  [ -n "$seen" ] || return 1
-  if [ -n "$snap" ]; then
-    ! _wbc_same_code "$snap" "$(_wbc_code_snapshot "$1")" || return 1
-  elif [ "$(_wbc_progress "$1" "${seen%% *}" "$(_wbc_tip "$(_wbc_worktree "$1")")")" = "$seen" ]; then
-    dirty="$(_wbc_task_trees "$1" | while IFS= read -r wt; do GIT_OPTIONAL_LOCKS=0 git -C "$wt" status --porcelain -uno 2>/dev/null; done)"
-    [ -n "$dirty" ] || return 1
-  fi
-  printf '%s\n' "${seen%% *}"
+# _wbc_round_spent <task-file> <session> — when the code has changed since the
+# session's last line in reviews.log, prints `fixes <stage>` after its own review,
+# else `code <stage>`. A session with no line there (one a /clear started) is held
+# to the log's last line while the task is in the loop stage. Non-zero otherwise.
+_wbc_round_spent() {
+  local log row kind stage snap why=code
+  log="$(_wb_dossier_dir "$1")/summary/reviews.log"
+  row="$(awk -F'\t' -v s="$2" '$2 == s { l = $0 } END { print l }' "$log" 2>/dev/null)"
+  if [ -n "$row" ]; then [[ "$row" != *$'\treview\t'* ]] || why=fixes
+  elif _wbc_loop_stage "$1" >/dev/null; then row="$(tail -n 1 "$log" 2>/dev/null)"; fi
+  IFS=$'\x1f' read -r _ _ kind stage snap <<<"${row//$'\t'/$'\x1f'}"
+  [ -n "$snap" ] && _wbc_code_moved "$1" "$snap" "$kind" || return 1
+  printf '%s %s\n' "$why" "$stage"
 }
 
 # --- runs ------------------------------------------------------------------------
@@ -1069,12 +1126,14 @@ wbc_pickup() {
   # The restart is what moves a tracked task's stage. The target was recorded
   # at the arm; a task whose track changed since then keeps its stage.
   local target from moved=""; target="$(wbc_get "$stem" stage)"
-  if [ -n "$target" ] && [ "$(wbc_get "$stem" track)" = "$(wb_get_frontmatter "$task_file" track)" ]; then
+  local track; track="$(wb_get_frontmatter "$task_file" track)"
+  if [ -n "$target" ] && wb_track_same "$(wbc_get "$stem" track)" "$track"; then
     from="$(wb_get_frontmatter "$task_file" stage)"; read -r from <<<"$from"
     # Armed before the track changed, the target can be an id another stage took over.
-    target="$(wb_track_stage_id "$(wbc_get "$stem" track)" "$target" || echo "$target")"
+    target="$(wb_track_stage_id "$track" "$target" || echo "$target")"
     wb_set_frontmatter "$task_file" stage "$target"
-    wb_stage_record_move "$task_file" "$(wbc_get "$stem" track)" "$from" "$target" "${CLAUDE_CODE_SESSION_ID:-}"
+    wb_stage_record_move "$task_file" "$track" "$from" "$target" "${CLAUDE_CODE_SESSION_ID:-}"
+    _wbc_record_round "$task_file" "${CLAUDE_CODE_SESSION_ID:-}" start
     [ "$(wbc_get "$stem" stage_by)" != release ] || moved="Stage moved from ${from:-none} to $target on Jet's release."
   else
     _wbc_carry_session "$task_file" "$old" "${CLAUDE_CODE_SESSION_ID:-}"

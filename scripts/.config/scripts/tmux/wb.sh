@@ -3144,7 +3144,7 @@ cmd_review_fresh() {
   if [ -n "${3:-}" ]; then
     # shellcheck source=/dev/null
     source "$SCRIPT_DIR/wb-continue.sh"
-    _wbc_record_review "$task" "$2"
+    _wbc_record_round "$task" "$2" review
   fi
 }
 
@@ -3402,6 +3402,13 @@ wb_track_name() {
   local recs
   recs="$(_wb_track_records "$1")" || return 1
   awk -F'\t' '$1 == "name" { print $2 }' <<<"$recs"
+}
+
+# wb_track_same <track> <track> — one track, under its name or an old one.
+wb_track_same() {
+  local a b
+  [ "$1" != "$2" ] || return 0
+  a="$(wb_track_name "$1")" && b="$(wb_track_name "$2")" && [ -n "$a" ] && [ "$a" = "$b" ]
 }
 
 wb_track_stages() {
@@ -4383,8 +4390,8 @@ wb_stage_record_move() {
 }
 
 # wb_review_fresh_reason <task-file> <session-id> — why this session may not
-# review the task's code: it entered a stage that writes code, or its review of
-# this round is on record and the code has changed since. A loop stage (one with
+# review the task's code: it entered a stage that writes code, or the code has
+# changed since its review or its round's start (_wbc_round_spent). A loop stage (one with
 # `max_rounds`) reviews before it writes, so entering it is no bar, except under
 # an old id its `old_writers` lists. Non-zero when it may. While wb-store can't
 # read the track, or any track, a session in its stage log is held.
@@ -4416,25 +4423,28 @@ wb_review_fresh_reason() {
   [ -f "$dir/reviews.log" ] || return 1
   # shellcheck source=/dev/null
   source "$SCRIPT_DIR/wb-continue.sh"
-  loop="$(_wbc_fixes_begun "$1" "$2")" || return 1
-  echo "fresh-context review: this session has reviewed $stem and its fixes have begun, so the next review needs a fresh round: arm /wb-continue /track $loop."
+  loop="$(_wbc_round_spent "$1" "$2")" || return 1
+  case "$loop" in
+    fixes*) echo "fresh-context review: this session has reviewed $stem and its fixes have begun, so the next review needs a fresh round: arm /wb-continue /track ${loop#* }." ;;
+    *) echo "fresh-context review: $stem's code has changed since the last round or review on record, and only a haircut may come before a round's review. It needs a fresh round: arm /wb-continue /track ${loop#* }." ;;
+  esac
 }
 
 # wb_review_unrecorded_reason <task-file> <session-id> — with no review on record,
 # nothing shows whether a review round's fixes came first. Non-zero when it may stamp.
 wb_review_unrecorded_reason() {
   [ -n "$2" ] || return 1
-  local dir t to sid line loop="" stem
+  local dir t from to sid line loop="" stem
   dir="$(_wb_dossier_dir "$1")/summary"
-  ! awk -F'\t' -v s="$2" '$2 == s { f = 1 } END { exit !f }' "$dir/reviews.log" 2>/dev/null || return 1
+  ! awk -F'\t' -v s="$2" '$2 == s && $3 == "review" { f = 1 } END { exit !f }' "$dir/reviews.log" 2>/dev/null || return 1
   t="$(wb_get_frontmatter "$1" track)"; read -r t <<<"$t"
   to="$(wb_get_frontmatter "$1" stage)"; read -r to <<<"$to"
   [ -z "$t" ] || loop="$(wb_track_stage_fact "$t" "$to" max_rounds)"
   if [ -z "$loop" ] && [ -f "$dir/stages.log" ]; then
     while IFS= read -r line; do
-      IFS=$'\x1f' read -r _ t _ to sid <<<"${line//$'\t'/$'\x1f'}"
+      IFS=$'\x1f' read -r _ t from to sid <<<"${line//$'\t'/$'\x1f'}"
       [ "$sid" = "$2" ] || continue
-      loop="$(wb_track_stage_fact "$t" "$to" max_rounds)"
+      loop="$(wb_track_stage_fact "$t" "$to" max_rounds)$(wb_track_stage_fact "$t" "$from" max_rounds)"
       [ -z "$loop" ] || break
     done <"$dir/stages.log"
   fi
@@ -4930,8 +4940,15 @@ cmd_set() {
   _wb_set_track_stage_locked "$file" "$field" "$_wb_set_new_stage"
   [ "$_wb_set_sw_log" -eq 0 ] \
     || wb_stage_log_append "$file" "$value" "$_wb_set_sw_old_stage" "$_wb_set_new_stage" "${CLAUDE_CODE_SESSION_ID:-}"
-  [ "$_wb_set_log_move" -eq 0 ] \
-    || wb_stage_record_move "$file" "$_wb_set_track" "$_wb_set_old_stage" "$value" "${CLAUDE_CODE_SESSION_ID:-}"
+  if [ "$_wb_set_log_move" -eq 1 ]; then
+    wb_stage_record_move "$file" "$_wb_set_track" "$_wb_set_old_stage" "$value" "${CLAUDE_CODE_SESSION_ID:-}"
+    # A session's own move starts no round over: moving out and back would clear its changes.
+    if wb_jet_shell || [ ! -s "$(_wb_dossier_dir "$file")/summary/reviews.log" ]; then
+      # shellcheck source=/dev/null
+      source "$SCRIPT_DIR/wb-continue.sh"
+      _wbc_record_round "$file" "${CLAUDE_CODE_SESSION_ID:-}" start
+    fi
+  fi
   wb_task_lock_release "$file"
   [ "$_wb_set_close_run" -eq 0 ] || wb_run_marker_remove "$_wb_set_stem"
   if [ "$unset_req" -eq 1 ]; then

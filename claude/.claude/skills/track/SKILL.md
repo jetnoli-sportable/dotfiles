@@ -74,7 +74,8 @@ refusal names what to fix. Fix it and move again; never work around it.
 ## 4. Records
 
 Read `references/short-records.md` before you write any record. It holds the
-formats every track uses. On Full (`track: full` or `lane`), and only there, read
+formats every track uses. When the track's stages include `plan`, `cut-stack` or
+`summary` (of the shipped tracks, only Full's do), and only then, read
 `references/records.md` too. The formats are parsed exactly. If a file is not
 beside this one (stow has not linked it yet), read it in
 `~/code/dotfiles/claude/.claude/skills/track/references/`. Write each

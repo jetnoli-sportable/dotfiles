@@ -206,7 +206,8 @@ stay() { # <stem> — session $AT saves without a move, and a fresh one picks it
   ( export CLAUDE_CODE_SESSION_ID="$AT"; wbc_stage "$(tf "$1")" ) >/dev/null 2>&1
   land "$1"
 }
-_wbc_record_review "$(tf proj--again)" "$AT"
+assert_eq "the pick-up into a round records its start" "$AT start $LOOP" "$(tail -1 "$TASKS_DIR/dossiers/proj--again/summary/reviews.log" | cut -f2-4 | tr '\t' ' ')"
+_wbc_record_round "$(tf proj--again)" "$AT" review
 stay proj--again
 assert_eq "a restart that moves no stage is the same round" "2 of 3" "$(round_line)"
 assert_eq "  whose session may still review before the fixes" "" "$(wb_review_fresh_reason "$(tf proj--again)" "$AT")"
@@ -220,6 +221,11 @@ assert_eq "  and the round after it is the first" "1 of 3" "$(round_line)"
 (cmd_set proj--again stage build; cmd_set proj--again stage "$LOOP") >/dev/null 2>&1
 start; hop proj--again "/track $LOOP"
 assert_eq "a move back to build starts the count again" "2 of 3" "$(round_line)"
+mk_task proj--again quick build
+start
+for n in 1 2 3; do hop proj--again "/track $LOOP"; done
+(cmd_set proj--again stage draft-pr; cmd_set proj--again stage "$LOOP") >/dev/null 2>&1
+assert "a move on to draft-pr and back does not" "has had its 3 rounds" "$(_wbc_round_limit "$(tf proj--again)" quick "$LOOP")"
 mk_task proj--again quick design-plan
 start; hop proj--again "/ce-work $PLAN"
 assert_eq "no Round line outside the loop stage" "" "$(round_line)"
@@ -296,6 +302,12 @@ for p in "lane full" "fix quick"; do
   refute "wb new --track $now on a task recorded as $old: already on it" "is already on track" "$out"
   assert_eq "  and the task is left as it is" "$old build" "$(field "chain-repo--held-$old" track) $(field "chain-repo--held-$old" stage)"
 done
+mk_task proj--ren lane build
+start; sed -i '/^## Handoffs/,$d' "$(tf proj--ren)"; save_entry >>"$(tf proj--ren)"
+arm proj--ren "/track $LOOP" >/dev/null
+(cmd_set proj--ren track full) >/dev/null 2>&1
+land proj--ren
+assert_eq "renamed while a restart waits: the pick-up still moves the stage" "full $LOOP 1 of 4" "$(field proj--ren track) $(field proj--ren stage) $(round_line)"
 mk_task proj--o fix build
 out="$(restart proj--o /haircut)"
 assert_eq "a fix task restarts on, its track untouched" "fix review-loop" "$(field proj--o track) $(field proj--o stage)"
