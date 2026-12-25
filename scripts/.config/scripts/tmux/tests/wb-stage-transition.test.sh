@@ -48,41 +48,8 @@ assert_eq() {
 }
 
 export WB_TRACKS_DIR="$FIX/tracks"
-mkdir -p "$WB_TRACKS_DIR"
-cat >"$WB_TRACKS_DIR/lane.md" <<'EOF'
-# Lane
-
-## Settings
-
-cap: none
-
-## Stages
-
-- intake | auto | /track
-- research | auto | /track
-- plan | auto | /track
-- plan-approved | stop
-- build | auto | /ce-work, /track
-- jet-review | stop
-
-## Permissions
-
-- x
-
-## Stop conditions
-
-- x
-
-## Turn endings
-
-- x
-
-## Stage notes
-
-### intake
-
-x
-EOF
+track_def "$FIX" lane none 'intake auto /track' 'research auto /track' 'plan auto /track' \
+  'plan-approved stop' 'build auto /ce-work, /track' 'jet-review stop'
 
 # shellcheck disable=SC1090
 source "$WB"

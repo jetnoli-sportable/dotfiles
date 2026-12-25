@@ -14,3 +14,25 @@ track_skill_copy() {
   local skill; skill="$(dirname "${BASH_SOURCE[0]}")/../../../../../claude/.claude/skills/track"
   mkdir -p "$1" && cp -R "$skill/tracks" "$skill/stages" "$skill/shared.md" "$1/"
 }
+
+# track_def <dir> <name> <cap> <stage>... — a stage is "<id> <kind> [<commands>]",
+# or a bare "<id>" to use the stage file <dir> already has.
+track_def() {
+  local dir="$1" name="$2" cap="$3" s id kind cmds; shift 3
+  mkdir -p "$dir/tracks" "$dir/stages"
+  [ -e "$dir/shared.md" ] || printf '# Shared\n\n## Permissions\n\n## Stop conditions\n\n## Turn endings\n' >"$dir/shared.md"
+  printf '# %s\n\n## Settings\n\ncap: %s\n\n## Stages\n\n' "$name" "$cap" >"$dir/tracks/$name.md"
+  for s in "$@"; do
+    read -r id kind cmds <<<"$s"
+    printf -- '- %s\n' "$id" >>"$dir/tracks/$name.md"
+    [ -n "$kind" ] || continue
+    printf '# %s\n\n## Settings\n\nkind: %s\n%s' "$id" "$kind" "${cmds:+commands: $cmds
+}" >"$dir/stages/$id.md"
+  done
+}
+
+track_def_stack() {
+  track_def "$1" stack none plan-approved build 'draft-prs auto' 'haircut auto /haircut' \
+    'review auto /ce-code-review, /track' 'fix-findings auto /track' 'fix-now auto /track' \
+    'cut-stack auto /track' 'summary auto /track' jet-review fix-rebase merge
+}

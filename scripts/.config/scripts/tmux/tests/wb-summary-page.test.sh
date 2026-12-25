@@ -49,11 +49,9 @@ for v in summary-check friction; do
   out="$(bash "$WB" "$v" proj--a misled "x" 2>&1)"
   assert_eq "wb $v is refused as unknown" "2 wb: unknown verb '$v' — try wb help" "$? $out"
 done
-# fixtures/tracks holds the track files as they were before the split.
 assert_eq "nothing live names what was removed" "" "$(cd "$REPO" && grep -rnE \
   'wb friction|cmd_friction|summary-check|summary_check|retro\.py|wb:volatile|wb_stage_check_page|_wb_track_has_live_page|wb_stage_after_move|pragmatic-review' \
-  scripts claude docs/guides --exclude-dir=__pycache__ --exclude="$(basename "${BASH_SOURCE[0]}")" \
-  | grep -v "tests/fixtures/tracks/")"
+  scripts claude docs/guides --exclude-dir=__pycache__ --exclude="$(basename "${BASH_SOURCE[0]}")")"
 
 [ "$fail" = 0 ] && echo "PASS" || echo "FAILED"
 exit "$fail"

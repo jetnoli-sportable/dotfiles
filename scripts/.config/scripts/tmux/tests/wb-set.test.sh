@@ -687,13 +687,10 @@ else
 fi
 
 
-TRACKS_FIX="$FIXTURE/tracks"
-mkdir -p "$TRACKS_FIX"
 for t in lane:none fix:default; do
-  printf '# %s\n\n## Settings\n\ncap: %s\n\n## Stages\n\n- plan-approved | stop\n- build | auto | /ce-work, /track\n- jet-review | stop\n- merge | stop\n\n## Permissions\n\n- x\n\n## Stop conditions\n\n- x\n\n## Turn endings\n\n- x\n\n## Stage notes\n\n### build\n\nx\n' \
-    "${t%%:*}" "${t##*:}" > "$TRACKS_FIX/${t%%:*}.md"
+  track_def "$FIXTURE" "${t%%:*}" "${t##*:}" 'plan-approved stop' 'build auto /ce-work, /track' 'jet-review stop' 'merge stop'
 done
-export WB_TRACKS_DIR="$TRACKS_FIX"
+export WB_TRACKS_DIR="$FIXTURE/tracks"
 RUN_DIR="$XDG_STATE_HOME/wb/continue/run"
 
 mk_marker() { mkdir -p "$RUN_DIR"; printf 'sess1\n' > "$RUN_DIR/$1"; }

@@ -613,9 +613,9 @@ fi
 
 TRACKS_NEW="$(mktemp -d -t wb-new-tracks.XXXXXX)"
 for t in lane fix; do
-  printf '# %s\n\n## Settings\n\ncap: none\n\n## Stages\n\n- intake | auto | /track\n- build | auto | /ce-work\n- merge | stop\n\n## Permissions\n\n- x\n\n## Stop conditions\n\n- x\n\n## Turn endings\n\n- x\n\n## Stage notes\n\n### build\n\nx\n' "$t" > "$TRACKS_NEW/$t.md"
+  track_def "$TRACKS_NEW" "$t" none 'intake auto /track' 'build auto /ce-work' 'merge stop'
 done
-export WB_TRACKS_DIR="$TRACKS_NEW"
+export WB_TRACKS_DIR="$TRACKS_NEW/tracks"
 (cmd_new --track lane proj track-a) >/dev/null 2>&1
 tmux kill-session -t "=proj--track-a" 2>/dev/null
 assert_eq "--track lane: track: lane" lane "$(wb_get_frontmatter "$FIXTURE_TASKS/proj--track-a.md" track)"

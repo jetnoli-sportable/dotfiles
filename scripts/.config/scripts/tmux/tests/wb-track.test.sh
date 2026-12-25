@@ -9,7 +9,6 @@ set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WB="$SELF_DIR/wb.sh"
-OLD_LANE="$SELF_DIR/tests/fixtures/tracks/lane.md"
 GOLDEN="$SELF_DIR/tests/fixtures/track-golden"
 # shellcheck disable=SC1091
 source "$SELF_DIR/tests/track-store.sh"
@@ -178,41 +177,35 @@ for s in research cut-stack summary; do
   assert_eq "lane $s: exit 0, no command (runs in the session before it)" "0 " "$rc $out"
 done
 
-# Scenario: a definition with a malformed stage line reads as unreadable, not
-# as a shorter track. Built from the old-layout lane file with one line damaged.
-
 BAD="$FIXTURE/bad"
-mkdir -p "$BAD"
-sed 's/^- build | auto | .*/- build auto \/ce-work/' "$OLD_LANE" > "$BAD/lane.md"
-out="$(WB_TRACKS_DIR="$BAD" wb_track_stages lane 2>/dev/null)"; rc=$?
-[ "$rc" -ne 0 ] && echo "ok   - malformed stage line: stages exit non-zero" || { echo "FAIL - malformed stage line: stages exit $rc"; fail=1; }
-assert_eq "malformed stage line: no stages printed" "" "$out"
-WB_TRACKS_DIR="$BAD" wb_track_cap lane >/dev/null 2>&1; rc=$?
-[ "$rc" -ne 0 ] && echo "ok   - malformed stage line: cap exit non-zero" || { echo "FAIL - malformed stage line: cap exit $rc"; fail=1; }
-assert_eq "malformed stage line: track not listed" "" "$(WB_TRACKS_DIR="$BAD" wb_track_list 2>/dev/null)"
-
-# Scenario: every other fail-closed exit of the parser. Each case damages one
-# thing in a copy of the old-layout lane file; the reader must refuse the whole
-# definition, never read it as a shorter or looser track.
-while IFS='|' read -r desc expr; do
-  sed "$expr" "$OLD_LANE" > "$BAD/lane.md"
-  if cmp -s "$BAD/lane.md" "$OLD_LANE"; then
+good_track() { track_def "$BAD" lane none 'plan-approved stop' 'build auto /ce-work, /track' 'merge stop'; }
+good_track
+assert_eq "the track the cases damage reads whole" "plan-approved build merge none" \
+  "$(export WB_TRACKS_DIR="$BAD/tracks"; wb_track_stages lane | paste -sd' ') $(WB_TRACKS_DIR="$BAD/tracks" wb_track_cap lane)"
+while IFS='|' read -r desc file expr reason; do
+  rm -rf "${BAD:?}"; good_track
+  cp "$BAD/$file" "$FIXTURE/undamaged"
+  sed -i "$expr" "$BAD/$file"
+  if cmp -s "$BAD/$file" "$FIXTURE/undamaged"; then
     echo "FAIL - $desc: the sed expression changed nothing"; fail=1; continue
   fi
-  out="$(WB_TRACKS_DIR="$BAD" wb_track_stages lane 2>/dev/null)"; rc=$?
+  out="$(WB_TRACKS_DIR="$BAD/tracks" wb_track_stages lane 2>/dev/null)"; rc=$?
   [ "$rc" -ne 0 ] && [ -z "$out" ] && echo "ok   - $desc: stages refused" \
     || { echo "FAIL - $desc: stages exit $rc, printed '$out'"; fail=1; }
-  out="$(WB_TRACKS_DIR="$BAD" wb_track_cap lane 2>/dev/null)"; rc=$?
+  out="$(WB_TRACKS_DIR="$BAD/tracks" wb_track_cap lane 2>/dev/null)"; rc=$?
   [ "$rc" -ne 0 ] && [ -z "$out" ] && echo "ok   - $desc: cap refused" \
     || { echo "FAIL - $desc: cap exit $rc, printed '$out'"; fail=1; }
+  assert_eq "$desc: track not listed" "" "$(WB_TRACKS_DIR="$BAD/tracks" wb_track_list 2>/dev/null)"
+  assert "$desc: refused for that fault" "$reason" "$(WB_TRACKS_DIR="$BAD/tracks" cmd_track show lane 2>&1)"
 done <<'CASES'
-missing Permissions heading|/^## Permissions$/d
-bad cap value|s/^cap: none$/cap: unlimited/
-stop stage with a command|s/^- plan-approved | stop$/- plan-approved | stop | \/ce-work/
-auto stage with an empty command|s/^- build | auto | .*/- build | auto | /
-non-slash command|s/^- build | auto | .*/- build | auto | ce-work/
-duplicate stage id|s/^- build | auto | .*/- plan-approved | auto | \/ce-work/
-no stages at all|/^## Stages$/,/^## Permissions$/{/^- /d}
+malformed stage line|tracks/lane.md|s/^- build$/- build auto \/ce-work/|malformed stage line
+missing Permissions heading|shared.md|/^## Permissions$/d|no ## Permissions section
+bad cap value|tracks/lane.md|s/^cap: none$/cap: unlimited/|cap "unlimited"
+stop stage with a command|stages/plan-approved.md|s/^kind: stop$/&\ncommands: \/ce-work/|a stop stage has a command
+auto stage with an empty command|stages/build.md|s/^commands: .*/commands:/|commands: empty list
+non-slash command|stages/build.md|s/^commands: .*/commands: ce-work/|commands: bad item "ce-work"
+duplicate stage id|tracks/lane.md|s/^- build$/- plan-approved/|stage "plan-approved" repeats
+no stages at all|tracks/lane.md|/^- /d|no stages
 CASES
 
 
@@ -227,20 +220,8 @@ assert_eq "default dir lists the shipped tracks by their current names" "full kn
 
 
 SEC="$FIXTURE/sec"
-mkdir -p "$SEC"
-cat > "$SEC/demo.md" <<'DEF'
-# Demo track
-
-A track for the section reader test.
-
-## Settings
-
-cap: default
-
-## Stages
-
-- one | auto | /haircut
-- two | stop
+track_def "$SEC" demo default 'one auto /haircut' 'two stop'
+cat >> "$SEC/tracks/demo.md" <<'DEF'
 
 ## Permissions
 
@@ -254,20 +235,10 @@ cap: default
 ## Turn endings
 
 End each reply with a line.
-
-## Stage notes
-
-### one
-
-Notes for one.
-
-### two
-
-Notes for two.
 DEF
-assert_eq "permissions printed verbatim" $'- may run `git commit`\n- may push the branch' "$(WB_TRACKS_DIR="$SEC" wb_track_section demo permissions)"
-assert_eq "stop conditions printed verbatim" "- a failing check" "$(WB_TRACKS_DIR="$SEC" wb_track_section demo stop-conditions)"
-assert_eq "turn endings printed verbatim" "End each reply with a line." "$(WB_TRACKS_DIR="$SEC" wb_track_section demo turn-endings)"
+assert_eq "permissions printed verbatim" $'- may run `git commit`\n- may push the branch' "$(WB_TRACKS_DIR="$SEC/tracks" wb_track_section demo permissions)"
+assert_eq "stop conditions printed verbatim" "- a failing check" "$(WB_TRACKS_DIR="$SEC/tracks" wb_track_section demo stop-conditions)"
+assert_eq "turn endings printed verbatim" "End each reply with a line." "$(WB_TRACKS_DIR="$SEC/tracks" wb_track_section demo turn-endings)"
 
 # Scenario: what the single-file tracks listed still works, asked for by their
 # old names; and every stage of every track has instructions.
@@ -286,10 +257,10 @@ for t in $(wb_track_list); do
 done
 
 
-mkdir -p "$HOME/.claude/skills/track/tracks"
-cp "$SEC/demo.md" "$HOME/.claude/skills/track/tracks/"
+mkdir -p "$HOME/.claude/skills"
+cp -R "$SEC" "$HOME/.claude/skills/track"
 assert_eq "the checkout's tracks win over the stowed ones" "full known-fix quick" "$(wb_track_list | paste -sd' ')"
-assert_eq "WB_TRACKS_DIR wins over both" "demo" "$(WB_TRACKS_DIR="$SEC" wb_track_list)"
+assert_eq "WB_TRACKS_DIR wins over both" "demo" "$(WB_TRACKS_DIR="$SEC/tracks" wb_track_list)"
 assert_eq "an option is never read as a track name" 1 "$(wb_track_cap --help >/dev/null 2>&1; echo $?)"
 
 

@@ -2,8 +2,8 @@
 # Tests for `wb ls --json` (cmd_ls) and `wb ls --refresh-prs`. Same harness
 # convention as wb-track.test.sh: fixture HOME/TASKS_DIR, source wb.sh,
 # set +e. wb-store is a stub (WB_STORE_BIN) that prints
-# fixtures/wb-ls/list.json (its `track` command is the real one), which the real `wb-store --json list` printed for
-# the task files mk_task writes below (tracks from fixtures/tracks, one PR
+# fixtures/wb-ls/list.json, which the real `wb-store --json list` printed for
+# the task files mk_task writes below (one PR
 # cache entry for proj--fix-approved). The pane scan is stubbed by
 # overriding wb_session_table and tmux_claude_panes; gh is a stub on PATH
 # that records every call, behind the gh router (GH_TOKEN set, so the router
@@ -13,9 +13,6 @@ set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WB="$SELF_DIR/wb.sh"
-# shellcheck disable=SC1091
-source "$SELF_DIR/tests/track-store.sh"
-REAL_STORE="$WB_STORE_BIN"
 FIXTURES="$SELF_DIR/tests/fixtures"
 
 FIXTURE="$(mktemp -d -t wb-ls-json.XXXXXX)"
@@ -36,7 +33,7 @@ export HOME="$FIXTURE/home"
 export CODE_DIR="$FIXTURE/code"
 export TASKS_DIR="$FIXTURE/tasks"
 export WB_PR_CACHE_DIR="$FIXTURE/pr"
-export WB_TRACKS_DIR="$FIXTURES/tracks"
+unset WB_TRACKS_DIR
 export GH_TOKEN=test-token
 mkdir -p "$XDG_STATE_HOME" "$HOME" "$CODE_DIR/proj" "$TASKS_DIR" "$WB_PR_CACHE_DIR"
 
@@ -45,7 +42,6 @@ mkdir -p "$BIN"
 STORE_CALLS="$FIXTURE/store-calls"
 cat >"$BIN/wb-store" <<STUB
 #!/usr/bin/env bash
-case " \$* " in *" track "*) exec "$REAL_STORE" "\$@" ;; esac
 echo "\$*" >> "$STORE_CALLS"
 cat "$FIXTURES/wb-ls/list.json"
 STUB
@@ -214,21 +210,5 @@ SESSIONS="$(sess shipped)"
 rm -f "$WB_PR_CACHE_DIR"/proj--{fix-none,fix-drafted,lane-none,lane-drafted}.json
 cmd_ls --refresh-prs >/dev/null
 assert_eq "a live done task is looked up" 1 "$(grep -c -- '--head shipped ' "$GH_CALLS")"
-
-# =============================================================================
-# KTD8: wb still reads the old single-file tracks (fixtures/tracks, copied
-# from wb-store's testdata/tracks) through wb-store.
-# =============================================================================
-kinds() {
-  local s out=""
-  for s in $(wb_track_stages "$1"); do out+="$s:$(wb_track_stage_kind "$1" "$s") "; done
-  printf '%s' "${out% }"
-}
-assert_eq "fix fixture: stages and kinds" \
-  "intake:auto design-plan:auto build:auto haircut:auto review:auto draft-pr:auto merge:stop" "$(kinds fix)"
-assert_eq "lane fixture: stages and kinds" \
-  "intake:auto research:auto design:auto plan:auto plan-approved:stop build:auto haircut:auto review:auto fix:auto cut-stack:auto summary:auto jet-review:stop fix-rebase:auto merge:stop" \
-  "$(kinds lane)"
-assert_eq "broken fixture: the track is undefined" "fail" "$(wb_track_stage_kind broken build >/dev/null 2>&1 && echo ok || echo fail)"
 
 exit "$fail"
