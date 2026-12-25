@@ -424,8 +424,6 @@ _wbc_tree_hash() {
 # reset, rebase step and checkout. Another worktree's work never shows here.
 _wbc_head_log() { git -C "$1" rev-parse --path-format=absolute --git-path logs/HEAD 2>/dev/null; }
 
-# _wbc_code_snapshot <task-file> — one line: per worktree of the task, `tree=<hash
-# of its uncommitted tracked changes>` and `log=<lines in its HEAD log>.<HEAD>`.
 _wbc_code_snapshot() {
   local wt out="" log n
   while IFS= read -r wt; do
@@ -456,8 +454,6 @@ _wbc_log_moved() {
     }' "$log"
 }
 
-# _wbc_code_moved <task-file> <snapshot> <start|review> — the task's code has
-# changed in one of its worktrees since the snapshot.
 _wbc_code_moved() {
   local wt tree tok u=0
   local -a snap trees=() logs=()
