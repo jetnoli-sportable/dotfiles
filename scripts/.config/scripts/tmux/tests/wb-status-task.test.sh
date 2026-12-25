@@ -35,13 +35,11 @@ check() {
   if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: expected [$2] got [$3]"; fail=1; fi
 }
 
-# bar <phase>: the three phases as printed, <phase> highlighted ("" for none).
 bar() {
   local hi='#[fg=#cba6f7,bold]' off='#[fg=#7f849c,nobold]' s='plan ▸ work ▸ review'
   [ -z "$1" ] || s="${s/$1/$hi$1$off}"
   printf '#[fg=#7f849c]%s#[fg=#cdd6f4]' "$s"
 }
-# lit <track> [<phase>]: the track, then the phases.
 lit() { printf '#[fg=#f9e2af]%s#[fg=#cdd6f4] · %s' "$1" "$(bar "${2:-}")"; }
 seg() { FAKE_TASK="$1" bash "$SCRIPT" s1; }
 

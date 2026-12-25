@@ -1,15 +1,8 @@
 #!/usr/bin/env bash
 # lib-phase.sh — which phase a task is in: plan, work or review; sourced by wb-status-task.sh.
 #
-# Sourced, never run. <track records> is the text `wb-store track show <track>`
-# prints, so a caller that needs it for more runs wb-store once. Functions:
-#   wb_stage_id STAGE RECORDS   prints the current id of STAGE, which may be
-#                               the old id of a renamed stage
-#   wb_phase STATUS TRACK STAGE RECORDS
-#                               prints plan, work or review, or nothing when
-#                               the task is paused or done or its phase can't
-#                               be read. The stage decides on a track, the
-#                               status without one.
+# RECORDS is what `wb-store track show <track>` prints, passed in so a caller
+# that also needs it runs wb-store once.
 
 wb_stage_id() {
   awk -F'\t' -v s="$1" '$1 == "stage" { cur[$2] } $1 == "alias" { new[$2] = $3 }
