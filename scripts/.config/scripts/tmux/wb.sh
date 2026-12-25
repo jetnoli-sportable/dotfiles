@@ -4991,6 +4991,7 @@ cmd_set() {
       echo "wb set: $(basename -- "$file") $field already '$value'"
     fi
     [ "$_wb_set_at_stop" -eq 0 ] || _wb_stop_line "$file" 2>/dev/null || true
+    [ "$field" != stage ] || _wb_set_round_note "$file"
     exit 0
   fi
 
@@ -5015,6 +5016,15 @@ cmd_set() {
     echo "wb set: $(basename -- "$file") $field '$old' -> '$value'"
   fi
   [ "$_wb_set_at_stop" -eq 0 ] || _wb_stop_line "$file" 2>/dev/null || true
+  [ "$field" != stage ] || _wb_set_round_note "$file"
+}
+
+_wb_set_round_note() {
+  wb_jet_shell || return 0
+  # shellcheck source=/dev/null
+  source "$SCRIPT_DIR/wb-continue.sh"
+  ! _wbc_loop_stage "$1" >/dev/null \
+    || echo "wb set: this round is for a session you start from now on; one the review gate already refused stays refused"
 }
 
 # ---------------------------------------------------------------------------

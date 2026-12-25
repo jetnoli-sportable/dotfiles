@@ -417,7 +417,7 @@ _wbc_task_trees() {
 }
 
 _wbc_tree_hash() {
-  { GIT_OPTIONAL_LOCKS=0 git -C "$1" status --porcelain -uno; GIT_OPTIONAL_LOCKS=0 git -C "$1" diff HEAD --binary --no-ext-diff; } 2>/dev/null | sha256sum | cut -c1-16
+  GIT_OPTIONAL_LOCKS=0 git -C "$1" diff HEAD --binary --no-ext-diff 2>/dev/null | sha256sum | cut -c1-16
 }
 
 # git's own log of what was done in this worktree: one line per commit, amend,
@@ -440,14 +440,20 @@ _wbc_code_snapshot() {
 _wbc_log_moved() {
   local log; log="$(_wbc_head_log "$1")"
   [ -f "$log" ] || { [ -n "${2#*.}" ] && [ "$(_wbc_tip "$1")" != "${2#*.}" ]; return; }
-  awk -F'\t' -v n="${2%%.*}" -v sha="${2#*.}" -v since="$3" -v kind="$4" '
-    { k = split($1, a, " "); new[NR] = a[2]; at[NR] = a[k - 1]; msg[NR] = $2; same[NR] = (a[1] == a[2] || a[1] ~ /^0+$/) }
+  awk -F'\t' -v n="${2%%.*}" -v sha="${2#*.}" -v since="$3" -v kind="$4" -v tip="$(_wbc_tip "$1")" '
+    { k = split($1, a, " "); old[NR] = a[1]; new[NR] = a[2]; at[NR] = a[k - 1]; msg[NR] = $2; same[NR] = (a[1] == a[2] || (a[1] ~ /^0+$/ && $2 !~ /^commit \(initial\)/)) }
     END {
       # git drops old lines from the log: find the saved one by its commit.
       if (n > 0 && new[n] != sha) for (n = NR; n > 0 && new[n] != sha; n--);
+      # A branch moved from outside is in the log only as the old commit of the next line.
+      if (sha != "" && new[n] != sha) {
+        for (i = 1; i <= NR && old[i] != sha; i++);
+        if (i > NR) exit (tip == sha)
+        n = i - 1
+      }
       for (i = n + 1; i <= NR; i++) {
         if (at[i] <= since + 0 || same[i] || msg[i] ~ /^(checkout: |Branch: renamed )/) continue
-        if (kind == "start" && msg[i] ~ /^(rebase|pull|merge |commit: (chore: trim comments|test: drop redundant tests) \(haircut)/) continue
+        if (kind == "start" && msg[i] ~ /^(rebase|pull|merge |(commit|cherry-pick): (chore: trim comments|test: drop redundant tests) \(haircut)/) continue
         exit 0
       }
       exit 1

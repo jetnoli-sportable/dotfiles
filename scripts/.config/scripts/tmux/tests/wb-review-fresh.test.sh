@@ -390,6 +390,59 @@ code "$ST" one fix
 fresh "$ST" sess-x
 assert_eq "  a commit after that still is" 1 "$RC"
 
+echo "# what git's log of a worktree can miss or show differently"
+stack remade
+remake() { git -C "$CODE_DIR/remade" worktree remove "$ST"; git -C "$CODE_DIR/remade" worktree add -q "$ST" s1; }
+begin remade--st sess-w; remake
+fresh "$ST" sess-w
+assert_eq "a worktree removed and added again with nothing committed: may review" 0 "$RC"
+code "$ST" one "feature"; code "$ST" one "$HC"; remake
+fresh "$ST" sess-w
+assert_eq "  with the session's own commit in it: refused" 1 "$RC"
+begin remade--st sess-w2; record "$ST" sess-w2; code "$ST" one "fix"; remake
+fresh "$ST" sess-w2
+assert_eq "  also after its review" 1 "$RC"
+
+stack moved
+git -C "$CODE_DIR/moved" update-ref refs/heads/s1 "$(git -C "$ST" commit-tree -p s1 -m x "s1^{tree}")"
+begin moved--st sess-out
+fresh "$ST" sess-out
+assert_eq "a branch moved from outside the worktree before the round: may review" 0 "$RC"
+code "$ST" one "$HC"
+fresh "$ST" sess-out
+assert_eq "  also after its haircut" 0 "$RC"
+code "$ST" one "feature"
+fresh "$ST" sess-out
+assert_eq "  not after a code commit" 1 "$RC"
+
+begin moved--st sess-or; record "$ST" sess-or
+git -C "$ST" checkout -q --orphan orphan; code "$ST" one "feature"
+fresh "$ST" sess-or
+assert_eq "the first commit on an orphan branch: refused" 1 "$RC"
+
+stack picked
+git -C "$ST" checkout -q --detach; code "$ST" one "$HC"; PICK="$(git -C "$ST" rev-parse HEAD)"; git -C "$ST" checkout -q s1
+begin picked--st sess-p
+git -C "$ST" cherry-pick "$PICK" >/dev/null 2>&1
+fresh "$ST" sess-p
+assert_eq "a haircut commit cherry-picked: may review" "0 $HC" "$RC $(git -C "$ST" log -1 --format=%s)"
+
+stack clash
+git -C "$ST" checkout -q s2; code "$ST" one "s2 edits one"; git -C "$ST" checkout -q s1; echo other >"$ST/one.sh"; git -C "$ST" commit -q -a -m "s1 rewrites one"; git -C "$ST" checkout -q s2
+begin clash--st sess-c
+git -C "$ST" rebase -q s1 >/dev/null 2>&1
+assert_eq "a rebase stops at a conflict" "UU one.sh" "$(git -C "$ST" status --porcelain -uno)"
+echo resolved >"$ST/one.sh"; git -C "$ST" add one.sh; GIT_EDITOR=true git -C "$ST" rebase --continue >/dev/null 2>&1
+fresh "$ST" sess-c
+assert_eq "  finished with rebase --continue: may review" "0 s2" "$RC $(git -C "$ST" rev-parse --abbrev-ref HEAD)"
+
+echo dirty >>"$ST/one.sh"; begin clash--st sess-ad; record "$ST" sess-ad; git -C "$ST" add one.sh
+fresh "$ST" sess-ad
+assert_eq "git add of an edit made before the review is no fix" 0 "$RC"
+echo more >>"$ST/one.sh"; git -C "$ST" add one.sh
+fresh "$ST" sess-ad
+assert_eq "  a staged new edit is" 1 "$RC"
+
 echo "# a session with no line of its own, outside the round"
 stack un
 sed -i 's/^stage: .*/stage: build/' "$TASKS_DIR/un--st.md"
@@ -410,19 +463,27 @@ assert_eq "  and after the round" 1 "$RC"
 
 echo "# Jet's own wb set starts a round"
 jet_set() { ( # shellcheck disable=SC1090
-  source "$WB"; wb_jet_shell() { return 0; }; cmd_set un--st stage review-loop ) >/dev/null 2>&1; }
+  source "$WB"; wb_jet_shell() { return 0; }; cmd_set un--st stage review-loop ) 2>&1; }
 code "$ST" one "more"
-jet_set
+jet_set >/dev/null
 fresh "$ST" sess-j
 assert_eq "moving the task into the round: the next session may review" "0 2" "$RC $(rlog un--st | wc -l)"
 code "$ST" one "more"
 fresh "$ST" sess-j
 assert_eq "  until the code changes" 1 "$RC"
-jet_set
+jet_set >/dev/null
 fresh "$ST" sess-j
 assert_eq "  and again with the task already there" "0 3" "$RC $(rlog un--st | wc -l)"
+begin un--st sess-own; code "$ST" one "more"
+OUT="$(jet_set)"
+assert "  and says which sessions the round is for" "session you start from now on.*already refused stays refused" "$OUT"
+fresh "$ST" sess-own
+assert_eq "  a session with a line of its own stays refused" 1 "$RC"
+sed -i 's/^stage: .*/stage: draft-pr/' "$TASKS_DIR/un--st.md"
+assert "  the same when it moves the task there" "session you start from now on" "$(jet_set)"
+ROWS="$(rlog un--st | wc -l)"
 CLAUDE_CODE_SESSION_ID=sess-j bash "$WB" set un--st stage review-loop >/dev/null 2>&1
-assert_eq "  a session's own does not" 3 "$(rlog un--st | wc -l)"
+assert_eq "  a session's own does not" "$ROWS" "$(rlog un--st | wc -l)"
 
 echo "# the haircut gate records the review it lets through"
 git -C "$L" checkout -q -b feat/l

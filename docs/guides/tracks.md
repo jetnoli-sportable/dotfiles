@@ -210,6 +210,9 @@ pick-up and at each review the gate lets through:
 
 - Before its review, a round's session may add haircut commits, rebase, and merge
   without conflicts. Any other commit, amend, reset or edit and it can't review.
+  Code added while resolving a rebase conflict is allowed. Finish the conflict
+  with `git add` and `git rebase --continue`: `git commit` counts as any other
+  commit.
 - After its review, any commit or edit begins its fixes. It can neither review
   nor stamp again. Checking out another branch is no change.
 - A session with no line of its own, such as one a `/clear` started mid-round, is
@@ -222,8 +225,26 @@ session. Only the task's own worktrees are looked at, so another task's commits
 never count. A commit the session makes from some other worktree isn't seen, nor
 are uncommitted edits outside `review-loop`. Your own
 `wb set <task> stage review-loop` starts a round too, also when the task is
-already there: use it when the gate is wrong. Untracked tasks are not checked. In a review round,
+already there: use it when the gate is wrong. The round is for a session you start
+afterwards; one already refused for its own changes stays refused. Untracked tasks are not checked. In a review round,
 `wb reviewed` also refuses a session that has no review of its own on record.
+
+Known gaps:
+
+- When two open tasks share one worktree, only the first is checked.
+- A second clean `/haircut` on one worktree replaces the first one's record. Run
+  `/haircut` again to clear that.
+- Removing a worktree and adding it again wipes git's log there. A session with a
+  line in `summary/reviews.log` is still refused, but the last rule above, which
+  goes by when a session started, no longer sees the earlier commits.
+  A fix that session committed on another branch of the stack is no longer seen
+  either.
+- After a branch is moved from outside the worktree, a session that reviews,
+  commits a fix on a new branch and checks out the first branch again can review
+  again.
+- The note `wb set` prints is too strict. A session with no line of its own,
+  refused only for an uncommitted edit or for commits from before it started, may
+  review after your `wb set`.
 
 **Records and permissions.** The lane writes its own records with `wb append`
 (`## Built`, `## Findings`). The formats every track uses, defaults and
