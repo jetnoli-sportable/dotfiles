@@ -343,8 +343,8 @@ entries never become follow-ups). Skip a spot whose `file:line` already
 appears in the task's `## Follow-ups`, so a rerun does not append it again:
 
 ```bash
-wb append <task> Follow-ups - "lib/c.py:15: dense date regex needs its comment; consider a named helper"
-wb append <task> Follow-ups - "lib/c_test.go:8: unsure whether this test pins an edge case; check, then keep or drop"
+wb append <task> Follow-ups "lib/c.py:15: dense date regex needs its comment; consider a named helper"
+wb append <task> Follow-ups "lib/c_test.go:8: unsure whether this test pins an edge case; check, then keep or drop"
 ```
 
 ## Test scenarios
