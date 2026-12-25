@@ -9,16 +9,15 @@ directory instead of replacing it.
 
 ## Tracked
 
-- `skills/_lib/` — shared page code (`mdpage.py`, `pagekit.py`, `page.template.html`) that the page-writing skills import; not a skill
+- `skills/_lib/` — shared page code (`pagekit.py`) that the page-writing skills import; not a skill
 - `skills/artifact-summary/` — summarise a claude.ai artifact, Claude Docs document or dossier page
 - `skills/close-out/` — wind down a wb task's session at the end of its work
 - `skills/decide/` — batches of decisions: an nvim buffer or a claude.ai page, recorded in the task; also the compare-options page
 - `skills/diagram/` — architecture, flow, sequence and ERD diagrams, with a render check
 - `skills/grilling/` — stress-test a plan, decision or idea by relentless questioning
-- `skills/haircut/` — trim a branch's unneeded comments and tests before review
+- `skills/haircut/` — trim a branch's unneeded comments and tests before review, or cut a written plan (`/haircut plan`)
 - `skills/handoff/` — route in-conversation discussion to the right worker (switch or spawn)
 - `skills/park/` — capture "later" items to the standing weekly-capture doc
-- `skills/pragmatic-review/` — check whether a plan, version ladder or task family is right-sized
 - `skills/prototype/` — throwaway code to try out a state model, logic or UI direction
 - `skills/quick-wins/` — find cheap wins in the backlog that need no plan
 - `skills/research/` — a best-practices pass, or vetting a tool, repo, plugin or skill before adopting it

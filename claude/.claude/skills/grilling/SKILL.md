@@ -86,16 +86,11 @@ When the frontier is empty, run a review round if either of these holds:
 - the grilling settled a plan or a design, such as Full's design stage, Quick's design-plan or a standalone grilling of a plan;
 - the session was large, or of high value, impact or risk.
 
-Two read-only reviewers check the agreed plan or design, each a fresh agent on a different model through the Agent tool:
+Two read-only reviewers check the agreed plan or design, one for over-engineering and one for gaps. Run them as section 1 of `haircut/references/plan-haircut.md` says, with the agreed design in place of the plan when no plan is written yet. Skip its other sections: here nothing is applied, and every proposed cut and gap comes back to Jet as one final round, asked and recorded like any other.
 
-- **Over-engineering**, on Sonnet. Brief it with `pragmatic-review/references/sequencing-checks.md` and `pragmatic-review/references/sizing-test.md`, not the interactive `pragmatic-review` skill. It proposes cuts.
-- **Gaps**, on Fable. It names what the plan or design misses or leaves assumed.
+On a tracked task, this round reviews the agreed design, before a plan is written. The plan haircut (`/haircut plan`) then reviews the written plan, in the `plan` or `design-plan` stage. They read different things, so both run.
 
-Give each one the plan or design and the settled decisions, not your own view of them. Their proposed cuts and gaps come back to Jet as one final round, asked and recorded like any other.
-
-When the plan-haircut step exists, point this round at it instead. Until then this round depends on those two `pragmatic-review` files. An audit recommends cutting `pragmatic-review`, so they may move; `grilling-skill.test.sh` fails if they do.
-
-A grilling that only answered stray questions, such as one question at intake, skips this round.
+Skip this round after a grilling that only answered stray questions, such as one question at intake. Questions the plan haircut raised count as stray: they start no second review.
 
 ## Done
 

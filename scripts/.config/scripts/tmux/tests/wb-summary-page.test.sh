@@ -51,7 +51,7 @@ for v in summary-check friction; do
 done
 # fixtures/tracks holds the track files as they were before the split.
 assert_eq "nothing live names what was removed" "" "$(cd "$REPO" && grep -rnE \
-  'wb friction|cmd_friction|summary-check|summary_check|retro\.py|wb:volatile|wb_stage_check_page|_wb_track_has_live_page|wb_stage_after_move' \
+  'wb friction|cmd_friction|summary-check|summary_check|retro\.py|wb:volatile|wb_stage_check_page|_wb_track_has_live_page|wb_stage_after_move|pragmatic-review' \
   scripts claude docs/guides --exclude-dir=__pycache__ --exclude="$(basename "${BASH_SOURCE[0]}")" \
   | grep -v "tests/fixtures/tracks/")"
 

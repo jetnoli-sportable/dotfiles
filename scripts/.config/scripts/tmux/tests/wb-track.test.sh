@@ -107,6 +107,21 @@ assert "known-fix build: a wrong direction moves to quick" 'wb set "\$task_file"
 assert "  and carries on at design-plan, keeping or reverting the code" "design-plan.*(keep|revert)" "$out"
 refute "design-plan: every plan is written with /ce-plan" "one-file fix" "$(note quick design-plan)"
 
+steps() { grep -oE '`/ce-plan`|`/haircut plan <plan path>`|Run `/verify-plan`|id-chain\.py --check|`/wb-continue /ce-work <plan path>`' <<<"$1" | awk '!s[$0]++' | paste -sd' '; }
+assert_eq "full plan: plan, haircut, verification, ID chain, in that order" \
+  '`/ce-plan` `/haircut plan <plan path>` Run `/verify-plan` id-chain.py --check' "$(steps "$(note full plan)")"
+out="$(note quick design-plan)"
+assert_eq "quick design-plan: plan, haircut, then the build is armed" \
+  '`/ce-plan` `/haircut plan <plan path>` `/wb-continue /ce-work <plan path>`' "$(steps "$out")"
+assert "  and no plan skips it" 'every plan gets it' "$out"
+assert "full plan-approved: shows the cuts it applied" 'cuts the plan haircut applied' "$(note full plan-approved)"
+assert "the plan haircut protects the brief when the design record has no scope, a Vocabulary-only one included" \
+  'no design record, or it has no scope items under `## Scope`.*Vocabulary.*done-when and Not doing lines count as `\(asked\)`' \
+  "$(paste -sd' ' "$(dirname "$(wb_track_dir)")/../haircut/references/plan-haircut.md")"
+for t in full quick; do
+  assert "$t: stops for the plan haircut's questions" 'plan haircut raises.*`grilling`' "$(wb_track_section "$t" stop-conditions)"
+done
+
 SKILL_DIR="$(dirname "$(wb_track_dir)")"
 for t in full quick known-fix; do
   out="$(note "$t" build)"
