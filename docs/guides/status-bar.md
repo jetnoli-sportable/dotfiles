@@ -110,7 +110,7 @@ keys wait for a review of this map.
 | `prefix` + `j` walk | `claude-sessions.sh goto` | server options `@claude_jump_list` (the list) and `@claude_jump_idx` (the position) | `tmux.conf`, `bind j` |
 
 The theme (catppuccin) owns the rest of the right side: the window name, then
-the session name. After them comes the session's task (below). The block before the session name turns red while the tmux
+the session name. After them comes the session's task ([above](#the-sessions-task-and-phase)). The block before the session name turns red while the tmux
 prefix key is active.
 
 Check a mark by hand:
