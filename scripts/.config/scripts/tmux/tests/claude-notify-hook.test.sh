@@ -231,6 +231,27 @@ tool '{"session_id":"sid-1","agent_id":"a1","tool_name":"Bash"}'
 assert_eq "a subagent's tool call leaves the main turn's markers" done "$(opt @claude_blocked)"
 assert_eq "a subagent's tool call does not mark the main turn" "" "$(opt @claude_turn)"
 
+# --- TaskStop: a stopped subagent sends no SubagentStop -----------------------
+# Its PostToolUse is the only sign, so that call clears the agent's marker.
+TASKSTOP="$(cat "$(dirname "${BASH_SOURCE[0]}")/fixtures/hook-payloads/PostToolUse-TaskStop.json")"
+task_stop() { tool "${TASKSTOP//__AGENT_ID__/$1}"; }
+
+reset_pane; run start; agent agent-start a1; agent agent-start a2
+task_stop a1
+assert_eq "TaskStop clears the stopped agent's marker" "" "$(opt @claude_agent_a1)"
+assert_eq "TaskStop mid-turn leaves the turn working" 1 "$(opt @claude_working)"
+run done
+assert_eq "TaskStop on one agent: another still running keeps the pane working" 1 "$(opt @claude_working)"
+run start; task_stop a2; run done
+assert_eq "the last agent stopped with TaskStop: not working after the turn" "" "$(opt @claude_working)"
+
+reset_pane; run start; agent agent-start a1; agent agent-start a2; run done
+tool "$(printf '%s' "${TASKSTOP//__AGENT_ID__/a1}" | sed '1s/{/{"agent_id":"a2",/')"
+assert_eq "a subagent's TaskStop clears the other agent's marker" "" "$(opt @claude_agent_a1)"
+assert_eq "a subagent's TaskStop does not mark the main turn" "" "$(opt @claude_turn)"
+agent agent-stop a2
+assert_eq "the stopping subagent then finishes: not working" "" "$(opt @claude_working)"
+
 # --- Background tasks: Stop's background_tasks[] -----------------------------
 bg_shell='{"session_id":"sid-1","background_tasks":[{"id":"b1","type":"shell","status":"running","command":"sleep 45"}]}'
 reset_pane; run start; long_turn; run done "$bg_shell"

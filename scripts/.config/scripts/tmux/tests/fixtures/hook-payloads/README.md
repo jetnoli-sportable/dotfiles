@@ -14,6 +14,7 @@ Because plugin skills did not load, the Skill call used the bundled `simplify` s
 |---|---|---|
 | `PostToolUse-Write.json` | PostToolUse | Write |
 | `PostToolUse-Edit.json` | PostToolUse | Edit |
+| `PostToolUse-TaskStop.json` | PostToolUse | TaskStop on a background subagent (captured 2026-12-25, Claude Code 2.1.358). No SubagentStop follows for that agent; its id is in `tool_response.task_id`, not `agent_id` |
 | `PreToolUse-Skill.json` | PreToolUse | Skill (`skill: simplify`, `args: base:development`) |
 | `PreToolUse-Bash.json` | PreToolUse | Bash, from a subagent (`agent_id`, `agent_type`). Not a verbatim capture: assembled from the fields the resource-leases spike (2026-12-17) saw on Bash calls; `tool_input` may also carry `run_in_background` |
 | `UserPromptSubmit-ce-code-review.json` | UserPromptSubmit | typed `/ce-code-review` |

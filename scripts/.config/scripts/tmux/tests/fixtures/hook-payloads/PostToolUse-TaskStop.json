@@ -1,0 +1,21 @@
+{
+  "session_id": "__SESSION_ID__",
+  "transcript_path": "__TRANSCRIPT__",
+  "cwd": "__CWD__",
+  "prompt_id": "__PROMPT_ID__",
+  "permission_mode": "bypassPermissions",
+  "effort": { "level": "medium" },
+  "model": "claude-sonnet-5-6",
+  "context_window": { "context_window_size": 1000000 },
+  "hook_event_name": "PostToolUse",
+  "tool_name": "TaskStop",
+  "tool_input": { "task_id": "__AGENT_ID__" },
+  "tool_response": {
+    "message": "Successfully stopped task: __AGENT_ID__ (Sleep 60 agent one)",
+    "task_id": "__AGENT_ID__",
+    "task_type": "local_agent",
+    "command": "Sleep 60 agent one"
+  },
+  "tool_use_id": "__TOOL_USE_ID__",
+  "duration_ms": 1
+}

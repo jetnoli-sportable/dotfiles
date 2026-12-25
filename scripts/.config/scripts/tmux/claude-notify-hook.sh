@@ -14,7 +14,8 @@
 # while its agents worked (reproduced 2026-11-05, Claude Code 2.1.318). The two
 # halves are kept as separate markers and @claude_working is derived from them:
 #   @claude_turn            1 while a turn runs (start .. done)
-#   @claude_agent_<id>      per live subagent (agent-start .. agent-stop), holding
+#   @claude_agent_<id>      per live subagent (agent-start .. agent-stop, or the
+#                           TaskStop call that stopped it), holding
 #                           its start epoch; one option per agent so parallel
 #                           starts can't race a count. A marker older than
 #                           CLAUDE_AGENT_TTL_SECS counts as a lost SubagentStop and is
@@ -144,7 +145,14 @@ sync_background() {
 # nothing to clear, it is done after one tmux read, before the lock. A
 # subagent's tool calls carry agent_id and are its own markers' business: they
 # must not mark the main turn, which has already stopped.
+# TaskStop is the exception: the subagent it stops sends no SubagentStop, so its
+# marker is cleared here, before either early exit. @claude_working is left to
+# the caller's own Stop or SubagentStop, since the caller is still running.
 if [ "${1:-}" = tool ]; then
+  if [[ "$input" =~ \"tool_name\"[[:space:]]*:[[:space:]]*\"TaskStop\" ]] &&
+    [[ "$input" =~ \"tool_response\".*\"task_id\"[[:space:]]*:[[:space:]]*\"([A-Za-z0-9_-]+)\" ]]; then
+    tmux set -pu -t "$P" "@claude_agent_${BASH_REMATCH[1]}" 2>/dev/null || true
+  fi
   [[ "$input" == *'"agent_id"'* ]] && exit 0
   IFS='|' read -r turn blocked < <(tmux display -p -t "$P" '#{@claude_turn}|#{@claude_blocked}' 2>/dev/null)
   [ -n "${turn:-}" ] && [ "${blocked:-}" != done ] && [ "${blocked:-}" != needs-input ] && exit 0
