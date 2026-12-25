@@ -232,7 +232,6 @@ assert_eq "a subagent's tool call leaves the main turn's markers" done "$(opt @c
 assert_eq "a subagent's tool call does not mark the main turn" "" "$(opt @claude_turn)"
 
 # --- TaskStop: a stopped subagent sends no SubagentStop -----------------------
-# Its PostToolUse is the only sign, so that call clears the agent's marker.
 TASKSTOP="$(cat "$(dirname "${BASH_SOURCE[0]}")/fixtures/hook-payloads/PostToolUse-TaskStop.json")"
 task_stop() { tool "${TASKSTOP//__AGENT_ID__/$1}"; }
 
