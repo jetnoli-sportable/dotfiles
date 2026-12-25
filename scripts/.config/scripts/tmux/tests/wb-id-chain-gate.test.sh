@@ -43,7 +43,9 @@ track_skill_copy "$FIX/track"
 export WB_TRACKS_DIR="$FIX/track/tracks"
 STAGES="$FIX/track/stages"
 printf '# Patch\n\n## Settings\n\ncap: default\n\n## Stages\n\n- intake\n- plan\n- plan-approved\n- build\n- merge\n' >"$WB_TRACKS_DIR/patch.md"
-printf '# stack\n\n## Settings\n\ncap: none\n\n## Stages\n\n- intake | auto | /track\n- research | auto\n- design | stop\n- plan | auto | /track\n- plan-approved | stop\n- build | auto | /ce-work\n- haircut | auto | /haircut\n\n## Permissions\n\n- x\n\n## Stop conditions\n\n- x\n\n## Turn endings\n\n- x\n\n## Stage notes\n\n### intake\n\nx\n' >"$WB_TRACKS_DIR/stack.md"
+# stack's stage files hold no id_chain or stamp_plan fact, so it can't share patch's.
+track_def "$FIX/bare" stack none 'intake auto /track' 'research auto' 'design stop' 'plan auto /track' \
+  'plan-approved stop' 'build auto /ce-work' 'haircut auto /haircut'
 
 # shellcheck disable=SC1090
 source "$WB"
@@ -87,7 +89,7 @@ assert "  naming the broken link" "R1.*design" "$out"
 assert_eq "  stage unchanged" plan "$(stage_of proj--b)"
 
 mk_task proj--c stack plan
-out="$( (move proj--c plan-approved) )"
+out="$( (WB_TRACKS_DIR="$FIX/bare/tracks" move proj--c plan-approved) )"
 rc=$?
 assert_eq "the same chain on a track with no id_chain stage: passes" 0 "$rc"
 
@@ -136,9 +138,9 @@ assert_eq "  and plan-approved.json holds the plan's hash" "$(sha256sum "$PLAN" 
   "$(jq -r .sha256 "$STAMP" 2>/dev/null)"
 
 mk_task proj--g stack plan-approved
-(as_jet cmd_set proj--g stage build) >/dev/null 2>&1
-assert_eq "a track with no stamp_plan stage writes no stamp" no \
-  "$([ -f "$TASKS_DIR/dossiers/proj--g/plan-approved.json" ] && echo yes || echo no)"
+(export WB_TRACKS_DIR="$FIX/bare/tracks"; as_jet cmd_set proj--g stage build) >/dev/null 2>&1
+assert_eq "a track with no stamp_plan stage moves on and writes no stamp" "build no" \
+  "$(stage_of proj--g) $([ -f "$TASKS_DIR/dossiers/proj--g/plan-approved.json" ] && echo yes || echo no)"
 
 stamped() { [ -f "$TASKS_DIR/dossiers/$1/plan-approved.json" ] && echo yes || echo no; }
 mk_task proj--k patch plan-approved

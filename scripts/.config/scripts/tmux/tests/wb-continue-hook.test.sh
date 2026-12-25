@@ -562,7 +562,7 @@ has_run() { [ -e "$RUN/$STEM" ] && echo yes || echo no; }
 pickup_out() { local _; for _ in $(seq 50); do /usr/bin/grep -q "^Picked up the save" "$FIX/claude-pickup-1.out" 2>/dev/null && break; sleep 0.1; done; cat "$FIX/claude-pickup-1.out" 2>/dev/null; }
 TRACKS="$FIX/v1/tracks"
 track_skill_copy "$FIX/v1"
-cp "$SELF_DIR/tests/fixtures/tracks/stack.md" "$TRACKS/"
+track_def_stack "$FIX/v1"
 export WB_TRACKS_DIR="$TRACKS"
 tm set-environment -g WB_TRACKS_DIR "$TRACKS"
 track_case() { wb_set_frontmatter "$(tf "$STEM")" track "${2:-stack}"; wb_set_frontmatter "$(tf "$STEM")" stage "$1"; }
@@ -775,7 +775,7 @@ end_case
 # the helper and the pick-up run from the tmux server, so it needs it too.
 CAPPED_TRACKS="$FIX/capped/tracks"
 track_skill_copy "$FIX/capped"
-printf '# capped\n\n## Settings\n\ncap: default\n\n## Stages\n\n- approve | stop\n- build | auto | /ce-work, /track\n- done | stop\n\n## Permissions\n\n- x\n\n## Stop conditions\n\n- x\n\n## Turn endings\n\n- x\n\n## Stage notes\n\n### build\n\nx\n' >"$CAPPED_TRACKS/capped.md"
+track_def "$FIX/capped" capped default 'approve stop' build 'done stop'
 
 SAVED_BODY="$ENTRY_BODY"
 ENTRY_BODY=$'\n**Done:** planned it\n\n**Next:** build the plan'

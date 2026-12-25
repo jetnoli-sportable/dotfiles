@@ -286,7 +286,7 @@ assert_eq "not restart-born: depth 0, review -> armed" "armed 0" "$(lane proj--l
 
 V1_TRACKS="$FIX/v1/tracks"
 track_skill_copy "$FIX/v1"
-cp "$SELF_DIR/tests/fixtures/tracks/stack.md" "$V1_TRACKS/"
+track_def_stack "$FIX/v1"
 export WB_TRACKS_DIR="$V1_TRACKS"
 
 mk_tracked() { # <stem> <track> <stage>
@@ -1013,18 +1013,8 @@ assert "... and the last line carries it" 'carrying out: make test$' "$(printf '
 echo "# pickup prints the track block"
 # A fixture track directory with known bullets, never the shipped definitions.
 export WB_TRACKS_DIR="$FIX/tracks"
-mkdir -p "$WB_TRACKS_DIR"
-cat > "$WB_TRACKS_DIR/lane.md" <<'EOF2'
-# Lane
-
-## Settings
-
-cap: none
-
-## Stages
-
-- haircut | auto | /haircut
-- review | stop
+track_def "$FIX" lane none 'haircut auto /haircut' 'review stop'
+cat >> "$WB_TRACKS_DIR/lane.md" <<'EOF2'
 
 ## Permissions
 
@@ -1038,16 +1028,6 @@ cap: none
 ## Turn endings
 
 - ENDING-ONE end with the exact nothing-needed line
-
-## Stage notes
-
-### haircut
-
-Trim comments.
-
-### review
-
-Review it.
 EOF2
 
 # mk_track_task <stem> <track> <stage> [<body text of a ## Track section>]
