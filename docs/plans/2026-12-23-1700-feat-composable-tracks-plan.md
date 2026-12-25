@@ -116,20 +116,20 @@ Generated from verify.json by `verify-plan.py render`. Change verify.json and re
 
 ### Tests
 
-- **T1** [integration, planned] Assembled lane and fix match the bash parser (R1, R2)
-- **T2** [integration, planned] A new track needs only a file (R2, R3)
-- **T3** [integration, planned] wb gates follow facts (R1, R3)
-- **T4** [integration, planned] Old track names and stage ids resolve (R4)
-- **T5** [integration, planned] known-fix runs and moves to quick (R5)
-- **T6** [integration, planned] No refusal over a stale page (R6)
-- **T7** [integration, planned] Removed commands and skill leave no callers (R7, R17)
-- **T8** [integration, planned] Short and old records both parse (R8)
-- **T9** [integration, planned] Rounds repeat and stop (R9, R10)
-- **T10** [integration, planned] A writer can't stamp its own review (R11)
-- **T11** [integration, planned] Stage notes carry the agreed rules (R12, R13, R14, R15, R16, R18, R20, R23)
-- **T12** [integration, planned] Learnings stay under the cap (R19)
-- **T13** [integration, planned] Status bar colour and filled stage (R21)
-- **T14** [integration, planned] Status line at a stop (R22)
+- **T1** [integration, built] Assembled lane and fix match the bash parser (R1, R2)
+- **T2** [integration, built] A new track needs only a file (R2, R3)
+- **T3** [integration, built] wb gates follow facts (R1, R3)
+- **T4** [integration, built] Old track names and stage ids resolve (R4)
+- **T5** [integration, built] known-fix runs and moves to quick (R5)
+- **T6** [integration, built] No refusal over a stale page (R6)
+- **T7** [integration, built] Removed commands and skill leave no callers (R7, R17)
+- **T8** [integration, built] Short and old records both parse (R8)
+- **T9** [integration, built] Rounds repeat and stop (R9, R10)
+- **T10** [integration, built] A writer can't stamp its own review (R11)
+- **T11** [integration, built] Stage notes carry the agreed rules (R12, R13, R14, R15, R16, R18, R20, R23)
+- **T12** [integration, built] Learnings stay under the cap (R19)
+- **T13** [integration, built] Status bar colour and filled stage (R21)
+- **T14** [integration, built] Status line at a stop (R22)
 
 ### Walkthrough
 
@@ -152,3 +152,10 @@ Generated from verify.json by `verify-plan.py render`. Change verify.json and re
 ### Plan changes
 
 - 2026-12-24 01:52 | Raised the restart cap of `quick` from 4 to 5, so a task moved over from `known-fix` can start its third review round by itself (KTD4; approved by Jet in chat) | R9
+- 2026-12-24 22:33 | A round's session may add only haircut commits before its review, and a session with no line in `reviews.log` is held to the last one; both came from the second review (approved by Jet in chat) | R11
+- 2026-12-24 22:33 | In a review round, `wb reviewed` refuses a session with no review of its own on record (approved by Jet in chat) | R11
+- 2026-12-24 22:33 | Once a task has reached a stop, only Jet switches its track, also after a move back before the stop (approved by Jet in chat) | R13
+- 2026-12-24 22:33 | `fix-rebase` answers PR comments in chat, with replies for Jet to post, and never replies on the PR (approved by Jet in chat) | U2
+- 2026-12-25 15:57 | The gate reads git's log of each of the task's worktrees instead of comparing the stack's branch tips; a commit made from another worktree is not seen (approved by Jet in chat) | R11
+- 2026-12-25 15:57 | A session can't review once code was committed in the task's worktrees after it started, at any stage (approved by Jet in chat) | R11
+- 2026-12-25 15:57 | Jet's own `wb set <task> stage review-loop` starts a round, also when the task is already there (approved by Jet in chat) | R11

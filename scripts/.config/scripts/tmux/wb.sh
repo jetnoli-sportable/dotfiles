@@ -1977,12 +1977,14 @@ _wb_new_fast_forward() {
 
 # _wb_new_track_locked <task-file> <track> — `wb new --track`: put a task that has no
 # track yet on <track> at intake. A task already on a track keeps it (wb set
-# track switches).
+# track switches), and a blank stage: becomes that track's first.
 _wb_new_track_locked() {
   [ -n "$2" ] || return 0
   local cur; cur="$(wb_get_frontmatter "$1" track)"; read -r cur <<<"$cur"
   if [ -n "$cur" ]; then
     [ "$(wb_track_name "$cur")" = "$2" ] || echo "wb new: $(basename -- "$1") is already on track '$cur'; left as it is (wb set <task> track $2 switches it)" >&2
+    local stage first; stage="$(wb_get_frontmatter "$1" stage)"; read -r stage <<<"$stage"
+    [ -n "$stage" ] || { first="$(wb_track_stages "$cur" | head -n 1)" && [ -n "$first" ] && wb_fm_write "$1" stage "$first"; } || true
     return 0
   fi
   wb_fm_write "$1" track "$2" stage intake
@@ -4496,7 +4498,8 @@ cmd_summary_published() {
 # and punctuation-insensitively and the page server's Plan view groups
 # children by it. track: names a track definition (wb_track_list) and stage:
 # one of that track's stages; setting track keeps the task's place where the
-# new track has one (_wb_track_switch_stage) and is refused once build has
+# new track has one (_wb_track_switch_stage), else starts it at the new track's
+# first stage, and is refused once build has
 # started, except from a track with no planning to one that has it
 # (_wb_track_replan_stage), and either change can close the task's open run
 # (wb_run_marker_remove). plan: names the task's plan file, a path in its repo. A forward stage jump
@@ -4505,7 +4508,7 @@ cmd_summary_published() {
 WB_SET_FIELDS="priority value size parent depends_on jira pr tags track stage branch rung plan"
 
 # _wb_set_track_stage_locked <file> <field> <stage> — after a track write, set stage:
-# to <stage> (_wb_track_switch_stage's pick; blank clears it). Nothing for
+# to <stage> (blank clears it, when the track is cleared). Nothing for
 # another field.
 _wb_set_track_stage_locked() {
   [ "$2" = track ] || return 0
@@ -4548,6 +4551,21 @@ _wb_stop_reached() {
   done < <(wb_track_stages "$1")
 }
 
+# _wb_stop_logged <task-file> <track> — the last stop entered since the task was put
+# on <track>. A move back leaves _wb_stop_reached nothing to find; the log has it.
+_wb_stop_logged() {
+  local log name t to line held="" last="" now=""
+  log="$(_wb_dossier_dir "$1")/summary/stages.log"
+  [ -f "$log" ] && name="$(wb_track_name "$2")" || return 0
+  while IFS= read -r line; do
+    IFS=$'\x1f' read -r _ t _ to _ <<<"${line//$'\t'/$'\x1f'}"
+    [ "$t" = "$last" ] || { last="$t"; now="$(wb_track_name "$t")" || now="$t"; }
+    if [ "$now" != "$name" ]; then held=""
+    elif [ "$(wb_track_stage_kind "$name" "$to")" = stop ]; then held="$to"; fi
+  done <"$log"
+  [ -z "$held" ] || printf '%s\n' "$held"
+}
+
 # _wb_set_skipped_stop <track> <stages> <old> <new> — print the first stop stage
 # strictly between <old> and <new> when <new> comes after <old> in the track's
 # order, such as jet-review for summary -> fix-rebase; print nothing otherwise
@@ -4569,6 +4587,30 @@ _wb_set_skipped_stop() {
       stop="$s"
     fi
   done <<<"$stages"
+}
+
+# _wb_stop_line <task-file> — one line for a stop on haircut, review rounds and
+# tests, from the dossier's summary/round-<n>.md files. A saved round counts as
+# a haircut: the review gate refuses a review without one. Never fails.
+_wb_stop_line() {
+  local f n last=0 file="" rounds=0 p0 p1 cmd code review tests="not recorded"
+  for f in "$(_wb_dossier_dir "$1")"/summary/round-*.md; do
+    n="${f##*/round-}"; n="${n%.md}"
+    if ! [[ "$n" =~ ^[0-9]{1,6}$ ]] || [ ! -f "$f" ]; then continue; fi
+    rounds=$((rounds + 1))
+    [ "$((10#$n))" -lt "$last" ] || { last=$((10#$n)); file="$f"; }
+  done
+  [ "$rounds" -gt 0 ] || { echo "no review round saved"; return 0; }
+  { read -r p0; read -r p1; read -r cmd; read -r code; } < <(
+    for n in p0 p1 tests exit; do printf '%s\n' "$(wb_get_frontmatter "$file" "$n" 2>/dev/null)"; done)
+  if ! [[ "$p0" =~ ^[0-9]{1,6}$ && "$p1" =~ ^[0-9]{1,6}$ ]]; then review="the last one's findings not recorded"
+  elif [ "$p0" -eq 0 ] && [ "$p1" -eq 0 ]; then review="no P0 or P1 left"
+  else review="the last reported $p0 P0 and $p1 P1, whose fixes were not re-reviewed"; fi
+  if [ -n "$cmd" ] && [[ "$code" =~ ^[0-9]{1,3}$ ]]; then
+    if [ "$code" -eq 0 ]; then tests="passed"; else tests="failed (exit $code)"; fi
+  fi
+  [ "$rounds" -eq 1 ] && rounds="1 round" || rounds="$rounds rounds"
+  echo "haircut done · review: $rounds, $review · tests $tests"
 }
 
 # _wb_set_stage_forward <stages> <old> <new> — true when <new> comes after <old>
@@ -4774,10 +4816,19 @@ cmd_set() {
     fi
   fi
 
-  # Only Jet clears the stage at a stop, or switches the track once the task
-  # has reached a stop: either would leave a stop behind without his say (a
-  # switch maps the stage onto the new track, so plan on full becomes quick's
-  # auto design-plan; a cleared stage skips the checks below). A session may
+  if [ "$field" = stage ] && [ "$unset_req" -eq 1 ]; then
+    local _wb_set_on_track; _wb_set_on_track="$(wb_get_frontmatter "$file" track)"; read -r _wb_set_on_track <<< "$_wb_set_on_track"
+    if [ -n "$_wb_set_on_track" ]; then
+      echo "wb set: $(basename -- "$file") is on track '$_wb_set_on_track', so it needs a stage; set another one, or take it off the track (wb set <task> track --unset)" >&2
+      wb_task_lock_release "$file"
+      exit 1
+    fi
+  fi
+
+  # Only Jet switches the track once the task has reached a stop: it would
+  # leave a stop behind without his say (a switch maps the stage onto the new
+  # track, so plan on full becomes quick's auto design-plan). Moving back before
+  # the stop doesn't undo that. A session may
   # switch before the first stop, as at intake. An unreadable track refuses.
   # Writing the current name over an old one (full on a lane task) is no switch.
   local _wb_set_old_name=""
@@ -4785,22 +4836,18 @@ cmd_set() {
     read -r _wb_set_old_name <<< "$old"
     _wb_set_old_name="$(wb_track_name "$_wb_set_old_name")" || read -r _wb_set_old_name <<< "$old"
   fi
-  if { [ "$field" = stage ] && [ "$unset_req" -eq 1 ]; } \
-    || { [ "$field" = track ] && { [ "$unset_req" -eq 1 ] || [ "$_wb_set_old_name" != "$value" ]; }; }; then
+  if [ "$field" = track ] && { [ "$unset_req" -eq 1 ] || [ "$_wb_set_old_name" != "$value" ]; }; then
     local _wb_set_at_track _wb_set_at_stage _wb_set_held=""
     _wb_set_at_track="$(wb_get_frontmatter "$file" track)"; read -r _wb_set_at_track <<< "$_wb_set_at_track"
     _wb_set_at_stage="$(wb_get_frontmatter "$file" stage)"; read -r _wb_set_at_stage <<< "$_wb_set_at_stage"
     if [ -n "$_wb_set_at_track" ] && [ -n "$_wb_set_at_stage" ] && ! wb_jet_shell; then
-      if [ "$field" = track ]; then
-        _wb_set_held="$(_wb_stop_reached "$_wb_set_at_track" "$_wb_set_at_stage")"
-      elif [ "$(wb_track_stage_kind "$_wb_set_at_track" "$_wb_set_at_stage" 2>/dev/null)" != auto ]; then
-        _wb_set_held="$_wb_set_at_stage"
-      fi
+      _wb_set_held="$(_wb_stop_reached "$_wb_set_at_track" "$_wb_set_at_stage")"
+      [ -n "$_wb_set_held" ] || _wb_set_held="$(_wb_stop_logged "$file" "$_wb_set_at_track")"
     fi
     if [ -n "$_wb_set_held" ]; then
       local _wb_set_fault
       if _wb_set_fault="$(_wb_track_store_fault)"; then echo "wb set: $_wb_set_fault" >&2
-      else echo "wb set: $(basename -- "$file") is at '$_wb_set_at_stage' on track '$_wb_set_at_track', past or at its stopping stage '$_wb_set_held'; only Jet changes its $field now (wb set from his own shell)" >&2; fi
+      else echo "wb set: $(basename -- "$file") has reached the stopping stage '$_wb_set_held' of track '$_wb_set_at_track' (it is at '$_wb_set_at_stage' now); only Jet changes its track now (wb set from his own shell)" >&2; fi
       wb_task_lock_release "$file"
       exit 1
     fi
@@ -4809,7 +4856,7 @@ cmd_set() {
   # stage: must be one of the task's track's stages, and a stop stage closes
   # the run. Read under the lock so the track can't change between the check
   # and the write.
-  local _wb_set_close_run=0 _wb_set_log_move=0
+  local _wb_set_close_run=0 _wb_set_log_move=0 _wb_set_at_stop=0
   if [ "$field" = "stage" ] && [ "$unset_req" -eq 0 ]; then
     local _wb_set_track _wb_set_stages
     _wb_set_track="$(wb_get_frontmatter "$file" track)"; read -r _wb_set_track <<< "$_wb_set_track"
@@ -4832,7 +4879,7 @@ cmd_set() {
     value="$_wb_set_id"
     local _wb_set_old_stage; read -r _wb_set_old_stage <<< "$old"
     ! _wb_set_id="$(wb_track_stage_id "$_wb_set_track" "$_wb_set_old_stage")" || _wb_set_old_stage="$_wb_set_id"
-    [ "$(wb_track_stage_kind "$_wb_set_track" "$value")" = stop ] && _wb_set_close_run=1
+    [ "$(wb_track_stage_kind "$_wb_set_track" "$value")" = stop ] && _wb_set_close_run=1 _wb_set_at_stop=1
     # A forward jump over a stop stage would let the open run's next restart
     # carry on past Jet's review, so it is refused: set the stop stage first.
     local _wb_set_skipped
@@ -4880,6 +4927,10 @@ cmd_set() {
         exit 1
       fi
       [ "$_wb_set_old_name" = "$value" ] || _wb_set_sw_log=1
+    fi
+    if [ -z "$_wb_set_new_stage" ]; then
+      _wb_set_new_stage="$(wb_track_stages "$value")"
+      _wb_set_new_stage="${_wb_set_new_stage%%$'\n'*}"
     fi
   fi
   # Any write of track: closes the run but a rename (full over lane).
@@ -4939,6 +4990,7 @@ cmd_set() {
     else
       echo "wb set: $(basename -- "$file") $field already '$value'"
     fi
+    [ "$_wb_set_at_stop" -eq 0 ] || _wb_stop_line "$file" 2>/dev/null || true
     exit 0
   fi
 
@@ -4962,6 +5014,7 @@ cmd_set() {
   else
     echo "wb set: $(basename -- "$file") $field '$old' -> '$value'"
   fi
+  [ "$_wb_set_at_stop" -eq 0 ] || _wb_stop_line "$file" 2>/dev/null || true
 }
 
 # ---------------------------------------------------------------------------

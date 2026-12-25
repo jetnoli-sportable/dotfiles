@@ -135,7 +135,7 @@ def parse_built(lines, unread):
 
 
 def parse_findings(lines, unread):
-    """(outcome, ref, text, cites, rejected) per `## Findings` line. An R10 line (flagged-*)
+    """(outcome, ref, text, cites, rejected) per `## Findings` line. A flagged-* line
     must end in the alternative it rejected and its cites. ref is "" on a line that has none."""
     rows = []
     for line in lines:
@@ -869,10 +869,10 @@ def build_page(task_path):
             "<p><b>Rejected:</b> %s</p></div>"
             % (md(txt, "md", inline=True), chip("warn", FLAGGED[oc]), show_ref(ref, cites), esc(rej))
             for oc, ref, txt, cites, rej in flagged)
-        flagged_html = ('<p class="muted">Taken under R10 without asking; each needs your confirmation. '
+        flagged_html = ('<p class="muted">Decided during the run without asking you; each needs your confirmation. '
                         "Reject one as you would any review comment.</p><div class=\"cards\">%s</div>" % blocks)
     else:
-        flagged_html = none_recorded("no items flagged under R10.")
+        flagged_html = none_recorded("no flagged-fix or flagged-choice lines under ## Findings.")
     out.append(h2("flagged", "Flagged for your review") + flagged_html)
 
     if rows:
