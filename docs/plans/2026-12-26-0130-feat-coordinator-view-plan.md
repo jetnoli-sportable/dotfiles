@@ -1,0 +1,220 @@
+---
+title: Coordinator view, a live popup of a coordinator's lanes - Plan
+type: feat
+date: 2026-12-26
+topic: coordinator-view
+artifact_contract: ce-unified-plan/v1
+product_contract_source: design-record
+execution: code
+---
+
+# Coordinator view, a live popup of a coordinator's lanes - Plan
+
+## Goal Capsule
+
+- **Objective:** Jet presses one key and sees everything a coordinator runs: what needs him, what is running, and what comes next. He no longer opens sessions or hand-written pages to find out.
+- **Means:** tasks record which coordinator runs them (KTD1), one command joins the task store with live sessions (KTD2), and a tmux popup shows the result (KTD4).
+- **Authority:** the design record in the task's dossier (`dossiers/dotfiles--coordinator-view/design-record.md`), then the requirements here, then the technical decisions. No unit overrides them.
+- **Shape:** eight PRs over two repos, three in `wb-store` and five in dotfiles. Test-first in each.
+- **Stop when:** a choice would change a requirement, a line under Scope Boundaries or a key technical decision, or one of the track's stop conditions applies.
+
+## Product Contract
+
+### Problem Frame
+
+A coordinator is a task that launches and follows other tasks, called lanes here. Nothing records which lanes a coordinator runs: `dotfiles--coordinator` has none on file, because it launches them without setting `parent:`. The hand-written status goes stale, and two lanes had questions open for days while `wb ls --json` read them as idle.
+
+### Requirements
+
+**Which lanes belong to a coordinator**
+
+- R1. A task's manager is its `managed_by:` field, or its `parent:` when that is blank. `parent:` keeps its meaning, and no existing family page or command changes. (DD1, DD3)
+- R2. A task is in a tree when following its managers upwards, itself included, reaches a task tagged `coordinator`. The highest tagged task is the top, and trees nest to any depth. (DD11)
+- R3. `wb ls --json` gains each task's `managed_by`, its managers, its tree's top and its dependencies with their state. No existing field changes. (DD10, DI1)
+- R4. An agent whose task is in a tree becomes the manager of every task it creates with `wb new`, planned and parked ones included. (DD4)
+- R5. An agent in a tree that first starts a task (planned or parked to doing) becomes its manager, replacing any earlier one, and the command prints the change. Starting a task already under way fills in the manager only when the task is in no tree. No automatic write makes a loop. (DD4, DI3)
+- R6. Jet's own shell and the picker never set a manager. (DD4)
+- R7. `wb set <task> managed_by <task>` moves a lane and everything under it, and `--unset` clears the field, also while the lane's session is live. It refuses the task itself, a missing task and a loop. (DD4, DD27)
+- R8. Once, by hand: `li-notes--roadmap` gets the `coordinator` tag, and the 4 running and 11 planned dotfiles tasks named in the tree-rules research get `managed_by: dotfiles--coordinator`. (DD4)
+
+**What the popup shows**
+
+- R9. One command, `wb lanes`, holds the logic and prints JSON. It reads local files and tmux only, never GitHub or a model. (DD2, DD13, DI2)
+- R10. `prefix+O` opens the popup. From a coordinator's session, or any lane in its tree, it shows the top coordinator with the cursor on that session's task. Anywhere else it lists the coordinators to pick from. (DD6, DD22)
+- R11. The popup shows needs-you, then running lanes as a tree, then what's next. Finished managers are skipped, and their open work shows under the nearest open manager above. Done lanes are left out. A lane still `doing` whose PR has merged stays listed with that PR's state. (DD2, DD7, DD11, DD14)
+- R12. A lane needs Jet when its session is blocked on him, a `/decide` surface is open, a `/wb-continue` waits for his release, it is at a stopping stage, or its last reply ends with a stated ask. The ask counts only while the session isn't working, and still counts, with its age, once the session has ended. (DD5, DD15, DD17)
+- R13. Each lane has one needs-you row, giving every reason and its path in the tree, whatever the lane's status. (DD14, DD18)
+- R14. A lane at a stopping stage whose PR has merged reads "wind down" and doesn't count, but only when the task is known to have one PR. Otherwise it stays in needs-you, with a note that its other PRs are unknown. (DD9, DD19)
+- R15. What's next lists planned lanes: ready ones first, then blocked ones naming what they wait on. Each group is sorted by `priority`, then oldest first. Parked tasks are a count. (DD8)
+- R16. Lanes in `review` sit with the running ones, marked. Paused ones are a count unless they need Jet. A lane with no track shows its status in place of a stage. (DD20)
+- R17. Enter jumps to the lane's session. With no session it resumes a lane that is under way, and opens the task file of a planned one. (DD2, DD21)
+- R18. A task with `managed_by` set whose managers reach no coordinator is listed under "No coordinator" in the coordinator list, and every popup counts these while there are any. A loop is reported, and never hangs the view or hides a lane. (DD27, DI3)
+- R19. A footer reads "N sessions outside any tree need you" when N is above zero. (DD28)
+- R20. The hand-written "Waits on Jet" text shows below needs-you in grey with its age. It is never counted, and appears only for tasks that manage others. (DD5)
+- R21. A coordinator with status `done` stays in the coordinator list while any lane in its tree is open. (DD7)
+
+**What each lane shows**
+
+- R22. Its position in its track: the stage name and its number out of the track's stages. (DD12)
+- R23. Its standing docs, each present or missing, with a key to open one. A doc is missing only once it is due. A task with no track shows only the docs it has. Coordinators also list spec, ladder and concepts files that exist. (DD13, DD16, DD24, DD25)
+- R24. The plan is found through the task's `plan:` path, the repo's `docs/plans/` or the dossier. (DD26)
+- R25. One line on its current action, with its age: the open ask, else Claude Code's recap, else the Now block's Next line. (DD13)
+- R26. A mark when a reply is typed in its prompt box but not sent. If the detection breaks, only this mark is lost. (DD2, DD29)
+
+**Smaller tracks**
+
+- R27. `known-fix` writes a one-paragraph plan before the build. `known-fix` and `quick` both write a three-line summary at the merge stop. (DD24)
+
+### Scope Boundaries
+
+- **Not doing:** the browser family page, the roadmap page, a coordinator review loop, a shared stage-to-phase mapping (the view shows stage names, and `dotfiles--status-bar-phase` owns the phases), a `--managed-by` flag on `wb new`, and moving finished managers' lanes in the files.
+- **Not back-filled:** parked tasks, `wb-store` tasks, done tasks and every work repo.
+- **Left to the coordinator:** a summary for tasks with no track, which its own decision gives to `/close-out`. That skill doesn't write one today.
+
+## Planning Contract
+
+### Key Technical Decisions
+
+- KTD1. **`wb-store` works out the tree, once.** `list --json` gains `managed_by`, `managers` (nearest first, ending at a missing task or a loop), `tree` (the top coordinator's stem, or null) and `deps`. `wb new` and `wb set` read `managers` and `tree` from it, so bash never walks the chain. The existing `parent:` walk in `internal/store/family.go` stays as it is.
+- KTD2. **`wb-store lanes` holds the view's logic, and `wb lanes` feeds it.** wb.sh knows tmux and wb-store knows the store. wb.sh passes one line per live session (stem, session, pane to jump to, state, recap and its time) and one per waiting reason. wb-store returns JSON, or rows ready for fzf with `--rows`. Reasons are plain text to wb-store, so a new signal needs no change there.
+- KTD3. **Reasons come from the readers that exist.** wb.sh uses the picker's pane scan and `_wb_task_waiting`, run over every waiting marker and not only live sessions. wb-store uses its ask detector (kind `stated` only) and the track's stop stages.
+- KTD4. **The popup is fzf inside `display-popup`,** like the picker and the `prefix+J` popup. `ctrl-r` reloads it and the preview is the existing session card. It starts the picker's background PR refresh but never waits for it.
+- KTD5. **The agent test is `$TMUX_PANE` set and `wb_jet_shell` false.** The caller is the task in that pane's session. There is no fallback: with no pane, nothing is stamped. The old status is read under the task lock, before `wb_seed_task` changes it. Notices go to stderr, because `wb new --planned` prints the task path on stdout. If wb-store can't be read, `wb new` warns, stamps nothing and carries on.
+- KTD6. **A task is known to have one PR** when it is on `quick` or `known-fix` (one branch, one PR by definition) with no extra `worktrees:`, or when its `summary/prs.json` lists exactly one.
+- KTD7. **Each stage names the docs it writes, in a `writes:` setting,** and a track can override it. wb-store already passes an unknown setting through as a fact. A doc is due once the lane is past the stage that writes it, or has reached it when that stage is a stop. A new track then needs no code change.
+- KTD8. **Where each doc lives:** `brief.md`, `design-record.md`, the plan as in R24, the newest `summary/round-<n>.md` as the review doc, and `execution-summary.html` or `summary.md` as the summary.
+- KTD9. **Recaps come from the session card's own reader** (`recap` in `claude-card.sh`), read in parallel for live lanes. Reading all nine live panes one after another took 0.6 s.
+- KTD10. **The back-fill runs from the branch during the build.** Today's wb and wb-store ignore the field, so nothing waits on a merge. The tag goes on from li-notes--roadmap's own session, because `wb set tags` refuses from any other while it is live.
+
+### Assumptions
+
+- An agent's Bash calls carry `$TMUX_PANE`. U2 checks this in a live session before relying on it.
+- "Under way" for Enter means `doing` or `review`. A paused lane opens its task file, because resuming it would change its status.
+- The age of "Waits on Jet" is the newest handoff's time, or the task file's modification time when there is none. The Now block carries no time of its own.
+
+### Merge order
+
+| Order | Repo | PR | Units | Needs |
+|---|---|---|---|---|
+| 1 | wb-store | Managers in the task list | U1 | |
+| 2 | dotfiles | `managed_by` in wb, back-fill | U2, U3 | 1 |
+| 3 | wb-store | `lanes` command | U4 | 1 |
+| 4 | dotfiles | `wb lanes` and the popup | U5 | 2, 3 |
+| 5 | dotfiles | Smaller tracks write a plan and summary | U6 | 4 |
+| 6 | wb-store | Position, docs and action | U7 | 3 |
+| 7 | dotfiles | The same in the popup | U8 | 5, 6 |
+| 8 | dotfiles | Unsent replies | U9 | 7 |
+
+Until a wb-store PR is merged and installed, dotfiles tests run with `WB_STORE_BIN` pointing at a build of its branch. `dotfiles--status-bar-phase` edits the same stage files as U6, so rebase on it before U6.
+
+## Implementation Units
+
+### U1. Managers and trees in the task list
+
+- **Repo:** wb-store. **Requirements:** R1, R2, R3, R18
+- **Files:** `internal/store/manage.go` (new), `internal/store/manage_test.go` (new), `internal/render/json.go`, `internal/render/render_test.go`, the list golden file, `README.md`
+- **Approach:** climb `managed_by`, else `parent:`, with a seen-set as in `family.go`. Reuse `Deps` for the dependencies.
+- **Test scenarios:**
+  - `managed_by` wins over `parent:`, and a blank one falls back to it.
+  - A tagged coordinator under another gives the upper one as `tree`. A tagged task above an untagged root still counts.
+  - A missing manager, a two-task loop and a self-reference each end the climb, with `tree` null and a warning.
+  - A chain longer than 20 still reaches its coordinator.
+  - The list's existing fields are unchanged, and `family` output is unchanged for a task with `managed_by`.
+
+### U2. `managed_by` in `wb new`, `wb set` and `wb done`
+
+- **Repo:** dotfiles. **Requirements:** R4, R5, R6, R7. **Depends on:** U1
+- **Files:** `scripts/.config/scripts/tmux/wb.sh`, `tests/wb-managed-by.test.sh` (new), `tests/wb-set.test.sh`, `docs/guides/wb-ls-json.md`, `docs/wb-guide.md`
+- **Approach:** one helper returns the caller's task when KTD5 holds and the task is in a tree. `cmd_new` calls it on the planned path and the normal path. `managed_by` joins `rung` in skipping the live-session refusal. `wb done` on a manager with open lanes prints one line naming where they now show. Check `$TMUX_PANE` in a live session first.
+- **Test scenarios:**
+  - An agent in a tree creates a planned, a parked and a started task: each gets the caller. An agent in no tree writes nothing.
+  - The same three commands from Jet's shell in that same session write nothing. Only the Claude ancestor differs.
+  - First start of a task parked by another lane replaces the manager and prints old and new on stderr. Stdout is still only the path.
+  - Restarting a `doing`, `review` or `paused` task in another tree changes nothing; one in no tree is adopted.
+  - A start that would make a loop writes nothing.
+  - `wb set managed_by` works on a live lane, and refuses itself, a missing task and a loop.
+  - With wb-store missing, `wb new` still creates the task and warns.
+
+### U3. Tag and back-fill
+
+- **Requirements:** R8. **Depends on:** U2
+- **Approach:** an operation, with no code. Recheck the names in section 3 of `research/2026-12-26-tree-rules-combined.md` first, because tasks close daily, and skip any now done. Run the 15 `wb set` writes from the branch. Ask li-notes--roadmap's session to add its tag.
+- **Test expectation:** none, it changes data only. Proof is `wb ls --json` listing the lanes under each coordinator.
+
+### U4. `wb-store lanes`
+
+- **Repo:** wb-store. **Requirements:** R9, R11, R12, R13, R14, R15, R16, R18, R19, R20, R21. **Depends on:** U1
+- **Files:** `internal/store/lanes.go` (new), `internal/store/lanes_test.go` (new), `internal/render/lanes.go` (new), `cmd/wb-store/lanes.go` (new), `cmd/wb-store/cli_test.go`, `README.md`
+- **Approach:** `lanes [<coordinator>]` reads KTD2's lines on stdin. With no name it returns the coordinator list and the "No coordinator" group. The coordinator is the tree's first row and can need Jet itself. An unfinished manager that isn't running but has listed lanes under it is drawn dim, so the tree stays whole.
+- **Test scenarios:**
+  - A lane with a blocked session and a stated ask gives one row with both reasons and its path.
+  - The same stated ask with the session busy, in the background, idle and ended: only busy hides it. A mere question mark never counts.
+  - A planned lane with an open `/decide` marker appears in needs-you.
+  - A stop stage with a merged PR: `quick` reads "wind down"; `full` with several PRs stays, with the note; `full` with one entry in `prs.json` winds down.
+  - A done manager between two open ones is skipped. A done coordinator with an open lane stays in the list.
+  - What's next orders ready before blocked, P1 before none, then oldest first, and names an unmet dependency.
+  - A loop and a missing manager land in "No coordinator", and the command returns.
+  - "Waits on Jet" shows for a manager, never for a leaf, and never changes the count.
+  - A session with no task that is blocked on Jet counts in the footer; one in the tree doesn't.
+
+### U5. `wb lanes` and the popup
+
+- **Repo:** dotfiles. **Requirements:** R9, R10, R11, R12, R17, R18, R19. **Depends on:** U2, U4
+- **Files:** `scripts/.config/scripts/tmux/wb.sh`, `tmux/.config/tmux/tmux.conf`, `tests/wb-lanes.test.sh` (new), `docs/guides/coordinator-view.md` (new), `docs/wb-guide.md`
+- **Approach:** `wb lanes --json` prints the document and `wb lanes` opens the popup's list. Rows carry the stem, status, session and pane, and Enter dispatches on them as the picker does, through `tmux_goto_pane`, `cmd_resume` or the editor.
+- **Test scenarios:**
+  - Opened from the coordinator, from a nested lane, from an unmanaged task and from a session with no task, it shows the right tree, cursor or list.
+  - Enter on a lane with a session, a `doing` one without, a paused one and a planned one takes the four routes, with the actions stubbed.
+  - A `/wb-continue` waiting for release on a task with no live session reaches needs-you.
+  - With `gh` stubbed to hang, the list still prints.
+- **Verification:** on the live store, `wb lanes --json` takes under one second.
+
+### U6. Smaller tracks write a plan and a summary
+
+- **Repo:** dotfiles. **Requirements:** R27, R23
+- **Files:** `claude/.claude/skills/track/stages/*.md`, `tracks/known-fix.md`, `tracks/quick.md`, `tests/wb-track.test.sh`, `docs/guides/tracks.md`
+- **Approach:** `intake` on known-fix writes `plan.md` in the dossier, one paragraph on what changes and how it is proven. The `merge` notes for tracks with no `jet-review` write `summary.md`: what changed, how it was tested, what is left. Add `writes:` per KTD7.
+- **Test scenarios:**
+  - Every doc in KTD8 is written by exactly one stage of `full`. `quick` and `known-fix` each name a brief, a plan and a summary.
+  - `wb track show known-fix --notes` for `intake` and `merge` prints the new instructions.
+
+### U7. Position, docs and current action
+
+- **Repo:** wb-store. **Requirements:** R22, R23, R24, R25. **Depends on:** U4
+- **Files:** `internal/store/lanes.go`, `internal/store/docs.go` (new), `internal/store/docs_test.go` (new), `internal/render/lanes.go`
+- **Test scenarios:**
+  - Stage 6 of 12 on `full`, and an old stage id resolved to its new one.
+  - A `quick` lane at `build` with no plan shows it missing; at `intake` it doesn't. The summary is due only at `merge`.
+  - An untracked task shows its brief and never a missing doc.
+  - A plan is found by each of the three routes, including one that exists only in the worktree.
+  - The action line takes the ask, then the recap, then Next, each with its age, and is blank when there is none.
+
+### U8. The same in the popup
+
+- **Repo:** dotfiles. **Requirements:** R22, R23, R25. **Depends on:** U5, U6, U7
+- **Files:** `scripts/.config/scripts/tmux/wb.sh`, `scripts/.config/scripts/tmux/claude-card.sh`, `tests/wb-lanes.test.sh`, `tests/claude-card.test.sh`, `docs/guides/coordinator-view.md`
+- **Approach:** `o` lists the lane's docs, and Enter opens one: Markdown in the editor, HTML at its published link when `summary/page.json` has one, else the local file.
+- **Test scenarios:**
+  - A recap reaches its lane's line with its age. A pane with none leaves the line to Next.
+  - `o` opens an existing Markdown doc and a published page, and says so for a missing one.
+- **Verification:** U5's one-second limit still holds.
+
+### U9. Typed but unsent replies
+
+- **Repo:** dotfiles. **Requirements:** R26. **Depends on:** U5
+- **Files:** `scripts/.config/scripts/tmux/lib.sh`, `scripts/.config/scripts/tmux/wb.sh`, `tests/unsent-reply.test.sh` (new), `tests/fixtures/` (saved screens)
+- **Approach:** read the prompt box with `tmux capture-pane -e`. Normal text is typed, dimmed text is Claude Code's suggestion. Anything unrecognised gives no mark. Save the screens with invented text.
+- **Test scenarios:** saved screens of typed text, a dimmed suggestion, an empty box, a permission prompt and a screen with no box. Only the first gives the mark.
+
+## Verification Contract
+
+- wb-store: `go vet ./...` and `go test -p 4 ./...`.
+- dotfiles: each PR runs the suites it touches under `scripts/.config/scripts/tmux/tests/`, `shellcheck` on changed scripts, and the track skill's tests for U6. The tip of the stack runs every suite, at most 4 at a time.
+- Tests use made-up stores, sessions and a private tmux socket. None reads the real task store.
+
+## Definition of Done
+
+- Each requirement holds, and every test in the Verification section is built.
+- `prefix+O` from the coordinator's session shows its real lanes, and each needs-you row matches what that session shows.
+- Both guides describe `managed_by`, `wb lanes` and the popup, and `docs/guides/tracks.md` describes `writes:`.
+- No abandoned code is left in any diff.
