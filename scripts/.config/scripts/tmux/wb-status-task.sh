@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # status-right segment: the current session's task state on one line, e.g.
-#   fix · build · #263 ready      fix · merge · waiting: you
+#   quick · plan ▸ work ▸ review · build · #263 ready
+# with the current phase highlighted (lib-phase.sh). A task with no track has
+# no track name or stage, and its phase comes from its status.
 # It runs every status-interval (5s), so it never calls `wb ls`: the session's
-# @task option names the task file, the frontmatter gives track and stage, the
-# track definition (`wb-store track`) says whether the stage is a stop stage, and the PR state
-# comes from the cache `wb ls --refresh-prs` fills. When the cache stamp is
+# @task option names the task file, the frontmatter gives status, track and stage,
+# the track definition (`wb-store track`) gives the stage's phase and whether it is a stop stage,
+# and the PR state comes from the cache `wb ls --refresh-prs` fills. When the cache stamp is
 # older than 5 minutes it starts that refresh detached, so the status line
-# never waits on gh. A session with no task prints nothing. Always exits 0.
+# never waits on gh. A session with no task, or a done one, prints nothing. Always exits 0.
 #
 # Wired in tmux.conf:  #(~/.config/scripts/tmux/wb-status-task.sh '#{session_name}')
 # Env seams (tests): WB_STORE_BIN, WB_TRACKS_DIR, WB_PR_CACHE_DIR, WB_BIN.
@@ -19,23 +21,35 @@ task=$(tmux display-message -p ${session:+-t "$session"} '#{@task}' 2>/dev/null)
 fm() { sed -n "/^---\$/,/^---\$/{s/^$1:[[:space:]]*//p}" "$task" | head -n 1; }
 track=$(fm track)
 stage=$(fm stage)
-[ -n "$track" ] || exit 0
+status=$(fm status)
+[ "$status" != "done" ] || exit 0
 
-# Theme colours (catppuccin mocha): the track in yellow, then back to the text
-# colour the rest of status-right uses. #[default] would drop the bar's own.
-# tmux expands this output as a format, so a # from the task file is doubled.
-out="#[fg=#f9e2af]${track//#/##}#[fg=#cdd6f4]"
-[ -n "$stage" ] && out="$out · ${stage//#/##}"
+here=$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")
+# shellcheck source=lib-phase.sh
+. "$here/lib-phase.sh"
 
 # The built wb-store, never wb-store.sh, which can start a build. The track
 # directory is wb.sh's wb_track_dir choice.
-if [ -n "$stage" ]; then
-  tracks_dir="${WB_TRACKS_DIR:-$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../../../../claude/.claude/skills/track/tracks}"
+records=""
+if [ -n "$track" ] && [ -n "$stage" ]; then
+  tracks_dir="${WB_TRACKS_DIR:-$here/../../../../claude/.claude/skills/track/tracks}"
   [ -n "${WB_TRACKS_DIR:-}" ] || [ -d "$tracks_dir" ] || tracks_dir="$HOME/.claude/skills/track/tracks"
-  kind=$(WB_TRACKS_DIR="$tracks_dir" "${WB_STORE_BIN:-$HOME/.local/bin/wb-store}" track show -- "$track" 2>/dev/null |
-    awk -F'\t' -v s="$stage" '$1 == "stage" { kind[$2] = $3 } $1 == "alias" && !(s in kind) && $2 == s { s = $3 } END { print kind[s] }')
-  [ "$kind" = stop ] && out="$out · waiting: you"
+  records=$(WB_TRACKS_DIR="$tracks_dir" "${WB_STORE_BIN:-$HOME/.local/bin/wb-store}" track show -- "$track" 2>/dev/null)
 fi
+
+# Theme colours (catppuccin mocha): the track in yellow, the current phase in
+# bold mauve, the other two dimmed, then back to the text colour the rest of
+# status-right uses. #[default] would drop the bar's own.
+# tmux expands this output as a format, so a # from the task file is doubled.
+phases="plan ▸ work ▸ review"
+phase=$(wb_phase "$status" "$track" "$stage" "$records")
+[ -n "$phase" ] && phases="${phases/"$phase"/"#[fg=#cba6f7,bold]$phase#[fg=#7f849c,nobold]"}"
+out="#[fg=#7f849c]$phases#[fg=#cdd6f4]"
+[ -n "$track" ] && out="#[fg=#f9e2af]${track//#/##}#[fg=#cdd6f4] · $out"
+[ -n "$track" ] && [ -n "$stage" ] && out="$out · ${stage//#/##}"
+[ "$status" = paused ] && out="$out · paused"
+kind=$(awk -F'\t' -v s="$(wb_stage_id "$stage" "$records")" '$1 == "stage" && $2 == s { print $3 }' <<<"$records")
+[ "$kind" = stop ] && out="$out · waiting: you"
 
 cache="${WB_PR_CACHE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/wb/pr}"
 stem=$(basename "$task" .md)

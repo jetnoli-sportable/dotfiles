@@ -4,7 +4,7 @@ status: current
 tile: What ✳ ✔ on the tmux status bar and window list mean, what clears them, and every key that jumps to an agent.
 group: workflow
 kind: page
-updated: 2026-12-05
+updated: 2026-12-26
 ---
 
 ## Overview
@@ -47,6 +47,30 @@ The count covers every pane in every tmux session, not just the one you're in.
 In the current session, the window list shows which windows they are in. For
 the rest, press `prefix` + `j` (below) or open the wb picker (`prefix` + `a`).
 
+## The session's task and phase
+
+The right end of the bar shows the task of the session you're in:
+
+```
+quick · plan ▸ work ▸ review · build · #263 ready
+```
+
+That is the track in yellow, the three phases with the current one in bold
+mauve and the others dimmed, the stage, then the PR's state. `waiting: you`
+follows the stage when the track stops there for you.
+
+| The task | Phase highlighted |
+|---|---|
+| on a track | the one its stage names: `plan` up to the plan's approval, `work` for `build`, `review` for every stage after it |
+| with no track | from its status: `prospective` and `planned` are plan, `doing` is work, `review` is review |
+| `paused` | none, and `· paused` is added |
+| `done` | the segment is empty |
+
+When a tracked task's phase can't be read (`wb-store` is missing, or the track
+or stage is unknown), no phase is highlighted. `wb-status-task.sh` draws the
+segment and `lib-phase.sh` works out the phase. Each stage's `phase:` setting is
+described in [tracks](tracks.md).
+
 ## Jumping to an agent
 
 `prefix` + `j` jumps to the agent that most needs you. Press it again to move
@@ -86,8 +110,7 @@ keys wait for a review of this map.
 | `prefix` + `j` walk | `claude-sessions.sh goto` | server options `@claude_jump_list` (the list) and `@claude_jump_idx` (the position) | `tmux.conf`, `bind j` |
 
 The theme (catppuccin) owns the rest of the right side: the window name, then
-the session name. After them comes the session's task, such as
-`full · build · #263 ready`, with the track in yellow (`wb-status-task.sh`). The block before the session name turns red while the tmux
+the session name. After them comes the session's task (below). The block before the session name turns red while the tmux
 prefix key is active.
 
 Check a mark by hand:
