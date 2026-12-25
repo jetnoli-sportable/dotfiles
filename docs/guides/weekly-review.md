@@ -11,12 +11,15 @@ updated: 2026-09-15
 
 Replaces the three dated clocks that lapsed for seven weeks in
 `docs/ceremonies.md`, plus `/parked-items` (retired) and `/hindsight`.
-Gathers four evidence sources in a fixed order — `wb reconcile`
+Gathers six evidence sources in a fixed order — `wb reconcile`
 drift, the [park](park.md) capture doc's unreviewed entries, tasks moved /
-PRs merged since last review, and skill-usage counts — classifies each
+PRs merged since last review, skill-usage counts, reader-lens stats and the
+skills' `learnings.md` files — classifies each
 capture entry (task idea / skill idea / grievance / workflow improvement),
 and presents at most five candidate suggestions on the [/decide
-page](decide.md), never an nvim buffer. Emits one output record per
+page](decide.md), never an nvim buffer. It then clears the `learnings.md` files:
+each entry becomes a skill edit, a hook or lint rule, a test or a decision, or is
+dropped. Emits one output record per
 ISO week under `~/code/tasks/weeks/` with Retro and Sprint-planning rollups.
 
 ## Try it now
@@ -38,6 +41,8 @@ then writes `~/code/tasks/weeks/<ISO>-review.md` once you close the page.
 | 2. Capture doc | `wb week record` — rolls up every unreviewed entry, marks it reviewed |
 | 3. Moved/merged | Last record's seeded tasks, checked against `status: done` / merged PRs |
 | 4. Skill usage | `scripts/.config/scripts/skill-usage.sh` — reproducible counts, stated blind spots |
+| 5. Reader lens | `reader-lens.py stats --week` — how often it blocked a reply's closing ask |
+| 6. Learnings | `claude/.claude/skills/*/learnings.md` — lessons staged since the last review, at most 10 per file |
 
 | Classification | Routes to |
 |---|---|

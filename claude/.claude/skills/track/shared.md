@@ -8,6 +8,8 @@
 - Open PRs ready for review on jetnoli-sportable/* and JetNoLi/* repos, and as drafts on work repos. Never merge one. Merge is Jet's.
 - Restart into the next stage with `/wb-continue` without asking.
 - Park a follow-up or a finding to its own task without asking (`/park`, then the Follow-ups record from `/track`).
+- Record a lesson only from a failed test, an accepted finding, a correction from Jet or a step that slowed or misled the run. It goes to one place: a hook or lint rule, a test, a skill edit or a decision. Otherwise drop it.
+- Outside dotfiles, every work repo included, a lesson that should change a skill becomes a task: `wb new --prospective dotfiles <slug>`, with the work detail kept in that task. Only a dotfiles session edits a skill or its `learnings.md`.
 - When the plan or the decisions answer a question, take that answer and record it with `wb decision --default`; don't ask.
 
 ## Stop conditions

@@ -346,6 +346,8 @@ for each step of a run-and-paste loop.
 
 ## 7. Learnings
 
-`learnings.md` beside this file takes one dated line (Jet's own words and the
-path) whenever he flags a surface as unhelpful or confusing. Append to it
-rather than losing the signal.
+When Jet flags a surface as unhelpful or confusing, and the fix isn't made there
+and then, add one dated entry (his own words and the path) to `learnings.md`
+beside this file. It is staging: at most 10 entries, cleared by
+`/weekly-review`. `../track/shared.md` (Permissions) says what counts as a lesson,
+where it goes, and what a session outside dotfiles does instead.

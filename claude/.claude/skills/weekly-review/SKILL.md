@@ -11,7 +11,7 @@ short process retro.
 
 ## Evidence, in this fixed order
 
-Gather all five before classifying anything — later steps route items collected in
+Gather all six before classifying anything — later steps route items collected in
 earlier ones, so order matters. Call `wb` (the stowed command on PATH), never a
 worktree's own `scripts/…/wb.sh`. Why: `wb week`/`wb reconcile` find the store by
 absolute path from any cwd, so a worktree session is fine, but the command that
@@ -75,6 +75,14 @@ count in a suggestion.
 ```
 
 Carry any `KILL:` line into the Retro as a one-line item: that check goes log-only.
+
+**6. The learnings files** — lessons staged in dotfiles skills since the last review:
+
+```bash
+tail -n +1 ~/code/dotfiles/claude/.claude/skills/*/learnings.md
+```
+
+They are cleared in "Clear the learnings files" below.
 
 ## Classify each capture entry
 
@@ -144,6 +152,23 @@ and tagging are the only two writes this step makes, both through locked verbs (
 `wb set`, the same ones `wb append` composes over), both taking argv values (never a
 composed/interpolated string).
 
+## Clear the learnings files
+
+Give every entry from evidence step 6 one outcome, then delete it from its
+`learnings.md`:
+
+- **A skill edit, a hook or lint rule, or a test** — the change is small and clear:
+  make it now.
+- **A decision** — it settles a question: record it with `wb decision`.
+- **Dropped** — the skill already says it, it is obsolete, or it is one run's
+  detail with no rule in it.
+
+An entry that needs a bigger change is a Skill idea: give it a candidate row, and
+delete it once the row is seeded or dropped. One that is carried over stays in its
+file. The files are part of the dotfiles checkout, so edit them there and commit
+the removals with the edits they led to. A test fails when a file passes 10
+entries.
+
 ## Emit the output record
 
 `wb week record` already minted `$record` with placeholder `## Retro`, `## Sprint
@@ -154,6 +179,7 @@ placeholders with:
 
 - **Retro** — every Grievance/Workflow-improvement item, one line each, plus what — if
   anything — a `What's working` entry settled this round (asked, not assumed).
+  Then one line per learnings entry cleared: where it went, or why it was dropped.
 - **Sprint planning** — the page's resolved rows: what was seeded (task ref),
   what was dropped (one-line why), what was already covered (link the existing task).
 - **Actioned vs. carried over** — two numbers recorded in every record: (1) suggestions accepted vs. dropped, (2) suggestions already
@@ -162,9 +188,10 @@ placeholders with:
 
 ## Notes
 
-- Evidence order is fixed (reconcile → capture doc → moved/merged → skill-usage) because
-  later classification depends on earlier evidence, not just for tidiness.
-- `wb week append`/`wb week record`/`wb new`/`wb set` are the only writers this skill
+- Evidence order is fixed (reconcile → capture doc → moved/merged → skill-usage →
+  reader lens → learnings) because later classification depends on earlier evidence,
+  not just for tidiness.
+- `wb week append`/`wb week record`/`wb new`/`wb set`/`wb decision` are the only writers this skill
   ever calls — never a raw Edit/Write against `$TASKS_DIR` task files. The week record
   itself is the one exception (see "Emit the output record" above).
 - The ceremony is started by hand, prompted by `wb done`'s due nudge; no calendar or
