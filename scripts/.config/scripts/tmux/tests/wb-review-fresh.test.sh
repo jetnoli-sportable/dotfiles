@@ -276,7 +276,6 @@ mk_task proj--st st quick review-loop
 ST="$CODE_DIR/proj/.worktrees/st"
 git -C "$ST" update-ref refs/remotes/origin/main HEAD
 git -C "$ST" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
-begin proj--st sess-none
 for br in s s2; do git -C "$ST" checkout -q -b "$br"; git -C "$ST" commit -q --allow-empty -m "$br"; done
 git -C "$ST" checkout -q s
 begin proj--st sess-st
@@ -292,18 +291,19 @@ fresh "$ST" sess-st
 assert_eq "  a commit on it is" 1 "$RC"
 git -C "$ST" branch -q -D s3
 fresh "$ST" sess-st
-assert_eq "  gone with it" 0 "$RC"
+assert_eq "  also once that branch is deleted" 1 "$RC"
+begin proj--st sess-st2; record "$ST" sess-st2
 git -C "$ST" checkout -q s2; git -C "$ST" commit -q --allow-empty -m fix; git -C "$ST" checkout -q s
-fresh "$ST" sess-st
+fresh "$ST" sess-st2
 assert_eq "a commit on a branch that is not checked out is a fix" 1 "$RC"
 
 HC='chore: trim comments (haircut)'
 code() { echo "$2" >>"$1/$2.sh"; git -C "$1" add -A; git -C "$1" commit -q -m "$3"; }
-stack() { # <name> [no-head] — repo $CODE_DIR/<name>, its worktree $ST at s1 of s1 <- s2, task <name>--st
+stack() { # <name> — repo $CODE_DIR/<name>, its worktree $ST at s1 of s1 <- s2, task <name>--st
   local r="$CODE_DIR/$1"
   git init -q -b main "$r"; git -C "$r" commit -q --allow-empty -m init
   git -C "$r" update-ref refs/remotes/origin/main main
-  [ -n "${2:-}" ] || git -C "$r" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
+  git -C "$r" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
   ST="$r/.worktrees/st"
   git -C "$r" worktree add -q -b s1 "$ST" main; code "$ST" one s1
   git -C "$ST" checkout -q -b s2; code "$ST" two s2; git -C "$ST" checkout -q s1
@@ -312,11 +312,6 @@ stack() { # <name> [no-head] — repo $CODE_DIR/<name>, its worktree $ST at s1 o
 stack_task() { # <stem> <repo> <worktree> <stage>
   mk_task "$1" "$3" quick "$4"; sed -i "s/^repo: .*/repo: $2/" "$TASKS_DIR/$1.md"
 }
-stack nohead no-head
-begin nohead--st sess-n; record "$ST" sess-n; git -C "$ST" checkout -q s2
-fresh "$ST" sess-n
-assert_eq "no origin/HEAD: the next branch is no fix either" 0 "$RC"
-
 stack lanes
 git -C "$ST" checkout -q s2
 git -C "$CODE_DIR/lanes" worktree add -q "$CODE_DIR/lanes/.worktrees/below" s1
@@ -326,10 +321,9 @@ begin lanes--st sess-o; record "$ST" sess-o
 code "$CODE_DIR/lanes/.worktrees/below" b "below"; code "$CODE_DIR/lanes/.worktrees/above" a "above"
 fresh "$ST" sess-o
 assert_eq "commits by the tasks stacked below and above are not this one's fixes" 0 "$RC"
-git -C "$CODE_DIR/lanes" worktree add -q -b s4 "$CODE_DIR/lanes/.worktrees/spare" s2
-code "$CODE_DIR/lanes/.worktrees/spare" x "a fix elsewhere"
+git -C "$CODE_DIR/lanes/.worktrees/above" checkout -q -b s4
 fresh "$ST" sess-o
-assert_eq "  a commit in a worktree no task owns is" 1 "$RC"
+assert_eq "  also once that task has moved to its next branch" 0 "$RC"
 
 stack merged
 git -C "$ST" checkout -q s2
@@ -341,6 +335,10 @@ assert_eq "the bottom branch merged during the review is no fix" 0 "$RC"
 git -C "$ST" checkout -q s1; code "$ST" m "fix on s1"; git -C "$ST" checkout -q s2
 fresh "$ST" sess-m
 assert_eq "  a commit on it still is" 1 "$RC"
+begin merged--st sess-m2; record "$ST" sess-m2
+git -C "$ST" checkout -q s1
+fresh "$ST" sess-m2
+assert_eq "checking out a merged branch is no fix" 0 "$RC"
 
 echo "# before a round's first review, only a haircut"
 stack hc
@@ -357,6 +355,74 @@ begin hc--st sess-h2
 git -C "$ST" checkout -q -b s5; code "$ST" five "feature"
 fresh "$ST" sess-h2
 assert_eq "  also on a branch made since" 1 "$RC"
+
+begin hc--st sess-h3
+git -C "$ST" reset -q --hard HEAD~1
+fresh "$ST" sess-h3
+assert_eq "a commit dropped with a reset: refused" 1 "$RC"
+begin hc--st sess-h4
+git -C "$ST" commit -q --amend -m "amended"
+fresh "$ST" sess-h4
+assert_eq "an amended commit: refused" 1 "$RC"
+
+stack up
+git -C "$ST" checkout -q s2; git -C "$ST" checkout -q -b s3; code "$ST" three s3; git -C "$ST" checkout -q s1
+begin up--st sess-u
+code "$ST" one "$HC"; git -C "$ST" checkout -q s3; git -C "$ST" rebase -q --update-refs s1
+fresh "$ST" sess-u
+assert_eq "a stack of three rebased onto its haircut: may review" "0 4" "$RC $(git -C "$ST" rev-list --count main..HEAD)"
+git -C "$CODE_DIR/up" commit -q --allow-empty -m "main moves"
+git -C "$ST" merge -q --no-edit main
+fresh "$ST" sess-u
+assert_eq "  and with main merged in" 0 "$RC"
+git -C "$CODE_DIR/up" commit -q --allow-empty -m "main moves again"
+git -C "$ST" merge -q --no-commit main >/dev/null 2>&1; code "$ST" extra "merge with an edit"
+fresh "$ST" sess-u
+assert_eq "  not with an edit made inside the merge" 1 "$RC"
+
+stack old
+begin old--st sess-x
+LOG="$(git -C "$ST" rev-parse --path-format=absolute --git-path logs/HEAD)"
+sed -i 1d "$LOG"
+fresh "$ST" sess-x
+assert_eq "git dropped old lines from its log: no change" 0 "$RC"
+code "$ST" one fix
+fresh "$ST" sess-x
+assert_eq "  a commit after that still is" 1 "$RC"
+
+echo "# a session with no line of its own, outside the round"
+stack un
+sed -i 's/^stage: .*/stage: build/' "$TASKS_DIR/un--st.md"
+started() { mkdir -p "$HOME/.claude/projects/p"; printf '{"type":"mode"}\n{"type":"user","timestamp":"%s"}\n' "$(date -u -d "$2" +%FT%T.000Z)" >"$HOME/.claude/projects/p/$1.jsonl"; }
+started sess-late "1 hour"
+fresh "$ST" sess-late
+assert_eq "nothing committed since it started: may review" 0 "$RC"
+started sess-new "1 hour ago"
+fresh "$ST" sess-new
+assert_eq "code committed since it started: refused" 1 "$RC"
+assert "  asking for a fresh session" "^fresh-context review: code was committed.*after this session started.*fresh session" "$OUT"
+CLAUDE_CODE_SESSION_ID=sess-new bash "$WB" set un--st stage review-loop >/dev/null 2>&1
+fresh "$ST" sess-new
+assert_eq "  also once it moved the task into the round itself" "1 sess-new start" "$RC $(rlog un--st | tail -1 | cut -f2-3 | tr '\t' ' ')"
+sed -i 's/^stage: .*/stage: draft-pr/' "$TASKS_DIR/un--st.md"
+fresh "$ST" sess-new
+assert_eq "  and after the round" 1 "$RC"
+
+echo "# Jet's own wb set starts a round"
+jet_set() { ( # shellcheck disable=SC1090
+  source "$WB"; wb_jet_shell() { return 0; }; cmd_set un--st stage review-loop ) >/dev/null 2>&1; }
+code "$ST" one "more"
+jet_set
+fresh "$ST" sess-j
+assert_eq "moving the task into the round: the next session may review" "0 2" "$RC $(rlog un--st | wc -l)"
+code "$ST" one "more"
+fresh "$ST" sess-j
+assert_eq "  until the code changes" 1 "$RC"
+jet_set
+fresh "$ST" sess-j
+assert_eq "  and again with the task already there" "0 3" "$RC $(rlog un--st | wc -l)"
+CLAUDE_CODE_SESSION_ID=sess-j bash "$WB" set un--st stage review-loop >/dev/null 2>&1
+assert_eq "  a session's own does not" 3 "$(rlog un--st | wc -l)"
 
 echo "# the haircut gate records the review it lets through"
 git -C "$L" checkout -q -b feat/l
@@ -407,6 +473,10 @@ assert "  saying so" "no review by this session is on record" "$OUT"
 sed -i 's/^stage: .*/stage: cut-stack/' "$TASKS_DIR/proj--a.md"
 reviewed sess-review
 assert_eq "  also once the task has left the round" "1 " "$RC $(stamp)"
+sed -i 's/^stage: .*/stage: draft-pr/' "$TASKS_DIR/proj--a.md"
+log_move proj--a full review-loop draft-pr sess-mover
+reviewed sess-mover
+assert_eq "  and to the session that moved it out" "1 " "$RC $(stamp)"
 sed -i 's/^stage: .*/stage: review/' "$TASKS_DIR/proj--a.md"
 reviewed ""
 assert_eq "  Jet's own shell may" "0 $(date +%F)" "$RC $(stamp)"

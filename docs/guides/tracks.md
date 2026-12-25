@@ -190,21 +190,25 @@ a session that entered a code-writing stage (`build`, and Full's `fix-rebase`)
 is refused a review: the haircut gate denies `/ce-code-review` before it starts
 (it asks `wb review-fresh <dir> <session-id>`), and `wb reviewed` refuses to
 stamp. A session in `review-loop` reviews first and fixes after. The dossier's
-`summary/reviews.log` holds the state of the task's code (branch tips and
-uncommitted changes) at each round's pick-up and at each review the gate lets
-through:
+`summary/reviews.log` holds the state of the task's worktrees (uncommitted
+changes, and the place in git's own log of what was done there) at each round's
+pick-up and at each review the gate lets through:
 
-- Before its review, a round's session may add only haircut commits. Any other
-  commit or edit and it can't review.
+- Before its review, a round's session may add haircut commits, rebase, and merge
+  without conflicts. Any other commit, amend, reset or edit and it can't review.
 - After its review, any commit or edit begins its fixes. It can neither review
-  nor stamp again.
+  nor stamp again. Checking out another branch is no change.
 - A session with no line of its own, such as one a `/clear` started mid-round, is
-  held to the last line in the log.
+  held to the last line in the log while the task is in `review-loop`.
+- At any stage, a session can't review once code has been committed in the task's
+  worktrees after that session started.
 
-Each refusal asks for a fresh round (`/wb-continue /track review-loop`). A branch
-checked out in another open task's worktree is not compared, and merging a lower
-branch of the stack is no change. Your own `wb set <task> stage review-loop`
-starts a round too. Untracked tasks are not checked. In a review round,
+Each refusal asks for a fresh round (`/wb-continue /track review-loop`) or a fresh
+session. Only the task's own worktrees are looked at, so another task's commits
+never count. A commit the session makes from some other worktree isn't seen, nor
+are uncommitted edits outside `review-loop`. Your own
+`wb set <task> stage review-loop` starts a round too, also when the task is
+already there: use it when the gate is wrong. Untracked tasks are not checked. In a review round,
 `wb reviewed` also refuses a session that has no review of its own on record.
 
 **Records and permissions.** The lane writes its own records with `wb append`

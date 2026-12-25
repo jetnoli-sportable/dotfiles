@@ -43,9 +43,6 @@
 # stage_by=release marks a target stage Jet's release recorded at a stopping
 # stage (wbch_release_target), not the arm.
 
-# shellcheck source=/dev/null
-source "${BASH_SOURCE[0]%/*}/lib-review-target.sh"
-
 WBC_FIELDS=(id stem task_file state reason typed declined restart_born command
   session_id pane tmux_session model entry_sha entry_heading tip tree_sha
   worktree created updated new_session_id chain_depth save_tip save_tree
@@ -419,97 +416,76 @@ _wbc_task_trees() {
   while IFS= read -r entry; do printf '%s/%s\n' "$(wb_repo_dir "${entry%%/*}")" "${entry#*/}"; done < <(_wb_task_worktrees "$1" quiet)
 }
 
-# _wbc_default_ref <worktree> — the default branch as the review gate finds it,
-# else a local main or master.
-_wbc_default_ref() {
-  local ref
-  for ref in "$(review_target_default_branch "$1")" main master; do
-    [ -n "$ref" ] && git -C "$1" rev-parse -q --verify "$ref^{commit}" >/dev/null 2>&1 || continue
-    printf '%s\n' "$ref"; return 0
-  done
-}
-
-# _wbc_stack_refs <worktree> <task-file> — `<sha>:<branch>` for the branch checked
-# out there and for each other local branch of its stack: those holding the first
-# commit HEAD has past the default branch. A branch checked out in another open
-# task's worktree is that task's, not this one's.
-_wbc_stack_refs() {
-  local g=(env GIT_OPTIONAL_LOCKS=0 git -C "$1") def mb first="" cur ref path rel
-  cur="$("${g[@]}" symbolic-ref -q --short HEAD 2>/dev/null)" || cur=""
-  printf '%s:%s\n' "$(_wbc_tip "$1")" "$cur"
-  def="$(_wbc_default_ref "$1")"
-  [ -n "$def" ] && mb="$("${g[@]}" merge-base "$def" HEAD 2>/dev/null)" \
-    && first="$("${g[@]}" rev-list --first-parent --reverse "$mb..HEAD" 2>/dev/null)"
-  [ -n "$first" ] || return 0
-  while IFS=$'\t' read -r ref path; do
-    [ "${ref#*:}" != "$cur" ] || continue
-    rel="${path#"$CODE_DIR"/}"
-    [ -z "$path" ] || [ "$rel" = "$path" ] || ! wb_worktree_other_owner "${rel%%/*}" "${rel#*/}" "$2" >/dev/null || continue
-    printf '%s\n' "$ref"
-  done < <("${g[@]}" for-each-ref --contains "${first%%$'\n'*}" --format='%(objectname):%(refname:lstrip=2)%09%(worktreepath)' refs/heads 2>/dev/null)
-}
-
 _wbc_tree_hash() {
   { GIT_OPTIONAL_LOCKS=0 git -C "$1" status --porcelain -uno; GIT_OPTIONAL_LOCKS=0 git -C "$1" diff HEAD --binary --no-ext-diff; } 2>/dev/null | sha256sum | cut -c1-16
 }
 
+# git's own log of what was done in this worktree: one line per commit, amend,
+# reset, rebase step and checkout. Another worktree's work never shows here.
+_wbc_head_log() { git -C "$1" rev-parse --path-format=absolute --git-path logs/HEAD 2>/dev/null; }
+
 # _wbc_code_snapshot <task-file> — one line: per worktree of the task, `tree=<hash
-# of its uncommitted tracked changes>`, then its _wbc_stack_refs.
+# of its uncommitted tracked changes>` and `log=<lines in its HEAD log>.<HEAD>`.
 _wbc_code_snapshot() {
-  local wt out="" ref
+  local wt out="" log n
   while IFS= read -r wt; do
-    out+=" tree=$(_wbc_tree_hash "$wt")"
-    while IFS= read -r ref; do out+=" $ref"; done < <(_wbc_stack_refs "$wt" "$1" | sort -u)
+    log="$(_wbc_head_log "$wt")"; n=0
+    [ ! -f "$log" ] || n="$(wc -l <"$log")"
+    out+=" tree=$(_wbc_tree_hash "$wt") log=$n.$(_wbc_tip "$wt")"
   done < <(_wbc_task_trees "$1")
   printf '%s\n' "${out# }"
 }
 
-# _wbc_only_haircuts <worktree> <old sha> <new sha> [<other known sha>...] — a commit
-# that a rebase only copied, or that the default branch already has, is not new.
-_wbc_only_haircuts() {
-  local wt="$1" range="$2...$3" def subjects
-  shift 3
-  def="$(_wbc_default_ref "$wt")"
-  subjects="$(git -C "$wt" log --cherry-pick --right-only --no-merges --format=%s "$range" --not "$@" ${def:+"$def"} 2>/dev/null)" || return 1
-  ! grep -qvE '^(chore: trim comments|test: drop redundant tests) \(haircut' <<<"${subjects:-chore: trim comments (haircut}"
+# _wbc_log_moved <worktree> <lines>.<sha> <epoch> <start|review> — the worktree's
+# HEAD log has a change of code after that line and that time. A checkout is none.
+# With `start`, neither is a haircut commit, a rebase or a clean merge.
+_wbc_log_moved() {
+  local log; log="$(_wbc_head_log "$1")"
+  [ -f "$log" ] || { [ -n "${2#*.}" ] && [ "$(_wbc_tip "$1")" != "${2#*.}" ]; return; }
+  awk -F'\t' -v n="${2%%.*}" -v sha="${2#*.}" -v since="$3" -v kind="$4" '
+    { k = split($1, a, " "); new[NR] = a[2]; at[NR] = a[k - 1]; msg[NR] = $2; same[NR] = (a[1] == a[2] || a[1] ~ /^0+$/) }
+    END {
+      # git drops old lines from the log: find the saved one by its commit.
+      if (n > 0 && new[n] != sha) for (n = NR; n > 0 && new[n] != sha; n--);
+      for (i = n + 1; i <= NR; i++) {
+        if (at[i] <= since + 0 || same[i] || msg[i] ~ /^(checkout: |Branch: renamed )/) continue
+        if (kind == "start" && msg[i] ~ /^(rebase|pull|merge |commit: (chore: trim comments|test: drop redundant tests) \(haircut)/) continue
+        exit 0
+      }
+      exit 1
+    }' "$log"
 }
 
 # _wbc_code_moved <task-file> <snapshot> <start|review> — the task's code has
-# changed since the snapshot. Checking out another branch of the stack, naming a
-# new one, or a branch leaving the stack is no change. Since a round's start,
-# neither is a haircut commit.
+# changed in one of its worktrees since the snapshot.
 _wbc_code_moved() {
-  local wt tree tok sha name base u=0
-  local -a snap trees=() refs=()
-  local -A at known
+  local wt tree tok u=0
+  local -a snap trees=() logs=()
   read -ra snap <<<"$2"
   for tok in "${snap[@]}"; do
-    if [[ "$tok" == tree=* ]]; then trees+=("${tok#tree=}"); refs+=(""); else refs[-1]+="$tok "; fi
+    case "$tok" in tree=*) trees+=("${tok#tree=}") ;; log=*) logs+=("${tok#log=}") ;; esac
   done
   while IFS= read -r wt; do
     [ "$u" -lt "${#trees[@]}" ] || return 0
     tree="$(_wbc_tree_hash "$wt")"
     [ "$tree" = "${trees[u]}" ] || { [ "$3" = start ] && [ "$tree" = "$(sha256sum </dev/null | cut -c1-16)" ]; } || return 0
-    at=() known=()
-    for tok in ${refs[u]}; do
-      known["${tok%%:*}"]=1
-      [ -z "${tok#*:}" ] || at["${tok#*:}"]="${tok%%:*}"
-    done
-    while IFS= read -r tok; do
-      sha="${tok%%:*}"; name="${tok#*:}"; base=""
-      [ -z "$name" ] || base="${at["$name"]:-}"
-      [ "$sha" != "$base" ] || continue
-      [ -n "$base" ] || [ -z "${known["$sha"]:-}" ] || continue
-      [ "$3" = start ] || return 0
-      tok="$base"; [ -n "$tok" ] || for tok in "${!known[@]}"; do break; done
-      unset "known[$tok]"
-      _wbc_only_haircuts "$wt" "$tok" "$sha" "${!known[@]}" || return 0
-      known["$tok"]=1
-    done < <(_wbc_stack_refs "$wt" "$1"
-      for name in "${!at[@]}"; do git -C "$wt" for-each-ref --format='%(objectname):%(refname:lstrip=2)' "refs/heads/$name" 2>/dev/null; done)
+    ! _wbc_log_moved "$wt" "${logs[u]:-0.}" 0 "$3" || return 0
     u=$((u + 1))
   done < <(_wbc_task_trees "$1")
   [ "$u" -ne "${#trees[@]}" ]
+}
+
+# _wbc_session_wrote <task-file> <session> — code was committed in the task's
+# worktrees since that session started, by the first time in its transcript.
+_wbc_session_wrote() {
+  local f since wt
+  f="$(_wbc_transcript_of "$2")" || return 1
+  since="$(grep -m1 -oE '"timestamp": ?"[^"]+"' "$f" 2>/dev/null)" || return 1
+  since="${since%\"}"; since="$(date -d "${since##*\"}" +%s 2>/dev/null)" || return 1
+  while IFS= read -r wt; do
+    ! _wbc_log_moved "$wt" 0. "$since" start || return 0
+  done < <(_wbc_task_trees "$1")
+  return 1
 }
 
 _wbc_loop_stage() {
@@ -549,7 +525,8 @@ _wbc_carry_session() {
 # _wbc_round_spent <task-file> <session> — when the code has changed since the
 # session's last line in reviews.log, prints `fixes <stage>` after its own review,
 # else `code <stage>`. A session with no line there (one a /clear started) is held
-# to the log's last line while the task is in the loop stage. Non-zero otherwise.
+# to the log's last line while the task is in the loop stage. Prints `wrote` when
+# code was committed since the session started. Non-zero otherwise.
 _wbc_round_spent() {
   local log row kind stage snap why=code
   log="$(_wb_dossier_dir "$1")/summary/reviews.log"
@@ -557,8 +534,8 @@ _wbc_round_spent() {
   if [ -n "$row" ]; then [[ "$row" != *$'\treview\t'* ]] || why=fixes
   elif _wbc_loop_stage "$1" >/dev/null; then row="$(tail -n 1 "$log" 2>/dev/null)"; fi
   IFS=$'\x1f' read -r _ _ kind stage snap <<<"${row//$'\t'/$'\x1f'}"
-  [ -n "$snap" ] && _wbc_code_moved "$1" "$snap" "$kind" || return 1
-  printf '%s %s\n' "$why" "$stage"
+  if [ -n "$snap" ] && _wbc_code_moved "$1" "$snap" "$kind"; then printf '%s %s\n' "$why" "$stage"; return 0; fi
+  _wbc_session_wrote "$1" "$2" && echo wrote
 }
 
 # --- runs ------------------------------------------------------------------------

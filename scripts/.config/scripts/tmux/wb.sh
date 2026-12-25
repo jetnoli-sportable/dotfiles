@@ -4391,7 +4391,7 @@ wb_stage_record_move() {
 
 # wb_review_fresh_reason <task-file> <session-id> — why this session may not
 # review the task's code: it entered a stage that writes code, or the code has
-# changed since its review or its round's start. A loop stage (one with
+# changed since its review, its round's start or its own start. A loop stage (one with
 # `max_rounds`) reviews before it writes, so entering it is no bar, except under
 # an old id its `old_writers` lists. Non-zero when it may. While wb-store can't
 # read the track, or any track, a session in its stage log is held.
@@ -4420,12 +4420,13 @@ wb_review_fresh_reason() {
     echo "fresh-context review: this session wrote the code (it entered $hit on $stem). Run the review from a fresh session, for example a /wb-continue restart into the track's review stage."
     return 0
   fi
-  [ -f "$dir/reviews.log" ] || return 1
+  [ -n "$(wb_get_frontmatter "$1" track)" ] || return 1
   # shellcheck source=/dev/null
   source "$SCRIPT_DIR/wb-continue.sh"
   loop="$(_wbc_round_spent "$1" "$2")" || return 1
   case "$loop" in
     fixes*) echo "fresh-context review: this session has reviewed $stem and its fixes have begun, so the next review needs a fresh round: arm /wb-continue /track ${loop#* }." ;;
+    wrote) echo "fresh-context review: code was committed on $stem after this session started, so this session can't review it. Run the review from a fresh session." ;;
     *) echo "fresh-context review: $stem's code has changed since the last round or review on record, and only a haircut may come before a round's review. It needs a fresh round: arm /wb-continue /track ${loop#* }." ;;
   esac
 }
@@ -4926,6 +4927,11 @@ cmd_set() {
 
   if [ "$old" = "$value" ] && [ "$dup_count" -le 1 ]; then
     _wb_set_track_stage_locked "$file" "$field" "$_wb_set_new_stage"
+    if [ "$field" = stage ] && wb_jet_shell; then
+      # shellcheck source=/dev/null
+      source "$SCRIPT_DIR/wb-continue.sh"
+      _wbc_record_round "$file" "" start
+    fi
     wb_task_lock_release "$file"
     [ "$_wb_set_close_run" -eq 0 ] || wb_run_marker_remove "$_wb_set_stem"
     if [ "$unset_req" -eq 1 ]; then
