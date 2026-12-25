@@ -1,1 +1,0 @@
-Runs in a fresh session that wrote none of the code. Run `/ce-code-review` on the branches. Copy its report into the dossier at `summary/review.md`, since its own folder is temporary. Fix nothing in this session: arm `/wb-continue /track fix`, so the code is changed by the next session.

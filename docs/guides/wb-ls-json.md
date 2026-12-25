@@ -70,7 +70,7 @@ read as `pr`, plus `session`:
   "closed": null,
   "reviewed": "2026-12-21",
   "mtime": "2026-12-21T09:58:12Z",
-  "track": "lane",
+  "track": "full",
   "stage": "build",
   "stage_kind": "auto",
   "plan": {"state": "approved", "path": "docs/plans/plan.md"},
@@ -91,13 +91,15 @@ Fields from the task file's frontmatter, as wb-store reads them:
 
 Task state:
 
-- `track`, `stage`: the task's track (`lane`, `fix`) and stage, or null.
+- `track`, `stage`: the task's track (`full`, `quick`, `known-fix`, or an
+  old name, `lane` or `fix`, on a task that still has it) and stage, or null.
 - `stage_kind`: `auto` or `stop`, from the track definition. Null when the
   task has no track, or the track or stage isn't defined.
 - `plan.state`: `none`, `drafted` or `approved`. Drafted means the task has a
   `plan:` field or a dossier page of kind `plan`. Approved means the stage is
-  past the plan stage: after `design-plan` on Fix, after `plan-approved` on
-  Lane. `plan.path` is the plan's path when one is known, else null.
+  past the plan stage: after `design-plan` on Quick, after `plan-approved` on
+  Full. Known-fix has no plan stage, so it never reads approved. `plan.path` is
+  the plan's path when one is known, else null.
 - `review.state`: `done` when the task has a `reviewed:` date, else `none`.
   `review.date` is that date, or null.
 - `coordinator`: true when the tags include `coordinator`.

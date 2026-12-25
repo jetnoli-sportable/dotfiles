@@ -215,7 +215,8 @@ read) as approval — no explicit pick means no action beyond the auto-lane.
   picked item fell into.
 - **make a plan/task** → **only for a follow-up-sourced item that isn't
   already its own task**: create it via `wb new --planned <repo> <slug>` and
-  seed context via `wb append … Follow-ups -`. Never hand-write task
+  seed context via `wb append … Follow-ups -`. Add `--track known-fix` when
+  the cause and the fix are known, else `--track quick`. Never hand-write task
   files. For a candidate that *is* already a `status: planned` wb task, "make
   a plan/task" means leave it as the existing planned task — do **not** `wb
   new` a duplicate.

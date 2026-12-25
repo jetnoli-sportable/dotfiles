@@ -5,7 +5,7 @@
 kind: stop
 ends_planning: yes
 stamp_plan: yes
-switch_to: design-plan
+switch_to: design-plan, intake
 
 ## Notes
 

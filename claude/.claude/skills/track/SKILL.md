@@ -5,9 +5,12 @@ description: "Use when Jet or a pick-up types /track <stage>, or when a session 
 
 # track
 
-A track is an ordered list of stages for a task: `lane` for large work
-(several units, a stack of PRs) from intake to merge, `fix` for small work
-(one branch, one PR). `/track <stage>` carries out one stage's notes.
+A track is an ordered list of stages for a task, from intake to merge: `full`
+for large work (several units, a stack of PRs), `quick` for small work (one
+branch, one PR) that needs a design or a plan, and `known-fix` for a problem
+whose cause and fix are already known. `full` was called `lane` and `quick` was
+called `fix`; the old names still work. `/track <stage>` carries out one stage's
+notes.
 
 Read a track through `wb track`, never from its files. It puts the track
 together from its list of stages (`tracks/<track>.md`), one file per stage
@@ -56,11 +59,11 @@ Look up the next stage in the `wb track show` list:
   Run `/wb-continue` with its first command. `/track` takes the stage id, as in
   `/wb-continue /track fix`. The pick-up moves `stage:` itself.
 - **Stop** (`stop`): run `wb set "$task_file" stage <id>`, carry out
-  the stop's own notes (Lane's `plan-approved` writes the review page there),
+  the stop's own notes (Full's `plan-approved` writes the review page there),
   and end the turn with `**Needs you:**`. Setting a stop stage closes
   the leg.
 
-On Lane a move can be refused: while the execution summary has an unpublished
+On Full a move can be refused: while the execution summary has an unpublished
 change, and from `plan` on while the ID chain is broken. The refusal names
 what to fix. Fix it and move again; never work around it.
 
@@ -78,7 +81,7 @@ shows, and never edit the task file by hand.
 | `## Built` | One line per unit. |
 | `## Findings` | One line per finding. |
 | `## Merge order` | One whole block per write. |
-| `design-record.md` | Lane's `research` and `design` stages, updated in place. |
+| `design-record.md` | A term settles at `intake`; Full's `research` and `design` stages. Updated in place. |
 | `### Plan changes` | Every edit to the plan after `plan-approved`. |
 | `summary/page.json` | After every publish of the execution summary, through `wb summary-published`. |
 | Defaults | A question comes up that the plan or the decisions already answer. Record the answer instead of asking. |
@@ -91,6 +94,6 @@ shows, and never edit the task file by hand.
 - Commit, push and PRs need no confirmation on a tracked task. PRs open ready
   for review on jetnoli-sportable/* and JetNoLi/* repos, as drafts on work repos. Merge is Jet's.
 - Never add a stage, skip one, or reorder them. A stage with nothing to do
-  still runs: it records why and exits at once (Lane's `research` on familiar
+  still runs: it records why and exits at once (Full's `research` on familiar
   ground). A stage that can't finish is a stop condition.
 - The track's turn endings govern every turn's last line.

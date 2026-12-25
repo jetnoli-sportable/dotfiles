@@ -1,10 +1,11 @@
-# Lane track
+# Full track
 
 The track for large work, from task creation to merge: intake, research, design and the plan, then a test-first build, haircut, a fresh-context review, one fix-and-cut session and a live summary. It halts only at its three stops (`plan-approved`, `jet-review`, `merge`), at `design` when grilling has questions for Jet, and at a stop condition.
 
 ## Settings
 
 cap: none
+old_names: lane
 
 ## Stages
 

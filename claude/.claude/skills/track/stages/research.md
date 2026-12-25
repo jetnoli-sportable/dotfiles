@@ -3,7 +3,7 @@
 ## Settings
 
 kind: auto
-switch_to: design-plan
+switch_to: design-plan, intake
 
 ## Notes
 

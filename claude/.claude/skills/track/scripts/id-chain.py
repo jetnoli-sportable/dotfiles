@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""id-chain.py - the ID chain of a Lane task: design ID -> requirement -> test -> built unit.
+"""id-chain.py - the ID chain of a Full task: design ID -> requirement -> test -> built unit.
 
 Usage: id-chain.py [--check | --stamp] [--repo <dir>] <task-file>
 

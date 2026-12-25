@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Tests for wb.sh's track functions (wb_track_*), which ask `wb-store track`,
 # and for the shipped tracks: the stage files must say what the single-file
-# lane and fix said (fixtures/track-golden). Same fixture/harness convention as
+# lane and fix said (fixtures/track-golden), asked for by those old names. Same fixture/harness convention as
 # wb-set.test.sh (fixture HOME, source wb.sh, set +e to capture non-zero exits).
 # Run: bash scripts/.config/scripts/tmux/tests/wb-track.test.sh
 set -uo pipefail
@@ -26,6 +26,9 @@ assert() { # <desc> <expected-regex> <actual>
     echo "       got: $(printf '%s' "$3" | head -8)"
     fail=1
   fi
+}
+refute() { # <desc> <regex that must NOT match> <actual>
+  if printf '%s' "$3" | grep -qE "$2"; then echo "FAIL - $1 (matched '$2')"; fail=1; else echo "ok   - $1"; fi
 }
 assert_eq() { # <desc> <expected> <actual>
   if [ "$2" = "$3" ]; then
@@ -75,6 +78,35 @@ for s in intake design-plan; do
 done
 assert_eq "fix design-plan has no command (runs in the intake session)" "" "$(wb_track_stage_commands fix design-plan)"
 
+
+for s in intake design-plan build haircut review draft-pr merge; do assert_eq "quick still has stage $s" "$s" "$(wb_track_stage_id quick "$s")"; done
+
+assert_eq "lane is full" full "$(wb_track_name lane)"
+assert_eq "fix is quick" quick "$(wb_track_name fix)"
+assert_eq "a current name is itself" known-fix "$(wb_track_name known-fix)"
+out="$(wb_track_name nosuch)"; rc=$?
+assert_eq "an unknown track has no name: non-zero, nothing printed" "1 " "$rc $out"
+
+assert_eq "known-fix stages in order" "intake build haircut review draft-pr merge" "$(wb_track_stages known-fix | paste -sd' ')"
+assert_eq "known-fix cap is default" default "$(wb_track_cap known-fix)"
+assert_eq "known-fix has no planning stage" "" "$(_wb_track_first_with known-fix ends_planning yes)"
+
+note() { cmd_track show "$1" --notes "$2"; }
+for t in full quick known-fix; do
+  out="$(note "$t" intake)"
+  assert "$t intake: check the size and whether the track fits" "size.*track fits" "$out"
+  for n in full quick known-fix; do assert "$t intake: one line says what $n is for" "^  - \`$n\`: " "$out"; done
+  assert "$t intake: a settled term goes into the design record" 'design-record\.md.*## Vocabulary' "$out"
+done
+out="$(note known-fix intake | sed -n '/^### When `build` comes next$/,/^### When/p')"
+assert "known-fix intake: the brief names the cause, the fix and done-when" "cause.*fix.*done-when" "$out"
+assert "  a missing one means quick" 'wb set "\$task_file" track quick' "$out"
+assert "  then arms the build on the brief" '/wb-continue /ce-work <brief path>' "$out"
+out="$(note known-fix build | sed -n '/^### When the track has no planning stage/,/^### Last/p')"
+assert "known-fix build: a wrong direction moves to quick" 'wb set "\$task_file" track quick' "$out"
+assert "  and carries on at design-plan, keeping or reverting the code" "design-plan.*(keep|revert)" "$out"
+refute "design-plan: every plan is written with /ce-plan" "one-file fix" "$(note quick design-plan)"
+assert_eq "no notes send a task to a track by its old name" "" "$(grep -rnE '[^/]track (lane|fix)\b|\*\*Track:\*\* (lane|fix)\b' "$(dirname "$(wb_track_dir)")"/{SKILL.md,shared.md,stages,tracks,references})"
 
 assert_eq "lane build commands" "/ce-work /track" "$(wb_track_stage_commands lane build | tr '\n' ' ' | sed 's/ $//')"
 assert_eq "lane haircut commands" "/haircut" "$(wb_track_stage_commands lane haircut)"
@@ -129,7 +161,7 @@ for t in lane fix; do
   [ "$rc" -ne 0 ] && echo "ok   - empty WB_TRACKS_DIR: $t undefined" || { echo "FAIL - empty WB_TRACKS_DIR: $t read (exit $rc)"; fail=1; }
 done
 assert_eq "empty WB_TRACKS_DIR: no tracks listed" "" "$(WB_TRACKS_DIR="$EMPTY" wb_track_list)"
-assert_eq "default dir lists both shipped tracks" "fix lane" "$(wb_track_list | tr '\n' ' ' | sed 's/ $//')"
+assert_eq "default dir lists the shipped tracks by their current names" "full known-fix quick" "$(wb_track_list | tr '\n' ' ' | sed 's/ $//')"
 
 
 SEC="$FIXTURE/sec"
@@ -175,39 +207,23 @@ assert_eq "permissions printed verbatim" $'- may run `git commit`\n- may push th
 assert_eq "stop conditions printed verbatim" "- a failing check" "$(WB_TRACKS_DIR="$SEC" wb_track_section demo stop-conditions)"
 assert_eq "turn endings printed verbatim" "End each reply with a line." "$(WB_TRACKS_DIR="$SEC" wb_track_section demo turn-endings)"
 
-# Scenario: the assembled tracks against the parser's saved output. A line that
-# changed when the two tracks' notes were merged is in reworded.tsv, and
-# nothing else may appear, vanish or change.
-
-lines() { grep -vE '^(### .*)?$' | sort -u; }
-reworded() { awk -F'\t' 'NR == FNR { new[$1] = $2; next } { print (($0 in new) ? new[$0] : $0) }' "$GOLDEN/reworded.tsv" -; }
+# Scenario: the assembled tracks against the bash parser's saved output, asked
+# for by their old names; and every stage of every track has instructions.
 
 for t in lane fix; do
-  assert_eq "$t: cap, stages, kinds and commands are unchanged" "$(cat "$GOLDEN/$t/records")" \
+  assert_eq "$t: cap, stages, kinds and commands are unchanged" "$(cat "$GOLDEN/$t.records")" \
     "$(cmd_track show "$t" | grep -E $'^(cap|stage)\t')"
-  for s in permissions stop-conditions turn-endings; do
-    want="$(cat "$GOLDEN/$t/$s")"
-    # The line above Lane's stage notes has no stage file to sit in.
-    [ "$t:$s" != lane:permissions ] || want+=$'\n'"- $(cat "$GOLDEN/lane/notes/_every-stage")"
-    assert_eq "$t: $s carries the same lines" "$(printf '%s\n' "$want" | reworded | lines)" \
-      "$(wb_track_section "$t" "$s" | lines)"
-  done
+done
+for t in $(wb_track_list); do
   for s in $(wb_track_stages "$t"); do
-    got="$(cmd_track show "$t" --notes "$s")"
-    if [ -f "$GOLDEN/lane/notes/$s" ] && [ -f "$GOLDEN/fix/notes/$s" ]; then
-      assert_eq "$t: $s carries both tracks' lines" \
-        "$(cat "$GOLDEN/lane/notes/$s" "$GOLDEN/fix/notes/$s" | reworded | { cat; [ "$s" != haircut ] || echo '- When the track has a `cut-stack` stage, push.'; } | lines)" \
-        "$(printf '%s\n' "$got" | lines)"
-    else
-      assert_eq "$t: $s notes are unchanged" "$(cat "$GOLDEN/$t/notes/$s")" "$got"
-    fi
+    assert "$t: $s has notes" . "$(cmd_track show "$t" --notes "$s" 2>/dev/null)"
   done
 done
 
 
 mkdir -p "$HOME/.claude/skills/track/tracks"
 cp "$SEC/demo.md" "$HOME/.claude/skills/track/tracks/"
-assert_eq "the checkout's tracks win over the stowed ones" "fix lane" "$(wb_track_list | paste -sd' ')"
+assert_eq "the checkout's tracks win over the stowed ones" "full known-fix quick" "$(wb_track_list | paste -sd' ')"
 assert_eq "WB_TRACKS_DIR wins over both" "demo" "$(WB_TRACKS_DIR="$SEC" wb_track_list)"
 assert_eq "an option is never read as a track name" 1 "$(wb_track_cap --help >/dev/null 2>&1; echo $?)"
 

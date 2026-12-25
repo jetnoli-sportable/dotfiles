@@ -37,12 +37,12 @@ without it (the v1 format) cites nothing; the check does not refuse it. The
 ID-chain data lists a finding under each requirement it cites, directly or
 through its unit. `<outcome>` is one of these:
 
-- `fixed`: one of the review's own fixes (Lane's `fix` stage, Fix's
-  `review`). `<ref>` is the short commit sha.
+- `fixed`: one of the review's own fixes (Full's `fix` stage, Quick's
+  and Known-fix's `review`). `<ref>` is the short commit sha.
 - `fixed-now`: passed the fix-now test and was fixed. `<ref>` is the short
   commit sha.
-- `parked`: failed the fix-now test (Fix's `review`; Lane files these as
-  `follow-up`). `<ref>` is the stem of the task it was
+- `parked`: failed the fix-now test (Quick's and Known-fix's `review`; Full
+  files these as `follow-up`). `<ref>` is the stem of the task it was
   parked to (`<repo>--<slug>`, the task file name without `.md`).
 
 At `fix`, each finding left after the review's own fixes takes one of the R28
@@ -326,7 +326,9 @@ Who writes the lines:
   stage (a `build` carrying on in a new session) still writes one, so each
   session that worked in a stage is on record.
 - `wb set <task> track <t>` writes a line under the new track when the task had
-  a stage, from the old stage to the one the switch kept or mapped.
+  a stage, from the old stage to the one the switch kept or mapped. Writing the
+  current name over an old one (`full` on a `lane` task) is no switch and writes
+  no line. Lines under the old names still count.
 
 The summary's timeline, the retro numbers and the fresh-context review check
 all read this file.
@@ -345,7 +347,7 @@ of the execution summary; never write it by hand.
 }
 ```
 
-On Lane, a stage move rebuilds the page and is refused while its hash differs
+On Full, a stage move rebuilds the page and is refused while its hash differs
 from `sha256`, or while the file is missing (the live-page gate). The hash
 leaves out the page's `<!-- wb:volatile -->` span. A successful move prints
 that the page must be republished, so publish and record it right after every
@@ -356,8 +358,10 @@ move. The picker shows `link` on the task's track line.
 At `intake` the brief (`$dossier/brief.md`) proposes the track in one line:
 
 ```
-**Track:** fix — two files, no design questions
+**Track:** quick — two files, one design question
 ```
+
+The name is `full`, `quick` or `known-fix`.
 
 The picker shows the reason beside the stage while the task is at `intake`.
 
@@ -475,12 +479,12 @@ The plan path resolves against `--repo <dir>` when given, else
 `$CODE_DIR/<repo>/<worktree>` when that folder exists, else
 `$CODE_DIR/<repo>` (`CODE_DIR` defaults to `~/code`).
 
-On Lane, wb runs `--check` on every stage move out of `plan` or a later
+On Full, wb runs `--check` on every stage move out of `plan` or a later
 stage, and refuses the move while it exits non-zero, naming the broken links
 (or, for exit 2, what could not be read). A move on another track is never
 checked.
 
-`id-chain.py --stamp <task-file>` runs by itself when Lane's move off
+`id-chain.py --stamp <task-file>` runs by itself when Full's move off
 `plan-approved` is written (Jet's `wb set`, or the pick-up of his release or
 typed `/wb-continue`); run it by hand only to re-stamp. It writes
 `$dossier/plan-approved.json` with the plan's sha256 and its count of

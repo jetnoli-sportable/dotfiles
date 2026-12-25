@@ -190,7 +190,9 @@ creation with `wb set <task> size <bucket>`. A blank `size:` reads as `M`.
 `track:` and `stage:` put a task on a track, an ordered list of stages that
 `wb continue` reads to decide which restart may run by itself (see the
 [tracks guide](guides/tracks.md)). `wb set <task> track <name>` takes a name
-that has a definition (`lane` or `fix`) and clears `stage:`. `wb set <task>
+that has a definition (`full`, `quick` or `known-fix`; the old names `lane` and
+`fix` are written as `full` and `quick`) and keeps the task's stage, or the
+nearest one the new track has. `wb set <task>
 stage <id>` takes only a stage the task's track lists, and refuses on a task
 with no track. Setting a stopping stage, or changing the track, closes the
 task's open run. Both fields may stay blank; a task with no track restarts as it
@@ -723,7 +725,7 @@ seeded from `TEMPLATE.md`:
 status: planned      # planned | doing | paused | review | done (anything
                       # else — e.g. a stale `open` — falls into an
                       # unclassified catch-all in displays, not a crash)
-track:                # optional: lane | fix; see guides/tracks.md
+track:                # optional: full | quick | known-fix; see guides/tracks.md
 stage:                # optional: one of the track's stages
 repo: dotfiles
 branch: feat/onboarding
