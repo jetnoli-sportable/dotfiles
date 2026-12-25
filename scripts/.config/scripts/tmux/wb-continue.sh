@@ -436,8 +436,7 @@ _wbc_code_snapshot() {
 
 # _wbc_log_moved <worktree> <lines>.<sha> <epoch> <start|review> — the worktree's
 # HEAD log has a change of code after that line and that time. A checkout is none.
-# With `start`, neither is a haircut commit, a rebase or a clean merge. A log that
-# no longer holds the commit (a remade worktree) has one unless the tip is still it.
+# With `start`, neither is a haircut commit, a rebase or a clean merge.
 _wbc_log_moved() {
   local log; log="$(_wbc_head_log "$1")"
   [ -f "$log" ] || { [ -n "${2#*.}" ] && [ "$(_wbc_tip "$1")" != "${2#*.}" ]; return; }

@@ -5019,7 +5019,6 @@ cmd_set() {
   [ "$field" != stage ] || _wb_set_round_note "$file"
 }
 
-# _wb_set_round_note <file> — after Jet's own wb set into a loop stage: whose round it is.
 _wb_set_round_note() {
   wb_jet_shell || return 0
   # shellcheck source=/dev/null
