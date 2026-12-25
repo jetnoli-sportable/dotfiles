@@ -22,12 +22,16 @@ review_target_default_branch() {
 # review_target_repo <args>
 # Prints the git work tree the review arguments name by path: the first token
 # that is an absolute or ~-relative directory inside a git work tree. Prints
-# nothing when none does, and the caller keeps the session's cwd.
+# nothing when none does, and the caller keeps the session's cwd. After a base:
+# token, prose may follow (the plan's Not doing lines) and name other repos, so
+# from there the scan ends at the first token that is not key:value, an option
+# or a path.
 review_target_repo() {
-  local tok top
+  local tok top based=0
   local -a toks
   read -r -d '' -a toks <<<"$1" || true
   for tok in "${toks[@]}"; do
+    [[ "$tok" == base:* ]] && based=1
     # Quotes, backticks and sentence punctuation come from prose arguments.
     tok="${tok#"${tok%%[!\"\'\`(\[]*}"}"
     tok="${tok%"${tok##*[!\"\'\`)\].,;:!?]}"}"
@@ -35,7 +39,10 @@ review_target_repo() {
       \~) tok="$HOME" ;;
       \~/*) tok="$HOME/${tok:2}" ;;
     esac
-    [[ "$tok" == /* ]] || continue
+    if [[ "$tok" != /* ]]; then
+      [ "$based" = 0 ] || [[ "$tok" == --* || "$tok" =~ ^[A-Za-z][A-Za-z0-9_-]*:. ]] || return 0
+      continue
+    fi
     [ -d "$tok" ] || continue
     top="$(git -C "$tok" rev-parse --show-toplevel 2>/dev/null)" || continue
     [ -n "$top" ] || continue

@@ -40,6 +40,7 @@ show)
   case "${*: -1}" in
   @wb_repo) printf '%s\n' "${FAKE_REPO:-}" ;;
   @wb_slug) printf '%s\n' "${FAKE_SLUG:-}" ;;
+  @task) printf '%s\n' "${FAKE_TASK:-}" ;;
   esac ;;
 esac
 exit 0
@@ -302,6 +303,22 @@ check "the session that wrote the code: not stamped" 1 "not stamped"
 [[ "$OUT" == *"entered build"* ]] && ok "message names the stage it wrote in" || bad "message: $OUT"
 [[ "$OUT" != *"yourself"* ]] && ok "message does not say to run wb reviewed yourself" || bad "message: $OUT"
 [ ! -e "$RUNS/$id/.wb-stamped" ] && ok "no stamped marker" || bad "marker written"
+
+BEGUN="wb reviewed: fresh-context review: this session has reviewed proj--a and its fixes have begun."
+for stamped in "$(date +%F)" 2026-01-01; do
+  newid
+  id="$NID"
+  mkrun "$id" feat-x
+  transcript "$ROOT/t15.jsonl" "$id" skill ""
+  printf -- '---\nreviewed: %s\n---\n' "$stamped" >"$ROOT/task.md"
+  export FAKE_TASK="$ROOT/task.md"
+  WB_FAIL="$BEGUN" run_hook "$(stop_payload "$ROOT/t15.jsonl")"
+  if [ "$stamped" = 2026-01-01 ]; then
+    check "a round that fixed without stamping its review: says so" 1 "fixes have begun"
+  else
+    check "a round that stamped its review before its fixes: no output" 1
+  fi
+done
 
 # --- bad payloads -----------------------------------------------------------
 run_hook ""

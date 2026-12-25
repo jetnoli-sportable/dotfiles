@@ -1,6 +1,6 @@
 # Full track
 
-The track for large work, from task creation to merge: intake, research, design and the plan, then a test-first build, haircut, a fresh-context review, one fix-and-cut session and a live summary. It halts only at its three stops (`plan-approved`, `jet-review`, `merge`), at `design` when grilling has questions for Jet, and at a stop condition.
+The track for large work, from task creation to merge: intake, research, design and the plan, then a test-first build, up to four review rounds in fresh sessions, the stack of PRs and a live summary. It halts only at its three stops (`plan-approved`, `jet-review`, `merge`), at `design` when grilling has questions for Jet, and at a stop condition.
 
 ## Settings
 
@@ -15,9 +15,7 @@ old_names: lane
 - plan
 - plan-approved
 - build
-- haircut
-- review
-- fix
+- review-loop
 - cut-stack
 - summary
 - jet-review
@@ -31,8 +29,4 @@ old_names: lane
 
 ## Stop conditions
 
-- A finding from the build or the review breaks an agreed decision, convention or part of the plan. The exception is held to a high bar:
-  - The fix has a clear direction and you are confident in it: apply it, record it `flagged-fix` in `## Findings`, and carry on.
-  - It involves a decision: stop, or take an easily reversible option chosen after an evaluation (`ce-pov` for a single choice, `ce-bakeoff` when the options need building out), record it `flagged-choice`, and carry on.
-  - Either way, log any plan change under the plan's `### Plan changes`. Never apply such a fix silently; each flagged item gets its own block at `jet-review`.
 - A stage move is refused over a broken ID chain, and fixing the named record does not clear it.

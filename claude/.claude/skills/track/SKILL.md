@@ -32,8 +32,11 @@ id, `auto` or `stop`, then its commands.
 No `track:` means the task is not tracked. Say so and stop. A `wb track show`
 that fails is a stop condition; its message says what to fix.
 
-`/track` with no argument means the current `stage:`. When the argument and
-`stage:` differ, don't guess. Stop, and end with `**Needs you:**` naming both.
+`/track` with no argument means the current `stage:`. The argument and `stage:`
+may each be an id that was since renamed (`fix`, now `review-loop`): an
+`alias` line of `wb track show` gives the old id, then the current one. Use the
+current ids from here on. When the two still differ, don't guess. Stop, and end
+with `**Needs you:**` naming both.
 
 ## 2. Run the stage
 
@@ -56,8 +59,10 @@ Look up the next stage in the `wb track show` list:
 - **No command** (`auto`, nothing after it): it shares this session. Run
   `wb set "$task_file" stage <id>` and carry on with its notes.
 - **Commands** (`auto`, then `<command>,<command>`): it runs in a fresh session.
-  Run `/wb-continue` with its first command. `/track` takes the stage id, as in
-  `/wb-continue /track fix`. The pick-up moves `stage:` itself.
+  Run the `/wb-continue` command that the notes you just carried out name. When
+  they name none, run `/wb-continue /track <id>`, as in
+  `/wb-continue /track review-loop`. The pick-up moves `stage:` itself. A stage
+  whose notes say so restarts into itself with the same command.
 - **Stop** (`stop`): run `wb set "$task_file" stage <id>`, carry out
   the stop's own notes (Full's `plan-approved` writes the review page there),
   and end the turn with `**Needs you:**`. Setting a stop stage closes
@@ -69,7 +74,8 @@ refusal names what to fix. Fix it and move again; never work around it.
 ## 4. Records
 
 Read `references/short-records.md` before you write any record. It holds the
-formats every track uses. On Full (`track: full` or `lane`), and only there, read
+formats every track uses. When the track's stages include `plan`, `cut-stack` or
+`summary` (of the shipped tracks, only Full's do), and only then, read
 `references/records.md` too. The formats are parsed exactly. If a file is not
 beside this one (stow has not linked it yet), read it in
 `~/code/dotfiles/claude/.claude/skills/track/references/`. Write each
@@ -81,6 +87,7 @@ never edit the task file by hand.
 | `## Built` | One line per unit. |
 | `## Findings` | One line per finding. |
 | `design-record.md` | A term settles at `intake`; Full's `research` and `design` stages. Updated in place. |
+| `summary/round-<n>.md` | A review round saves its report, and again after its fixes. |
 | Defaults | A question comes up that the plan or the decisions already answer. Record the answer instead of asking. |
 | Follow-ups | Something is parked to its own task. On a tracked task, park without asking first. |
 | `### Plan changes` (Full) | Every edit to the plan after `plan-approved`. |

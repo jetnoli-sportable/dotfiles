@@ -44,7 +44,8 @@ skill can only decline (step 3). It cannot make a request qualify.
 - **A tracked task** (its task file has `track:`): the track definition decides
   what restarts by itself, not the list above. A command restarts when the
   definition lists it for the current stage or the stage directly after, and
-  the pick-up moves `stage:` to that stage. On a leg Jet opened (the stretch of a
+  the pick-up moves `stage:` to that stage. A track can set its own depth cap, and
+  a review stage has a limit of rounds. On a leg Jet opened (the stretch of a
   lane from one stopping stage to the next) there is no depth cap. The
   no-progress brake stops the leg instead. Decline (step 3) only at a
   stopping stage or a stop condition the definition lists. See `/track`.

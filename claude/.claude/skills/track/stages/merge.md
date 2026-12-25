@@ -14,4 +14,7 @@ Then report each PR's state in merge order and wait. End with `**Needs you:**`: 
 
 ### When it has none
 
-Stopping stage. End with `**Needs you:**`: merge the PR (name it and what it fixes), or say to hold it.
+Stopping stage. End with `**Needs you:**`: merge the PR (name it and what it fixes), or say to hold it. Before that line:
+
+- List each `flagged-fix` and `flagged-choice` from `## Findings`, with the alternative it rejected.
+- When the last `summary/round-<n>.md` has a `p0` or `p1` above 0, say that the fixes for those findings were not re-reviewed, and name them.

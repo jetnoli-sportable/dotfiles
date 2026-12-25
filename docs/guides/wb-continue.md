@@ -130,9 +130,9 @@ lock.
 | The session called it by itself (a build reaching its review, a plan approved for work) | a stage on the automatic list: a read-only code review (`/ce-code-review`, `/compound-engineering:ce-code-review` or `/code-review`, with no arguments or only the read-only ones listed below), `/ce-work` with no argument or one `.md` plan path, or a bare `/haircut` | yes, when the branch tip and working tree are unchanged since the save and you're not looking at the pane; otherwise it waits in the ready list |
 | The session called it by itself | a listed stage with any other argument, or anything else | no, it waits in the ready list |
 | The session declined (you have to act first, e.g. switch the model) | anything | no, it waits in the ready list |
-| A session started by a restart, by itself | a stage on the automatic list | yes, the same way, until its restart chain depth reaches 3; the next waits in the ready list |
+| A session started by a restart, by itself | a stage on the automatic list | yes, the same way, until its restart chain depth reaches the cap (3, or the number its track sets); the next waits in the ready list |
 | `/wb-continue stay` | any or none | no, it's staged for a release |
-| A session, on a task with a `track:` | a command the track's definition lists for the task's current stage or the stage directly after it (`/ce-work`, `/haircut`, a review, or `/track <stage>`), with the usual argument rules | yes, on the same checks as above; the pick-up moves `stage:` to the stage the command belongs to |
+| A session, on a task with a `track:` | a command the track's definition lists for the task's current stage or the stage directly after it (`/ce-work`, `/haircut`, a review, or `/track <stage>`), with the usual argument rules | yes, on the same checks as above, unless the stage has had its [review rounds](tracks.md); the pick-up moves `stage:` to the stage the command belongs to |
 | A session, on a task with a `track:` | a command the definition does not list for those two stages, or any command while the task sits at a stopping stage | no, it waits in the ready list with the reason; at a stopping stage your release moves the lane on (below) |
 | You typed `/wb-continue …` on a task with a `track:`, at a stopping stage of the lane | anything, including another slash command (`/wb-continue /ce-work <plan>`) | yes, and it opens a leg (below) |
 
@@ -217,9 +217,9 @@ A second arm from the same session changes nothing, and your own typed
 `/wb-continue` resets the count.
 
 The leg closes when the lane reaches its next stopping stage, when the task's
-`track:` changes, and when the task is done (`wb done`). A task on the Quick or
-Known-fix track, a task with no track, and a lane you have not started keep the
-cap of 3.
+`track:` changes, and when the task is done (`wb done`). A task with no track, and a lane
+you have not started, keep the cap of 3. Quick has a cap of 5
+and Known-fix a cap of 4, which their tracks set.
 
 A crash can leave a leg's marker behind (its file is still called the run
 marker), which keeps the cap lifted for that task.
@@ -232,8 +232,8 @@ rm -f "${XDG_STATE_HOME:-$HOME/.local/state}/wb/continue/run/<stem>"
 
 **The restart chain.** Each automatic restart records how deep its chain is in the
 fresh session's `born/<session-id>` marker: 1 after a restart you typed or
-released, one more after an automatic one. A session at depth 3
-(`WB_CONTINUE_CHAIN_CAP`) can't arm another automatic restart; its continue
+released, one more after an automatic one. A session at the cap
+(`WB_CONTINUE_CHAIN_CAP`, else the number in its track's `cap:`, else 3) can't arm another automatic restart; its continue
 waits with the reason "the restart chain reached its cap", and releasing it
 starts a new chain. A prompt you type in a restarted session, other than the
 launch prompt it started with, also starts a new chain: its next continue arms

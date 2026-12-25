@@ -4,14 +4,13 @@ The track for a problem whose cause and fix are already known (one branch, one P
 
 ## Settings
 
-cap: default
+cap: 4
 
 ## Stages
 
 - intake
 - build
-- haircut
-- review
+- review-loop | max_rounds: 3
 - draft-pr
 - merge
 

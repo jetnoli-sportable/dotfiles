@@ -332,11 +332,16 @@ assert_eq "stack at review, session /track fix-findings: armed" "armed fix-findi
   "$(lane proj--k5 '/track fix-findings') $(wbc_get proj--k5 stage)"
 assert_eq "stack at review, session /track summary: ready" ready "$(lane proj--k5 '/track summary')"
 assert "  the reason names the next stage, fix-findings" 'fix-findings' "$(wbc_get proj--k5 reason)"
-echo 3 > "$BORN"
+echo 5 > "$BORN"
 mk_tracked proj--k6 fix build
-assert_eq "fix task at build, depth 3: ready with the existing cap reason" \
-  "ready the restart chain reached its cap (depth 3, cap 3); a release starts a new chain" \
+assert_eq "a track with a number for its cap (fix, 5): depth 5 is ready, naming it" \
+  "ready the restart chain reached its cap (depth 5, cap 5); a release starts a new chain" \
   "$(lane proj--k6 '/track build') $(wbc_get proj--k6 reason)"
+assert_eq "  WB_CONTINUE_CHAIN_CAP wins over it, upwards" armed "$(WB_CONTINUE_CHAIN_CAP=6 lane proj--k6 '/track build')"
+echo 3 > "$BORN"
+assert_eq "  and downwards" "the restart chain reached its cap (depth 3, cap 2); a release starts a new chain" \
+  "$(WB_CONTINUE_CHAIN_CAP=2 lane proj--k6 '/track build' >/dev/null; wbc_get proj--k6 reason)"
+assert_eq "  depth 3 is armed" armed "$(lane proj--k6 '/track build')"
 mk_tracked proj--k6b stack build
 lane proj--k6b '/track build' >/dev/null
 assert_eq "a stack task at depth 3 is capped too (an open run lifts it)" ready "$(state_of proj--k6b)"
@@ -351,12 +356,7 @@ assert_eq "fix design-plan, session /ce-work: armed into build at depth 0" "arme
 wbc_drop "$(tf proj--fx)" >/dev/null 2>&1
 wb_set_frontmatter "$(tf proj--fx)" stage build
 echo 1 > "$BORN"
-assert_eq "fix build session (depth 1), /haircut: armed" "armed haircut" "$(lane proj--fx '/haircut') $(wbc_get proj--fx stage)"
-wbc_drop "$(tf proj--fx)" >/dev/null 2>&1
-wb_set_frontmatter "$(tf proj--fx)" stage haircut
-echo 2 > "$BORN"
-assert_eq "fix haircut session (depth 2), /ce-code-review: armed into review" "armed review" \
-  "$(lane proj--fx '/ce-code-review') $(wbc_get proj--fx stage)"
+assert_eq "fix build session (depth 1), /track review-loop: armed" "armed review-loop" "$(lane proj--fx '/track review-loop') $(wbc_get proj--fx stage)"
 wbc_drop "$(tf proj--fx)" >/dev/null 2>&1
 rm -f "$BORN"
 mk_tracked proj--fy fix design-plan
@@ -1146,7 +1146,7 @@ assert_eq "typed at build (not a stop stage), no marker: armed, no marker writte
 for st in build merge; do
   mk_tracked "proj--u4-$st" fix "$st"
   typed_arm "proj--u4-$st" 'go on'
-  assert_eq "typed on a Fix task at $st: armed, no marker (cap default)" "armed no" "$(state_of "proj--u4-$st") $(has_run "proj--u4-$st")"
+  assert_eq "typed on a Fix task at $st: armed, no marker (its cap is a number)" "armed no" "$(state_of "proj--u4-$st") $(has_run "proj--u4-$st")"
 done
 
 mk_tracked proj--u5 stack jet-review
@@ -1243,9 +1243,9 @@ fi
 mk_tracked proj--u11 stack build
 mkdir -p "$RUN"; : > "$RUN/proj--u11"
 wb_set_frontmatter "$(tf proj--u11)" track fix
-echo 3 > "$XDG_STATE_HOME/wb/continue/born/s11-a"
-assert_eq "a marker on a track with cap default is no open run: the cap holds" \
-  "ready the restart chain reached its cap (depth 3, cap 3); a release starts a new chain" \
+echo 5 > "$XDG_STATE_HOME/wb/continue/born/s11-a"
+assert_eq "a marker on a track with a numeric cap is no open run: the cap holds" \
+  "ready the restart chain reached its cap (depth 5, cap 5); a release starts a new chain" \
   "$(as_sess s11-a lane proj--u11 '/track build') $(wbc_get proj--u11 reason)"
 rm -f "$XDG_STATE_HOME/wb/continue/born/s11-a"
 

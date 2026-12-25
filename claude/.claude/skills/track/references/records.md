@@ -27,20 +27,9 @@ wb append "$task_file" Findings "- fixed | Arm path ignores a missing definition
 wb append "$task_file" Findings "- parked | dotfiles--wb-brake-window | Brake counts a typed arm twice | R9"
 ```
 
-A finding the run settled itself, flagged for Jet at `jet-review`, takes one of
-two outcomes, with the alternative it rejected. Its cites are required.
-
-```bash
-wb append "$task_file" Findings "- flagged-fix | Notes now sort by time, not file name | keep the file-name order | U4"
-wb append "$task_file" Findings "- flagged-choice | Waiting-on reads the restart row, not the log | read wb/continue.log for the last state | R2"
-```
-
-Format: `- <flagged-fix|flagged-choice> | <what was done> | <rejected alternative> | <cites>`.
-
-- `flagged-fix`: a fix with a clear direction and high confidence, applied.
-- `flagged-choice`: a decision, settled by taking an easily reversible option
-  after an evaluation (`ce-pov`, a bake-off or similar). Name the evaluation
-  in the rejected-alternative field when it helps Jet judge it.
+The `flagged-fix` and `flagged-choice` lines need their cites here: a unit id or
+R-IDs. Name the evaluation behind a `flagged-choice` (`ce-pov`, a bake-off) in
+the rejected-alternative field when it helps Jet judge it.
 
 ## `summary/prs.json`
 

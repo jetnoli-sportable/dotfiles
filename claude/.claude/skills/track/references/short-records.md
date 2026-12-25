@@ -28,6 +28,41 @@ wb append "$task_file" Findings "- known-gap | No time shown per stage; nobody h
   task file's name without `.md`.
 - `- known-gap | <finding, with why>`: judged not worth fixing.
 
+A choice or a fix the run settled itself, for Jet to check at the next stop,
+takes one of two outcomes, with the alternative it rejected:
+
+```bash
+wb append "$task_file" Findings "- flagged-fix | Notes now sort by time, not file name | keep the file-name order | U4"
+wb append "$task_file" Findings "- flagged-choice | Waiting-on reads the restart row, not the log | read wb/continue.log for the last state | U2"
+```
+
+Format: `- <flagged-fix|flagged-choice> | <what was done> | <rejected alternative> | <cites>`.
+`<cites>` is the unit it is about, `U1` when the work has no plan.
+
+- `flagged-fix`: a fix with a clear direction and high confidence, applied.
+- `flagged-choice`: a decision, settled by taking an easily reversible option.
+
+## `summary/round-<n>.md`
+
+One file per review round, `$dossier/summary/round-<n>.md`: these fields first,
+then the review's report as written, since its own folder is temporary.
+
+```markdown
+---
+p0: 0
+p1: 2
+tests: bash tests/run.sh
+exit: 0
+---
+
+<the review's report>
+```
+
+`p0` and `p1` count the findings of that priority the review reported about this
+work; its pre-existing section doesn't count. Leave `tests` and `exit` empty when
+you save the report, and fill them in after the round's fixes: the test command,
+and its exit code.
+
 ## Defaults
 
 When a question comes up that the plan or the decisions already answer, record

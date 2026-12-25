@@ -826,8 +826,8 @@ mk_track_def() {
   local n="$1"; shift
   { printf '# %s\n\n## Settings\n\ncap: none\n\n## Stages\n\n' "$n"; printf -- '- %s\n' "$@"; } > "$TRACKS_V2/$n.md"
 }
-mk_track_def lane intake research 'design | kind: stop' plan plan-approved build review merge
-mk_track_def fix intake design-plan build review merge
+mk_track_def lane intake research 'design | kind: stop' plan plan-approved build review-loop merge
+mk_track_def fix intake design-plan build review-loop merge
 mk_track_def patch intake 'design-plan | switch_to: nosuch, plan' build merge
 export WB_TRACKS_DIR="$TRACKS_V2"
 sw_task() { mk_task "proj--$1.md" "$1" "track: $2" "stage: $3"; }
@@ -896,7 +896,7 @@ for p in "lane full" "fix quick"; do
   assert_eq "wb set track ${p% *} writes ${p#* }" "0 ${p#* }" "$? $(track_of rn-a)"
 done
 
-for st in intake plan plan-approved build review jet-review merge; do
+for st in intake plan plan-approved build review-loop jet-review merge; do
   sw_task "rn-$st" lane "$st"
   out="$(sess "rn-$st" track full)"
   assert_eq "a session renames lane to full at $st, keeping the stage" "0 full $st" "$? $(track_of "rn-$st") $(stage_of "rn-$st")"
@@ -912,12 +912,12 @@ out="$(sess rn-l track lane)"
 assert_eq "lane written again on a lane task past build: full, same stage" "0 full build" "$? $(track_of rn-l) $(stage_of rn-l)"
 sw_task rn-f fix review
 out="$(sess rn-f track quick)"
-assert_eq "fix is renamed to quick past build" "0 quick review" "$? $(track_of rn-f) $(stage_of rn-f)"
+assert_eq "fix is renamed to quick past build, its old stage id with it" "0 quick review-loop" "$? $(track_of rn-f) $(stage_of rn-f)"
 sw_task rn-x lane build
 out="$(sess rn-x track quick)"
 assert_eq "an old name is held like the new one: lane at build -> quick refused" "1 lane build" "$? $(track_of rn-x) $(stage_of rn-x)"
 
-for st in build haircut review draft-pr; do
+for st in build haircut review review-loop draft-pr; do
   sw_task "wd-$st" known-fix "$st"
   out="$(sess "wd-$st" track quick)"
   assert_eq "known-fix at $st -> quick lands on design-plan" "0 quick design-plan" "$? $(track_of "wd-$st") $(stage_of "wd-$st")"

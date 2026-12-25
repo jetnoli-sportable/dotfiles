@@ -29,11 +29,17 @@ export WB_SH="$ROOT/wb-stub.sh"
 cat >"$WB_SH" <<'SH'
 #!/usr/bin/env bash
 [ "$1" = review-fresh ] || exit 0
+[ "${4:-}" != --record ] || echo "$2 $3" >>"$WB_RECORDS"
 [ "$3" = writer ] || exit 0
 echo "fresh-context review: this session wrote the code (it entered build on proj--a)."
 exit 1
 SH
 chmod +x "$WB_SH"
+export WB_RECORDS="$ROOT/records"
+recorded() { # <label> <expected count of reviews recorded since the last call>
+  local n; n="$(cat "$WB_RECORDS" 2>/dev/null | wc -l)"; rm -f "$WB_RECORDS"
+  if [ "$n" = "$2" ]; then echo "ok   - $1"; else echo "FAIL - $1: expected $2, got $n"; fail=1; fi
+}
 
 fail=0
 [ -x "$GATE" ] || {
@@ -122,6 +128,14 @@ commit "$r" docs/plan.txt "docs only"
 commit "$r" notes.md "md only"
 check "haircut then docs/md-only commits" allow "$(skill_payload $CR "" "$r")"
 
+commit "$r" src/app.sh "unswept again"
+check "words, then the path, then base:, from another checkout" deny "$(skill_payload $CR "Review the checkout at $r base:origin/development" "$(new_repo a2)")"
+g -C "$r" checkout -q --detach
+check "detached, the session that wrote the code" deny "$(skill_payload $CR "" "$r" | jq '.session_id="writer"')"
+rm -f "$WB_RECORDS"
+check "  another session" allow "$(skill_payload $CR "" "$r" | jq '.session_id="fresh"')"
+recorded "  and its review is recorded" 1
+
 r="$(new_repo b)"
 commit "$r" src/a.sh "code"
 g -C "$r" commit -q --allow-empty -m 'chore: trim comments (haircut, nothing to trim)'
@@ -176,6 +190,8 @@ check "path arg: cwd unswept, target swept" allow "$(skill_payload $CR "$rb" "$r
 check "path arg: no path, cwd unswept" deny "$(skill_payload $CR "" "$ra")"
 check "path arg in prose, trailing period" allow "$(skill_payload $CR "review the branch in $rb." "$ra")"
 check "path arg with base: still names the checkout" allow "$(skill_payload $CR "base:origin/development $rb" "$ra")"
+check "path arg in the prose after base: and the target is not the target" deny "$(skill_payload $CR "base:origin/development plan:docs/p.md Not doing: edits to $rb." "$ra")"
+check "  with the checkout named first, that one is" allow "$(skill_payload $CR "base:origin/development --deep $rb plan:docs/p.md Not doing: edits to $ra." "$ra")"
 check "path arg: typed command" allow "$(prompt_payload UserPromptSubmit-ce-code-review.json "$ra" "/ce-code-review $rb")"
 rc="$(new_repo pc)"
 check "path arg: cwd clean, target clean" allow "$(skill_payload $CR "$rc" "$rc")"
@@ -230,12 +246,30 @@ case "$reason" in *"fresh-context review"*"build"*) echo "ok   - deny reason nam
   fail=1
   ;;
 esac
+rm -f "$WB_RECORDS"
 check "typed review from the session that wrote the code" block "$(prompt_payload UserPromptSubmit-ce-code-review.json "$r" | writer)"
+recorded "a refused review is not recorded" 0
 check "a fresh session, branch swept" allow "$(skill_payload $CR "" "$r")"
+recorded "  and is recorded as started" 1
 check "the writer reviewing by PR number is still the writer" deny "$(skill_payload $CR 123 "$r" | writer)"
 check "  by PR URL" deny "$(skill_payload $CR https://github.com/o/r/pull/45 "$r" | writer)"
 check "  typed, naming a PR" block "$(prompt_payload UserPromptSubmit-ce-code-review.json "$r" "/ce-code-review 123" | writer)"
+wt_other="$(new_repo elsewhere)"
+cat >"$ROOT/wb-by-dir.sh" <<SH
+#!/usr/bin/env bash
+[ "\$2" = "$r" ] || exit 0
+exec "$WB_SH" "\$@"
+SH
+chmod +x "$ROOT/wb-by-dir.sh"
+(WB_SH="$ROOT/wb-by-dir.sh" && export WB_SH && check "  naming a checkout its task doesn't own" deny "$(skill_payload $CR "$wt_other" "$r" | writer)"; exit "$fail") || fail=1
 check "  a fresh session reviewing the PR passes" allow "$(skill_payload $CR 123 "$r")"
+recorded "  with no record: it is another target" 0
+commit "$r" src/app.sh "more"
+check "an unswept branch, fresh session" deny "$(skill_payload $CR "" "$r")"
+recorded "  is not recorded" 0
+clean_mark "$r"
+check "  swept with nothing to trim" allow "$(skill_payload $CR "" "$r")"
+recorded "  is recorded" 1
 (WB_SH="$ROOT/nope.sh" && check "wb.sh missing: the writer passes this check" allow "$(skill_payload $CR "" "$r" | writer)") || fail=1
 
 # --- cases the gate cannot evaluate pass -------------------------------
