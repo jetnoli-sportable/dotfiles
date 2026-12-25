@@ -3,6 +3,7 @@
 ## Settings
 
 kind: auto
+phase: work
 commands: /ce-work, /track
 writes_code: yes
 

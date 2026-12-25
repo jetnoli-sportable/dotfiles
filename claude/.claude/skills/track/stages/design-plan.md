@@ -3,6 +3,7 @@
 ## Settings
 
 kind: auto
+phase: plan
 ends_planning: yes
 switch_to: design, intake
 

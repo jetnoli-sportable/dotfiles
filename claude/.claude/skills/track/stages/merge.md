@@ -3,6 +3,7 @@
 ## Settings
 
 kind: stop
+phase: review
 
 ## Notes
 

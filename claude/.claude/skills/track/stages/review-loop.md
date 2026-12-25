@@ -3,6 +3,7 @@
 ## Settings
 
 kind: auto
+phase: review
 commands: /track, /haircut, /ce-code-review
 writes_code: yes
 max_rounds: 4
