@@ -15,10 +15,8 @@ track_skill_copy() {
   mkdir -p "$1" && cp -R "$skill/tracks" "$skill/stages" "$skill/shared.md" "$1/"
 }
 
-# track_def <dir> <name> <cap> <stage>... — write a made-up track into <dir>,
-# read with WB_TRACKS_DIR=<dir>/tracks. A stage is "<id> <kind> [<commands>]",
-# which writes its file with no other fact, or a bare "<id>", which uses the
-# stage file <dir> already has.
+# track_def <dir> <name> <cap> <stage>... — a stage is "<id> <kind> [<commands>]",
+# or a bare "<id>" to use the stage file <dir> already has.
 track_def() {
   local dir="$1" name="$2" cap="$3" s id kind cmds; shift 3
   mkdir -p "$dir/tracks" "$dir/stages"
@@ -33,8 +31,6 @@ track_def() {
   done
 }
 
-# track_def_stack <dir> — the track the wb continue suites restart along, in a
-# <dir> that track_skill_copy filled.
 track_def_stack() {
   track_def "$1" stack none plan-approved build 'draft-prs auto' 'haircut auto /haircut' \
     'review auto /ce-code-review, /track' 'fix-findings auto /track' 'fix-now auto /track' \

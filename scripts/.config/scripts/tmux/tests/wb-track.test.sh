@@ -177,9 +177,6 @@ for s in research cut-stack summary; do
   assert_eq "lane $s: exit 0, no command (runs in the session before it)" "0 " "$rc $out"
 done
 
-# Scenario: every fail-closed exit of the parser. Each case damages one thing in
-# one file of a good track; the reader must refuse the whole definition, for the
-# fault the case names, never read it as a shorter or looser track.
 BAD="$FIXTURE/bad"
 good_track() { track_def "$BAD" lane none 'plan-approved stop' 'build auto /ce-work, /track' 'merge stop'; }
 good_track

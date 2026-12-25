@@ -43,7 +43,6 @@ track_skill_copy "$FIX/track"
 export WB_TRACKS_DIR="$FIX/track/tracks"
 STAGES="$FIX/track/stages"
 printf '# Patch\n\n## Settings\n\ncap: default\n\n## Stages\n\n- intake\n- plan\n- plan-approved\n- build\n- merge\n' >"$WB_TRACKS_DIR/patch.md"
-# stack's stage files hold no id_chain or stamp_plan fact, so it can't share patch's.
 track_def "$FIX/bare" stack none 'intake auto /track' 'research auto' 'design stop' 'plan auto /track' \
   'plan-approved stop' 'build auto /ce-work' 'haircut auto /haircut'
 
