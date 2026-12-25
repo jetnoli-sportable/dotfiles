@@ -163,11 +163,9 @@ out="$(restart proj--o /haircut)"
 assert_eq "a fix task restarts on, its track untouched" "fix haircut" "$(field proj--o track) $(field proj--o stage)"
 assert "  and its pick-up prints the track's block" "^- Commit, push and open PRs" "$out"
 mk_task proj--o lane intake
-as_session cmd_summary_published proj--o https://claude.ai/artifact/abc slug >/dev/null
 as_session cmd_set proj--o stage research >/dev/null
 assert_eq "a lane task moves on, its track untouched" "lane research" "$(field proj--o track) $(field proj--o stage)"
 mk_task proj--o lane build
-as_session cmd_summary_published proj--o https://claude.ai/artifact/abc slug >/dev/null
 out="$(restart proj--o /haircut)"
 assert_eq "  and restarts on" "lane haircut" "$(field proj--o track) $(field proj--o stage)"
 assert "  and its pick-up prints Full's own lines" "wb summary-published" "$out"

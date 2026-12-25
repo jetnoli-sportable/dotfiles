@@ -799,7 +799,6 @@ end_case
 
 new_case
 track_case design lane
-(cmd_summary_published "$STEM" "https://claude.ai/artifact/abc" abc-slug) >/dev/null 2>&1
 live_on
 arm_req "/track plan"
 assert_eq "a session arm at Lane's design (an auto stage) arms, target plan" "armed plan" "$(state_of "$STEM") $(wbc_get "$STEM" stage)"
@@ -807,17 +806,6 @@ echo pickup >"$FIX/claude-mode"
 stop_clean
 wait_gone "$STEM" 15
 assert_eq "  the Stop hook restarts it and the stage moves to plan" plan "$(wb_get_frontmatter "$(tf "$STEM")" stage)"
-end_case
-
-new_case
-track_case design lane
-arm_req "/track plan"
-snap_req
-assert "with no recorded publish, the page gate holds the arm at design for Jet" \
-  "^ready the move to plan is refused: publish the execution summary first" "$(state_of "$STEM") $(reason_of "$STEM")"
-out="$(as_jet wbc_release "$(tf "$STEM")" 2>&1)"
-assert "  and refuses his release too" "refused: the move to plan is refused: publish the execution summary first" "$out"
-assert_eq "  the stage stays design" design "$(wb_get_frontmatter "$(tf "$STEM")" stage)"
 end_case
 
 new_case

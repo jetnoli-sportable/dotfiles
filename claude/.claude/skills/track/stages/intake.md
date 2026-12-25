@@ -13,20 +13,20 @@ commands: /track
   - `full`: several units, or a stack of PRs.
   - `quick`: one branch and one PR, with a design question or a plan to write.
   - `known-fix`: the cause and the fix are already known.
-- A term settled here goes straight into `$dossier/design-record.md` under `## Vocabulary`. Create the file if it does not exist.
+- A term settled here goes straight into `$dossier/design-record.md` under `## Vocabulary`, as `- **<term>**: <meaning>`. Create the file if it does not exist.
 
 ### When `research` comes next
 
-- Write the brief in `$dossier/brief.md`: what the work is and why. State only the scope that is already firm; `design` settles the rest. Propose the track in one line (`**Track:** full — <reason>`, format in `/track`).
+- Write the brief in `$dossier/brief.md`: what the work is and why. State only the scope that is already firm; `design` settles the rest. Propose the track in one line (`**Track:** full — <reason>`).
 - Build the execution summary (`python3 ~/.claude/skills/track/scripts/execution-summary.py "$task_file"`), publish it with the Artifact tool, and record the first publish with `wb summary-published`. Give Jet the link.
 - Run `wb set "$task_file" stage research` and carry on in this session.
 
 ### When `design-plan` comes next
 
-- Write the brief in `$dossier/brief.md`: what the fix is, why, and what done looks like. Propose the track in one line (`**Track:** quick — <reason>`, format in `/track`).
+- Write the brief in `$dossier/brief.md`: what the fix is, why, and what done looks like. Propose the track in one line (`**Track:** quick — <reason>`).
 - Run `wb set "$task_file" stage design-plan` and carry on in this session.
 
 ### When `build` comes next
 
-- Write the brief in `$dossier/brief.md`: the cause, the fix, and done-when. If any of the three is not known, it is not a known fix: run `wb set "$task_file" track quick` and follow the notes above for `design-plan`. Propose the track in one line (`**Track:** known-fix — <reason>`, format in `/track`).
+- Write the brief in `$dossier/brief.md`: the cause, the fix, and done-when. If any of the three is not known, it is not a known fix: run `wb set "$task_file" track quick` and follow the notes above for `design-plan`. Propose the track in one line (`**Track:** known-fix — <reason>`).
 - Arm `/wb-continue /ce-work <brief path>`.

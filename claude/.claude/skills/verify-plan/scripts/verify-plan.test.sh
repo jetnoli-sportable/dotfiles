@@ -376,7 +376,6 @@ if [ "$RC" != 0 ] && [[ "$OUT" == *R99* ]] && [ "$BEFORE" = "$(sum_of "$WORK/rn/
 
 REPO_ROOT="$(cd "$SKILL_DIR/../../../.." && pwd)"
 SUMMARY_TOOL="$REPO_ROOT/claude/.claude/skills/track/scripts/execution-summary.py"
-WB_SH="$REPO_ROOT/scripts/.config/scripts/tmux/wb.sh"
 SW="$WORK/sw"; STEM="demo--steps"
 export TASKS_DIR="$SW/tasks" WB_TRACKS_DIR="$SW/tracks"
 mkdir -p "$TASKS_DIR/dossiers/$STEM/verify" "$WB_TRACKS_DIR" "$SW/home" "$SW/state" "$SW/code"
@@ -385,13 +384,10 @@ printf -- '---\nstatus: doing\nrepo: proj\nbranch: x\nworktree: .worktrees/x\nta
 VJ="$TASKS_DIR/dossiers/$STEM/verify/verify.json"
 cp "$FIXTURE" "$VJ"
 PAGE="$TASKS_DIR/dossiers/$STEM/execution-summary.html"
-wbx() { HOME="$SW/home" XDG_STATE_HOME="$SW/state" CODE_DIR="$SW/code" bash "$WB_SH" "$@" 2>&1; }
 page() { HOME="$SW/home" XDG_STATE_HOME="$SW/state" CODE_DIR="$SW/code" python3 "$SUMMARY_TOOL" "$TASKS_DIR/$STEM.md" >/dev/null 2>&1; }
-publish() { wbx summary-published "$STEM" "https://example.invalid/p" "slug" >/dev/null; }
 runs() { OUT="$(env HOME="$SW/home" XDG_STATE_HOME="$SW/state" CODE_DIR="$SW/code" python3 "$TOOL" "$@" 2>&1)"; RC=$?; }
 step_json() { python3 -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1]))["run"]["steps"].get(sys.argv[2]) or {}, sort_keys=True))' "$VJ" "$1"; }
 
-publish
 runs step-start "$VJ" S1
 if [ "$RC" = 0 ] && [ "$(step_json S1 | python3 -c 'import json,sys;print(json.load(sys.stdin)["outcome"])')" = running ] \
   && check "$VJ" && [ "$RC" = 0 ] && [ -z "$OUT" ]; then pass "step-start marks S1 running and the document still checks"; else fail "step-start (rc=$RC out=$OUT)"; fi
@@ -406,16 +402,10 @@ if [ "$RC" = 0 ] && [ "$(step_json S1)" = "$(python3 -c 'import json,sys; d=json
 page
 if grep -q 'ok 12 tests' "$PAGE" && grep -q '<b>1/4</b><span>walkthrough steps passed' "$PAGE"; then pass "the rebuilt page shows S1's output and the pass"; else fail "page shows output"; fi
 
-BEFORE="$(sum_of "$VJ")"
 runs step-start "$VJ" S2
-if [ "$RC" != 0 ] && [[ "$OUT" == *"changed since the last recorded publish"* ]] && [ "$BEFORE" = "$(sum_of "$VJ")" ]; then
-  pass "step-start S2 before republishing is refused with the gate's reason, and writes nothing"; else fail "gate refusal (rc=$RC out=$OUT)"; fi
-publish
-runs step-start "$VJ" S2
-if [ "$RC" = 0 ] && [[ "$(step_json S2)" == *'"outcome": "running"'* || "$(step_json S2)" == *'"outcome":"running"'* ]]; then pass "step-start S2 goes through once the page is republished"; else fail "S2 after republish (rc=$RC out=$OUT)"; fi
+if [ "$RC" = 0 ] && [[ "$(step_json S2)" == *'"outcome": "running"'* || "$(step_json S2)" == *'"outcome":"running"'* ]]; then pass "step-start S2 goes through with the page never published"; else fail "S2 with no publish (rc=$RC out=$OUT)"; fi
 runs step-finish "$VJ" S2 --outcome failed --output-file "$WORK/s1.out"
 [ "$RC" = 0 ] && [[ "$(step_json S2)" == *failed* ]] && pass "step-finish records a failure" || fail "step-finish failed (rc=$RC out=$OUT)"
-publish
 
 runs step-start "$VJ" S3
 if [ "$RC" != 0 ] && [[ "$OUT" == *step-handover* ]] && [ "$(step_json S3)" = "{}" ]; then pass "step-start refuses a cloud step and points to step-handover"; else fail "start cloud (rc=$RC out=$OUT)"; fi

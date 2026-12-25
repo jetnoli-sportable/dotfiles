@@ -146,23 +146,23 @@ that session sets `stage:` itself with `wb set`. Full's `review` session fixes
 nothing: it restarts into `fix`, so the code is never changed by the session
 that reviewed it.
 
-**Full's gates.** Every Full stage move (`wb set`, a session's restart, your
-release) passes two checks first, and is refused, naming what to fix, when one
-fails. A restart the checks refused stays refused on release until they pass:
-
-- *Live page.* The execution summary must be published at its latest state:
-  the session records each publish with `wb summary-published <task> <link>
-  <slug>`, and the move is refused while the page rebuilt from the records
-  differs from that publish.
-- *ID chain.* From `plan` on, `id-chain.py --check` must find every requirement
-  citing a design ID and a test, and every built unit citing a requirement. This
-  goes for any track with a `plan` stage. A move back to an earlier stage, such as `design` to repair the
-  record, skips this check.
+**Full's ID-chain gate.** From `plan` on, every Full stage move (`wb set`, a
+session's restart, your release) first runs `id-chain.py --check`. It must find
+every requirement citing a design ID and a test, and every built unit citing a
+requirement. If not, the move is refused, naming what to fix, and a refused
+restart stays refused on release until the check passes. This goes for any track
+with a `plan` stage. A move back to an earlier stage, such as `design` to repair
+the record, skips the check.
 
 Your move off `plan-approved` also stamps the approved plan, so a later edit to
 it with no line under its `### Plan changes` shows as a warning on the summary.
 A task on Quick or Known-fix is never checked. The full flow, including the manual removal of
 a stale run marker, is in [wb-continue](wb-continue.md).
+
+**The execution summary page.** Full publishes it at intake and at its three
+stops, and records each publish with `wb summary-published <task> <link> <slug>`,
+so the picker can show the link. Between those it can be out of date, and no
+stage move waits on it.
 
 **Fresh-context review.** A code review must come from a session that did not
 write the code. The stage log names the session that entered each stage, and
@@ -172,26 +172,18 @@ a session that entered a code-writing stage (Full's `build`, `fix` and
 <session-id>`), and `wb reviewed` refuses to stamp. The restart into `review`
 gives the review its fresh session. Untracked tasks are not checked.
 
-**Friction and the retro.** Any session in the run can log friction with
-`wb friction <task> <kind> "<note>"`, where the kind is `unneeded`, `misled`,
-`spun` or `slowed` (your part slowed the run). Notes go to the dossier's
-`friction/`, show on the execution summary, and are never asked about mid-run.
-At `merge` the session offers the retro, and you can skip it in one word.
-`claude/.claude/skills/track/scripts/retro.py <task-file>` prints the run's
-time and restarts per stage, your overrides (moves made from your shell),
-findings by outcome and the friction notes by stage. From those the session
-drafts edits to Full's stage notes as a PR, which you merge or close.
-
 **Records and permissions.** The lane writes its own records with `wb append`
-(`## Built`, `## Findings`, `## Merge order`). The formats of every record,
-defaults, follow-ups, `summary/prs.json` and `summary/glance.json` included, are in the `/track`
-skill's `references/records.md`. The skill's `SKILL.md` lists each record with
-the moment it is written and points there, so a stage that writes no record
-loads less text. The execution summary generator is
-`claude/.claude/skills/track/scripts/execution-summary.py`. It reads the task file and its dossier,
-makes no network call, and writes `execution-summary.html` into the dossier. The
-page loads marked, DOMPurify and Mermaid from cdnjs to render Markdown and
-diagrams, and shows the plain source text when they don't load.
+(`## Built`, `## Findings`). The formats every track uses, defaults and
+follow-ups included, are in the `/track` skill's `references/short-records.md`.
+Full's other records, such as `summary/prs.json` (the PRs in merge order) and
+`summary/glance.json`, are in `references/records.md`, which only Full loads.
+The skill's `SKILL.md` lists each record with the moment it is written. The
+execution summary generator is
+`claude/.claude/skills/track/scripts/execution-summary.py`. It reads the task
+file and its dossier, makes no network call, and writes
+`execution-summary.html` into the dossier. The page loads marked, DOMPurify and
+Mermaid from cdnjs to render Markdown and diagrams, and shows the plain source
+text when they don't load.
 Claude Code allows plain commit, push and draft PR creation
 (`claude/.claude/settings.recommended.json`); `risky-command-guard.sh` asks on a
 push to a default branch and on `--force`, `-f` and `+ref` pushes. `--force-with-lease`
@@ -219,9 +211,8 @@ passes.
   a new stage file needs a re-stow before they can read the tracks that list it.
 - Only Full, Quick and Known-fix exist. There is no track for research or design
   work alone.
-- A gate bug blocks every Full stage move. Each refusal names the record or
-  link it failed on; fix that, or move the stage from your own shell after
-  fixing it.
+- A gate bug blocks every Full stage move. Each refusal names the link it
+  failed on; fix that, or move the stage from your own shell after fixing it.
 - The shape step, the Design exit check and the mutation-testing trial stay by hand.
 
 ## Next steps / reverting

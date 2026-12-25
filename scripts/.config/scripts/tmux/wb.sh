@@ -59,16 +59,11 @@
 #                                    whose entry is over 5 minutes old) first; alone, prints nothing
 #   wb summary-published <task-ref> <link> <slug>
 #                                    record a publish of a Full task's execution summary
-#                                    (summary/page.json); a stage move is refused while the
-#                                    page rebuilt from the records differs from the last one
+#                                    (summary/page.json); the picker shows the link
 #   wb track show <name> [--section permissions|stop-conditions|turn-endings | --notes <stage>]
 #                                    print a track: its cap, stages and facts, or one of its
 #                                    sections, or one stage's instructions (wb-store track)
 #   wb track list                    print the names of the tracks that can be read
-#   wb summary-check <task-ref>      exit 1, with the reason, while that page has an unpublished change
-#   wb friction <task-ref> <kind> "<note>"
-#                                    log a friction note in the dossier's friction/ (kind: unneeded,
-#                                    misled, spun or slowed); the summary page and the retro read them
 #   wb pr-open [<session>]           exit 0 if the session's branch has an open PR, 1 otherwise
 #   wb reviewed [<session>]          stamp a task's reviewed: field (marks /ce-code-review done);
 #                                    refused from a session that wrote the task's code
@@ -4340,50 +4335,7 @@ wb_stage_log_append() {
     >> "$dir/stages.log" 2>/dev/null || true
 }
 
-# lane is full's old name, still on tasks written before the rename.
-_wb_track_has_live_page() { [ "$1" = full ] || [ "$1" = lane ]; }
-
 _wb_track_script() { _wb_track_skill_path "scripts/$1"; }
-
-_wb_page_build() {
-  local page
-  page="$(python3 "$(_wb_track_script execution-summary.py)" "$1" 2>/dev/null)" && [ -f "$page" ] || return 1
-  printf '%s\n' "$page"
-}
-
-_wb_page_rebuild() {
-  local page
-  page="$(_wb_page_build "$1")" || return 1
-  sed 's/<!-- wb:volatile -->.*<!-- \/wb:volatile -->//' "$page" | sha256sum | cut -d' ' -f1
-}
-
-_wb_page_record_get() {
-  python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get(sys.argv[2],""))' "$1" "$2" 2>/dev/null
-}
-
-wb_stage_check_page() {
-  _wb_track_has_live_page "$2" || return 0
-  # Joining the track at its first stage: that stage publishes the first page.
-  [ -z "$3" ] && [ "$4" = "$(wb_track_stages "$2" 2>/dev/null | head -n1)" ] && return 0
-  local dossier rec stem now recorded changed
-  dossier="$(_wb_dossier_dir "$1")"; rec="$dossier/summary/page.json"; stem="$(basename -- "$1" .md)"
-  if [ ! -f "$rec" ]; then
-    echo "publish the execution summary first, then record it: wb summary-published $stem <link> <slug>"
-    return 1
-  fi
-  if ! now="$(_wb_page_rebuild "$1")"; then
-    echo "the execution summary could not be rebuilt (run $(_wb_track_script execution-summary.py) $1 to see why)"
-    return 1
-  fi
-  recorded="$(_wb_page_record_get "$rec" sha256)"
-  [ "$now" != "$recorded" ] || return 0
-  changed="$( { [ "$1" -nt "$rec" ] && basename -- "$1"
-    find "$dossier" -type f -newer "$rec" ! -name execution-summary.html ! -path "$rec" -printf '%P\n' 2>/dev/null; } \
-    | sort | paste -sd, - | sed 's/,/, /g')"
-  echo "the execution summary changed since the last recorded publish${changed:+ (changed: $changed)}; republish it, then record it: wb summary-published $stem <link> <slug>"
-  return 1
-}
-
 
 _wb_stage_at_or_after() {
   local s from at reached=0
@@ -4459,64 +4411,21 @@ wb_stage_check_target() {
   return 1
 }
 
-WB_STAGE_CHECKS+=(wb_stage_check_target wb_stage_check_page wb_stage_check_id_chain)
-
-wb_stage_after_move() {
-  _wb_track_has_live_page "$2" || return 0
-  _wb_page_build "$1" >/dev/null || true
-  echo "republish the execution summary ($(_wb_dossier_dir "$1")/execution-summary.html), then record it: wb summary-published $(basename -- "$1" .md) <link> <slug>"
-}
+WB_STAGE_CHECKS+=(wb_stage_check_target wb_stage_check_id_chain)
 
 cmd_summary_published() {
   local query="${1:-}" link="${2:-}" slug="${3:-}"
   [ -n "$query" ] && [ -n "$link" ] && [ -n "$slug" ] \
     || _wb_die "usage: wb summary-published <task-ref> <link> <slug>"
-  local file sha dir
+  local file dir
   file="$(_wb_append_resolve_task "$query" "wb summary-published")" || exit 1
   _wb_lock "$file"
-  if ! sha="$(_wb_page_rebuild "$file")"; then
-    wb_task_lock_release "$file"
-    _wb_die "wb summary-published: the execution summary could not be rebuilt"
-  fi
   dir="$(_wb_dossier_dir "$file")/summary"
   mkdir -p "$dir"
-  _wb_write_atomic "$dir/page.json" "$(python3 -c 'import json,sys; print(json.dumps({"link":sys.argv[1],"slug":sys.argv[2],"sha256":sys.argv[3],"recorded":sys.argv[4]}, indent=2))' \
-    "$link" "$slug" "$sha" "$(date '+%Y-%m-%dT%H:%M:%S%z')")"
+  _wb_write_atomic "$dir/page.json" "$(python3 -c 'import json,sys; print(json.dumps({"link":sys.argv[1],"slug":sys.argv[2],"recorded":sys.argv[3]}, indent=2))' \
+    "$link" "$slug" "$(date '+%Y-%m-%dT%H:%M:%S%z')")"
   wb_task_lock_release "$file"
   echo "wb summary-published: $(basename -- "$file") page.json records $slug"
-}
-
-WB_FRICTION_KINDS="unneeded misled spun slowed"
-cmd_friction() {
-  local query="${1:-}" kind="${2:-}" note="${3:-}"
-  [ -n "$query" ] && [ -n "$kind" ] && [ -n "$note" ] \
-    || _wb_die "usage: wb friction <task-ref> <$(tr ' ' '|' <<<"$WB_FRICTION_KINDS")> \"<note>\""
-  [[ " $WB_FRICTION_KINDS " == *" $kind "* ]] \
-    || _wb_die "wb friction: unknown kind '$kind' (one of: ${WB_FRICTION_KINDS// /, })"
-  local file dir stage base id n=1 nl=$'\n'
-  file="$(_wb_append_resolve_task "$query" "wb friction")" || exit 1
-  _wb_lock "$file"
-  stage="$(wb_get_frontmatter "$file" stage 2>/dev/null)"; read -r stage <<<"$stage"
-  dir="$(_wb_dossier_dir "$file")/friction"
-  mkdir -p "$dir"
-  base="$(date '+%Y-%m-%d-%H%M')-$(_wb_slug "$note")"
-  id="$base"
-  while [ -e "$dir/$id.md" ]; do n=$((n + 1)); id="$base-$n"; done
-  _wb_write_atomic "$dir/$id.md" "---${nl}time: $(date '+%Y-%m-%dT%H:%M:%S%z')${nl}stage: ${stage:-none}${nl}kind: $kind${nl}---${nl}# $note"
-  wb_task_lock_release "$file"
-  echo "wb friction: wrote friction/$id.md in $(basename -- "$file")"
-}
-
-cmd_summary_check() {
-  [ -n "${1:-}" ] || _wb_die "usage: wb summary-check <task-ref>"
-  local file track stage reason
-  file="$(_wb_append_resolve_task "$1" "wb summary-check")" || exit 1
-  track="$(wb_get_frontmatter "$file" track)"; read -r track <<<"$track"
-  stage="$(wb_get_frontmatter "$file" stage)"; read -r stage <<<"$stage"
-  if ! reason="$(wb_stage_check_page "$file" "$track" "$stage" "$stage")"; then
-    echo "wb summary-check: $reason" >&2
-    exit 1
-  fi
 }
 
 # WB_SET_FIELDS — the field allowlist `wb set` accepts, one space-separated
@@ -4983,7 +4892,6 @@ cmd_set() {
   [ "$_wb_set_log_move" -eq 0 ] \
     || wb_stage_record_move "$file" "$_wb_set_track" "$_wb_set_old_stage" "$value" "${CLAUDE_CODE_SESSION_ID:-}"
   wb_task_lock_release "$file"
-  [ "$_wb_set_log_move" -eq 0 ] || wb_stage_after_move "$file" "$_wb_set_track"
   [ "$_wb_set_close_run" -eq 0 ] || wb_run_marker_remove "$_wb_set_stem"
   if [ "$unset_req" -eq 1 ]; then
     echo "wb set: $(basename -- "$file") $field '$old' -> (cleared)"
@@ -8714,7 +8622,7 @@ if [ "${BASH_SOURCE[0]}" = "${0}" ]; then
     new resume restart reconcile "done" down pr-open reviewed
     task-file notes page review worktree jira-set unsafe-rewind append now
     decide-supersede followups followup-done family week status set ls
-    install-hooks summary-published summary-check review-fresh friction track
+    install-hooks summary-published review-fresh track
   )
   picker_verbs=(
     _new _down _rename _break-out _ctrl-x _set-mode _toggle-view

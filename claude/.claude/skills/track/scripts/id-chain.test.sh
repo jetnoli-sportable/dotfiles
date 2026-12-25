@@ -88,6 +88,26 @@ row "R4 chain" 'r["design"] == ["DA1"] and r["tests"] == ["T2"] and r["units"] =
 row "findings join by R-ID and by unit" 'r["findings"] == ["5d6e7f8", "chain-repo--label-colours"]' R2
 row "D1 in the plan is not read as a design ID" 'r["design"] == ["DD2"]' R3
 
+fresh newfindings
+python3 - "$TASK" <<'PY'
+import sys
+t = open(sys.argv[1]).read()
+new = """## Findings
+
+- fixed | New fix | R4
+- known-gap | New gap | U2
+- flagged-choice | New choice | the other option | R4
+- fixed | New fix citing nothing
+- flagged-fix | 91a2b3c | Old flagged fix | the other option | R4
+"""
+open(sys.argv[1], "w").write(t.replace("## Findings\n\n", new, 1))
+PY
+check
+rc "old and new Findings lines pass --check" 0
+data
+row "a new finding is named by its text, an old one by its commit" 'r["findings"] == ["New fix", "New gap", "New choice", "91a2b3c"]' R4
+row "  and old lines join as before" 'r["findings"] == ["5d6e7f8", "chain-repo--label-colours"]' R2
+
 fresh ae3-untested
 edit_json 'd["tests"] = [t for t in d["tests"] if t["id"] != "T2"]'
 check

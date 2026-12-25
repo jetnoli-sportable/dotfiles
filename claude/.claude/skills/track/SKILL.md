@@ -1,6 +1,6 @@
 ---
 name: track
-description: "Use when Jet or a pick-up types /track <stage>, or when a session on a task with a track: field needs its stage's instructions, its permissions, or the formats of the records the lane writes (Built, Findings, Merge order, defaults, summary/prs.json, summary/glance.json)."
+description: "Use when Jet or a pick-up types /track <stage>, or when a session on a task with a track: field needs its stage's instructions, its permissions, or the formats of the records the lane writes (Built, Findings, defaults, summary/prs.json, summary/glance.json)."
 ---
 
 # track
@@ -63,31 +63,30 @@ Look up the next stage in the `wb track show` list:
   and end the turn with `**Needs you:**`. Setting a stop stage closes
   the leg.
 
-On Full a move can be refused: while the execution summary has an unpublished
-change, and from `plan` on while the ID chain is broken. The refusal names
-what to fix. Fix it and move again; never work around it.
+On Full a move from `plan` on is refused while the ID chain is broken. The
+refusal names what to fix. Fix it and move again; never work around it.
 
 ## 4. Records
 
-Read `references/records.md` before you write any record. It holds the exact
-formats, and the execution summary generator parses them exactly. If it is not
-beside this file (stow has not linked it yet), read
-`~/code/dotfiles/claude/.claude/skills/track/references/records.md`. Write each
-one as it happens, never in a batch at the end. Use the verbs it
-shows, and never edit the task file by hand.
+Read `references/short-records.md` before you write any record. It holds the
+formats every track uses. On Full (`track: full` or `lane`), and only there, read
+`references/records.md` too. The formats are parsed exactly. If a file is not
+beside this one (stow has not linked it yet), read it in
+`~/code/dotfiles/claude/.claude/skills/track/references/`. Write each
+record as it happens, never in a batch at the end. Use the verbs shown, and
+never edit the task file by hand.
 
 | Record | What it is, or when it is written |
 |---|---|
 | `## Built` | One line per unit. |
 | `## Findings` | One line per finding. |
-| `## Merge order` | One whole block per write. |
 | `design-record.md` | A term settles at `intake`; Full's `research` and `design` stages. Updated in place. |
-| `### Plan changes` | Every edit to the plan after `plan-approved`. |
-| `summary/page.json` | After every publish of the execution summary, through `wb summary-published`. |
 | Defaults | A question comes up that the plan or the decisions already answer. Record the answer instead of asking. |
 | Follow-ups | Something is parked to its own task. On a tracked task, park without asking first. |
-| `summary/prs.json` | The summary stage runs. |
-| `summary/glance.json` | The summary stage runs, after `prs.json`. |
+| `### Plan changes` (Full) | Every edit to the plan after `plan-approved`. |
+| `summary/page.json` (Full) | After every publish of the execution summary, through `wb summary-published`. |
+| `summary/prs.json` (Full) | The PRs open at `cut-stack`, and again at `summary`. |
+| `summary/glance.json` (Full) | The summary stage runs, after `prs.json`. |
 
 ## Rules
 

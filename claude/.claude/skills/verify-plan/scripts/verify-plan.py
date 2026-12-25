@@ -16,8 +16,7 @@ Subcommands:
                  replace the document's `run` section from the page's exported store
                  (<state-dir>/steps/<stepId>.json); validates, then writes atomically.
   step-start <file> <step-id>
-                 record a local step as running. Refused for a step that touches the cloud,
-                 and while the task's live page has an unpublished change (`wb summary-check`).
+                 record a local step as running. Refused for a step that touches the cloud.
   step-finish <file> <step-id> --outcome passed|failed [--output-file <f>]
                  record the step's result and the output it printed.
   step-handover <file> <step-id>
@@ -32,8 +31,6 @@ import importlib.util
 import json
 import os
 import re
-import shutil
-import subprocess
 import sys
 
 LANES = ("unit", "integration", "e2e", "walkthrough")
@@ -534,32 +531,6 @@ def is_local(step):
     return step.get("access") == ["local"]
 
 
-def wb_command():
-    """`wb` on PATH, else wb.sh in the repo this skill is stowed from."""
-    found = shutil.which("wb")
-    if found:
-        return [found]
-    sh = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "..", "..", "..",
-                      "scripts", ".config", "scripts", "tmux", "wb.sh")
-    return ["bash", sh] if os.path.isfile(sh) else None
-
-
-def page_gate(path):
-    """The reason the task's live page has an unpublished change, or None.
-    A verify.json outside <tasks>/dossiers/<stem>/verify/ has no task, so no gate."""
-    verify_dir = os.path.dirname(os.path.abspath(path))
-    stem_dir = os.path.dirname(verify_dir)
-    task = os.path.join(os.path.dirname(os.path.dirname(stem_dir)), os.path.basename(stem_dir) + ".md")
-    if os.path.basename(verify_dir) != "verify" or os.path.basename(os.path.dirname(stem_dir)) != "dossiers" \
-            or not os.path.isfile(task):
-        return None
-    wb = wb_command()
-    if wb is None:
-        return "wb was not found, so the live page could not be checked"
-    done = subprocess.run(wb + ["summary-check", task], capture_output=True, text=True)
-    return None if done.returncode == 0 else (done.stderr.strip() or done.stdout.strip() or "the live page check failed")
-
-
 def record_step(path, doc, sid, entry):
     """Put one step's result into `run` (a run recorded against another revision starts over) and write."""
     rev = (doc.get("walkthrough") or {}).get("revision")
@@ -585,12 +556,9 @@ def cmd_step_start(args):
     if not is_local(step):
         return fail([], f"verify-plan.py: step {args.step} touches the cloud ({', '.join(step['access'])}); "
                         f"it is never run here. Use: verify-plan.py step-handover <file> {args.step}")
-    reason = page_gate(args.file)
-    if reason:
-        return fail([], f"verify-plan.py: not starting step {args.step}: {reason}")
     rc = record_step(args.file, doc, args.step, {"outcome": "running", "note": AGENT_NOTE, "by": "agent"})
     if rc == 0:
-        print(f"step {args.step} running; republish the execution summary now so Jet sees it")
+        print(f"step {args.step} running")
     return rc
 
 
@@ -608,7 +576,7 @@ def cmd_step_finish(args):
     rc = record_step(args.file, doc, args.step,
                      {"outcome": args.outcome, "output": output, "note": AGENT_NOTE, "by": "agent"})
     if rc == 0:
-        print(f"step {args.step} {args.outcome}; republish the execution summary before starting the next step")
+        print(f"step {args.step} {args.outcome}")
     return rc
 
 
@@ -651,7 +619,7 @@ def main(argv=None):
     p.add_argument("file")
     p.add_argument("state_dir")
     p.set_defaults(func=cmd_record_run)
-    p = sub.add_parser("step-start", help="record a local step as running (refused while the live page is stale)")
+    p = sub.add_parser("step-start", help="record a local step as running")
     p.add_argument("file")
     p.add_argument("step")
     p.set_defaults(func=cmd_step_start)
