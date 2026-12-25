@@ -61,6 +61,10 @@
 #                                    record a publish of a Lane task's execution summary
 #                                    (summary/page.json); a stage move is refused while the
 #                                    page rebuilt from the records differs from the last one
+#   wb track show <name> [--section permissions|stop-conditions|turn-endings | --notes <stage>]
+#                                    print a track: its cap, stages and facts, or one of its
+#                                    sections, or one stage's instructions (wb-store track)
+#   wb track list                    print the names of the tracks that can be read
 #   wb summary-check <task-ref>      exit 1, with the reason, while that page has an unpublished change
 #   wb friction <task-ref> <kind> "<note>"
 #                                    log a friction note in the dossier's friction/ (kind: unneeded,
@@ -2082,9 +2086,8 @@ cmd_new() {
     _wb_die "wb new: --body-file '$body_file' is not a readable file"
   fi
 
-  if [ -n "$track_name" ] && ! _wb_track_parse "$track_name" >/dev/null 2>&1; then
-    local _wb_new_known; _wb_new_known="$(wb_track_list | tr '\n' ' ')"
-    _wb_die "wb new: track '$track_name' has no definition (known tracks: ${_wb_new_known% })"
+  if [ -n "$track_name" ] && ! wb_track_cap "$track_name" >/dev/null; then
+    _wb_die "wb new: $(_wb_track_refusal "$track_name")"
   fi
 
   local repo slug
@@ -3316,145 +3319,142 @@ wb_jet_shell() {
   [ -z "${CLAUDE_CODE_SESSION_ID:-}" ] && ! wb_under_claude
 }
 
-# --- track definitions (reader) -------------------------------------------------
+# --- track definitions ----------------------------------------------------------
 #
-# A track is one markdown file in the /track skill (tracks/<name>.md) with six
-# fixed sections: Settings (`cap: none|default`), Stages (one line each,
-# `- <id> | stop` or `- <id> | auto [| /cmd, /cmd]`), Permissions, Stop
-# conditions, Turn endings (all three printed verbatim) and Stage notes (read
-# by the skill, not by bash). The reader below is the one bash interface to
-# those files; every function returns non-zero for an undefined or unreadable
-# track and prints nothing then, so a caller never acts on a shorter track.
+# `wb-store track` is the one reader of the /track skill's track and stage
+# files; these functions ask it. Each returns non-zero for a track it can't
+# read and prints nothing then, so a caller never acts on a shorter track.
+# _wb_track_refusal says why. A stage a task recorded may since have been
+# renamed: every function taking a <stage> also accepts an id that one of the
+# track's stages took over (wb-store's alias records).
+
+_wb_track_checkout_path() {
+  printf '%s/../../../../claude/.claude/skills/track/%s\n' "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" "$1"
+}
 
 _wb_track_skill_path() {
   local p="$HOME/.claude/skills/track/$1"
-  [ -e "$p" ] || p="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../../../../claude/.claude/skills/track/$1"
+  [ -e "$p" ] || p="$(_wb_track_checkout_path "$1")"
   printf '%s\n' "$p"
 }
 
 # wb_track_dir — where track definitions live: WB_TRACKS_DIR when set (and
-# then only there: an empty directory means every track is undefined), else
-# the stowed ~/.claude/skills/track/tracks, else the same directory in the
-# checkout this wb.sh resolves to (the main checkout may have pulled a new
-# definition without re-stowing). Same fallback as wb_open_buffer.
+# then only there), else the checkout this wb.sh resolves to, else the stowed
+# ~/.claude. The checkout comes first because a new stage file is not linked
+# until the next re-stow, so the stowed directory can hold half a track.
 wb_track_dir() {
   local dir
   if [ -n "${WB_TRACKS_DIR:-}" ]; then
     printf '%s\n' "$WB_TRACKS_DIR"
     return 0
   fi
-  dir="$(_wb_track_skill_path tracks)"
+  dir="$(_wb_track_checkout_path tracks)"
+  [ -d "$dir" ] || dir="$HOME/.claude/skills/track/tracks"
   [ -d "$dir" ] || return 1
   printf '%s\n' "$dir"
 }
 
-# wb_track_file <track> — the track's definition file. The name check keeps a
-# task's `track:` value from being read as a path.
-wb_track_file() {
-  local track="$1" dir
-  [[ "$track" =~ ^[a-z][a-z0-9-]*$ ]] || return 1
-  dir="$(wb_track_dir)" || return 1
-  [ -f "$dir/$track.md" ] || return 1
-  printf '%s\n' "$dir/$track.md"
+# _wb_track_show <track> [<wb-store flag>...] — the `--` keeps a task's
+# `track:` value from being read as an option.
+_wb_track_show() { _wb_store track show "${@:2}" -- "$1"; }
+
+_wb_track_records() { _wb_track_show "$1" 2>/dev/null; }
+
+# _wb_store_reason — from wb-store's stderr on stdin, the line that says what
+# went wrong (the shim's "building" line and cobra's usage hint are not it).
+_wb_store_reason() {
+  awk '/^Error: / { print substr($0, 8); f = 1; exit } NF { l = $0 } END { if (!f) print l }'
 }
 
-# _wb_track_parse <track> — validate the whole definition and print its
-# records: `cap<TAB><value>` then one `stage<TAB><id><TAB><kind><TAB><cmd,cmd>`
-# per stage. Non-zero when any section is missing, the cap is not none|default,
-# a stage line is malformed (a stop stage with a command, an auto stage with an
-# empty or non-slash command, a repeated id) or there are no stages. The
-# caller captures the output, so a failure never leaves a partial list.
-_wb_track_parse() {
-  local file h settings stages line id kind rest cmd cmds c seen=" " n=0
-  local -a parts
-  file="$(wb_track_file "$1")" || return 1
-  for h in Settings Stages Permissions "Stop conditions" "Turn endings" "Stage notes"; do
-    _wb_has_heading "$file" "$h" || return 1
-  done
+# _wb_track_store_fault — why wb-store can't read any track: it is missing, it
+# fails, or its build has no `track` command. Non-zero when it can, so what it
+# refuses is the track's own fault.
+_wb_track_store_fault() {
+  local err
+  err="$(_wb_store track --help 2>&1 >/dev/null)" && return 1
+  echo "wb-store can't read tracks ($(_wb_store_reason <<<"$err")); get a build with the track command: git pull in ~/code/wb-store, then run $WB_STORE_SHIM --bin-path"
+}
 
-  settings="$(_wb_section_text "$file" Settings | grep -v '^[[:space:]]*$')"
-  [[ "$settings" =~ ^cap:[[:space:]]*(none|default)[[:space:]]*$ ]] || return 1
-  printf 'cap\t%s\n' "${BASH_REMATCH[1]}"
+_wb_track_refusal() {
+  local err known
+  _wb_track_store_fault && return 0
+  err="$(_wb_track_show "$1" 2>&1 >/dev/null)" || true
+  known="$(wb_track_list | tr '\n' ' ')"
+  echo "track '$1' has no definition wb-store can read (known tracks: ${known% }): $(_wb_store_reason <<<"$err")"
+}
 
-  stages="$(_wb_section_text "$file" Stages)"
-  while IFS= read -r line; do
-    [ -n "${line//[[:space:]]/}" ] || continue
-    [[ "$line" =~ ^-[[:space:]]+([a-z0-9][a-z0-9-]*)[[:space:]]*\|[[:space:]]*(stop|auto)[[:space:]]*(\|(.*))?$ ]] || return 1
-    id="${BASH_REMATCH[1]}" kind="${BASH_REMATCH[2]}" rest="${BASH_REMATCH[4]}"
-    cmds=""
-    if [ -n "${BASH_REMATCH[3]}" ]; then
-      [ "$kind" = auto ] || return 1
-      IFS=',' read -ra parts <<<"$rest"
-      [ "${#parts[@]}" -gt 0 ] || return 1
-      for cmd in "${parts[@]}"; do
-        c="${cmd#"${cmd%%[![:space:]]*}"}"
-        c="${c%"${c##*[![:space:]]}"}"
-        [[ "$c" =~ ^/[A-Za-z][A-Za-z0-9:_-]*$ ]] || return 1
-        cmds="${cmds:+$cmds,}$c"
-      done
-    fi
-    case "$seen" in *" $id "*) return 1 ;; esac
-    seen="$seen$id "
-    printf 'stage\t%s\t%s\t%s\n' "$id" "$kind" "$cmds"
-    n=$((n + 1))
-  done <<<"$stages"
-  [ "$n" -gt 0 ]
+_wb_track_resolve() {
+  awk -F'\t' -v s="$2" '
+    $1 == "stage" && $2 == s { print s; f = 1; exit }
+    $1 == "alias" && $2 == s { print $3; f = 1; exit }
+    END { exit(f ? 0 : 1) }' <<<"$1"
+}
+
+wb_track_stage_id() {
+  local recs
+  recs="$(_wb_track_records "$1")" || return 1
+  _wb_track_resolve "$recs" "$2"
 }
 
 wb_track_stages() {
   local recs
-  recs="$(_wb_track_parse "$1")" || return 1
-  printf '%s\n' "$recs" | awk -F'\t' '$1 == "stage" { print $2 }'
+  recs="$(_wb_track_records "$1")" || return 1
+  awk -F'\t' '$1 == "stage" { print $2 }' <<<"$recs"
 }
 
 # wb_track_stage_kind <track> <stage> — `stop` or `auto`; non-zero when the
 # track does not list the stage.
 wb_track_stage_kind() {
-  local recs
-  recs="$(_wb_track_parse "$1")" || return 1
-  printf '%s\n' "$recs" | awk -F'\t' -v s="$2" '$1 == "stage" && $2 == s { print $3; f = 1 } END { exit(f ? 0 : 1) }'
+  local recs id
+  recs="$(_wb_track_records "$1")" || return 1
+  id="$(_wb_track_resolve "$recs" "$2")" || return 1
+  awk -F'\t' -v s="$id" '$1 == "stage" && $2 == s { print $3 }' <<<"$recs"
 }
 
 # wb_track_stage_commands <track> <stage> — the stage's commands, one per
 # line; nothing (exit 0) for a stage with no command; non-zero when the track
 # does not list the stage.
 wb_track_stage_commands() {
-  local recs
-  recs="$(_wb_track_parse "$1")" || return 1
-  printf '%s\n' "$recs" | awk -F'\t' -v s="$2" '
-    $1 == "stage" && $2 == s { f = 1; n = split($4, c, ","); for (i = 1; i <= n; i++) if (c[i] != "") print c[i] }
-    END { exit(f ? 0 : 1) }'
+  local recs id
+  recs="$(_wb_track_records "$1")" || return 1
+  id="$(_wb_track_resolve "$recs" "$2")" || return 1
+  awk -F'\t' -v s="$id" '$1 == "stage" && $2 == s && $4 != "" { gsub(/,/, "\n", $4); print $4 }' <<<"$recs"
+}
+
+# wb_track_stage_fact <track> <stage> <key> — the stage's value for <key>;
+# nothing (exit 0) when it has none or the track does not list the stage.
+wb_track_stage_fact() {
+  local recs id
+  recs="$(_wb_track_records "$1")" || return 1
+  id="$(_wb_track_resolve "$recs" "$2")" || return 0
+  awk -F'\t' -v s="$id" -v k="$3" '$1 == "fact" && $2 == s && $3 == k { print $4 }' <<<"$recs"
+}
+
+_wb_track_first_with() {
+  _wb_track_records "$1" | awk -F'\t' -v k="$2" -v v="$3" '$1 == "fact" && $3 == k && $4 == v && !f { print $2; f = 1 }'
 }
 
 wb_track_cap() {
   local recs
-  recs="$(_wb_track_parse "$1")" || return 1
-  printf '%s\n' "$recs" | awk -F'\t' '$1 == "cap" { print $2 }'
+  recs="$(_wb_track_records "$1")" || return 1
+  awk -F'\t' '$1 == "cap" { print $2 }' <<<"$recs"
 }
 
-wb_track_section() {
-  local heading
-  case "$2" in
-    permissions) heading="Permissions" ;;
-    stop-conditions) heading="Stop conditions" ;;
-    turn-endings) heading="Turn endings" ;;
-    *) return 1 ;;
-  esac
-  _wb_track_parse "$1" >/dev/null || return 1
-  _wb_section_text "$(wb_track_file "$1")" "$heading" | _wb_trim_blank_edges
-}
+wb_track_section() { _wb_track_show "$1" --section "$2" 2>/dev/null; }
 
 # wb_track_list — the readable tracks, one name per line. A definition that
 # does not parse is left out rather than listed half-read.
-wb_track_list() {
-  local dir f name
-  dir="$(wb_track_dir)" || return 0
-  for f in "$dir"/*.md; do
-    [ -f "$f" ] || continue
-    name="$(basename -- "$f" .md)"
-    _wb_track_parse "$name" >/dev/null 2>&1 && printf '%s\n' "$name"
-  done
-  return 0
+wb_track_list() { _wb_store track list 2>/dev/null || true; }
+
+cmd_track() {
+  case "${1:-}" in
+    show|list) ;;
+    *) _wb_die "usage: wb track show <name> [--section permissions|stop-conditions|turn-endings | --notes <stage>] | wb track list" ;;
+  esac
+  _wb_store track "$@" && return 0
+  local fault
+  ! fault="$(_wb_track_store_fault)" || echo "wb track: $fault" >&2
+  return 1
 }
 
 # _wb_append_under_heading <file> <heading> <body> — the one heading-scoped
@@ -4309,7 +4309,7 @@ _wb_tags_merge() {
 # WB_STAGE_CHECKS — the checks a move must pass, as function names called with
 # <task-file> <track> <from> <to>. A check that refuses prints its reason and
 # returns non-zero. Code sourced before this file may add to the list; nothing
-# here empties it. Lane's two gates are added below their definitions.
+# here empties it. wb's own checks are added below their definitions.
 declare -ga WB_STAGE_CHECKS
 WB_STAGE_CHECKS=("${WB_STAGE_CHECKS[@]}")
 
@@ -4377,17 +4377,19 @@ wb_stage_check_page() {
 
 
 _wb_stage_at_or_after() {
-  local s reached=0
+  local s from at reached=0
+  from="$(wb_track_stage_id "$1" "$2")" && at="$(wb_track_stage_id "$1" "$3")" || return 1
   while IFS= read -r s; do
-    [ "$s" = "$2" ] && reached=1
-    [ "$s" = "$3" ] && { [ "$reached" -eq 1 ]; return; }
-  done < <(wb_track_stages "$1" 2>/dev/null)
+    [ "$s" = "$from" ] && reached=1
+    [ "$s" = "$at" ] && { [ "$reached" -eq 1 ]; return; }
+  done < <(wb_track_stages "$1")
   return 1
 }
 
 wb_stage_check_id_chain() {
-  [ "$2" = lane ] || return 0
-  _wb_stage_at_or_after "$2" plan "$3" || return 0
+  local first
+  first="$(_wb_track_first_with "$2" id_chain from-here)"
+  [ -n "$first" ] && _wb_stage_at_or_after "$2" "$first" "$3" || return 0
   # A move back (say to design, to repair the record that broke the chain) is
   # never refused by the chain it goes back to fix.
   [ "$3" != "$4" ] && _wb_stage_at_or_after "$2" "$4" "$3" && return 0
@@ -4403,47 +4405,49 @@ wb_stage_check_id_chain() {
 
 wb_stage_record_move() {
   wb_stage_log_append "$@"
-  if [ "$2" = lane ] && [ "$3" = plan-approved ] && [ "$4" != plan-approved ]; then
+  [ "$3" != "$4" ] || return 0
+  local stamp
+  if ! stamp="$(wb_track_stage_fact "$2" "$3" stamp_plan)"; then
+    echo "wb: could not tell whether leaving $3 stamps the plan: $(_wb_track_refusal "$2")" >&2
+  elif [ "$stamp" = yes ]; then
     python3 "$(_wb_track_script id-chain.py)" --stamp "$1" >/dev/null 2>&1 \
       || echo "wb: could not stamp the approved plan (id-chain.py --stamp $1)" >&2
   fi
   return 0
 }
 
-_wb_code_writing_stage() {
-  case "$1:$2" in
-    lane:build | lane:fix | lane:fix-rebase | fix:build) return 0 ;;
-  esac
-  return 1
-}
-
-wb_review_writer_stage() {
+# wb_review_fresh_reason <task-file> <session-id> — why this session may not
+# review the task's code: it entered a stage that writes code. Non-zero when it
+# may. While wb-store can't read tracks, any session in the stage log is held.
+wb_review_fresh_reason() {
   [ -n "$2" ] || return 1
-  local log hit="" t to sid line
+  local log hit="" t to sid line writes fault stem
   log="$(_wb_dossier_dir "$1")/summary/stages.log"
   [ -f "$log" ] || return 1
+  stem="$(basename -- "$1" .md)"
   # Tabs are whitespace to read, so runs of them collapse and an empty field
   # (a blank from-stage) would shift the rest: split on a non-space byte.
   while IFS= read -r line; do
     IFS=$'\x1f' read -r _ t _ to sid <<<"${line//$'\t'/$'\x1f'}"
-    [ "$sid" = "$2" ] && _wb_code_writing_stage "$t" "$to" && hit="$to"
+    [ "$sid" = "$2" ] || continue
+    if writes="$(wb_track_stage_fact "$t" "$to" writes_code)"; then
+      [ "$writes" != yes ] || hit="$to"
+    elif fault="$(_wb_track_store_fault)"; then
+      echo "fresh-context review: can't tell whether this session wrote the code (it entered $to on $stem): $fault"
+      return 0
+    fi
   done <"$log"
-  [ -n "$hit" ] && printf '%s\n' "$hit"
-}
-
-wb_review_fresh_reason() {
-  local stage
-  stage="$(wb_review_writer_stage "$1" "$2")" || return 1
-  echo "fresh-context review: this session wrote the code (it entered $stage on $(basename -- "$1" .md)). Run the review from a fresh session, for example a /wb-continue restart into review."
+  [ -n "$hit" ] || return 1
+  echo "fresh-context review: this session wrote the code (it entered $hit on $stem). Run the review from a fresh session, for example a /wb-continue restart into review."
 }
 
 # A target the track doesn't list, such as a v1 stage a restart recorded before
 # a track changed, is never written as stage:.
 wb_stage_check_target() {
   [ -n "$4" ] || return 0
-  local stages
-  stages="$(wb_track_stages "$2" 2>/dev/null)" || { echo "track '$2' has no definition"; return 1; }
-  _wb_stage_in_list "$stages" "$4" || { echo "'$4' is not a stage of track '$2'"; return 1; }
+  wb_track_stage_id "$2" "$4" >/dev/null && return 0
+  if wb_track_cap "$2" >/dev/null; then echo "'$4' is not a stage of track '$2'"; else _wb_track_refusal "$2"; fi
+  return 1
 }
 
 WB_STAGE_CHECKS+=(wb_stage_check_target wb_stage_check_page wb_stage_check_id_chain)
@@ -4537,35 +4541,30 @@ _wb_set_track_stage_locked() {
   [ "$(wb_get_frontmatter "$1" stage)" = "$3" ] || wb_set_frontmatter "$1" stage "$3"
 }
 
+# _wb_track_switch_stage <old track> <stage> <new track> — where a task at
+# <stage> lands on the new track: the same stage, else the first in the old
+# stage's switch_to list that the new track has, else nothing.
 _wb_track_switch_stage() {
-  local old="$1" stage="$2" new="$3" stages
-  [ -n "$stage" ] || return 0
-  stages="$(wb_track_stages "$new" 2>/dev/null)" || return 0
-  local want="$stage"
-  if ! _wb_stage_in_list "$stages" "$want"; then
-    case "$old:$stage:$new" in
-      lane:research:fix|lane:design:fix|lane:plan:fix|lane:plan-approved:fix) want=design-plan ;;
-      fix:design-plan:lane) want=design ;;
-      *) return 0 ;;
-    esac
-  fi
-  ! _wb_stage_in_list "$stages" "$want" || printf '%s\n' "$want"
+  [ -n "$2" ] || return 0
+  local want also
+  also="$(wb_track_stage_fact "$1" "$2" switch_to)" || also=""
+  for want in "$2" ${also//,/ }; do
+    wb_track_stage_id "$3" "$want" && return 0
+  done
+  return 0
 }
 
 # _wb_stop_reached <track> <stage> — print the first stop stage at or before
 # <stage> in the track's order; nothing when <stage> comes before every stop.
 # An unreadable track or a stage it doesn't list prints <stage> (fail closed).
 _wb_stop_reached() {
-  local s stages
-  stages="$(wb_track_stages "$1" 2>/dev/null)" || { printf '%s\n' "$2"; return; }
-  _wb_stage_in_list "$stages" "$2" || { printf '%s\n' "$2"; return; }
+  local s at
+  at="$(wb_track_stage_id "$1" "$2")" || { printf '%s\n' "$2"; return; }
   while IFS= read -r s; do
-    [ "$(wb_track_stage_kind "$1" "$s" 2>/dev/null)" = stop ] && { printf '%s\n' "$s"; return; }
-    [ "$s" = "$2" ] && return
-  done <<<"$stages"
+    [ "$(wb_track_stage_kind "$1" "$s")" = stop ] && { printf '%s\n' "$s"; return; }
+    [ "$s" = "$at" ] && return
+  done < <(wb_track_stages "$1")
 }
-
-_wb_stage_in_list() { [[ $'\n'"$1"$'\n' == *$'\n'"$2"$'\n'* ]]; }
 
 # _wb_set_skipped_stop <track> <stages> <old> <new> — print the first stop stage
 # strictly between <old> and <new> when <new> comes after <old> in the track's
@@ -4727,11 +4726,7 @@ cmd_set() {
           || _wb_die "wb set: branch '$value' is not a valid git branch name"
         ;;
       track)
-        if ! _wb_track_parse "$value" >/dev/null 2>&1; then
-          local _wb_set_known
-          _wb_set_known="$(wb_track_list | tr '\n' ' ')"
-          _wb_die "wb set: track '$value' has no definition (known tracks: ${_wb_set_known% })"
-        fi
+        wb_track_cap "$value" >/dev/null || _wb_die "wb set: $(_wb_track_refusal "$value")"
         ;;
       tags|stage|rung|plan) ;;   # free text here — stage is checked against the task's track under the lock
     esac
@@ -4813,7 +4808,9 @@ cmd_set() {
       fi
     fi
     if [ -n "$_wb_set_held" ]; then
-      echo "wb set: $(basename -- "$file") is at '$_wb_set_at_stage' on track '$_wb_set_at_track', past or at its stopping stage '$_wb_set_held'; only Jet changes its $field now (wb set from his own shell)" >&2
+      local _wb_set_fault
+      if _wb_set_fault="$(_wb_track_store_fault)"; then echo "wb set: $_wb_set_fault" >&2
+      else echo "wb set: $(basename -- "$file") is at '$_wb_set_at_stage' on track '$_wb_set_at_track', past or at its stopping stage '$_wb_set_held'; only Jet changes its $field now (wb set from his own shell)" >&2; fi
       wb_task_lock_release "$file"
       exit 1
     fi
@@ -4832,25 +4829,26 @@ cmd_set() {
       exit 1
     fi
     if ! _wb_set_stages="$(wb_track_stages "$_wb_set_track")"; then
-      echo "wb set: track '$_wb_set_track' has no definition, so its stages are unknown" >&2
+      echo "wb set: $(_wb_track_refusal "$_wb_set_track")" >&2
       wb_task_lock_release "$file"
       exit 1
     fi
-    case $'\n'"$_wb_set_stages"$'\n' in
-      *$'\n'"$value"$'\n'*) ;;
-      *)
-        echo "wb set: stage '$value' is not one of track '$_wb_set_track' stages: $(printf '%s' "$_wb_set_stages" | tr '\n' ' ')" >&2
-        wb_task_lock_release "$file"
-        exit 1
-        ;;
-    esac
+    local _wb_set_id
+    if ! _wb_set_id="$(wb_track_stage_id "$_wb_set_track" "$value")"; then
+      echo "wb set: stage '$value' is not one of track '$_wb_set_track' stages: $(printf '%s' "$_wb_set_stages" | tr '\n' ' ')" >&2
+      wb_task_lock_release "$file"
+      exit 1
+    fi
+    value="$_wb_set_id"
+    local _wb_set_old_stage; read -r _wb_set_old_stage <<< "$old"
+    ! _wb_set_id="$(wb_track_stage_id "$_wb_set_track" "$_wb_set_old_stage")" || _wb_set_old_stage="$_wb_set_id"
     [ "$(wb_track_stage_kind "$_wb_set_track" "$value")" = stop ] && _wb_set_close_run=1
     # A forward jump over a stop stage would let the open run's next restart
     # carry on past Jet's review, so it is refused: set the stop stage first.
     local _wb_set_skipped
-    _wb_set_skipped="$(_wb_set_skipped_stop "$_wb_set_track" "$_wb_set_stages" "$old" "$value")"
+    _wb_set_skipped="$(_wb_set_skipped_stop "$_wb_set_track" "$_wb_set_stages" "$_wb_set_old_stage" "$value")"
     if [ -n "$_wb_set_skipped" ]; then
-      echo "wb set: stage '$old' -> '$value' skips the stopping stage '$_wb_set_skipped' of track '$_wb_set_track'; set it to '$_wb_set_skipped' first" >&2
+      echo "wb set: stage '$_wb_set_old_stage' -> '$value' skips the stopping stage '$_wb_set_skipped' of track '$_wb_set_track'; set it to '$_wb_set_skipped' first" >&2
       wb_task_lock_release "$file"
       exit 1
     fi
@@ -4859,7 +4857,6 @@ cmd_set() {
     # own shell has no session id and no Claude ancestor (wb_jet_shell). A
     # Claude session doing it in steps (summary -> jet-review -> fix-rebase)
     # would walk past his review.
-    local _wb_set_old_stage; read -r _wb_set_old_stage <<< "$old"
     if ! wb_jet_shell \
       && [ "$(wb_track_stage_kind "$_wb_set_track" "$_wb_set_old_stage")" = stop ] \
       && _wb_set_stage_forward "$_wb_set_stages" "$_wb_set_old_stage" "$value"; then
@@ -4884,7 +4881,8 @@ cmd_set() {
     local _wb_set_old_track; read -r _wb_set_old_track <<< "$old"
     _wb_set_sw_old_stage="$(wb_get_frontmatter "$file" stage)"; read -r _wb_set_sw_old_stage <<< "$_wb_set_sw_old_stage"
     if [ -n "$_wb_set_old_track" ] && [ -n "$_wb_set_sw_old_stage" ]; then
-      if [ "$_wb_set_old_track" != "$value" ] && _wb_stage_at_or_after "$_wb_set_old_track" build "$_wb_set_sw_old_stage"; then
+      if [ "$_wb_set_old_track" != "$value" ] && _wb_stage_at_or_after "$_wb_set_old_track" \
+        "$(_wb_track_first_with "$_wb_set_old_track" writes_code yes)" "$_wb_set_sw_old_stage"; then
         echo "wb set: $(basename -- "$file") is at '$_wb_set_sw_old_stage' on track '$_wb_set_old_track'; the track can't change once build has started" >&2
         wb_task_lock_release "$file"
         exit 1
@@ -7714,7 +7712,7 @@ _wb_page_start() {
   mkdir -p "$(dirname "$log")" "$(dirname "$pidfile")"
   _wb_page_stop_old "$pidfile"
   : > "$log"
-  _wb_page_detach "$WB_STORE_SHIM" "$verb" --no-open --port "$port" ${stem:+"$stem"} >>"$log" 2>&1 </dev/null
+  WB_TRACKS_DIR="$(wb_track_dir)" _wb_page_detach "$WB_STORE_SHIM" "$verb" --no-open --port "$port" ${stem:+"$stem"} >>"$log" 2>&1 </dev/null
   pid=$!
   printf '%s\n' "$pid" > "$pidfile"
   for i in $(seq 1 50); do
@@ -7901,7 +7899,9 @@ cmd_review() {
 # ---------------------------------------------------------------------------
 
 _wb_store() {
-  if [ -n "${WB_STORE_BIN:-}" ]; then "$WB_STORE_BIN" --store "$TASKS_DIR" "$@"; else "$WB_STORE_SHIM" "$@"; fi
+  local tracks; tracks="$(wb_track_dir)" || tracks=""
+  if [ -n "${WB_STORE_BIN:-}" ]; then WB_TRACKS_DIR="$tracks" "$WB_STORE_BIN" --store "$TASKS_DIR" "$@"
+  else WB_TRACKS_DIR="$tracks" "$WB_STORE_SHIM" "$@"; fi
 }
 
 # _wb_pr_cache_dir — where wb-store reads each task's PR state from:
@@ -8680,7 +8680,7 @@ if [ "${BASH_SOURCE[0]}" = "${0}" ]; then
     new resume restart reconcile "done" down pr-open reviewed
     task-file notes page review worktree jira-set unsafe-rewind append now
     decide-supersede followups followup-done family week status set ls
-    install-hooks summary-published summary-check review-fresh friction
+    install-hooks summary-published summary-check review-fresh friction track
   )
   picker_verbs=(
     _new _down _rename _break-out _ctrl-x _set-mode _toggle-view

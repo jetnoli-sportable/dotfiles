@@ -5,10 +5,13 @@ description: "Use when Jet or a pick-up types /track <stage>, or when a session 
 
 # track
 
-A track is an ordered list of stages for a task. Its definition is
-`tracks/<track>.md` beside this file: `lane.md` for large work (several
-units, a stack of PRs) from intake to merge, `fix.md` for small work (one
-branch, one PR). `/track <stage>` carries out one stage's notes.
+A track is an ordered list of stages for a task: `lane` for large work
+(several units, a stack of PRs) from intake to merge, `fix` for small work
+(one branch, one PR). `/track <stage>` carries out one stage's notes.
+
+Read a track through `wb track`, never from its files. It puts the track
+together from its list of stages (`tracks/<track>.md`), one file per stage
+(`stages/<id>.md`) and the lines every track shares (`shared.md`).
 
 ## 1. Find the task, its track and its stage
 
@@ -16,32 +19,43 @@ branch, one PR). `/track <stage>` carries out one stage's notes.
 task_file="$(wb task-file)"
 track="$(sed -n 's/^track: *//p' "$task_file" | head -n 1)"
 stage="$(sed -n 's/^stage: *//p' "$task_file" | head -n 1)"
-def="${WB_TRACKS_DIR:-$HOME/.claude/skills/track/tracks}/$track.md"
+wb track show "$track"
 dossier="$(dirname "$task_file")/dossiers/$(basename "$task_file" .md)"
 ```
 
-No `track:` means the task is not tracked. Say so and stop. A missing
-definition file is a stop condition.
+`wb track show` prints one tab-separated line per stage, in order: `stage`, the
+id, `auto` or `stop`, then its commands.
+
+No `track:` means the task is not tracked. Say so and stop. A `wb track show`
+that fails is a stop condition; its message says what to fix.
 
 `/track` with no argument means the current `stage:`. When the argument and
 `stage:` differ, don't guess. Stop, and end with `**Needs you:**` naming both.
 
 ## 2. Run the stage
 
-Read the definition's `## Permissions`, `## Stop conditions` and
-`## Turn endings`. The pick-up already printed them, and they apply for the
-whole session. Then carry out the `### <stage>` block under `## Stage notes`.
+Read the track's permissions, stop conditions and turn endings. The pick-up
+already printed them, and they apply for the whole session. Then read the
+stage's notes and carry them out.
+
+```bash
+for s in permissions stop-conditions turn-endings; do wb track show "$track" --section "$s"; done
+wb track show "$track" --notes "$stage"
+```
+
+Notes under a heading such as "When `research` comes next" or "When the track
+has a `cut-stack` stage" apply only when that is true of this track.
 
 ## 3. End the stage
 
-Look up the next stage in `## Stages`:
+Look up the next stage in the `wb track show` list:
 
-- **No command** (`- <id> | auto`): it shares this session. Run
+- **No command** (`auto`, nothing after it): it shares this session. Run
   `wb set "$task_file" stage <id>` and carry on with its notes.
-- **Commands** (`- <id> | auto | <command>, ...`): it runs in a fresh session.
+- **Commands** (`auto`, then `<command>,<command>`): it runs in a fresh session.
   Run `/wb-continue` with its first command. `/track` takes the stage id, as in
   `/wb-continue /track fix`. The pick-up moves `stage:` itself.
-- **Stop** (`- <id> | stop`): run `wb set "$task_file" stage <id>`, carry out
+- **Stop** (`stop`): run `wb set "$task_file" stage <id>`, carry out
   the stop's own notes (Lane's `plan-approved` writes the review page there),
   and end the turn with `**Needs you:**`. Setting a stop stage closes
   the leg.
@@ -79,4 +93,4 @@ shows, and never edit the task file by hand.
 - Never add a stage, skip one, or reorder them. A stage with nothing to do
   still runs: it records why and exits at once (Lane's `research` on familiar
   ground). A stage that can't finish is a stop condition.
-- The definition's `## Turn endings` governs every turn's last line.
+- The track's turn endings govern every turn's last line.

@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
-# Tests for Lane's ID-chain gate (KTD5): wb_stage_check_id_chain refuses a Lane
-# stage move from `plan` on while id-chain.py --check finds a broken link, and
-# Jet's move off `plan-approved` stamps the plan (id-chain.py --stamp). Also
+# Tests for the ID-chain gate (KTD5): on a track with an `id_chain: from-here`
+# stage, wb_stage_check_id_chain refuses a move from that stage on while
+# id-chain.py --check finds a broken link, and Jet's move off a `stamp_plan: yes`
+# stage stamps the plan (id-chain.py --stamp). Also
 # that sourcing wb.sh registers both Lane gates. Built on the track skill's
 # chain-task fixture, copied into a temp store.
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WB="$SELF_DIR/wb.sh"
+# shellcheck disable=SC1091
+source "$SELF_DIR/tests/track-store.sh"
 CHAIN="$(cd "$SELF_DIR/../../../../claude/.claude/skills/track/fixtures/chain-task" && pwd)"
 FIX="$(mktemp -d -t wb-id-chain-gate.XXXXXX)"
 
@@ -36,11 +39,11 @@ assert_eq() {
   fi
 }
 
-export WB_TRACKS_DIR="$FIX/tracks"
-mkdir -p "$WB_TRACKS_DIR"
-for t in lane stack; do
-  printf '# %s\n\n## Settings\n\ncap: none\n\n## Stages\n\n- intake | auto | /track\n- research | auto\n- design | stop\n- plan | auto | /track\n- plan-approved | stop\n- build | auto | /ce-work\n- haircut | auto | /haircut\n\n## Permissions\n\n- x\n\n## Stop conditions\n\n- x\n\n## Turn endings\n\n- x\n\n## Stage notes\n\n### intake\n\nx\n' "$t" >"$WB_TRACKS_DIR/$t.md"
-done
+track_skill_copy "$FIX/track"
+export WB_TRACKS_DIR="$FIX/track/tracks"
+STAGES="$FIX/track/stages"
+printf '# Patch\n\n## Settings\n\ncap: default\n\n## Stages\n\n- intake\n- plan\n- plan-approved\n- build\n- merge\n' >"$WB_TRACKS_DIR/patch.md"
+printf '# stack\n\n## Settings\n\ncap: none\n\n## Stages\n\n- intake | auto | /track\n- research | auto\n- design | stop\n- plan | auto | /track\n- plan-approved | stop\n- build | auto | /ce-work\n- haircut | auto | /haircut\n\n## Permissions\n\n- x\n\n## Stop conditions\n\n- x\n\n## Turn endings\n\n- x\n\n## Stage notes\n\n### intake\n\nx\n' >"$WB_TRACKS_DIR/stack.md"
 
 # shellcheck disable=SC1090
 source "$WB"
@@ -75,7 +78,7 @@ out="$( (move proj--a design) )"
 rc=$?
 assert_eq "Lane research -> design with no plan: passes" 0 "$rc"
 
-echo "# from plan on: a broken chain refuses the move on Lane only"
+echo "# from plan on: a broken chain refuses the move on a track with an id_chain stage"
 break_chain
 mk_task proj--b lane plan
 out="$( (move proj--b plan-approved) )"
@@ -87,7 +90,20 @@ assert_eq "  stage unchanged" plan "$(stage_of proj--b)"
 mk_task proj--c stack plan
 out="$( (move proj--c plan-approved) )"
 rc=$?
-assert_eq "the same chain on another track: passes" 0 "$rc"
+assert_eq "the same chain on a track with no id_chain stage: passes" 0 "$rc"
+
+mk_task proj--h patch plan
+out="$( (move proj--h plan-approved) )"
+rc=$?
+assert_eq "a made-up track that lists plan is checked too" 1 "$rc"
+assert "  naming the broken link" "R1.*design" "$out"
+mk_task proj--i patch intake
+out="$( (move proj--i plan) )"
+assert_eq "  but not before plan" 0 "$?"
+sed -i '/^id_chain:/d' "$STAGES/plan.md"
+out="$( (move proj--h plan-approved) )"
+assert_eq "  and not once plan has no id_chain fact" 0 "$?"
+sed -i 's/^kind: auto$/&\nid_chain: from-here/' "$STAGES/plan.md"
 
 mk_task proj--d lane build
 out="$( (move proj--d haircut) )"
@@ -122,7 +138,16 @@ assert_eq "  and plan-approved.json holds the plan's hash" "$(sha256sum "$PLAN" 
 
 mk_task proj--g stack plan-approved
 (as_jet cmd_set proj--g stage build) >/dev/null 2>&1
-assert_eq "another track's move off plan-approved writes no stamp" no \
+assert_eq "a track with no stamp_plan stage writes no stamp" no \
   "$([ -f "$TASKS_DIR/dossiers/proj--g/plan-approved.json" ] && echo yes || echo no)"
+
+stamped() { [ -f "$TASKS_DIR/dossiers/$1/plan-approved.json" ] && echo yes || echo no; }
+mk_task proj--k patch plan-approved
+(as_jet cmd_set proj--k stage build) >/dev/null 2>&1
+assert_eq "a made-up track that lists plan-approved stamps" yes "$(stamped proj--k)"
+sed -i '/^stamp_plan:/d' "$STAGES/plan-approved.md"
+mk_task proj--l patch plan-approved
+(as_jet cmd_set proj--l stage build) >/dev/null 2>&1
+assert_eq "  and not once the fact is gone" "build no" "$(stage_of proj--l) $(stamped proj--l)"
 
 exit "$fail"

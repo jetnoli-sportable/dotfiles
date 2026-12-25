@@ -42,7 +42,7 @@ done
 
 if [ -e "$SKILLS/wait-what" ]; then bad "wait-what is back; grilling is the glossary's reader"; else ok "wait-what is removed"; fi
 
-for f in "$SKILLS"/track/tracks/*.md "$SKILLS/track/references/design-stage.md"; do
+for f in "$SKILLS"/track/{tracks,stages}/*.md "$SKILLS/track/shared.md" "$SKILLS/track/references/design-stage.md"; do
   if grep -qiE "up to three|four or more" "$f"; then
     bad "${f#"$REPO"/} restates the question threshold; point it at grilling instead"
   else

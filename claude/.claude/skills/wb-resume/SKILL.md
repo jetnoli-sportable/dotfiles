@@ -195,13 +195,12 @@ confirmation. Say in the one-line statement that you did it. For each surface:
 ### 3c. Report the track
 
 Read the task file's `track:` and `stage:` frontmatter. With no `track:`, the
-task is untracked: skip this step. Otherwise read the track's `## Permissions`,
-`## Stop conditions` and `## Turn endings` sections (`wb_track_section <track>
-permissions|stop-conditions|turn-endings` after sourcing `wb.sh`, or read the
-definition file at `~/.claude/skills/track/tracks/<track>.md`), and the task
+task is untracked: skip this step. Otherwise read the track's permissions,
+stop conditions and turn endings (`wb track show <track> --section
+permissions`, then `stop-conditions` and `turn-endings`), and the task
 file's `## Track` section for the task's own overrides. Say the track, the
 stage, the permissions and the stop conditions in step 5's one-line statement,
-and follow them for the rest of the session. If the definition can't be read,
+and follow them for the rest of the session. If `wb track show` fails,
 say so and ask Jet before acting past the saved `**Next:**`.
 
 ### 4. Fallback: no rich entry to find

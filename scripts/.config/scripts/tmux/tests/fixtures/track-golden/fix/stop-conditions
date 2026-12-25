@@ -1,0 +1,10 @@
+- The task reached a stopping stage.
+- The combined design-plan stage has open design questions: ask them through the `grilling` skill, which picks chat or one `/decide` page, and stop until Jet answers.
+- A design choice comes up that the plan and the decisions don't cover.
+- The same check fails twice after a fix.
+- The next step touches another lane's branch, a shared branch or a teammate's PR.
+- The next step needs a live cloud command or a Terraform write: put it on a command card instead.
+- A `/decide` surface for this task is open.
+- The auto-mode classifier blocks a push or a PR: ask Jet once with the exact command.
+- The no-progress brake stopped the leg.
+- At a stop condition, end the turn with `**Needs you:**` and the exact ask.

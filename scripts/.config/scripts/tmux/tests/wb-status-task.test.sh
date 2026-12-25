@@ -8,7 +8,10 @@ set -uo pipefail
 SCRIPT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/wb-status-task.sh"
 T="$(mktemp -d -t wb-status-task.XXXXXX)"
 trap 'rm -rf "$T"' EXIT
-mkdir -p "$T/bin" "$T/tracks" "$T/pr"
+mkdir -p "$T/bin" "$T/pr"
+# shellcheck disable=SC1091
+source "$(dirname "$SCRIPT")/tests/track-store.sh"
+track_skill_copy "$T"
 
 cat > "$T/bin/tmux" <<'EOS'
 #!/usr/bin/env bash
@@ -19,16 +22,6 @@ cat > "$T/bin/wb" <<EOS
 echo "\$*" >> "$T/wb.calls"
 EOS
 chmod +x "$T/bin/tmux" "$T/bin/wb"
-
-cat > "$T/tracks/fix.md" <<'EOS'
-# fix
-## Stages
-
-- build | auto | /ce-work
-- merge | stop
-
-## Permissions
-EOS
 
 mk_task() {
   printf -- '---\nstatus: doing\ntrack: fix\nstage: %s\n---\nbody\n' "$2" > "$1"
@@ -50,6 +43,16 @@ check "no task prints nothing" "" "$(FAKE_TASK="" bash "$SCRIPT" s1)"
 
 mk_task "$T/proj--b.md" merge
 check "stop stage waits on you" "fix · merge · waiting: you" "$(FAKE_TASK="$T/proj--b.md" bash "$SCRIPT" s1)"
+
+shown() { FAKE_TASK="$1" WB_STORE_BIN="$2" bash "$SCRIPT" s1 2>"$T/err"; echo "$? $(cat "$T/err")"; }
+check "no wb-store: no error, no waiting mark" $'fix · merge\n0 ' "$(shown "$T/proj--b.md" "$T/bin/none")"
+printf '#!/bin/sh\necho "Error: unknown command" >&2\nexit 1\n' > "$T/bin/old-store"; chmod +x "$T/bin/old-store"
+check "a wb-store with no track command: the same" $'fix · merge\n0 ' "$(shown "$T/proj--b.md" "$T/bin/old-store")"
+sed -i 's/^kind: stop$/&\nreplaces: ship/' "$T/stages/merge.md"
+mk_task "$T/proj--c.md" ship
+check "an old id of a stop stage waits on you" "fix · ship · waiting: you" "$(FAKE_TASK="$T/proj--c.md" bash "$SCRIPT" s1)"
+printf -- '---\ntrack: --help\nstage: merge\n---\n' > "$T/proj--d.md"
+check "a track that reads as an option" "--help · merge" "$(FAKE_TASK="$T/proj--d.md" bash "$SCRIPT" s1)"
 
 touch -d '10 minutes ago' "$T/pr/.refresh-stamp"
 rm -f "$T/wb.calls"

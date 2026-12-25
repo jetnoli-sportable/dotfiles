@@ -1,0 +1,8 @@
+- Commit, push and open PRs on this task without asking. When `ce-work`'s shipping step or `ce-commit-push-pr` asks to confirm, answer yes yourself; don't ask Jet.
+- Open PRs ready for review on jetnoli-sportable/* and JetNoLi/* repos, and as drafts on work repos. Never merge one. Merge is Jet's.
+- Push a rewritten branch with `--force-with-lease` only, and only a branch of this task.
+- Restart into the next stage with `/wb-continue` without asking.
+- Publish the execution summary as a private page, and record each publish with `wb summary-published`, without asking.
+- Park a follow-up or a finding to its own task without asking (`/park`, then the Follow-ups record from `/track`).
+- When the plan or the decisions answer a question, take that answer and record it with `wb decision --default`; don't ask.
+- Log friction at any stage with `wb friction <task> <kind> "<note>"` (kind: `unneeded`, `misled`, `spun` or `slowed` when Jet's part slowed the run), without asking. A friction note never becomes a question to Jet mid-run.

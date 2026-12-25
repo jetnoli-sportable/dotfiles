@@ -9,6 +9,8 @@ set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WB="$SELF_DIR/wb.sh"
+# shellcheck disable=SC1091
+source "$SELF_DIR/tests/track-store.sh"
 FIX="$(mktemp -d -t wb-continue-fixture.XXXXXX)"
 SOCK="wb-continue-sock-$$"
 REAL_TMUX="$(command -v tmux)"
@@ -282,9 +284,9 @@ no_transcript
 rm -f "$BORN"
 assert_eq "not restart-born: depth 0, review -> armed" "armed 0" "$(lane proj--l1 '/ce-code-review') $(wbc_get proj--l1 chain_depth)"
 
-V1_TRACKS="$FIX/v1-tracks"
-mkdir -p "$V1_TRACKS"
-cp "$SELF_DIR/tests/fixtures/tracks/stack.md" "$SELF_DIR/../../../../claude/.claude/skills/track/tracks/fix.md" "$V1_TRACKS/"
+V1_TRACKS="$FIX/v1/tracks"
+track_skill_copy "$FIX/v1"
+cp "$SELF_DIR/tests/fixtures/tracks/stack.md" "$V1_TRACKS/"
 export WB_TRACKS_DIR="$V1_TRACKS"
 
 mk_tracked() { # <stem> <track> <stage>

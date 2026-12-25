@@ -8,6 +8,8 @@ set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WB="$SELF_DIR/wb.sh"
+# shellcheck disable=SC1091
+source "$SELF_DIR/tests/track-store.sh"
 FIX="$(mktemp -d -t wb-review-fresh.XXXXXX)"
 
 export HOME="$FIX/home" XDG_STATE_HOME="$FIX/state" CODE_DIR="$FIX/code" TASKS_DIR="$FIX/tasks"
@@ -107,6 +109,27 @@ mk_task proj--g g lane review
 log_move proj--g lane "" build sess-blank
 fresh "$CODE_DIR/proj/.worktrees/g" sess-blank
 assert_eq "a move into build from a blank stage still names its session" 1 "$RC"
+
+track_skill_copy "$FIX/track"
+printf '# Patch\n\n## Settings\n\ncap: default\n\n## Stages\n\n- build\n- review\n- merge\n' >"$FIX/track/tracks/patch.md"
+export WB_TRACKS_DIR="$FIX/track/tracks"
+mk_wt h
+mk_task proj--h h patch review
+log_move proj--h patch "" build sess-patch
+fresh "$CODE_DIR/proj/.worktrees/h" sess-patch
+assert_eq "a made-up track with a writes_code stage gets the check" 1 "$RC"
+sed -i '/^writes_code:/d' "$FIX/track/stages/build.md"
+fresh "$CODE_DIR/proj/.worktrees/h" sess-patch
+assert_eq "  and loses it with the fact" 0 "$RC"
+unset WB_TRACKS_DIR
+real_store="$WB_STORE_BIN"
+export WB_STORE_BIN="$FIX/no-wb-store"
+fresh "$CODE_DIR/proj/.worktrees/a" sess-build
+assert_eq "wb-store missing: a session in the stage log is refused" 1 "$RC"
+assert "  naming wb-store" "wb-store" "$OUT"
+fresh "$CODE_DIR/proj/.worktrees/a" sess-other
+assert_eq "  a session that is not in the log still passes" 0 "$RC"
+export WB_STORE_BIN="$real_store"
 
 mk_wt e
 mk_task proj--e e

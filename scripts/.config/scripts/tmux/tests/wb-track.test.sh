@@ -1,14 +1,17 @@
 #!/usr/bin/env bash
-# Tests for the track-definition reader in wb.sh (wb_track_*): one markdown
-# file per track in the /track skill, read by bash for `wb set` validation,
-# restart classing and the pick-up print. Same fixture/harness convention as
+# Tests for wb.sh's track functions (wb_track_*), which ask `wb-store track`,
+# and for the shipped tracks: the stage files must say what the single-file
+# lane and fix said (fixtures/track-golden). Same fixture/harness convention as
 # wb-set.test.sh (fixture HOME, source wb.sh, set +e to capture non-zero exits).
 # Run: bash scripts/.config/scripts/tmux/tests/wb-track.test.sh
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WB="$SELF_DIR/wb.sh"
-REPO_TRACKS="$(cd "$SELF_DIR/../../../../claude/.claude/skills/track/tracks" && pwd)"
+OLD_LANE="$SELF_DIR/tests/fixtures/tracks/lane.md"
+GOLDEN="$SELF_DIR/tests/fixtures/track-golden"
+# shellcheck disable=SC1091
+source "$SELF_DIR/tests/track-store.sh"
 
 FIXTURE="$(mktemp -d -t wb-track-fixture.XXXXXX)"
 trap 'rm -rf "$FIXTURE"' EXIT
@@ -45,8 +48,8 @@ source "$WB"
 set +e   # wb.sh sets -e; this suite intentionally captures non-zero exits
 
 # Scenario: the lane definition lists its fourteen stages in order (R2); the
-# four stops read as stop (R4). HOME is the fixture, so the reader falls back
-# to the repo-relative definitions.
+# four stops read as stop (R4). HOME is the fixture, so the reader uses
+# the definitions in its own checkout.
 
 out="$(wb_track_stages lane)"; rc=$?
 assert_eq "lane stages: exit 0" 0 "$rc"
@@ -82,11 +85,11 @@ for s in research cut-stack summary; do
 done
 
 # Scenario: a definition with a malformed stage line reads as unreadable, not
-# as a shorter track. Built from the shipped lane file with one line damaged.
+# as a shorter track. Built from the old-layout lane file with one line damaged.
 
 BAD="$FIXTURE/bad"
 mkdir -p "$BAD"
-sed 's/^- build | auto | .*/- build auto \/ce-work/' "$REPO_TRACKS/lane.md" > "$BAD/lane.md"
+sed 's/^- build | auto | .*/- build auto \/ce-work/' "$OLD_LANE" > "$BAD/lane.md"
 out="$(WB_TRACKS_DIR="$BAD" wb_track_stages lane 2>/dev/null)"; rc=$?
 [ "$rc" -ne 0 ] && echo "ok   - malformed stage line: stages exit non-zero" || { echo "FAIL - malformed stage line: stages exit $rc"; fail=1; }
 assert_eq "malformed stage line: no stages printed" "" "$out"
@@ -95,11 +98,11 @@ WB_TRACKS_DIR="$BAD" wb_track_cap lane >/dev/null 2>&1; rc=$?
 assert_eq "malformed stage line: track not listed" "" "$(WB_TRACKS_DIR="$BAD" wb_track_list 2>/dev/null)"
 
 # Scenario: every other fail-closed exit of the parser. Each case damages one
-# thing in a copy of the shipped lane file; the reader must refuse the whole
+# thing in a copy of the old-layout lane file; the reader must refuse the whole
 # definition, never read it as a shorter or looser track.
 while IFS='|' read -r desc expr; do
-  sed "$expr" "$REPO_TRACKS/lane.md" > "$BAD/lane.md"
-  if cmp -s "$BAD/lane.md" "$REPO_TRACKS/lane.md"; then
+  sed "$expr" "$OLD_LANE" > "$BAD/lane.md"
+  if cmp -s "$BAD/lane.md" "$OLD_LANE"; then
     echo "FAIL - $desc: the sed expression changed nothing"; fail=1; continue
   fi
   out="$(WB_TRACKS_DIR="$BAD" wb_track_stages lane 2>/dev/null)"; rc=$?
@@ -172,21 +175,57 @@ assert_eq "permissions printed verbatim" $'- may run `git commit`\n- may push th
 assert_eq "stop conditions printed verbatim" "- a failing check" "$(WB_TRACKS_DIR="$SEC" wb_track_section demo stop-conditions)"
 assert_eq "turn endings printed verbatim" "End each reply with a line." "$(WB_TRACKS_DIR="$SEC" wb_track_section demo turn-endings)"
 
-# Scenario: each stage id in both shipped definitions has a "### <id>" block
-# under "## Stage notes". It keeps the two
-# halves of a definition file together.
+# Scenario: the assembled tracks against the parser's saved output. A line that
+# changed when the two tracks' notes were merged is in reworded.tsv, and
+# nothing else may appear, vanish or change.
+
+lines() { grep -vE '^(### .*)?$' | sort -u; }
+reworded() { awk -F'\t' 'NR == FNR { new[$1] = $2; next } { print (($0 in new) ? new[$0] : $0) }' "$GOLDEN/reworded.tsv" -; }
 
 for t in lane fix; do
-  notes="$(_wb_section_text "$REPO_TRACKS/$t.md" "Stage notes")"
+  assert_eq "$t: cap, stages, kinds and commands are unchanged" "$(cat "$GOLDEN/$t/records")" \
+    "$(cmd_track show "$t" | grep -E $'^(cap|stage)\t')"
+  for s in permissions stop-conditions turn-endings; do
+    want="$(cat "$GOLDEN/$t/$s")"
+    # The line above Lane's stage notes has no stage file to sit in.
+    [ "$t:$s" != lane:permissions ] || want+=$'\n'"- $(cat "$GOLDEN/lane/notes/_every-stage")"
+    assert_eq "$t: $s carries the same lines" "$(printf '%s\n' "$want" | reworded | lines)" \
+      "$(wb_track_section "$t" "$s" | lines)"
+  done
   for s in $(wb_track_stages "$t"); do
-    if printf '%s\n' "$notes" | grep -qxF "### $s"; then
-      echo "ok   - $t has a stage-notes block for $s"
+    got="$(cmd_track show "$t" --notes "$s")"
+    if [ -f "$GOLDEN/lane/notes/$s" ] && [ -f "$GOLDEN/fix/notes/$s" ]; then
+      assert_eq "$t: $s carries both tracks' lines" \
+        "$(cat "$GOLDEN/lane/notes/$s" "$GOLDEN/fix/notes/$s" | reworded | { cat; [ "$s" != haircut ] || echo '- When the track has a `cut-stack` stage, push.'; } | lines)" \
+        "$(printf '%s\n' "$got" | lines)"
     else
-      echo "FAIL - $t has no '### $s' block under '## Stage notes'"
-      fail=1
+      assert_eq "$t: $s notes are unchanged" "$(cat "$GOLDEN/$t/notes/$s")" "$got"
     fi
   done
 done
+
+
+mkdir -p "$HOME/.claude/skills/track/tracks"
+cp "$SEC/demo.md" "$HOME/.claude/skills/track/tracks/"
+assert_eq "the checkout's tracks win over the stowed ones" "fix lane" "$(wb_track_list | paste -sd' ')"
+assert_eq "WB_TRACKS_DIR wins over both" "demo" "$(WB_TRACKS_DIR="$SEC" wb_track_list)"
+assert_eq "an option is never read as a track name" 1 "$(wb_track_cap --help >/dev/null 2>&1; echo $?)"
+
+
+NEW="$FIXTURE/renamed"
+track_skill_copy "$NEW"
+sed -i 's/^kind: auto$/&\nreplaces: trim, tidy/' "$NEW/stages/haircut.md"
+export WB_TRACKS_DIR="$NEW/tracks"
+assert_eq "an old stage id gives the new stage's kind" auto "$(wb_track_stage_kind lane trim)"
+assert_eq "  its commands" /haircut "$(wb_track_stage_commands lane tidy)"
+assert_eq "  and its id" haircut "$(wb_track_stage_id lane trim)"
+assert_eq "a listed id is itself" build "$(wb_track_stage_id lane build)"
+wb_track_stage_id lane nosuch >/dev/null; assert_eq "an unknown id is non-zero" 1 "$?"
+unset WB_TRACKS_DIR
+
+out="$(cmd_track 2>&1)"; assert "wb track with no verb prints its usage" "usage: wb track show" "$out"
+out="$(cmd_track show nosuch 2>&1)"; rc=$?
+assert "wb track show of an unknown track fails with wb-store's reason" "^1 .*nosuch" "$rc $out"
 
 [ "$fail" -eq 0 ] && echo "ALL PASS" || echo "FAILURES"
 exit "$fail"

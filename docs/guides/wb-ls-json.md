@@ -151,8 +151,8 @@ background only when that stamp is older than 5 minutes.
 - `TASKS_DIR`: the task store, default `~/code/tasks`.
 - `WB_STORE_BIN`: a wb-store binary to run instead of the shim
   (`~/.config/scripts/wb-store.sh`). wb.sh passes it `--store "$TASKS_DIR"`.
-- `WB_TRACKS_DIR`: the track definitions wb-store reads, default
-  `~/.claude/skills/track/tracks`.
+- `WB_TRACKS_DIR`: the track definitions wb-store reads. wb.sh passes the ones in
+  its own checkout, else `~/.claude/skills/track/tracks`.
 - `WB_PR_CACHE_DIR`: the PR cache, default `~/.local/state/wb/pr`.
 
 ## Known rough edges

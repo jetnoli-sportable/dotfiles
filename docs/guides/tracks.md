@@ -4,7 +4,7 @@ status: current
 tile: Put a task on the Lane or Fix track, so it runs from intake to Jet's review, stopping only where it should.
 group: skills
 kind: guide
-updated: 2026-12-12
+updated: 2026-12-23
 ---
 
 ## Overview
@@ -66,20 +66,43 @@ taken, each finding and its outcome, every PR in merge order) and stops for you.
 
 ## Reference
 
-**Definition files.** One markdown file per track, in the `/track` skill:
-`claude/.claude/skills/track/tracks/lane.md` and `fix.md`. `wb` looks in
-`WB_TRACKS_DIR`, then `~/.claude/skills/track/tracks`, then the same path inside
-the checkout. A definition that is missing or cannot be parsed fails closed:
-`wb set` refuses and a session's restart waits in the ready list.
+**Definition files.** A track is a short list of stages, and each stage is a
+file of its own that any track can list. They are in the `/track` skill,
+`claude/.claude/skills/track/`:
 
-| Section | Holds |
+| File | Holds |
 |---|---|
-| `## Settings` | `cap: none` (an open leg lifts the restart cap) or `cap: default` |
-| `## Stages` | One line per stage: `- <id> \| stop`, or `- <id> \| auto` (continues in the same session), or `- <id> \| auto \| <command>, <command>` (restarts into a fresh session with one of those slash commands) |
-| `## Permissions` | Bullets the pick-up prints verbatim |
-| `## Stop conditions` | Bullets the pick-up prints verbatim |
-| `## Turn endings` | The turn-ending rule, printed verbatim |
-| `## Stage notes` | A `### <id>` block per stage, which `/track <id>` carries out |
+| `tracks/<name>.md` | `## Settings`: `cap: none` (an open leg lifts the restart cap) or `cap: default`. `## Stages`: one `- <id>` line per stage, in order. `## Permissions`, `## Stop conditions` and `## Turn endings`, each optional: the lines only this track has |
+| `stages/<id>.md` | `## Settings`: the stage's `kind`, `commands` and facts (below). `## Notes`: what `/track <id>` carries out |
+| `shared.md` | The permissions, stop conditions and turn endings every track has. The pick-up prints these, then the track's own |
+
+To add a track, write one file in `tracks/`. Nothing else changes: `wb` takes its
+behaviour from the stages it lists. A track can change a stage's setting for
+itself, as in `- design | kind: stop`, when the stage file already has that
+setting.
+
+| Stage setting | What it does |
+|---|---|
+| `kind: auto` or `kind: stop` | A `stop` stage waits for you |
+| `commands: /a, /b` | The stage restarts into a fresh session with one of these. Without it, the stage carries on in the same session |
+| `writes_code: yes` | A session that entered this stage can't review the code, and from the first such stage on the track can't be switched |
+| `id_chain: from-here` | The ID chain is checked on each move from this stage on |
+| `stamp_plan: yes` | Your move off this stage stamps the approved plan |
+| `ends_planning: yes` | The plan shows as approved once the task is past this stage |
+| `switch_to: <id>, <id>` | Where a task here lands when its track is switched and the new track has no such stage: the first of these the new track has |
+| `replaces: <id>, <id>` | Old ids of this stage. A task recorded at one still works |
+
+`wb-store` is the only program that reads these files. `wb track show <name>`
+prints a track put together, `--section permissions` one of its sections,
+`--notes <stage>` one stage's instructions, and `wb track list` the names. `wb`
+reads the files in `WB_TRACKS_DIR` when that is set, else in the checkout it runs
+from, else in `~/.claude/skills/track`.
+
+A track that is missing or cannot be read fails closed: `wb set` refuses and a
+session's restart waits in the ready list. The same happens when `wb-store` is
+missing or its build has no `track` command. The message then names `wb-store`:
+run `git pull` in `~/code/wb-store`, then `wb-store.sh --bin-path` to rebuild it.
+The status bar leaves out "waiting: you" until then.
 
 `/track` is accepted as a stage's command only when followed by exactly that
 stage's id. `/ce-work`, `/haircut` and the reviews keep their argument rules from
@@ -111,15 +134,15 @@ fails. A restart the checks refused stays refused on release until they pass:
   the session records each publish with `wb summary-published <task> <link>
   <slug>`, and the move is refused while the page rebuilt from the records
   differs from that publish.
-- *ID chain.* From `plan` on, `id-chain.py --check` must find every
-  requirement citing a design ID and a test, and every built unit citing a
-  requirement. A move back to an earlier stage, such as `design` to repair the
+- *ID chain.* From `plan` on, `id-chain.py --check` must find every requirement
+  citing a design ID and a test, and every built unit citing a requirement. This
+  goes for any track with a `plan` stage. A move back to an earlier stage, such as `design` to repair the
   record, skips this check.
 
 Your move off `plan-approved` also stamps the approved plan, so a later edit to
 it with no line under its `### Plan changes` shows as a warning on the summary.
-A task on another track is never checked. The full flow, including the manual removal of a stale run
-marker, is in [wb-continue](wb-continue.md).
+A task on Fix is never checked. The full flow, including the manual removal of
+a stale run marker, is in [wb-continue](wb-continue.md).
 
 **Fresh-context review.** A code review must come from a session that did not
 write the code. The stage log names the session that entered each stage, and
@@ -137,7 +160,7 @@ At `merge` the session offers the retro, and you can skip it in one word.
 `claude/.claude/skills/track/scripts/retro.py <task-file>` prints the run's
 time and restarts per stage, your overrides (moves made from your shell),
 findings by outcome and the friction notes by stage. From those the session
-drafts edits to Lane's stage notes as a draft PR, which you merge or close.
+drafts edits to Lane's stage notes as a PR, which you merge or close.
 
 **Records and permissions.** The lane writes its own records with `wb append`
 (`## Built`, `## Findings`, `## Merge order`). The formats of every record,
@@ -172,17 +195,14 @@ passes.
   typed `/wb-continue` or a `wb set` from your own shell moves the task on.
 - The 30-minute age limit may send a long stage to the ready list while it waits
   on subagents. Not yet seen in a real run.
-- The Go store reader (`wb-store`) still parses the old `path` field and shows
-  neither `track` nor `stage`.
+- `wb page` and any other direct `wb-store` call read the tracks in `~/.claude`, so
+  a new stage file needs a re-stow before they can read the tracks that list it.
 - Only Lane and Fix exist. A Research and a Design track wait for Lane v2's
   sign-off.
 - A gate bug blocks every Lane stage move. Each refusal names the record or
   link it failed on; fix that, or move the stage from your own shell after
   fixing it.
 - The shape step, the Design exit check and the mutation-testing trial stay by hand.
-- Known gap (reopens only on an incident): the track reader, about 140 lines of
-  `wb_track_*` and `_wb_track_parse`, still lives in `wb.sh` rather than its own
-  sourced file.
 
 ## Next steps / reverting
 
