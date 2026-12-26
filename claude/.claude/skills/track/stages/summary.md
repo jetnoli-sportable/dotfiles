@@ -3,6 +3,7 @@
 ## Settings
 
 kind: auto
+phase: review
 
 ## Notes
 

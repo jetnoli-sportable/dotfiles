@@ -3,6 +3,7 @@
 ## Settings
 
 kind: auto
+phase: plan
 commands: /ce-plan, /track
 id_chain: from-here
 switch_to: design-plan, intake

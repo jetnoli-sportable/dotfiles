@@ -3,6 +3,7 @@
 ## Settings
 
 kind: auto
+phase: plan
 switch_to: design-plan, intake
 
 ## Notes

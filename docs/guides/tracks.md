@@ -4,7 +4,7 @@ status: current
 tile: Put a task on the Full, Quick or Known-fix track, so it runs from intake to Jet's review, stopping only where it should.
 group: skills
 kind: guide
-updated: 2026-12-23
+updated: 2026-12-26
 ---
 
 ## Overview
@@ -138,6 +138,7 @@ setting.
 | Stage setting | What it does |
 |---|---|
 | `kind: auto` or `kind: stop` | A `stop` stage waits for you |
+| `phase: plan`, `work` or `review` | The phase the [status bar](status-bar.md) highlights for a task at this stage. Every stage needs one; a test checks it, `wb-store` doesn't |
 | `commands: /a, /b` | The stage restarts into a fresh session with one of these. Without it, the stage carries on in the same session |
 | `writes_code: yes` | A session that entered this stage can't review the code, and from the first such stage on the track can't be switched, except as `ends_planning` says |
 | `max_rounds: <n>` | A loop stage: each fresh session that enters it runs one review round, up to `<n>` by its own restarts. The session reviews before it writes, so entering the stage doesn't bar it from the review |
@@ -158,7 +159,7 @@ A track that is missing or cannot be read fails closed: `wb set` refuses and a
 session's restart waits in the ready list. The same happens when `wb-store` is
 missing or its build has no `track` command. The message then names `wb-store`:
 run `git pull` in `~/code/wb-store`, then `wb-store.sh --bin-path` to rebuild it.
-The status bar leaves out "waiting: you" until then.
+The status bar highlights no phase and leaves out "waiting: you" until then.
 
 `/track` is accepted as a stage's command only when followed by exactly that
 stage's id. `/ce-work`, `/haircut` and the reviews keep their argument rules from
