@@ -42,9 +42,9 @@ A coordinator is a task that launches and follows other tasks, called lanes here
 - R9. One command, `wb lanes`, holds the logic and prints JSON. It reads local files and tmux only, never GitHub or a model. (DD2, DD13, DI2)
 - R10. `prefix+O` opens the popup. From a coordinator's session, or any lane in its tree, it shows the top coordinator. Anywhere else it lists the coordinators to pick from. (DD6, DD22)
 - R11. The popup shows needs-you, then running lanes as a tree, then what's next. Finished managers are skipped, and their open work shows under the nearest open manager above. Done lanes are left out. A lane still `doing` whose PR has merged stays listed with that PR's state. (DD2, DD7, DD11, DD14)
-- R12. A lane needs Jet when its session is blocked on him, a `/decide` surface is open, a `/wb-continue` waits for his release, it is at a stopping stage, or its last reply ends with a stated ask. The ask counts only while the session isn't working, and still counts, with its age, once the session has ended. An ask made in an automatic turn, such as one started by another session's message, counts too. (DD5, DD15, DD17)
+- R12. A lane needs Jet when its session is blocked on him, a `/decide` surface is open, a `/wb-continue` waits for his release, failed or was refused, it is at a stopping stage, or its last reply ends with a stated ask. The ask counts only while the session isn't working, and still counts, with its age, once the session has ended. An ask made in an automatic turn, such as one started by another session's message, counts too. (DD5, DD15, DD17, DD31)
 - R13. Each lane has one needs-you row, giving every reason and its path in the tree, whatever the lane's status. (DD14, DD18)
-- R14. A lane at a stopping stage whose PR has merged reads "wind down" and doesn't count, but only when the task is known to have one PR. Otherwise it stays in needs-you, showing the merged PR. (DD9, DD19)
+- R14. A lane at a stopping stage whose PR has merged reads "wind down" and doesn't count, but only when the task is known to have one PR. Its closing ask stops counting too, and its text still shows. A blocked session, an open `/decide` surface or a `/wb-continue` that needs him still counts. Without a known single PR it stays in needs-you, showing the merged PR. (DD9, DD19, DD30)
 - R15. What's next lists planned lanes: ready ones first, then blocked ones naming what they wait on. Each group is sorted by `priority`, then oldest first. Parked tasks are a count. (DD8)
 - R16. Lanes in `review` sit with the running ones, marked. Paused ones are a count unless they need Jet. A lane with no track shows its status in place of a stage. (DD20)
 - R17. Enter jumps to the lane's session. With no session it resumes a lane that is under way, and opens the task file of a planned one. (DD2, DD21)
@@ -79,7 +79,7 @@ A coordinator is a task that launches and follows other tasks, called lanes here
 
 - KTD1. **`wb-store` works out the tree, once.** `list --json` gains `managed_by`, `managers` (nearest first, ending at a missing task or a loop), `tree` (the top coordinator's stem, or null) and `deps`. `wb new` and `wb set` read `managers` and `tree` from it, so bash never walks the chain. The existing `parent:` walk in `internal/store/family.go` stays as it is.
 - KTD2. **`wb-store lanes` holds the view's logic, and `wb lanes` feeds it.** wb.sh knows tmux and wb-store knows the store. wb.sh passes one line per live session (stem, session, pane to jump to, state, recap and its time) and one per waiting reason. wb-store returns JSON, or rows ready for fzf with `--rows`. Reasons are plain text to wb-store, so a new signal needs no change there.
-- KTD3. **Reasons come from the readers that exist.** wb.sh uses the picker's pane scan and `_wb_task_waiting`, run over every waiting marker and not only live sessions. wb-store uses its ask detector (kind `stated` only) and the track's stop stages. The detector today reads only the last turn Jet typed, so the view takes the newest stated ask from that turn or any automatic turn after it. The family page keeps today's reading. A task can have a `/decide` marker and a `/wb-continue` request at once, so both are read, each with its file's age. `_wb_task_waiting` returns only the first.
+- KTD3. **Reasons come from the readers that exist.** wb.sh uses the picker's pane scan and `_wb_task_waiting`, run over every waiting marker and not only live sessions. wb-store uses its ask detector (kind `stated` only) and the track's stop stages. The detector today reads only the last turn Jet typed, so the view takes the newest stated ask from that turn or any automatic turn after it. The family page keeps today's reading. A task can have a `/decide` marker and a `/wb-continue` request at once, so both are read, each with its file's age. `_wb_task_waiting` returns only the first. From the request, `ready`, `failed` and `refused` count, the last two with the reason in its `row` file. `armed` doesn't, because that restart goes ahead by itself, unless it is older than the 30-minute limit (`wb_continue_armed_aged`). Then it needs his release, and the picker already shows it as ready.
 - KTD4. **The popup is fzf inside `display-popup`,** like the picker and the `prefix+J` popup. `ctrl-r` reloads it. It starts the picker's background PR refresh but never waits for it.
 - KTD5. **The agent test is `$TMUX_PANE` set and `wb_jet_shell` false.** The caller is the task in that pane's session. There is no fallback: with no pane, nothing is stamped. The old status is read under the task lock, before `wb_seed_task` changes it. Notices go to stderr, because `wb new --planned` prints the task path on stdout. If wb-store can't be read, or its list has no `managers` key (an older build), `wb new` warns, stamps nothing and carries on, and `wb set managed_by` refuses.
 - KTD6. **A task is known to have one PR** when it is on `quick` or `known-fix` (one branch, one PR by definition) with no extra `worktrees:`. The track name is resolved first, because live files still say `fix`.
@@ -155,7 +155,7 @@ Until a wb-store PR is merged and installed, dotfiles tests run with `WB_STORE_B
   - The same stated ask with the session busy, in the background, idle and ended: only busy hides it. A mere question mark never counts.
   - A planned lane with an open `/decide` marker appears in needs-you.
   - A typed turn with an ask, then an automatic turn ending `**Nothing needed.**`: the ask still counts. An ask only in the automatic turn counts too.
-  - A `quick` lane, and one whose file says `fix`, at `merge` with a merged PR and an open "merge the PR" ask reads "wind down" and isn't counted. The same lane with the PR open is counted, and so is a `full` one with its PR merged.
+  - A `quick` lane, and one whose file says `fix`, at `merge` with a merged PR and an open "merge the PR" ask reads "wind down" and isn't counted. The same lane with the PR open is counted, and so is a `full` one with its PR merged. The merged one is counted again with a blocked session, a `/decide` marker or a failed restart.
   - A done manager between two open ones is skipped. A done coordinator with an open lane stays in the list.
   - What's next orders ready before blocked, P1 before none, then oldest first, and names an unmet dependency.
   - A loop and a missing manager land in "No coordinator", and the command returns.
@@ -170,7 +170,7 @@ Until a wb-store PR is merged and installed, dotfiles tests run with `WB_STORE_B
 - **Test scenarios:**
   - Opened from the coordinator, from a nested lane, from an unmanaged task and from a session with no task, it shows the right tree or list.
   - Enter on a lane with a session, a `doing` one without, a paused one and a planned one takes the four routes, with the actions stubbed.
-  - A `/wb-continue` waiting for release on a task with no live session reaches needs-you, and one that also has a `/decide` marker shows both reasons.
+  - A `/wb-continue` waiting for release on a task with no live session reaches needs-you, and one that also has a `/decide` marker shows both reasons. A failed and a refused restart each show their reason, a fresh armed one adds nothing, and one past the age limit reads as waiting for release.
   - With `gh` stubbed to hang, the list still prints.
 - **Verification:** on the live store, `wb lanes --json` takes under one second.
 
@@ -216,6 +216,55 @@ Until a wb-store PR is merged and installed, dotfiles tests run with `WB_STORE_B
 - wb-store: `go vet ./...` and `go test -p 4 ./...`.
 - dotfiles: each PR runs the suites it touches under `scripts/.config/scripts/tmux/tests/`, `shellcheck` on changed scripts, and the track skill's tests for U6. The tip of the stack runs every suite, at most 4 at a time.
 - Tests use made-up stores, sessions and a private tmux socket. None reads the real task store.
+
+<!-- verify-plan:begin -->
+## Verification
+
+Generated from verify.json by `verify-plan.py render`. Change verify.json and render again; do not edit this section by hand.
+
+### Tests
+
+- **T1** [unit, planned] The nearest coordinator chain is worked out (R1, R2)
+- **T2** [unit, planned] Broken chains end (R2, R18)
+- **T3** [integration, planned] The list only gains fields (R3, R1)
+- **T4** [integration, planned] Agents stamp what they create (R4)
+- **T5** [integration, planned] First start changes the manager (R5)
+- **T6** [integration, planned] Jet's shell never stamps (R6)
+- **T7** [integration, planned] Moving, clearing and refusing (R7)
+- **T8** [integration, planned] Closing a manager says where its lanes go (R7)
+- **T9** [integration, planned] An older wb-store is noticed (R4, R7)
+- **T10** [unit, planned] Every needs-you signal counts (R12, R13)
+- **T11** [unit, planned] An ask counts at the right times (R12)
+- **T12** [unit, planned] A merged single PR winds down (R14)
+- **T13** [unit, planned] The tree keeps open work (R11, R21)
+- **T14** [unit, planned] What's next is ordered (R15)
+- **T15** [unit, planned] Review, paused and untracked lanes (R16)
+- **T16** [unit, planned] Unattached lanes and outside sessions (R18, R19)
+- **T17** [unit, planned] Hand-written waits stay grey (R20)
+- **T18** [integration, planned] The lanes command's output (R9, R11)
+- **T19** [integration, planned] The popup opens on the right tree (R10)
+- **T20** [integration, planned] Restart and /decide markers arrive (R12, R13)
+- **T21** [integration, planned] GitHub can hang (R9)
+- **T22** [integration, planned] Enter goes to the right place (R17)
+- **T23** [integration, planned] Broken links and the footer reach the popup (R18, R19)
+- **T24** [integration, planned] Small tracks name their docs (R27, R23)
+- **T25** [unit, planned] Position in the track (R22)
+- **T26** [unit, planned] Docs are missing only when due (R23)
+- **T27** [unit, planned] The plan is found by each route (R24)
+- **T28** [unit, planned] The action line's order and age (R25)
+- **T29** [integration, planned] Recaps and docs in the popup (R22, R23, R25)
+- **T30** [unit, planned] Typed text is told from a suggestion (R26)
+
+### Walkthrough
+
+1. **S1** wb-store suite: go vet ./... && go test -p 4 ./... (R1, R2, R3, R9, R11, R12, R13, R14, R15, R16, R18, R19, R20, R21, R22, R23, R24, R25)
+2. **S2** Every wb suite: printf '%s\n' scripts/.config/scripts/tmux/tests/*.test.sh | xargs -P 4 -I{} sh -c 'bash "{}" >/dev/null 2>&1 || echo "FAIL {}"' (R4, R5, R6, R7, R9, R10, R12, R17, R18, R19, R25, R26, R27)
+3. **S3** The back-fill took: scripts/.config/scripts/tmux/wb.sh ls --json | jq -r '.tasks[] | select(.managed_by == "dotfiles--coordinator") | [.stem, .tree] | @tsv' (R8, R3)
+4. **S4** Speed on the live store: time scripts/.config/scripts/tmux/wb.sh lanes --json >/dev/null (R9)
+5. **S5** Needs-you against the sessions: From the coordinator's session, open the popup with the command the agent gives you (prefix+O once merged) and read the needs-you list. (R10, R11, R12, R13, R14)
+6. **S6** Enter and the docs key: Press Enter on a running lane. Open the popup again and press o on a lane, then Enter on a doc. (R17, R23)
+7. **S7** A reply typed but not sent: Type a few words in a lane's prompt box without sending them, open the popup, then clear the text and reload with ctrl-r. (R26)
+<!-- verify-plan:end -->
 
 ## Definition of Done
 
