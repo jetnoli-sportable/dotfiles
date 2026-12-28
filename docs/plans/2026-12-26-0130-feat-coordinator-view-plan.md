@@ -224,36 +224,36 @@ Generated from verify.json by `verify-plan.py render`. Change verify.json and re
 
 ### Tests
 
-- **T1** [unit, planned] The nearest coordinator chain is worked out (R1, R2)
-- **T2** [unit, planned] Broken chains end (R2, R18)
-- **T3** [integration, planned] The list only gains fields (R3, R1)
-- **T4** [integration, planned] Agents stamp what they create (R4)
-- **T5** [integration, planned] First start changes the manager (R5)
-- **T6** [integration, planned] Jet's shell never stamps (R6)
-- **T7** [integration, planned] Moving, clearing and refusing (R7)
-- **T8** [integration, planned] Closing a manager says where its lanes go (R7)
-- **T9** [integration, planned] An older wb-store is noticed (R4, R7)
-- **T10** [unit, planned] Every needs-you signal counts (R12, R13)
-- **T11** [unit, planned] An ask counts at the right times (R12)
-- **T12** [unit, planned] A merged single PR winds down (R14)
-- **T13** [unit, planned] The tree keeps open work (R11, R21)
-- **T14** [unit, planned] What's next is ordered (R15)
-- **T15** [unit, planned] Review, paused and untracked lanes (R16)
-- **T16** [unit, planned] Unattached lanes and outside sessions (R18, R19)
-- **T17** [unit, planned] Hand-written waits stay grey (R20)
-- **T18** [integration, planned] The lanes command's output (R9, R11)
-- **T19** [integration, planned] The popup opens on the right tree (R10)
-- **T20** [integration, planned] Restart and /decide markers arrive (R12, R13)
-- **T21** [integration, planned] GitHub can hang (R9)
-- **T22** [integration, planned] Enter goes to the right place (R17)
-- **T23** [integration, planned] Broken links and the footer reach the popup (R18, R19)
-- **T24** [integration, planned] Small tracks name their docs (R27, R23)
-- **T25** [unit, planned] Position in the track (R22)
-- **T26** [unit, planned] Docs are missing only when due (R23)
-- **T27** [unit, planned] The plan is found by each route (R24)
-- **T28** [unit, planned] The action line's order and age (R25)
-- **T29** [integration, planned] Recaps and docs in the popup (R22, R23, R25)
-- **T30** [unit, planned] Typed text is told from a suggestion (R26)
+- **T1** [unit, built] The nearest coordinator chain is worked out (R1, R2)
+- **T2** [unit, built] Broken chains end (R2, R18)
+- **T3** [integration, built] The list only gains fields (R3, R1)
+- **T4** [integration, built] Agents stamp what they create (R4)
+- **T5** [integration, built] First start changes the manager (R5)
+- **T6** [integration, built] Jet's shell never stamps (R6)
+- **T7** [integration, built] Moving, clearing and refusing (R7)
+- **T8** [integration, built] Closing a manager says where its lanes go (R7)
+- **T9** [integration, built] An older wb-store is noticed (R4, R7)
+- **T10** [unit, built] Every needs-you signal counts (R12, R13)
+- **T11** [unit, built] An ask counts at the right times (R12)
+- **T12** [unit, built] A merged single PR winds down (R14)
+- **T13** [unit, built] The tree keeps open work (R11, R21)
+- **T14** [unit, built] What's next is ordered (R15)
+- **T15** [unit, built] Review, paused and untracked lanes (R16)
+- **T16** [unit, built] Unattached lanes and outside sessions (R18, R19)
+- **T17** [unit, built] Hand-written waits stay grey (R20)
+- **T18** [integration, built] The lanes command's output (R9, R11)
+- **T19** [integration, built] The popup opens on the right tree (R10)
+- **T20** [integration, built] Restart and /decide markers arrive (R12, R13)
+- **T21** [integration, built] GitHub can hang (R9)
+- **T22** [integration, built] Enter goes to the right place (R17)
+- **T23** [integration, built] Broken links and the footer reach the popup (R18, R19)
+- **T24** [integration, built] Small tracks name their docs (R27, R23)
+- **T25** [unit, built] Position in the track (R22)
+- **T26** [unit, built] Docs are missing only when due (R23)
+- **T27** [unit, built] The plan is found by each route (R24)
+- **T28** [unit, built] The action line's order and age (R25)
+- **T29** [integration, built] Recaps and docs in the popup (R22, R23, R25)
+- **T30** [unit, built] Typed text is told from a suggestion (R26)
 
 ### Walkthrough
 
@@ -272,3 +272,8 @@ Generated from verify.json by `verify-plan.py render`. Change verify.json and re
 - `prefix+O` from the coordinator's session shows its real lanes, and each needs-you row matches what that session shows.
 - Both guides describe `managed_by`, `wb lanes` and the popup, and `docs/guides/tracks.md` describes `writes:`.
 - No abandoned code is left in any diff.
+
+### Plan changes
+
+- 2026-12-28 14:44 | Marked the tests built, under the names they have in the code | R1, R2, R3, R18, R22, R23, R25
+- 2026-12-28 14:44 | The No coordinator list also takes lanes attached by `parent:` to a broken manager, and an unreadable task file gets its own line, so neither can hide a lane | R18
