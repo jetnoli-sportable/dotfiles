@@ -225,7 +225,6 @@ main() {
   if [ -n "$task" ] && [ -f "$task" ]; then
     mapfile -t chain < <(chain_for_task "$task")
   fi
-  # never empty while there is a reply file: artifacts would read stdin
   [ "${#chain[@]}" -gt 0 ] || [ -z "$file" ] || chain=("$file")
   # a live session borrowing its task's newest file (right after /clear)
   local borrowed=0
