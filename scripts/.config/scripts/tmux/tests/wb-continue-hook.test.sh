@@ -1374,6 +1374,7 @@ input_pending_for() { ( SCR="$1"; tmux_capture_pane() { printf '%b' "$SCR"; }; w
 assert_eq "bytes: \\e[39m, glyph, dim suggestion: clear" clear "$(input_pending_for '\e[39m\xe2\x9d\xaf\xc2\xa0\e[2mTry something else\e[0m\n')"
 assert_eq "bytes: \\e[39m, glyph, typed text: pending" pending "$(input_pending_for '\e[39m\xe2\x9d\xaf\xc2\xa0hello\n')"
 assert_eq "bytes: \\e[39m, glyph, blank: clear" clear "$(input_pending_for '\e[39m\xe2\x9d\xaf\xc2\xa0\n')"
+assert_eq "bytes: grey glyph while a turn runs, blank: clear" clear "$(input_pending_for '\e[38;5;248m\xe2\x9d\xaf\xc2\xa0\e[39m\n')"
 assert_eq "bytes: typed text then a dim hint after it: pending" pending "$(input_pending_for '\e[39m\xe2\x9d\xaf\xc2\xa0hello \e[2mmore\e[0m\n')"
 assert_eq "bytes: no prompt line (a dialog): pending (fail closed)" pending "$(input_pending_for 'Do you want to proceed?\n')"
 for sc in "LIVE_BLANK:$SCREEN_LIVE_BLANK" "LIVE_DIM:$SCREEN_LIVE_DIM"; do
