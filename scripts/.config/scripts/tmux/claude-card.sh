@@ -103,7 +103,6 @@ pane_recap() { # <tmux target>
   [ -z "$line" ] || printf '%s\t%s\n' "$1" "$line"
 }
 
-# recaps <tmux target>... — pane_recap for each, read in parallel
 recaps() {
   local target fd
   local -a fds=()

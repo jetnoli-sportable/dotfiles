@@ -1999,8 +1999,6 @@ _wb_new_track_locked() {
   wb_fm_write "$1" track "$2" stage intake
 }
 
-# _wb_agent_task — the stem of the calling agent's task: the one its pane's
-# session works on. Non-zero from Jet's own shell, and with no pane.
 _wb_agent_task() {
   local session file
   [ -n "${TMUX_PANE:-}" ] && ! wb_jet_shell || return 1
@@ -2022,9 +2020,6 @@ _wb_manager_facts() {
     | map(. // "") | join("|")' 2>/dev/null
 }
 
-# _wb_new_manager_locked <task_file> <old status, or "new"> — record the
-# calling agent's task as the manager, when that task is in a tree: on a task
-# it creates or is the first to start, and on one under way that is in no tree.
 _wb_new_manager_locked() {
   local caller stem facts tree loop own old
   caller="$(_wb_agent_task)" || return 0
@@ -5980,8 +5975,6 @@ _wb_done_keep_all() {
   return 0
 }
 
-# _wb_done_lanes <stem> — one line saying where a closed manager's open lanes
-# now show, or nothing. wb-store is asked only when some task names <stem>.
 _wb_done_lanes() {
   grep -hE '^(managed_by|parent):' "$TASKS_DIR"/*.md | grep -F -- "$1" >/dev/null || return 0
   _wb_store --json list 2>/dev/null | jq -r --arg s "$1" '
@@ -8209,9 +8202,6 @@ cmd_ls() {
 # shows its rows in fzf and acts on Enter and o.
 # ---------------------------------------------------------------------------
 
-# _wb_lanes_waiting — a "waiting" line for each reason a task waits on Jet, live
-# session or not: every /decide marker, and every restart request that needs him
-# (see _wb_task_waiting, which gives only the first of a task's reasons).
 _wb_lanes_waiting() {
   local root="${XDG_STATE_HOME:-$HOME/.local/state}/wb" at f stem row reason
   while IFS=$'\t' read -r at f; do
@@ -8234,8 +8224,6 @@ _wb_lanes_waiting() {
   done < <(stat -c $'%Y\t%n' "$root"/needs-you/* "$root"/continue/*/row 2>/dev/null)
 }
 
-# _wb_lanes_feed — wb-store's stdin: a "session" line per live session, with its
-# most urgent state, the pane in it and its newest recap, then the waiting lines.
 _wb_lanes_feed() {
   local rows recaps
   local -a panes
@@ -8255,8 +8243,6 @@ _wb_lanes_feed() {
 
 _wb_lanes() { _wb_lanes_feed | _wb_store lanes "$@"; }
 
-# _lanes_rows [<stem>] — the popup's rows, also what ctrl-r runs. A lane whose
-# pane holds a reply typed but not sent is marked here, on the finished row.
 _lanes_rows() {
   local rows line
   local -a f

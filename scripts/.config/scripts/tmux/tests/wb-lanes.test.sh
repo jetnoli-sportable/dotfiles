@@ -26,7 +26,6 @@ export HOME="$FIX/home" CODE_DIR="$FIX/code" TASKS_DIR="$FIX/tasks"
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 export GH_TOKEN=test-token
-# state_dir <name> — use a new, empty state directory.
 state_dir() {
   export XDG_STATE_HOME="$FIX/$1"
   MARKS="$XDG_STATE_HOME/wb/needs-you" CONT="$XDG_STATE_HOME/wb/continue" STAMP="$XDG_STATE_HOME/wb/pr/.refresh-stamp"

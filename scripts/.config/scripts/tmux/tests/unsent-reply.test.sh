@@ -9,7 +9,6 @@ TESTS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=../lib.sh
 . "$TESTS/../lib.sh"
 
-# The "pane" is a fixture name.
 tmux_capture_pane() { cat "$TESTS/fixtures/unsent-reply/$1.txt"; }
 
 fail=0

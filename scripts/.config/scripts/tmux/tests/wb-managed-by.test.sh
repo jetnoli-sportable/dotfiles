@@ -70,7 +70,6 @@ git init -q "$CODE_DIR/proj"
 git -C "$CODE_DIR/proj" commit -q --allow-empty -m init
 printf -- '---\nstatus: planned\nrepo:\nbranch:\nworktree:\nparent:\ntags: []\ncreated:\nclosed:\n---\n# Title\n\n## Plan\n' >"$TASKS_DIR/TEMPLATE.md"
 
-# Two trees, and a task in neither.
 mk top doing 'tags: [coordinator]'
 mk lane doing 'managed_by: proj--top'
 mk other-top doing 'tags: [coordinator]'
