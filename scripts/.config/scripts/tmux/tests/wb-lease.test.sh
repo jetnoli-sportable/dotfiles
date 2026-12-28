@@ -334,20 +334,22 @@ fi
 export PATH="$REAL_PATH"
 unset WB_LEASE_CGROUP
 if systemd-run --user --scope --quiet true >/dev/null 2>&1; then
-  printf 'unit-tests slots=2 mem=64M max=30\n' >"$WB_LEASES_CONF"
-  out="$(WB_LEASE_MAX_SEC=2 bash "$WB" lease unit-tests -- sleep 30 2>&1)"
+  # a name only this run uses: other runs, or a lease around this one, have unit-tests units loaded
+  res="leasetest-$$"
+  printf '%s slots=2 mem=64M max=30\n' "$res" >"$WB_LEASES_CONF"
+  out="$(WB_LEASE_MAX_SEC=2 bash "$WB" lease "$res" -- sleep 30 2>&1)"
   rc=$?
   assert_eq "real: timeout exits 143" "143" "$rc"
   assert "real: timeout prints its reason" 'stopped: ran past the' "$out"
-  out="$(bash "$WB" lease unit-tests -- python3 -c 'a = bytearray(512 * 1024 * 1024); print(len(a))' 2>&1)"
+  out="$(bash "$WB" lease "$res" -- python3 -c 'a = bytearray(512 * 1024 * 1024); print(len(a))' 2>&1)"
   rc=$?
   assert_eq "real: memory cap exits 137" "137" "$rc"
-  assert "real: memory cap prints its reason" 'stopped: used more than the 64M memory cap for unit-tests' "$out"
-  bash "$WB" lease unit-tests -- bash -c "sleep 60 & echo \$! >'$FIXTURE/rdaemon'"
+  assert "real: memory cap prints its reason" "stopped: used more than the 64M memory cap for $res" "$out"
+  bash "$WB" lease "$res" -- bash -c "sleep 60 & echo \$! >'$FIXTURE/rdaemon'"
   assert_eq "real: a leftover daemon is dead once wb lease exits" "dead" \
     "$(kill -0 "$(cat "$FIXTURE/rdaemon")" 2>/dev/null && echo alive || echo dead)"
   assert_eq "real: no wb-lease unit is left loaded" "" \
-    "$(systemctl --user list-units --all --no-legend --plain "wb-lease-unit-tests-*" 2>/dev/null)"
+    "$(systemctl --user list-units --all --no-legend --plain "wb-lease-$res-*" 2>/dev/null)"
 else
   echo "ok   - (skipped) real-systemd cases: systemd-run --user unavailable"
 fi
