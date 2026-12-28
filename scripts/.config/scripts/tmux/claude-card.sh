@@ -10,6 +10,8 @@
 #   a task with no reply history, so a caller can fall back to its own preview.
 #   Exits 3 when it printed only the state lines of a live session with no
 #   logged turns, so a caller can show its own preview below them.
+#        claude-card.sh --recaps <tmux target>...
+#   prints "<target>\t<epoch>\t<recap>" for each pane that has a recap (wb lanes).
 #
 # Sections, in order, each left out when it has nothing:
 #   state     busy | running a command | waiting | idle | quiet <age> | state
@@ -89,7 +91,24 @@ recap() {
               elif .type == "user" and (.message.content | type) == "string" and (.origin | type) == "object" then {r: null}
               else empty end)
         | .r // empty | select(.content | type == "string")
-        | "\(epoch // 0)\t\(.content | strip | gsub("\n+"; " "))"' 2>/dev/null
+        | "\(epoch // 0)\t\(.content | strip | gsub("[\n\t]+"; " "))"' 2>/dev/null
+}
+
+pane_recap() { # <tmux target>
+  local pane sid line
+  pane="$(tmux display-message -p -t "$1" '#{pane_id}' 2>/dev/null)" || return 0
+  sid="$(pane_session "$pane")"
+  local -a tps=("$PROJECTS_DIR"/*/"$sid".jsonl)
+  line="$(recap "${tps[0]}")"
+  [ -z "$line" ] || printf '%s\t%s\n' "$1" "$line"
+}
+
+# recaps <tmux target>... — pane_recap for each, read in parallel
+recaps() {
+  local target fd
+  local -a fds=()
+  for target; do exec {fd}< <(pane_recap "$target"); fds+=("$fd"); done
+  for fd in "${fds[@]}"; do cat <&"$fd"; done
 }
 
 # last_turn <reply file> — the last turn, tagged: "T\t<heading>", "U\t<previous
@@ -349,6 +368,7 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
   # fzf shows a preview command's stderr, so a failing helper (awk on an
   # empty replies folder) must not reach it
   exec 2>/dev/null
+  if [ "${1:-}" = --recaps ]; then recaps "${@:2}"; exit 0; fi
   main "$@"
   exit $?
 fi
