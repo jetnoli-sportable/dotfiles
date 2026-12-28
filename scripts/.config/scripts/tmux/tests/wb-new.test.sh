@@ -468,10 +468,6 @@ tmux has-session -t "=proj--boot-fail" 2>/dev/null
 assert_eq "failing bootstrap entry: wb new still created the session" 0 $?
 tmux kill-session -t "=proj--boot-fail" 2>/dev/null
 
-# The manifest is repo content, so an entry that climbs out with `..`, or
-# reaches out through a symlinked parent dir (in the main checkout or on the
-# worktree's branch), is refused: nothing is read or written outside either
-# tree, and the in-tree entries beside it are still seeded.
 esc="$(mktemp -d -t wb-new-esc.XXXXXX)"
 esc_repo="$esc/home/code/repo"; esc_wt="$esc_repo/.worktrees/wt"
 mkdir -p "$esc/home/.ssh" "$esc_repo/x" "$esc_repo/sub" "$esc_wt"

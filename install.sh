@@ -17,9 +17,7 @@ command -v convert >/dev/null && command -v rsvg-convert >/dev/null || \
 # Posting, the API-client TUI. Pinned below 3: the 3.x beta doesn't run request scripts.
 command -v posting >/dev/null || ! command -v uv >/dev/null || uv tool install 'posting<3' || echo "install.sh: posting install failed, continuing" >&2
 
-# gitleaks, for the task store's pre-commit secret scan
-# (scripts/.config/scripts/tmux/tasks-git-hooks/pre-commit). Pinned, with the
-# checksum from the release page.
+# gitleaks, for the task store's pre-commit secret scan.
 install_gitleaks() {
   local v=8.30.1 sum=551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb d rc=0
   [ "$(uname -sm)" = "Linux x86_64" ] || return 1

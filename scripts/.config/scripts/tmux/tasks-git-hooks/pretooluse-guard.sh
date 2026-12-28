@@ -17,13 +17,10 @@
 # says "ask" and the operator approves.
 #
 # This script NEVER returns permissionDecision "deny" or "allow" — only
-# "ask". It used to return "allow" when the wb-unsafe-rewind sentinel was
-# fresh, but that skipped Claude Code's own permission prompt for the whole
-# Bash call (every command chained into it, too), and any session can write
-# the sentinel; the sentinel now only changes the ask's wording (see below),
-# and the git-side hook alone honors it. A broken/misconfigured guard must
-# never block every Bash call an agent makes, so any internal error (missing
-# jq, bad JSON, ...) fails
+# "ask": an "allow" skips Claude Code's permission prompt for the whole Bash
+# call, chained commands included. A broken/misconfigured guard must never
+# block every Bash call an agent makes, so any internal error (missing jq,
+# bad JSON, ...) fails
 # OPEN: exit 0 with a single stderr note. The git-side hook is the real
 # backstop; this is just an early, cheap warning to a human.
 #
@@ -128,13 +125,10 @@ WRITE_API_RE="open\(([^)]*,[[:space:]]*)?(mode=)?['\"][wa][bt+]?['\"]|write_text
 raw_tool_name="$(grep -o '"tool_name"[[:space:]]*:[[:space:]]*"[^"]*"' <<<"$payload" \
   | head -n1 | sed -E 's/.*"([^"]*)"$/\1/')"
 
-# The off-switch's own name always passes, for either matcher: creating it
-# asks (ask_if_switching_off).
 switch_name="${KILL_SWITCH##*/}"
 case "$raw_tool_name" in
   Bash)
-    # Matched with the quotes taken out too: bash strips them from a quoted
-    # flag, and code_for_match decides later which quoted text counts.
+    # Also match with quotes removed, as bash strips them from a quoted flag.
     if ! { printf '%s\n' "$payload"; tr -d "'\"\\\\" <<<"$payload"; } | grep -E "$DANGEROUS_RE" >/dev/null \
       && ! grep -Fq "$switch_name" <<<"$payload"; then
       grep -Eq "$WRITE_RAW_RE" <<<"$payload" && grep -Fq "code/tasks" <<<"$payload" || exit 0
@@ -213,10 +207,8 @@ path_under_tasks_dir() {
 # holds one line "<epoch> <reason>"; fresh within a 120s TTL of that epoch.
 # This hook only ever READS/checks it -- it never creates it (that's `wb
 # unsafe-rewind`, a different unit) and never consumes/deletes it (only the
-# git-side hook consumes it). It only picks the wording of an ask that has
-# already been decided on (H6): any session can write this file, so it must
-# never turn into an "allow", which would skip Claude Code's permission
-# prompt for the whole Bash call.
+# git-side hook consumes it). Any session can write this file, so it only
+# picks the wording of an ask already decided on (H6), never an "allow".
 sentinel_is_fresh() {
   [ -f "$SENTINEL_FILE" ] || return 1
   local line epoch now delta
@@ -506,9 +498,6 @@ check_bash_writes() {
   ask_if_contended "Bash" "a store file (\`$first_write\`)" "${!owners[@]}"
 }
 
-# ask_if_switching_off COMMAND -- ask, and exit, when a write-shaped segment
-# names the off-switch: the file turns this guard off for every session, so
-# creating it is the operator's call.
 ask_if_switching_off() {
   local segs="$1" seg
   [[ "$segs" == *"$switch_name"* ]] || return 0
@@ -690,9 +679,7 @@ handle_bash() {
   fi
 
   # H6: sentinel check happens ONLY here, strictly after H3+H4 already
-  # matched and scoped this specific command. A fresh sentinel still gets an
-  # ask, never an allow: it only warns that the git-side hook will let the
-  # rewind through, so this prompt is the last human check.
+  # matched and scoped this specific command.
   if sentinel_is_fresh; then
     emit_decision "ask" \
       "Matched dangerous git command: \`$matched_inv\` -- scoped to \$HOME/code/tasks, the shared multi-agent task store. A fresh 'wb unsafe-rewind' sentinel is armed, so the separate git-side reference-transaction hook will let this rewind through: approving here is the last check. Any session can arm that sentinel, and approving runs this whole Bash call, not just the matched command -- approve only if you armed it for exactly this."

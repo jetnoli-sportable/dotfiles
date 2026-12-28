@@ -361,8 +361,7 @@ R="$ROOT/r9"
 mkrepo "$R"
 commit_file "$R" x.txt hi
 mkdir -p "$R/sub"
-# runs_with <name> <config file> <content>: is t.ts formatted under it?
-runs_with() {
+runs_with() { # <name> <config file> <content>
   rm -f "$R"/.prettierrc* "$R"/prettier.config.* "$R"/package.* "$FMT_LOG.config"
   printf '%s\n' "$3" >"$R/$2"
   echo 'const a = UNFORMATTED' >"$R/sub/t.ts"

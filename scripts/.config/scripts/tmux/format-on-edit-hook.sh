@@ -99,16 +99,11 @@ done
 work="$(mktemp -d)" || exit 0
 trap 'rm -rf "$work"' EXIT
 
-# Prettier's config is repo content, and prettier runs code it names: JS
-# configs, plugins, a parser path, a string naming a shared config. So prettier
-# never looks for a config itself. The hook finds the one it would use, copies
-# it to $work and hands over that copy only when it is plain data; otherwise
-# the file is left unformatted.
+# Prettier runs code its config names (JS configs, plugins, parser paths, shared
+# configs), so it only ever gets a private copy that was checked as plain data.
 
-# json_config FILTER FILE -- write FILE's config, as jq parsed it, to $config.
-# Built-in parsers are the names prettier 2 and 3 both know: prettier 2 loads
-# any other name as a file. An override matched by path is refused because
-# prettier matches it relative to the config, which has moved.
+# Parsers: only names prettier 2 and 3 both build in; prettier 2 loads any other
+# as a file. Path overrides: matched relative to the config, which has moved.
 json_config() {
   jq -se "$1"' | if length == 1 and (.[0] | type == "object") then .[0] else error("not one object") end
     | if any(.. | objects; has("plugins") or has("pluginSearchDirs")) then error("plugins") else . end
@@ -120,11 +115,8 @@ json_config() {
   config="$work/config.json"
 }
 
-# text_config FILE -- the same for YAML, TOML and JSON5, which nothing here can
-# parse, so the copy is matched as text and anything unusual is refused: a
-# plugin or parser, YAML anchors, tags and escapes, bytes other than printable
-# ASCII, a second document, and a first line that isn't a key (a bare string
-# names a module).
+# Nothing here parses YAML, TOML or JSON5, so refuse whatever could hide a plugin
+# or parser key, and a first line that isn't a key (a bare string names a module).
 text_config() {
   local copy="$work/${1##*/}"
   cp -- "$1" "$copy" 2>/dev/null || return 1
@@ -139,8 +131,7 @@ text_config() {
   config="$copy"
 }
 
-# find_prettier_config -- set $config; fail when the config must be refused.
-# Follows prettier's search: up from the file, first match in this order.
+# Must match prettier's own search: up from the file, first match in this order.
 find_prettier_config() {
   local d="$dir" f
   while :; do

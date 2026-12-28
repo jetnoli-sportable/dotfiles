@@ -50,9 +50,8 @@ local function ensure_repo_ignore(cwd)
 	return vim.v.shell_error == 0
 end
 
--- The queue file sits inside the checkout, so a repository can commit a
--- .claude-queue.md symlink (e.g. to ~/.bashrc) and writefile()'s append would
--- follow it. Only append to a regular file, or to none yet (append creates it).
+-- A repository can commit .claude-queue.md as a symlink, and writefile()'s
+-- append would follow it, so lstat (not stat) and accept only a regular file.
 local function check_queue_file(file)
 	local st, err, errname = uv.fs_lstat(file)
 	if st then

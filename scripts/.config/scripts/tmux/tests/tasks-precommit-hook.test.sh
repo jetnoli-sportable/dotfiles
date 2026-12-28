@@ -1,8 +1,5 @@
 #!/usr/bin/env bash
-# Tests for tasks-git-hooks/pre-commit, the task store's secret scan, through
-# real `git commit` runs in a throwaway repo. The scan cases need gitleaks
-# (install.sh installs it) and are skipped with one line without it.
-#
+# Tests for tasks-git-hooks/pre-commit. The scan cases skip without gitleaks.
 # Run: bash scripts/.config/scripts/tmux/tests/tasks-precommit-hook.test.sh
 set -uo pipefail
 
@@ -35,7 +32,6 @@ commit() { # <file> <content> -- sets out, rc
 [ -x "$HOOKS/pre-commit" ]
 check "hook is executable" $?
 
-# A PATH holding only what git and the hook need, so no gitleaks.
 mkdir "$ROOT/bin"
 for b in git bash env timeout; do ln -s "$(command -v "$b")" "$ROOT/bin/$b"; done
 printf 'x\n' >"$REPO/a.md"
@@ -46,7 +42,7 @@ grep -q 'gitleaks not installed' <<<"$out"
 check "no gitleaks: says the scan was skipped" $?
 
 if command -v gitleaks >/dev/null; then
-  # Built here, so no scanner trips over this file.
+  # Generated, so no secret scanner flags this file.
   secret="ghp_$(printf '%s' "$ROOT$RANDOM" | sha256sum | cut -c1-36)"
   commit clean.md 'plain notes'
   check "clean commit goes through" "$rc"

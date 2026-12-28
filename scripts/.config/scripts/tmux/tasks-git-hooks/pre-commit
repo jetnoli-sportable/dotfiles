@@ -1,13 +1,8 @@
 #!/usr/bin/env bash
 # pre-commit hook for the task store: scans the staged changes for secrets
-# with gitleaks. Runs through the store's core.hooksPath (`wb install-hooks`).
-#
-# Only a found secret blocks. No gitleaks, or a scan that fails (a broken
-# allow-list), warns and lets the commit through, so a bad install can't stop
-# every session's store commits.
-#
-# The allow-list for false positives is the store's own .gitleaks.toml, which
-# gitleaks reads by itself; this repo is public, so none of it belongs here.
+# with gitleaks. Only a found secret blocks: a missing or failing gitleaks must
+# not stop every session's store commits.
+# The allow-list stays in the store's own .gitleaks.toml; this repo is public.
 set -uo pipefail
 
 if ! command -v gitleaks >/dev/null 2>&1; then
