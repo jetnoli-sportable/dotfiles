@@ -22,6 +22,17 @@ return {
 			-- shorter than its 40 rows: an inline image is virtual lines the
 			-- cursor can't enter, so j/k jumps its whole height.
 			doc = { enabled = true, inline = true, float = true, max_width = 120, max_height = 30 },
+			-- snacks fetches any src it takes for a URI (^%w%w+://) with
+			-- `curl -L`, on file open, so an untrusted Markdown file or Claude's
+			-- output (claude://output is markdown) could make nvim request any
+			-- URL: a beacon, a localhost endpoint, or data in a query string.
+			-- Point remote srcs at a file that doesn't exist, so they fail like
+			-- a missing local image. file:// stays: snacks reads it as a path.
+			resolve = function(_, src)
+				if src:find("^%w%w+://") and not src:find("^file://") then
+					return vim.fn.stdpath("cache") .. "/snacks-image-remote-blocked"
+				end
+			end,
 			convert = {
 				-- snacks' default mmdc args plus -p (mermaid-puppeteer.json):
 				-- --no-sandbox, because mmdc's bundled Chromium can't start its
