@@ -51,6 +51,16 @@ if command -v gitleaks >/dev/null; then
   check "commit adding a secret is blocked, naming the file" $?
   ! grep -q "$secret" <<<"$out"
   check "the secret itself is not printed" $?
+  echo '*.md -diff' >"$REPO/.gitattributes"
+  commit leak.md "token: $secret"
+  [ "$rc" -ne 0 ]
+  check "a -diff attribute doesn't hide a secret" $?
+  rm "$REPO/.gitattributes"
+  git -C "$REPO" config color.ui always
+  commit leak.md "token: $secret"
+  [ "$rc" -ne 0 ]
+  check "coloured diffs don't hide a secret" $?
+  git -C "$REPO" config --unset color.ui
   printf '[extend]\nuseDefault = true\n[[allowlists]]\nregexes = ["%s"]\n' "$secret" >"$REPO/.gitleaks.toml"
   commit leak.md "token: $secret"
   check "a value on the store's allow-list goes through" "$rc"
