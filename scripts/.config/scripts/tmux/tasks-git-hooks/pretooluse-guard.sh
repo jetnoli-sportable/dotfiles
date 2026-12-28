@@ -16,10 +16,14 @@
 # not this script) — that hook still gets its own say even after this one
 # says "ask" and the operator approves.
 #
-# This script NEVER returns permissionDecision "deny" — only "ask" or
-# "allow" (the latter only via the wb-unsafe-rewind sentinel escape hatch,
-# see below). A broken/misconfigured guard must never block every Bash call
-# an agent makes, so any internal error (missing jq, bad JSON, ...) fails
+# This script NEVER returns permissionDecision "deny" or "allow" — only
+# "ask". It used to return "allow" when the wb-unsafe-rewind sentinel was
+# fresh, but that skipped Claude Code's own permission prompt for the whole
+# Bash call (every command chained into it, too), and any session can write
+# the sentinel; the sentinel now only changes the ask's wording (see below),
+# and the git-side hook alone honors it. A broken/misconfigured guard must
+# never block every Bash call an agent makes, so any internal error (missing
+# jq, bad JSON, ...) fails
 # OPEN: exit 0 with a single stderr note. The git-side hook is the real
 # backstop; this is just an early, cheap warning to a human.
 #
@@ -36,7 +40,7 @@
 # Style note: this is a sibling of claude-notify-hook.sh (same stdin-guard
 # `[ ! -t 0 ]` pattern, same $HOME-based paths) but deliberately departs from
 # its "always exit 0" property at the decision path — this script sometimes
-# prints an "ask" (or sentinel-gated "allow") JSON payload to stdout instead.
+# prints an "ask" JSON payload to stdout instead.
 #
 # PreToolUse hook contract (code.claude.com/docs/en/hooks):
 #   stdin:  JSON with top-level cwd / tool_name / tool_input.{command,file_path}
@@ -124,14 +128,20 @@ WRITE_API_RE="open\(([^)]*,[[:space:]]*)?(mode=)?['\"][wa][bt+]?['\"]|write_text
 raw_tool_name="$(grep -o '"tool_name"[[:space:]]*:[[:space:]]*"[^"]*"' <<<"$payload" \
   | head -n1 | sed -E 's/.*"([^"]*)"$/\1/')"
 
+# The off-switch's own name always passes, for either matcher: creating it
+# asks (ask_if_switching_off).
+switch_name="${KILL_SWITCH##*/}"
 case "$raw_tool_name" in
   Bash)
-    if ! grep -Eq "$DANGEROUS_RE" <<<"$payload"; then
+    # Matched with the quotes taken out too: bash strips them from a quoted
+    # flag, and code_for_match decides later which quoted text counts.
+    if ! { printf '%s\n' "$payload"; tr -d "'\"\\\\" <<<"$payload"; } | grep -E "$DANGEROUS_RE" >/dev/null \
+      && ! grep -Fq "$switch_name" <<<"$payload"; then
       grep -Eq "$WRITE_RAW_RE" <<<"$payload" && grep -Fq "code/tasks" <<<"$payload" || exit 0
     fi
     ;;
   Edit|Write|MultiEdit)
-    grep -Fq "code/tasks" <<<"$payload" || exit 0
+    grep -Fq -e "code/tasks" -e "$switch_name" <<<"$payload" || exit 0
     ;;
   *)
     exit 0
@@ -203,9 +213,10 @@ path_under_tasks_dir() {
 # holds one line "<epoch> <reason>"; fresh within a 120s TTL of that epoch.
 # This hook only ever READS/checks it -- it never creates it (that's `wb
 # unsafe-rewind`, a different unit) and never consumes/deletes it (only the
-# git-side hook consumes it). Callers MUST only call this after a dangerous+
-# scoped match has already been established (H6) -- never before pattern/
-# scope matching, or a 120s sentinel becomes "allow literally everything".
+# git-side hook consumes it). It only picks the wording of an ask that has
+# already been decided on (H6): any session can write this file, so it must
+# never turn into an "allow", which would skip Claude Code's permission
+# prompt for the whole Bash call.
 sentinel_is_fresh() {
   [ -f "$SENTINEL_FILE" ] || return 1
   local line epoch now delta
@@ -495,6 +506,27 @@ check_bash_writes() {
   ask_if_contended "Bash" "a store file (\`$first_write\`)" "${!owners[@]}"
 }
 
+# ask_if_switching_off COMMAND -- ask, and exit, when a write-shaped segment
+# names the off-switch: the file turns this guard off for every session, so
+# creating it is the operator's call.
+ask_if_switching_off() {
+  local segs="$1" seg
+  [[ "$segs" == *"$switch_name"* ]] || return 0
+  segs="${segs//&&/$'\n'}"; segs="${segs//||/$'\n'}"
+  segs="${segs//;/$'\n'}"; segs="${segs//|/$'\n'}"
+  while IFS= read -r seg; do
+    if [[ "$seg" == *"$switch_name"* ]] && is_write_shaped "$seg"; then
+      ask_switch_off
+    fi
+  done <<<"$segs"
+}
+
+ask_switch_off() {
+  emit_decision "ask" \
+    "This writes \`$KILL_SWITCH\`, the off-switch for the guard that asks before destructive git commands in \$HOME/code/tasks. Creating it turns the guard off for every session -- approve only if you want that."
+  exit 0
+}
+
 # --- what the dangerous-git match reads -------------------------------------
 # code_for_match COMMAND -- COMMAND with the text bash never runs masked, so
 # a grep pattern, a commit message or a heredoc of notes that mentions
@@ -592,6 +624,8 @@ handle_bash() {
   command="$(jq_get '.tool_input.command // empty')"
   [ -z "$command" ] && exit 0
 
+  ask_if_switching_off "$command"
+
   # Marker for the "no directory-resolution work at all" tests: only touched
   # once we are actually about to do per-invocation resolution (H4).
   if [ -n "${GUARD_TEST_MARKER_FILE:-}" ]; then
@@ -656,10 +690,12 @@ handle_bash() {
   fi
 
   # H6: sentinel check happens ONLY here, strictly after H3+H4 already
-  # matched and scoped this specific command.
+  # matched and scoped this specific command. A fresh sentinel still gets an
+  # ask, never an allow: it only warns that the git-side hook will let the
+  # rewind through, so this prompt is the last human check.
   if sentinel_is_fresh; then
-    emit_decision "allow" \
-      "A fresh 'wb unsafe-rewind' sentinel authorizes this specific dangerous command ($matched_inv) scoped to \$HOME/code/tasks. The separate git-side hook still has final say."
+    emit_decision "ask" \
+      "Matched dangerous git command: \`$matched_inv\` -- scoped to \$HOME/code/tasks, the shared multi-agent task store. A fresh 'wb unsafe-rewind' sentinel is armed, so the separate git-side reference-transaction hook will let this rewind through: approving here is the last check. Any session can arm that sentinel, and approving runs this whole Bash call, not just the matched command -- approve only if you armed it for exactly this."
     exit 0
   fi
 
@@ -676,6 +712,7 @@ handle_edit() {
   [ -z "$file_path" ] && exit 0
 
   file_path="$(expand_path "$file_path" "$top_cwd")"
+  [ "$(realpath -m -- "$file_path" 2>/dev/null)" = "$(realpath -m -- "$KILL_SWITCH" 2>/dev/null)" ] && ask_switch_off
   path_under_tasks_dir "$file_path" || exit 0
 
   task_file="$(owning_task_file "$file_path")"

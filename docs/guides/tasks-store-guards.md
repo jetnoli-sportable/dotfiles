@@ -148,10 +148,12 @@ An agent session runs `git reset --hard origin/development` from inside
    happened. See the aftermath runbook below.
 6. **The escape hatch, if the operator genuinely means it.**
    `wb unsafe-rewind "<reason>"` writes `<epoch> <reason>` to
-   `$TASKS_DIR/.git/WB_ALLOW_REWIND` (refuses an empty reason). L1 sees a
-   fresh sentinel *only after* it has already matched and scoped the
-   command (H6 — never before, or a 120s sentinel becomes "allow
-   everything") and emits `"allow"` instead of `"ask"`. L2 sees the fresh
+   `$TASKS_DIR/.git/WB_ALLOW_REWIND` (refuses an empty reason). L1 checks
+   for a fresh sentinel *only after* it has already matched and scoped the
+   command (H6) and still emits `"ask"`, never `"allow"`: any session can
+   write the sentinel, and an allow would skip Claude Code's permission
+   prompt for the whole Bash call. The ask's wording instead warns that
+   the sentinel is armed, so approving it is the last check. L2 sees the fresh
    sentinel, consumes it (deletes the file, tracked per-`PPID` so a single
    git porcelain command's multiple internal `"prepared"` calls don't each
    need their own sentinel), and allows exactly one transaction. The TTL
@@ -177,7 +179,7 @@ env var, but every next command re-reads the filesystem.
 
 | Switch file | Turns off | Where it's checked | Notes |
 |---|---|---|---|
-| `disable-agent-hook` | L1 asking | first line of `pretooluse-guard.sh`, before stdin is even read | Use if the hook misfires on safe commands. |
+| `disable-agent-hook` | L1 asking | first line of `pretooluse-guard.sh`, before stdin is even read | Use if the hook misfires on safe commands. An agent creating it gets an ask first. |
 | `disable-git-hook` | L2 refusing | first check in `reference-transaction`, before the `"prepared"`-state gate | **Ships pre-created** by `wb install-hooks` — the hook installs but stays dormant — unless the `replay-passed` marker already exists. Removed only by hand (`rm`). Recreate it any time for an emergency rollback. |
 | `disable-locks` | L3 locking | first line of `wb_task_lock_acquire` in `wb-locks.sh` | Manual escape if lock infrastructure itself ever breaks; acquire becomes an instant no-op success. |
 
