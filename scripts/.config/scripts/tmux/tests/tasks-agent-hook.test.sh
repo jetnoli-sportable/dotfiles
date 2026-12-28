@@ -611,13 +611,33 @@ SWITCH='~/.local/state/wb/disable-agent-hook'
 for c in "touch $SWITCH" \
          "touch \"\$HOME/.local/state/wb/disable-agent-hook\"" \
          "echo off > $SWITCH" \
-         "cd ~/.local/state/wb && touch disable-agent-hook"; do
+         "cd ~/.local/state/wb && touch disable-agent-hook" \
+         "f=$SWITCH; touch \"\$f\"" \
+         "for f in $SWITCH; do touch \"\$f\"; done" \
+         "bash -c 'touch $SWITCH'" \
+         "(touch $SWITCH)" \
+         "touch \\
+  $SWITCH" \
+         "mkdir -p $SWITCH" \
+         "ln -s /dev/null $SWITCH" \
+         "if true; then install /dev/null $SWITCH; fi" \
+         "python3 - <<'EOF'
+import pathlib; pathlib.Path('/x/disable-agent-hook').touch()
+EOF"; do
   run_guard "$(bash_json /tmp/elsewhere "$c")"
   assert_eq "creates the off-switch [$c]: ask" "ask" "$(decision_of "$OUT")"
 done
 for c in "ls -l $SWITCH" \
          "touch notes.md; grep -rn disable-agent-hook docs" \
-         "git commit -m 'touch disable-agent-hook to turn it off'"; do
+         "git commit -m 'touch disable-agent-hook to turn it off'" \
+         "grep -rn disable-agent-hook . > /tmp/out.txt" \
+         "if [ -e $SWITCH ]; then echo off; fi" \
+         "git commit -m 'Guard
+
+touch disable-agent-hook; mkdir it too'" \
+         "cat > notes.md <<'EOF'
+Create disable-agent-hook to turn the guard off.
+EOF"; do
   run_guard "$(bash_json /tmp/elsewhere "$c")"
   assert_empty "only names the off-switch [$c]: no stdout" "$OUT"
 done

@@ -32,7 +32,8 @@
 # is that task, or its wb side-car lock is held by another session right
 # now; everything else gets no decision. An ask on every write was approved
 # 526 times out of 526 over two weeks, and Edit/Write already refuse a write
-# to a file that changed since it was read).
+# to a file that changed since it was read). Creating the off-switch asks
+# from either.
 #
 # Style note: this is a sibling of claude-notify-hook.sh (same stdin-guard
 # `[ ! -t 0 ]` pattern, same $HOME-based paths) but deliberately departs from
@@ -119,8 +120,9 @@ WRITE_API_RE="open\(([^)]*,[[:space:]]*)?(mode=)?['\"][wa][bt+]?['\"]|write_text
 # AND the code/tasks substring (in the command, or in a cwd under the
 # store -- an agent that has cd'd into a dossier writes with relative
 # paths); a plain read from inside the store passes neither.
-# Edit/Write calls are pre-filtered on the code/tasks substring
-# ONLY (they have no "command" to pattern-match against). Anything else
+# Edit/Write calls are pre-filtered on the code/tasks substring (they have
+# no "command" to pattern-match against). Either also passes when it names
+# the off-switch, since creating that asks. Anything else
 # exits immediately, no jq. -------------------------------------------------
 raw_tool_name="$(grep -o '"tool_name"[[:space:]]*:[[:space:]]*"[^"]*"' <<<"$payload" \
   | head -n1 | sed -E 's/.*"([^"]*)"$/\1/')"
@@ -498,21 +500,44 @@ check_bash_writes() {
   ask_if_contended "Bash" "a store file (\`$first_write\`)" "${!owners[@]}"
 }
 
+# Asks unless each command naming the off-switch only reads it. Any existing
+# path turns the guard off, so a list of ways to create one would miss some.
 ask_if_switching_off() {
-  local segs="$1" seg
-  [[ "$segs" == *"$switch_name"* ]] || return 0
-  segs="${segs//&&/$'\n'}"; segs="${segs//||/$'\n'}"
-  segs="${segs//;/$'\n'}"; segs="${segs//|/$'\n'}"
+  local cmd="$1" seg
+  [[ "$cmd" == *"$switch_name"* ]] || return 0
   while IFS= read -r seg; do
-    if [[ "$seg" == *"$switch_name"* ]] && is_write_shaped "$seg"; then
+    if [[ "$seg" == *"$switch_name"* ]] && [[ "$seg" =~ $WRITE_API_RE || "$seg" == *'.touch('* ]]; then
       ask_switch_off
     fi
-  done <<<"$segs"
+  done <<<"$cmd"
+  cmd="${cmd//\\$'\n'/ }"
+  while IFS= read -r seg; do
+    seg="${seg//$'\006'/-}"
+    [[ "$seg" == *"$switch_name"* ]] || continue
+    reads_switch "$seg" || ask_switch_off
+  done <<<"$(code_for_match "$cmd" | sed -E 's/(&&|\|\||[;|])/\n/g')"
+}
+
+# reads_switch SEGMENT -- a read command, with no redirect onto the switch.
+# \001 is a space inside quotes (code_for_match).
+reads_switch() {
+  local s="$1"
+  local prefix_re='^([[:space:]({!]|(if|then|elif|else|do|while|until|time)[[:space:]])(.*)$'
+  local redirect_re=$'>[|]?[[:space:]]*[^[:space:]\001]*'"$switch_name"
+  while [[ "$s" =~ $prefix_re ]]; do
+    s="${BASH_REMATCH[3]}"
+  done
+  [[ "$s" =~ $redirect_re ]] && return 1
+  command_word "$s"
+  case "$WORD" in
+    ls | cat | head | tail | stat | file | wc | diff | test | '[' | '[[' | grep | rg | sed | echo | printf | git | gh | wb | '#'*) return 0 ;;
+  esac
+  return 1
 }
 
 ask_switch_off() {
   emit_decision "ask" \
-    "This writes \`$KILL_SWITCH\`, the off-switch for the guard that asks before destructive git commands in \$HOME/code/tasks. Creating it turns the guard off for every session -- approve only if you want that."
+    "This command may create \`$KILL_SWITCH\`, the off-switch for the guard that asks before destructive git commands in \$HOME/code/tasks. Creating it turns the guard off for every session -- approve only if you want that."
   exit 0
 }
 
