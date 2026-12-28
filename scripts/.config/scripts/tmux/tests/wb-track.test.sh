@@ -101,6 +101,7 @@ out="$(note known-fix intake | sed -n '/^### When `build` comes next$/,/^### Whe
 assert "known-fix intake: the brief names the cause, the fix and done-when" "cause.*fix.*done-when" "$out"
 assert "  a missing one means quick" 'wb set "\$task_file" track quick' "$out"
 assert "  then arms the build on the brief" '/wb-continue /ce-work <brief path>' "$out"
+assert "  and a one-paragraph plan: what changes and how it is proven" '`\$dossier/plan\.md`.*one paragraph.*what changes.*proven' "$out"
 out="$(note known-fix build | sed -n '/^### When the track has no planning stage/,/^### Last/p')"
 assert "known-fix build: a wrong direction moves to quick" 'wb set "\$task_file" track quick' "$out"
 assert "  and carries on at design-plan, keeping or reverting the code" "design-plan.*(keep|revert)" "$out"
@@ -160,6 +161,12 @@ for p in "full jet-review" "quick merge" "known-fix merge"; do
   assert "  and shows the flagged items" "flagged" "$out"
   assert "  and the line wb set prints at a stop" "the line .wb set. printed" "$out"
 done
+for t in quick known-fix; do
+  out="$(note "$t" merge | sed -n '/^### When it has none$/,$p')"
+  assert "$t merge: three summary lines, what changed, how it was tested, what is left" \
+    '`\$dossier/summary\.md`.*three lines.*what changed.*tested.*left' "$out"
+done
+
 short="$(cat "$SKILL_DIR/references/short-records.md")"
 for k in "p0: " "p1: " "tests: " "exit: "; do assert "short-records gives the round file's $k" "^$k" "$short"; done
 assert "  and the flagged lines, which every track writes" '^Format: `- <flagged-fix\|flagged-choice> \| ' "$short"
@@ -172,6 +179,16 @@ assert_eq "review-loop commands: /track, and the old stages' own" "/track /hairc
 for t in "full 4" "quick 3" "known-fix 3"; do
   assert_eq "${t% *}: ${t#* } review rounds" "${t#* }" "$(wb_track_stage_fact "${t% *}" review-loop max_rounds)"
 done
+while IFS='|' read -r t want; do
+  got="$(for s in $(wb_track_stages "$t"); do
+    for d in $(wb_track_stage_fact "$t" "$s" writes | tr ',' ' '); do [ "$d" = none ] || echo "$s:$d"; done
+  done | paste -sd' ')"
+  assert_eq "$t: the docs its stages write, each by one stage" "$want" "$got"
+done <<'WRITES'
+full|intake:brief design:design-record plan:plan review-loop:review summary:summary
+quick|intake:brief design-plan:plan review-loop:review merge:summary
+known-fix|intake:brief intake:plan review-loop:review merge:summary
+WRITES
 for s in research cut-stack summary; do
   out="$(wb_track_stage_commands lane "$s")"; rc=$?
   assert_eq "lane $s: exit 0, no command (runs in the session before it)" "0 " "$rc $out"

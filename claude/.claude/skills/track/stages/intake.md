@@ -4,6 +4,7 @@
 
 kind: auto
 phase: plan
+writes: brief
 commands: /track
 
 ## Notes
@@ -30,4 +31,5 @@ commands: /track
 ### When `build` comes next
 
 - Write the brief in `$dossier/brief.md`: the cause, the fix, done-when, and a `Not doing:` line for what is out of scope. If any of the first three is not known, it is not a known fix: run `wb set "$task_file" track quick` and follow the notes above for `design-plan`. Propose the track in one line (`**Track:** known-fix — <reason>`).
+- Write the plan in `$dossier/plan.md`: one paragraph on what changes and how it is proven.
 - Arm `/wb-continue /ce-work <brief path>`.

@@ -4,6 +4,7 @@
 
 kind: auto
 phase: plan
+writes: plan
 ends_planning: yes
 switch_to: design, intake
 

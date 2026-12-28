@@ -4,6 +4,7 @@
 
 kind: auto
 phase: plan
+writes: design-record
 switch_to: design-plan, intake
 
 ## Notes
