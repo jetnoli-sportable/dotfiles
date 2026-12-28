@@ -137,9 +137,14 @@ Enter on a heading or a grey line does nothing.
 
 A task with `managed_by:` set whose managers lead to no coordinator is listed
 under **No coordinator** in the coordinator list, with the reason: a manager
-with no task file, a loop, or a coordinator that lost its tag. Every tree counts
-these on one line while there are any. Fix one with
-`wb set <task> managed_by <task>`.
+with no task file, a loop, or a coordinator that lost its tag. So is a task
+whose `parent:` leads to such a task. When one needs you, its line says why.
+Every tree counts these on one line while there are any, with how many need
+you. Fix one with `wb set <task> managed_by <task>`.
+
+A task file whose frontmatter can't be read gets a line of its own in every
+list, marked when it needs you, because nothing says whose lane it is. Fix the
+file by hand; `wb lanes --json` gives the line that is wrong under `warnings`.
 
 The last line counts the sessions outside every tree that need you. It is left
 out when there are none.

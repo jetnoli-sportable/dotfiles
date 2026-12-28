@@ -286,7 +286,14 @@ chmod +x "$FIX/wb"
 printf '#!/bin/sh\necho "edit $1" >>"%s"\n' "$FIX/actions" >"$FIX/editor"
 chmod +x "$FIX/editor"
 
+cp "$FIX/bin/fzf" "$FIX/fzf-stub"
+printf '#!/bin/sh\nexit 2\n' >"$FIX/bin/fzf"
 FROM=proj--top
+assert "fzf can't open: says to use --json" "wb lanes: .*--json" "$(from "$FROM" bash "$FIX/routes" 2>&1)"
+from "$FROM" bash "$FIX/routes" >/dev/null 2>&1
+assert_eq "  and fails" 1 "$?"
+cp "$FIX/fzf-stub" "$FIX/bin/fzf"
+
 press "lane proj--nested"
 assert_eq "a lane with a session: the pane that needs an answer" "pane $nested_at" "$ACTIONS"
 press "needs proj--nested"

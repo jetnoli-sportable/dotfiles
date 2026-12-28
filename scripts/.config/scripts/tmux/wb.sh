@@ -8339,6 +8339,7 @@ cmd_lanes() {
       if [ "${f[0]}" = coordinator ]; then stem="${f[1]}"; continue; fi
       _wb_lanes_enter "${f[@]:1:4}"
       return
+    elif [ $? = 2 ]; then _wb_die "wb lanes: fzf can't open a list here; use wb lanes --json"
     fi
     [ "$stem" != "$start" ] || return 0
     stem="$start"
