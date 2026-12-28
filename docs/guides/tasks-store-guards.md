@@ -260,6 +260,12 @@ host needs — safe to re-run any time:
    hook config is snapshotted at session start, so a running session won't
    see the new entry until it restarts.
 
+The same directory holds `pre-commit`, which scans the store's staged
+changes with gitleaks (installed by `install.sh`) and blocks a commit that
+adds a secret. It is live as soon as it is stowed; the switch files don't
+cover it. False positives go in the store's own `.gitleaks.toml`. Without
+gitleaks, or when the scan itself fails, it warns and lets the commit through.
+
 Enabling the git guard is a separate, deliberately manual act — never
 bundled into `wb install-hooks` itself. Once per host:
 

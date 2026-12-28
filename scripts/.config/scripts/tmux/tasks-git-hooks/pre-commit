@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# pre-commit hook for the task store: scans the staged changes for secrets
+# with gitleaks. Runs through the store's core.hooksPath (`wb install-hooks`).
+#
+# Only a found secret blocks. No gitleaks, or a scan that fails (a broken
+# allow-list), warns and lets the commit through, so a bad install can't stop
+# every session's store commits.
+#
+# The allow-list for false positives is the store's own .gitleaks.toml, which
+# gitleaks reads by itself; this repo is public, so none of it belongs here.
+set -uo pipefail
+
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "pre-commit: gitleaks not installed (install.sh installs it), secret scan skipped" >&2
+  exit 0
+fi
+
+# gitleaks exits 1 on its own errors, so leaks get their own code.
+timeout 60 gitleaks git --pre-commit --staged --redact --verbose --no-banner --no-color \
+  --log-level error --exit-code 3 . >&2
+case $? in
+  0) exit 0 ;;
+  3)
+    echo "pre-commit: this commit adds what looks like a secret (above). Take it out; if it is a false positive, add it to .gitleaks.toml." >&2
+    exit 1
+    ;;
+  *)
+    echo "pre-commit: secret scan failed, commit not scanned" >&2
+    exit 0
+    ;;
+esac
