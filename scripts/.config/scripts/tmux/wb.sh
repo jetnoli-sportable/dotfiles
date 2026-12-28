@@ -1038,6 +1038,15 @@ wb_bootstrap_entries() {
   return 0
 }
 
+# _wb_bootstrap_inside <base_real> <path> — succeed when <path>'s parent
+# directory, resolved through symlinks, is <base_real> or lies inside it.
+_wb_bootstrap_inside() {
+  local p
+  p="$(realpath -m -- "$(dirname -- "$2")" 2>/dev/null)" || return 1
+  case "$p" in "$1"|"$1"/*) return 0 ;; esac
+  return 1
+}
+
 wb_bootstrap() {
   local repo_dir="$1" worktree_path="$2"
   local -a entries=()
@@ -1045,8 +1054,24 @@ wb_bootstrap() {
   # Per-entry failures are tracked, not fatal: a caller's `|| warn` disables
   # errexit in here, so without the explicit rc only a failing LAST entry
   # would ever surface.
-  local entry src dest rc=0
+  local entry src dest rc=0 repo_real wt_real dotdot
+  # The manifest is repo content (a collaborator can commit it), so every
+  # entry is untrusted: refuse a `..` segment, and refuse an entry whose
+  # parent directory resolves (through symlinks, e.g. one committed on the
+  # branch) outside the main checkout for the source or outside the worktree
+  # for the destination — otherwise mkdir/cp/ln would read or write anywhere
+  # the user can. The last component is left as written: cp -a and ln -s
+  # never follow it, and an existing destination is skipped below.
+  repo_real="$(realpath -m -- "$repo_dir" 2>/dev/null)" || return 1
+  wt_real="$(realpath -m -- "$worktree_path" 2>/dev/null)" || return 1
   for entry in "${entries[@]}"; do
+    case "$entry" in ..|../*|*/..|*/../*) dotdot=1 ;; *) dotdot=0 ;; esac
+    if [ "$dotdot" = 1 ] \
+      || ! _wb_bootstrap_inside "$repo_real" "$repo_dir/$entry" \
+      || ! _wb_bootstrap_inside "$wt_real" "$worktree_path/$entry"; then
+      printf 'wb new: warning: .worktree-bootstrap entry %q leads outside the repo or worktree, skipped\n' "$entry" >&2
+      rc=1; continue
+    fi
     src="$repo_dir/$entry"
     [ -e "$src" ] || continue
     dest="$worktree_path/$entry"

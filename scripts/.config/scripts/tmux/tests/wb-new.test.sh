@@ -468,6 +468,33 @@ tmux has-session -t "=proj--boot-fail" 2>/dev/null
 assert_eq "failing bootstrap entry: wb new still created the session" 0 $?
 tmux kill-session -t "=proj--boot-fail" 2>/dev/null
 
+# The manifest is repo content, so an entry that climbs out with `..`, or
+# reaches out through a symlinked parent dir (in the main checkout or on the
+# worktree's branch), is refused: nothing is read or written outside either
+# tree, and the in-tree entries beside it are still seeded.
+esc="$(mktemp -d -t wb-new-esc.XXXXXX)"
+esc_repo="$esc/home/code/repo"; esc_wt="$esc_repo/.worktrees/wt"
+mkdir -p "$esc/home/.ssh" "$esc_repo/x" "$esc_repo/sub" "$esc_wt"
+printf 'PRIVATE\n' > "$esc/home/.ssh/id_ed25519"
+printf 'payload\n' > "$esc_repo/x/.zshrc.local"
+printf 'SECRET=main\n' > "$esc_repo/.env"
+printf 'in\n' > "$esc_repo/sub/in"
+ln -s "$esc/home/.ssh" "$esc_repo/sshlink"
+ln -s "$esc/home" "$esc_wt/x"
+printf '../../.ssh/id_ed25519\nsshlink/id_ed25519\nx/.zshrc.local\n.env\nsub/in\n' > "$esc_repo/.worktree-bootstrap"
+out="$(wb_bootstrap "$esc_repo" "$esc_wt" 2>&1)"; rc=$?
+[ ! -e "$esc_repo/.ssh" ] && echo "ok   - bootstrap containment: '..' entry copies no key into the repo" \
+  || { echo "FAIL - bootstrap containment: '..' entry copied a key into the repo"; fail=1; }
+[ ! -e "$esc_wt/sshlink" ] && echo "ok   - bootstrap containment: source through a symlinked dir refused" \
+  || { echo "FAIL - bootstrap containment: source read through a symlinked dir"; fail=1; }
+[ ! -e "$esc/home/.zshrc.local" ] && echo "ok   - bootstrap containment: no write through a symlinked worktree dir" \
+  || { echo "FAIL - bootstrap containment: wrote through a symlinked worktree dir"; fail=1; }
+assert "bootstrap containment: refused entries are named" "entry \.\./\.\./\.ssh/id_ed25519 leads outside" "$out"
+assert_eq "bootstrap containment: refusal is reported as a failure" 1 "$rc"
+assert_eq "bootstrap containment: in-tree .env still copied" "SECRET=main" "$(cat "$esc_wt/.env" 2>/dev/null)"
+assert_eq "bootstrap containment: in-tree nested entry still copied" "in" "$(cat "$esc_wt/sub/in" 2>/dev/null)"
+rm -rf "$esc"
+
 # --- planned/prospective: --body - / --body-file land under ## Plan ----------
 # wb new NEVER reads stdin implicitly; the body comes only from --body - or
 # --body-file. The fixture TEMPLATE has no "## Plan" heading (nothing above
