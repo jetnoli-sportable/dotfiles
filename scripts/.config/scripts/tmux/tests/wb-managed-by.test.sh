@@ -198,6 +198,10 @@ mk g-solo doing
 mk g-lane doing 'managed_by: proj--g-solo'
 wb_done proj--g-solo
 assert "in no tree: the lanes show under No coordinator" '^wb done: 1 open lane.*proj--g-solo.*under "No coordinator"' "$OUT"
+mk i-mid doing 'managed_by: proj--g-solo'
+mk i-low doing 'parent: proj--i-mid'
+wb_done proj--i-mid
+assert "  also a lane attached by parent:" '^wb done: 1 open lane.*proj--i-mid.*under "No coordinator"' "$OUT"
 wb_done proj--g-lane
 refute "a task that manages nothing: no line" "open lane" "$OUT"
 mk h-parent doing

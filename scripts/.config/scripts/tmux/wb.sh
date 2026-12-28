@@ -5981,7 +5981,8 @@ _wb_done_lanes() {
     .tasks as $tasks
     | $tasks[] | select(.stem == $s and has("managers")) | . as $me
     | [$tasks[] | select(.status != "done" and .managers[0] == $s)
-       | select($me.tree != null or (.managed_by != null and .tree == null))]
+       | select($me.tree != null or (.tree == null and
+           (. as $t | .managed_by != null or any($tasks[]; .managed_by != null and (.stem | IN($t.managers[]))))))]
     | select(length > 0)
     | "wb done: \(length) open lane(s) of \($s) " +
       if $me.tree == $s then "still show under \($s) in the coordinator list"
