@@ -71,6 +71,11 @@ the lane is past the stage that writes it. When the track stops for you at that
 stage, the doc is due as soon as the lane reaches it. A task with no track never
 shows a missing doc.
 
+**Unsent reply.** `reply typed, not sent` at the end of a row, in either
+section, means there is text in the lane's prompt box that you haven't sent.
+Claude Code's own dimmed suggestion doesn't count. `wb lanes --json` leaves this
+mark out.
+
 ### The docs list
 
 `o` lists the lane's docs: the brief, design record, plan, review and summary. A
@@ -160,6 +165,9 @@ builds the view. The fields are in the "Lanes" section of wb-store's README.
 - A lane that passed a stage before the tracks named the docs each stage writes
   (28 Dec 2026) may show that stage's doc as missing. Nothing writes it
   afterwards. The mark goes when the lane closes.
+- The unsent-reply mark reads how Claude Code draws its prompt box. If a new
+  version draws it differently, only this mark goes missing. Text typed in shell
+  mode (`!`), or after an empty first line, isn't seen.
 - `o` on a task under **No coordinator** says that no docs are listed, because
   wb-store doesn't look them up for those tasks.
 

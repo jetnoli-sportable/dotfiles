@@ -243,6 +243,7 @@ tmux_input_pending() {
   shopt -s extglob
   screen="$(tmux_capture_pane "$1")" || screen=""
   while IFS= read -r line; do
+    [[ "$line" == *❯* ]] || continue   # the strip below is slow on a full screen
     plain="${line//$'\e'\[*([0-9;])m/}"
     [[ "$plain" == "$prompt"* ]] && found="$line"
   done <<<"$screen"
@@ -250,13 +251,18 @@ tmux_input_pending() {
   TMUX_INPUT=none
   [ -n "$found" ] || return 0
   rest="${found#*"$prompt"}"
-  rest="${rest//$'\e'\[[039]m/}"
+  rest="${rest//$'\e'\[0m/}"
+  rest="${rest//$'\e'\[39m/}"
   rest="${rest//$'\e'\[49m/}"
   rest="${rest//$'\e'\[m/}"
   while [[ "$rest" == *[[:space:]] ]]; do rest="${rest%?}"; done
   TMUX_INPUT=text
   [ -n "$rest" ] && [[ "$rest" != $'\e[2m'* ]]
 }
+
+# tmux_unsent_reply <pane> — true when a reply is typed in Claude's prompt box
+# but not sent. Unlike tmux_input_pending, a screen with no box is false.
+tmux_unsent_reply() { tmux_input_pending "$1" && [ "$TMUX_INPUT" = text ]; }
 
 # tmux_settle <pane> <need_ms> <max_ms> — wait until @claude_working has been
 # empty for the whole settle time (the notify hook clears it on Stop, alongside

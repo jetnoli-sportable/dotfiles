@@ -381,6 +381,18 @@ tree="$(rows proj--top)"
 assert "with neither, the tree still prints" "^Running" "$tree"
 refute "  and neither count shows" "no coordinator|outside any tree" "$tree"
 
+echo "# unsent replies"
+unmarked() { [ "$(nested_shows "reply typed, not sent")" = 0 ]; }
+screen() { cat "$SELF_DIR/tests/fixtures/unsent-reply/$1.txt" >"$(tmux display-message -p -t "$nested_at" '#{pane_tty}')"; }
+nested_shows() { rows proj--top | grep -E '^ *proj--nested ' | grep -cE "$1"; }
+screen typed
+wait_for nested_shows "reply typed, not sent" >/dev/null
+assert_eq "a reply typed in a lane's prompt box marks both its rows" 2 "$(nested_shows "reply typed, not sent")"
+assert_eq "  and no other row" 2 "$(rows proj--top | grep -c "reply typed, not sent")"
+screen suggestion
+wait_for unmarked
+assert_eq "a dimmed suggestion doesn't, and both rows stay" "0 2" "$(nested_shows "reply typed, not sent") $(nested_shows .)"
+
 echo "# offline"
 rm -f "$STAMP" "$FIX/gh-called"
 assert "the rows print while gh hangs" "^Running" "$(rows proj--top)"

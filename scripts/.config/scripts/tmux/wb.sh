@@ -8255,10 +8255,22 @@ _wb_lanes_feed() {
 
 _wb_lanes() { _wb_lanes_feed | _wb_store lanes "$@"; }
 
-# _lanes_rows [<stem>] — the popup's rows, also what ctrl-r runs.
+# _lanes_rows [<stem>] — the popup's rows, also what ctrl-r runs. A lane whose
+# pane holds a reply typed but not sent is marked here, on the finished row.
 _lanes_rows() {
+  local rows line
+  local -a f
+  local -A mark=()
   _wb_pr_refresh_kick
-  _wb_with_prefetch _wb_lanes --rows ${1:+"$1"}
+  rows="$(_wb_with_prefetch _wb_lanes --rows ${1:+"$1"})" || return 1
+  while IFS= read -r line; do
+    wb_tsv_split "$line" f
+    if [ -n "${f[4]}" ]; then
+      [ -n "${mark[${f[4]}]+set}" ] || mark[${f[4]}]="$(! tmux_unsent_reply "${f[4]}" || printf ' · \033[33mreply typed, not sent\033[0m')"
+      line+="${mark[${f[4]}]}"
+    fi
+    printf '%s\n' "$line"
+  done <<<"$rows"
 }
 
 # _wb_lanes_enter <stem> <status> <session> <pane> — go to a lane.
