@@ -391,13 +391,16 @@ refused "JSON pluginSearchDirs" .prettierrc '{"pluginSearchDirs": ["."]}'
 refused "JSON parser that isn't built in" .prettierrc '{"parser": "./p.js"}'
 refused "JSON string naming a module" .prettierrc '"./p.js"'
 refused "JSON override matched by path" .prettierrc '{"overrides":[{"files":"src/*.ts","options":{"semi":false}}]}'
+refused "JSON override excluding by path" .prettierrc '{"overrides":[{"files":"*.ts","excludeFiles":"a/b.ts","options":{}}]}'
 refused "package.json naming a module" package.json '{"prettier": "./p.js"}'
 refused "package.json plugins" package.json '{"prettier": {"plugins": ["./p.js"]}}'
 refused "package.yaml with a prettier key" package.yaml 'prettier: ./p.js'
 refused "YAML plugins" .prettierrc.yaml 'plugins: [./p.js]'
 refused "YAML parser" .prettierrc 'parser: babel@x'
 refused "YAML anchor" .prettierrc.yml $'semi: &a false\nsingleQuote: *a'
-refused "YAML tag" .prettierrc.yaml '!!str semi: false'
+refused "YAML tag" .prettierrc.yaml $'semi: false\nsingleQuote: !!bool true'
+refused "YAML second document" .prettierrc.yaml $'semi: false\n---\nsemi: true'
+refused "YAML override matched by path" .prettierrc.yaml $'overrides:\n  - files: "src/*.ts"'
 refused "YAML escape" .prettierrc.yaml $'semi: false\n"pl\\u0075gins": [./p.js]'
 refused "YAML string naming a module" .prettierrc './p.js'
 refused "YAML quoted string across lines" .prettierrc $'# c\r"./p.js\nsemi: true"'
@@ -407,11 +410,20 @@ accepted "JSON" .prettierrc '{"semi": false, "overrides":[{"files":"*.scss","opt
 accepted "package.json object" package.json '{"prettier": {"semi": false}}'
 accepted "package.json without a prettier key" package.json '{"name": "x"}'
 accepted "YAML" .prettierrc $'# style\nsemi: false\noverrides:\n  - files: "*.ts"\n    options:\n      tabWidth: 4'
+accepted "YAML override with a URL in a comment" .prettierrc $'# https://prettier.io/docs\noverrides:\n  - files: "*.ts"\n    options:\n      tabWidth: 4'
 accepted "TOML" .prettierrc.toml 'semi = false'
 accepted "JSON5" .prettierrc.json5 '{semi: false}'
 accepted "empty" .prettierrc ''
 runs_with JSON .prettierrc '{"semi": false}'
 check "prettier reads the repo's options from the copy" "$([ "$(jq -c . "$FMT_LOG.config")" = '{"semi":false}' ] && echo 0 || echo 1)"
+commit_file "$R" clean.ts 'const a = formatted'
+echo 'const a = UNFORMATTED' >"$R/clean.ts"
+reset
+run_hook "$(payload_for "$R/clean.ts")"
+check "the check of the committed version uses the copy too" "$(
+  log_has "^prettier --config .* --stdin-filepath $R/clean.ts" && ! log_has "--config $R"
+  echo $?
+)"
 rm -f "$R"/.prettierrc*
 echo 'const a = UNFORMATTED' >"$R/t.ts"
 reset

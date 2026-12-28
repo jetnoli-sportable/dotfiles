@@ -121,7 +121,7 @@ text_config() {
   local copy="$work/${1##*/}"
   cp -- "$1" "$copy" 2>/dev/null || return 1
   LC_ALL=C grep -aqE 'plugin|parser|[\\&!]|[^[:print:][:space:]]|[[:cntrl:]]' < <(tr -d '\t\n' <"$copy") && return 1
-  grep -q overrides "$copy" && grep -q / "$copy" && return 1
+  grep -q overrides "$copy" && grep -vE '^[[:space:]]*#' "$copy" | grep / >/dev/null && return 1
   awk -v toml="$([[ "$1" == *.toml ]] && echo 1)" '
     /^[ \t]*(#|$)/ { next }
     !seen && /^---$/ && !marker { marker = 1; next }
