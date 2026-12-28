@@ -224,9 +224,8 @@ main() {
   local -a chain=()
   if [ -n "$task" ] && [ -f "$task" ]; then
     mapfile -t chain < <(chain_for_task "$task")
-  elif [ -n "$file" ]; then
-    chain=("$file")
   fi
+  [ "${#chain[@]}" -gt 0 ] || [ -z "$file" ] || chain=("$file")
   # a live session borrowing its task's newest file (right after /clear)
   local borrowed=0
   [ -n "$file" ] || [ "${#chain[@]}" -eq 0 ] || { file="${chain[-1]}"; [ "$mode" = live ] && borrowed=1; }
