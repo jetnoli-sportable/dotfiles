@@ -12,7 +12,8 @@ command -v jq >/dev/null 2>&1 || exit 0
 command -v git >/dev/null 2>&1 || exit 0
 
 file="$(jq -r '.tool_input.file_path // empty' 2>/dev/null)" || exit 0
-[ -n "$file" ] && [ -f "$file" ] || exit 0
+# Claude Code sends absolute paths; anything else could be read as an option.
+[[ "$file" == /* ]] && [ -f "$file" ] || exit 0
 
 case "$file" in
   *.md | "$HOME"/code/tasks/*) exit 0 ;;
@@ -95,12 +96,82 @@ for t in "${tools[@]}"; do
   bins+=("$b")
 done
 
+work="$(mktemp -d)" || exit 0
+trap 'rm -rf "$work"' EXIT
+
+# Prettier runs code its config names (JS configs, plugins, parser paths, shared
+# configs), so it only ever gets a private copy that was checked as plain data.
+
+# Parsers: only names prettier 2 and 3 both build in; prettier 2 loads any other
+# as a file. Path overrides: matched relative to the config, which has moved.
+json_config() {
+  jq -se "$1"' | if length == 1 and (.[0] | type == "object") then .[0] else error("not one object") end
+    | if any(.. | objects; has("plugins") or has("pluginSearchDirs")) then error("plugins") else . end
+    | if all(.. | objects | select(has("parser")) | .parser; IN("babel", "babel-flow", "babel-ts", "flow",
+        "typescript", "css", "less", "scss", "json", "json5", "json-stringify", "graphql", "markdown",
+        "mdx", "vue", "yaml", "html", "angular", "lwc", "glimmer")) then . else error("parser") end
+    | if any(.overrides[]? | .files, .excludeFiles | .. | strings; contains("/")) then error("path") else . end
+  ' "$2" >"$work/config.json" 2>/dev/null || return 1
+  config="$work/config.json"
+}
+
+# Nothing here parses YAML, TOML or JSON5, so refuse whatever could hide a plugin
+# or parser key, and a first line that isn't a key (a bare string names a module).
+text_config() {
+  local copy="$work/${1##*/}"
+  cp -- "$1" "$copy" 2>/dev/null || return 1
+  LC_ALL=C grep -aqE 'plugin|parser|[\\&!]|[^[:print:][:space:]]|[[:cntrl:]]' < <(tr -d '\t\n' <"$copy") && return 1
+  grep -q overrides "$copy" && grep -vE '^[[:space:]]*#' "$copy" | grep / >/dev/null && return 1
+  awk -v toml="$([[ "$1" == *.toml ]] && echo 1)" '
+    /^[ \t]*(#|$)/ { next }
+    !seen && /^---$/ && !marker { marker = 1; next }
+    /^(---|\.\.\.)/ { bad = 1 }
+    !seen { seen = 1; if (!(toml || /^\{/ || /^[A-Za-z]+:([ \t]|$)/)) bad = 1 }
+    END { exit bad }' "$copy" || return 1
+  config="$copy"
+}
+
+# Must match prettier's own search: up from the file, first match in this order.
+find_prettier_config() {
+  local d="$dir" f
+  while :; do
+    for f in package.json package.yaml .prettierrc .prettierrc.json .prettierrc.yaml .prettierrc.yml \
+      .prettierrc.json5 .prettierrc.{js,ts,mjs,mts,cjs,cts} prettier.config.{js,ts,mjs,mts,cjs,cts} .prettierrc.toml; do
+      [ -f "$d/$f" ] || continue
+      case "$f" in
+        package.json)
+          jq -e .prettier "$d/$f" >/dev/null 2>&1 || continue
+          json_config 'map(.prettier)' "$d/$f"
+          ;;
+        package.yaml)
+          grep -q prettier "$d/$f" || continue
+          return 1
+          ;;
+        .prettierrc) json_config . "$d/$f" || { ! jq -e . "$d/$f" >/dev/null 2>&1 && text_config "$d/$f"; } ;;
+        .prettierrc.json) json_config . "$d/$f" ;;
+        .prettierrc.yaml | .prettierrc.yml | .prettierrc.json5 | .prettierrc.toml) text_config "$d/$f" ;;
+        *) return 1 ;;
+      esac
+      return
+    done
+    [ "$d" = / ] && break
+    d="$(dirname -- "$d")"
+  done
+  # An empty config, not --no-config: that would turn .editorconfig off too.
+  echo '{}' >"$work/config.json"
+  config="$work/config.json"
+}
+config=
+if [ "$group" = prettier ]; then
+  find_prettier_config || exit 0
+fi
+
 # Formatter's stdin mode, given the real path so it finds the same config as
 # the in-place run.
 format_stdin() {
   case "$group" in
     lua) "${bins[0]}" --stdin-filepath "$file" - ;;
-    prettier) "${bins[0]}" --stdin-filepath "$file" ;;
+    prettier) "${bins[0]}" --config "$config" --stdin-filepath "$file" ;;
     shell) "${bins[0]}" --filename "$file" ;;
     go) "${bins[0]}" -srcdir "$dir" | "${bins[1]}" ;;
   esac
@@ -108,7 +179,7 @@ format_stdin() {
 format_in_place() {
   case "$group" in
     lua) "${bins[0]}" "$file" ;;
-    prettier) "${bins[0]}" --write "$file" ;;
+    prettier) "${bins[0]}" --config "$config" --write -- "$file" ;;
     shell) "${bins[0]}" -w "$file" ;;
     go) "${bins[0]}" -w "$file" && "${bins[1]}" -w "$file" ;;
   esac
@@ -117,8 +188,7 @@ format_in_place() {
 prefix="$(git -C "$dir" rev-parse --show-prefix 2>/dev/null)" || exit 0
 rel="$prefix$(basename -- "$file")"
 # $(...) drops trailing newlines, so compare through files.
-tmp="$(mktemp)" || exit 0
-trap 'rm -f "$tmp" "$tmp.fmt"' EXIT
+tmp="$work/head"
 # No HEAD version (a new or untracked file) counts as clean.
 if git -C "$repo_root" cat-file blob "HEAD:$rel" >"$tmp" 2>/dev/null; then
   format_stdin <"$tmp" >"$tmp.fmt" 2>/dev/null || exit 0

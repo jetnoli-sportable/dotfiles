@@ -42,6 +42,7 @@ cat >"$ROOT/shim-body" <<'SHIM'
 name="$(basename "$0")"
 printf '%s %s\n' "$name" "$*" >>"$FMT_LOG"
 [ "${FMT_FAIL:-}" = "$name" ] && exit 1
+if [ "$name" = prettier ] && [ "$1" = --config ]; then cp "$2" "$FMT_LOG.config"; fi
 case "$name" in
   goimports) tr_cmd=(sed 's/UNFORMATTED/imported/g') ;;
   gofumpt) tr_cmd=(sed 's/imported/formatted/g') ;;
@@ -147,7 +148,7 @@ echo 'const a = UNFORMATTED' >"$R/new.ts"
 reset
 run_hook "$(payload_for "$R/new.ts")"
 check "new untracked .ts: prettier --write runs" \
-  "$(content_is "$R/new.ts" 'const a = formatted' && log_has "^prettier --write $R/new.ts" && echo 0 || echo 1)"
+  "$(content_is "$R/new.ts" 'const a = formatted' && log_has "^prettier --config .* --write -- $R/new.ts" && echo 0 || echo 1)"
 
 # staged-but-never-committed file in a repo that has a HEAD commit
 echo 'const b = UNFORMATTED' >"$R/staged.ts"
@@ -352,6 +353,83 @@ reset
 run_hook "$(payload_for "$FIXTURE_HOME/code/tasks/t.lua")"
 check "file under ~/code/tasks is never formatted" "$(
   log_empty
+  echo $?
+)"
+
+# --- prettier config: only a checked, private copy of plain data -----------
+R="$ROOT/r9"
+mkrepo "$R"
+commit_file "$R" x.txt hi
+mkdir -p "$R/sub"
+runs_with() { # <name> <config file> <content>
+  rm -f "$R"/.prettierrc* "$R"/prettier.config.* "$R"/package.* "$FMT_LOG.config"
+  printf '%s\n' "$3" >"$R/$2"
+  echo 'const a = UNFORMATTED' >"$R/sub/t.ts"
+  reset
+  run_hook "$(payload_for "$R/sub/t.ts")"
+}
+refused() { # <name> <config file> <content>
+  runs_with "$@"
+  check "prettier config refused: $1" "$(
+    log_empty && content_is "$R/sub/t.ts" 'const a = UNFORMATTED' && quiet_ok
+    echo $?
+  )"
+}
+accepted() { # <name> <config file> <content>
+  runs_with "$@"
+  check "prettier config accepted: $1" "$(
+    content_is "$R/sub/t.ts" 'const a = formatted' && [ -s "$FMT_LOG.config" ] && ! log_has "--config $R"
+    echo $?
+  )"
+}
+for f in .prettierrc.js .prettierrc.cjs .prettierrc.mjs .prettierrc.ts prettier.config.js prettier.config.mts; do
+  refused "$f" "$f" 'module.exports = {}'
+done
+refused "JSON plugins" .prettierrc '{"plugins": ["./p.js"]}'
+refused "JSON plugins in an override" .prettierrc.json '{"overrides":[{"files":"*.ts","options":{"plugins":["./p.js"]}}]}'
+refused "JSON pluginSearchDirs" .prettierrc '{"pluginSearchDirs": ["."]}'
+refused "JSON parser that isn't built in" .prettierrc '{"parser": "./p.js"}'
+refused "JSON string naming a module" .prettierrc '"./p.js"'
+refused "JSON override matched by path" .prettierrc '{"overrides":[{"files":"src/*.ts","options":{"semi":false}}]}'
+refused "JSON override excluding by path" .prettierrc '{"overrides":[{"files":"*.ts","excludeFiles":"a/b.ts","options":{}}]}'
+refused "package.json naming a module" package.json '{"prettier": "./p.js"}'
+refused "package.json plugins" package.json '{"prettier": {"plugins": ["./p.js"]}}'
+refused "package.yaml with a prettier key" package.yaml 'prettier: ./p.js'
+refused "YAML plugins" .prettierrc.yaml 'plugins: [./p.js]'
+refused "YAML parser" .prettierrc 'parser: babel@x'
+refused "YAML anchor" .prettierrc.yml $'semi: &a false\nsingleQuote: *a'
+refused "YAML tag" .prettierrc.yaml $'semi: false\nsingleQuote: !!bool true'
+refused "YAML second document" .prettierrc.yaml $'semi: false\n---\nsemi: true'
+refused "YAML override matched by path" .prettierrc.yaml $'overrides:\n  - files: "src/*.ts"'
+refused "YAML escape" .prettierrc.yaml $'semi: false\n"pl\\u0075gins": [./p.js]'
+refused "YAML string naming a module" .prettierrc './p.js'
+refused "YAML quoted string across lines" .prettierrc $'# c\r"./p.js\nsemi: true"'
+refused "TOML parser" .prettierrc.toml 'parser = "babel x"'
+refused "JSON5 plugins" .prettierrc.json5 "{plugins: ['./p.js']}"
+accepted "JSON" .prettierrc '{"semi": false, "overrides":[{"files":"*.scss","options":{"parser":"scss"}}]}'
+accepted "package.json object" package.json '{"prettier": {"semi": false}}'
+accepted "package.json without a prettier key" package.json '{"name": "x"}'
+accepted "YAML" .prettierrc $'# style\nsemi: false\noverrides:\n  - files: "*.ts"\n    options:\n      tabWidth: 4'
+accepted "YAML override with a URL in a comment" .prettierrc $'# https://prettier.io/docs\noverrides:\n  - files: "*.ts"\n    options:\n      tabWidth: 4'
+accepted "TOML" .prettierrc.toml 'semi = false'
+accepted "JSON5" .prettierrc.json5 '{semi: false}'
+accepted "empty" .prettierrc ''
+runs_with JSON .prettierrc '{"semi": false}'
+check "prettier reads the repo's options from the copy" "$([ "$(jq -c . "$FMT_LOG.config")" = '{"semi":false}' ] && echo 0 || echo 1)"
+commit_file "$R" clean.ts 'const a = formatted'
+echo 'const a = UNFORMATTED' >"$R/clean.ts"
+reset
+run_hook "$(payload_for "$R/clean.ts")"
+check "the check of the committed version uses the copy too" "$(
+  log_has "^prettier --config .* --stdin-filepath $R/clean.ts" && ! log_has "--config $R"
+  echo $?
+)"
+rm -f "$R"/.prettierrc*
+echo 'const a = UNFORMATTED' >"$R/t.ts"
+reset
+(cd "$R" && run_hook "$(payload_for "$R/t.ts" | jq '.tool_input.file_path="t.ts"')")
+check "relative file path: no-op" "$(
+  log_empty && content_is "$R/t.ts" 'const a = UNFORMATTED'
   echo $?
 )"
 

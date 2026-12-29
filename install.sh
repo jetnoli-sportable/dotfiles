@@ -17,6 +17,20 @@ command -v convert >/dev/null && command -v rsvg-convert >/dev/null || \
 # Posting, the API-client TUI. Pinned below 3: the 3.x beta doesn't run request scripts.
 command -v posting >/dev/null || ! command -v uv >/dev/null || uv tool install 'posting<3' || echo "install.sh: posting install failed, continuing" >&2
 
+# gitleaks, for the task store's pre-commit secret scan.
+install_gitleaks() {
+  local v=8.30.1 sum=551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb d rc=0
+  [ "$(uname -sm)" = "Linux x86_64" ] || return 1
+  d="$(mktemp -d)"
+  curl -fsSL -o "$d/gitleaks.tar.gz" "https://github.com/gitleaks/gitleaks/releases/download/v$v/gitleaks_${v}_linux_x64.tar.gz" &&
+    echo "$sum  $d/gitleaks.tar.gz" | sha256sum -c --quiet - &&
+    tar -xzf "$d/gitleaks.tar.gz" -C "$d" gitleaks &&
+    install -D -m 755 "$d/gitleaks" "$HOME/.local/bin/gitleaks" || rc=1
+  rm -rf "$d"
+  return "$rc"
+}
+command -v gitleaks >/dev/null || install_gitleaks || echo "install.sh: gitleaks install failed, continuing" >&2
+
 # Commit checks — see .githooks/pre-commit for what they cover.
 git config core.hooksPath .githooks
 

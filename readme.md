@@ -350,8 +350,8 @@ theme = catppuccin-frappe          # matches tmux (frappe) + oh-my-posh
 font-family = <your Nerd Font>     # MUST be a Nerd Font — oh-my-posh/catppuccin use glyphs
 font-size = 12
 cursor-style = block
-clipboard-read = allow             # Wayland clipboard (pairs with your wl-copy tmux binding)
-clipboard-write = allow
+clipboard-read = ask               # prompt before a program reads the clipboard
+clipboard-write = allow            # Wayland clipboard (pairs with your wl-copy tmux binding)
 # tmux owns splits/tabs/sessions — no need to configure Ghostty's own.
 ```
 

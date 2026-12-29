@@ -16,10 +16,11 @@
 # not this script) — that hook still gets its own say even after this one
 # says "ask" and the operator approves.
 #
-# This script NEVER returns permissionDecision "deny" — only "ask" or
-# "allow" (the latter only via the wb-unsafe-rewind sentinel escape hatch,
-# see below). A broken/misconfigured guard must never block every Bash call
-# an agent makes, so any internal error (missing jq, bad JSON, ...) fails
+# This script NEVER returns permissionDecision "deny" or "allow" — only
+# "ask": an "allow" skips Claude Code's permission prompt for the whole Bash
+# call, chained commands included. A broken/misconfigured guard must never
+# block every Bash call an agent makes, so any internal error (missing jq,
+# bad JSON, ...) fails
 # OPEN: exit 0 with a single stderr note. The git-side hook is the real
 # backstop; this is just an early, cheap warning to a human.
 #
@@ -31,12 +32,13 @@
 # is that task, or its wb side-car lock is held by another session right
 # now; everything else gets no decision. An ask on every write was approved
 # 526 times out of 526 over two weeks, and Edit/Write already refuse a write
-# to a file that changed since it was read).
+# to a file that changed since it was read). Creating the off-switch asks
+# from either.
 #
 # Style note: this is a sibling of claude-notify-hook.sh (same stdin-guard
 # `[ ! -t 0 ]` pattern, same $HOME-based paths) but deliberately departs from
 # its "always exit 0" property at the decision path — this script sometimes
-# prints an "ask" (or sentinel-gated "allow") JSON payload to stdout instead.
+# prints an "ask" JSON payload to stdout instead.
 #
 # PreToolUse hook contract (code.claude.com/docs/en/hooks):
 #   stdin:  JSON with top-level cwd / tool_name / tool_input.{command,file_path}
@@ -118,20 +120,24 @@ WRITE_API_RE="open\(([^)]*,[[:space:]]*)?(mode=)?['\"][wa][bt+]?['\"]|write_text
 # AND the code/tasks substring (in the command, or in a cwd under the
 # store -- an agent that has cd'd into a dossier writes with relative
 # paths); a plain read from inside the store passes neither.
-# Edit/Write calls are pre-filtered on the code/tasks substring
-# ONLY (they have no "command" to pattern-match against). Anything else
+# Edit/Write calls are pre-filtered on the code/tasks substring (they have
+# no "command" to pattern-match against). Either also passes when it names
+# the off-switch, since creating that asks. Anything else
 # exits immediately, no jq. -------------------------------------------------
 raw_tool_name="$(grep -o '"tool_name"[[:space:]]*:[[:space:]]*"[^"]*"' <<<"$payload" \
   | head -n1 | sed -E 's/.*"([^"]*)"$/\1/')"
 
+switch_name="${KILL_SWITCH##*/}"
 case "$raw_tool_name" in
   Bash)
-    if ! grep -Eq "$DANGEROUS_RE" <<<"$payload"; then
+    # Also match with quotes removed, as bash strips them from a quoted flag.
+    if ! { printf '%s\n' "$payload"; tr -d "'\"\\\\" <<<"$payload"; } | grep -E "$DANGEROUS_RE" >/dev/null \
+      && ! grep -Fq "$switch_name" <<<"$payload"; then
       grep -Eq "$WRITE_RAW_RE" <<<"$payload" && grep -Fq "code/tasks" <<<"$payload" || exit 0
     fi
     ;;
   Edit|Write|MultiEdit)
-    grep -Fq "code/tasks" <<<"$payload" || exit 0
+    grep -Fq -e "code/tasks" -e "$switch_name" <<<"$payload" || exit 0
     ;;
   *)
     exit 0
@@ -203,9 +209,8 @@ path_under_tasks_dir() {
 # holds one line "<epoch> <reason>"; fresh within a 120s TTL of that epoch.
 # This hook only ever READS/checks it -- it never creates it (that's `wb
 # unsafe-rewind`, a different unit) and never consumes/deletes it (only the
-# git-side hook consumes it). Callers MUST only call this after a dangerous+
-# scoped match has already been established (H6) -- never before pattern/
-# scope matching, or a 120s sentinel becomes "allow literally everything".
+# git-side hook consumes it). Any session can write this file, so it only
+# picks the wording of an ask already decided on (H6), never an "allow".
 sentinel_is_fresh() {
   [ -f "$SENTINEL_FILE" ] || return 1
   local line epoch now delta
@@ -495,8 +500,68 @@ check_bash_writes() {
   ask_if_contended "Bash" "a store file (\`$first_write\`)" "${!owners[@]}"
 }
 
+# Asks unless each command naming the off-switch only reads it. Any existing
+# path turns the guard off, so a list of ways to create one would miss some.
+ask_if_switching_off() {
+  local cmd="$1" seg code fed=0
+  local api_re="$WRITE_API_RE"'|\.(touch|mkdir|symlink_to)\(|(mkdir|makedirs|mknod|symlink|writeFile|writeFileSync)\('
+  local quoted_re="[/'\"]$switch_name['\"]"
+  [[ "$cmd" == *"$switch_name"* ]] || return 0
+  if [[ "$cmd" =~ $api_re ]]; then
+    # A script often names the path on one line and creates it on another.
+    [[ "$cmd" =~ $quoted_re ]] && ask_switch_off
+    while IFS= read -r seg; do
+      [[ "$seg" == *"$switch_name"* && "$seg" =~ $api_re ]] && ask_switch_off
+    done <<<"$cmd"
+  fi
+  code="$(code_for_match "${cmd//\\$'\n'/ }" data)"
+  [[ "$code" =~ \|[[:space:]]*(sudo[[:space:]]+)?(xargs|bash|sh|zsh|dash)([[:space:]]|$) ]] && fed=1
+  while IFS= read -r seg; do
+    seg="${seg//$'\006'/-}"
+    [[ "$seg" == *"$switch_name"* ]] || continue
+    reads_switch "$seg" "$fed" || ask_switch_off
+  done <<<"$(sed -E 's/&&|\|\||[;|`]|[$<>]\(/\n/g; s/(^|[^>&])&([^>&]|$)/\1\n\2/g' <<<"$code")"
+}
+
+# reads_switch SEGMENT FED -- a command that can't create the switch it names,
+# with no redirect onto it. FED: the whole command pipes text to xargs or a
+# shell, so an echoed name may be run. \001 is a space inside quotes
+# (code_for_match).
+reads_switch() {
+  local s="$1" fed="$2"
+  local prefix_re='^([[:space:]({!]|(if|then|elif|else|do|while|until|time|sudo|command|env|nohup|timeout[[:space:]]+[^[:space:]]+|xargs([[:space:]]+-[^[:space:]]+)*)[[:space:]])(.*)$'
+  local redirect_re=$'>[|]?[[:space:]]*("[^"]*|\'[^\']*|[^[:space:]\001]*)'"$switch_name"
+  local exec_re='[[:space:]]-(exec|execdir|ok|okdir)[[:space:]]+(.*)$'
+  local sed_write_re=$'w[[:space:]\001]+[^[:space:]\001]*'"$switch_name"
+  while [[ "$s" =~ $prefix_re ]]; do
+    s="${BASH_REMATCH[4]}"
+  done
+  [[ "$s" =~ $redirect_re ]] && return 1
+  command_word "$s"
+  case "$WORD" in
+    ls | cat | head | tail | stat | file | wc | diff | test | '[' | '[[' | grep | rg | gh | wb | \
+      readlink | realpath | less | du | jq | which | shellcheck | rm) return 0 ;;
+    echo | printf) [ "$fed" -eq 0 ] ;;
+    sed) [[ ! "$s" =~ $sed_write_re ]] ;;
+    git) [[ "$s" != *--output* ]] ;;
+    # \010 stands for a quoted `>` or `(`: awk can write or run a command.
+    awk) [[ "$s" != *$'\010'* ]] ;;
+    find)
+      [[ "$s" != *-fprint* && "$s" != *-fls* ]] || return 1
+      [[ ! "$s" =~ $exec_re ]] || reads_switch "${BASH_REMATCH[2]}" "$fed"
+      ;;
+    *) return 1 ;;
+  esac
+}
+
+ask_switch_off() {
+  emit_decision "ask" \
+    "This command may create \`$KILL_SWITCH\`, the off-switch for the guard that asks before destructive git commands in \$HOME/code/tasks. Creating it turns the guard off for every session -- approve only if you want that."
+  exit 0
+}
+
 # --- what the dangerous-git match reads -------------------------------------
-# code_for_match COMMAND -- COMMAND with the text bash never runs masked, so
+# code_for_match COMMAND [data] -- COMMAND with the text bash never runs masked, so
 # a grep pattern, a commit message or a heredoc of notes that mentions
 # `reset --hard` doesn't ask. Heredoc bodies are dropped unless a shell
 # reads them (`bash <<EOF`, `cat <<EOF | bash`). Quoted text is masked:
@@ -505,13 +570,19 @@ check_bash_writes() {
 # -c (`bash -c '…'`, `sh -lc "…"`), which is code and becomes its own
 # invocation, a $( ) or backtick span inside double quotes, which bash runs,
 # a quoted single flag (`"-D"`), and every quoted span when an unquoted
-# word runs quoted text (eval, a shell, tmux, ssh, watch, parallel).
+# word runs quoted text (eval, a shell, tmux, ssh, watch, parallel). With
+# `data`, that last rule is off and quoted ` ( < > are masked too. Comments go,
+# since an apostrophe in one would open a quote.
 code_for_match() {
-  printf '%s' "$1" | awk -v RS='\001' -v ORS='' '
+  printf '%s' "$1" | awk -v RS='\001' -v ORS='' -v data="${2:+1}" '
     function mask(c) {
       if (c == " ") return "\001"; if (c == "\t") return "\005"; if (c == ";") return "\002"
       if (c == "|") return "\003"; if (c == "&") return "\004"; if (c == "-") return "\006"
-      if (c == "\n") return "\007"; return c
+      if (c == "\n") return "\007"; if (data && index("`(<>", c)) return "\010"; return c
+    }
+    function comment_end(s, i,   j) { # 0 when no comment starts at i
+      if (substr(s, i, 1) != "#" || (i > 1 && substr(s, i - 1, 1) !~ /[[:space:];|&()]/)) return 0
+      j = index(substr(s, i), "\n"); return j ? i + j - 1 : length(s) + 1
     }
     {
       n = split($0, L, "\n"); text = ""; endd = ""
@@ -536,6 +607,7 @@ code_for_match() {
       for (i = 1; i <= m; i++) {
         c = substr(s, i, 1)
         if (q == "") {
+          if (j = comment_end(s, i)) { i = j - 1; continue }
           if (c == "\\") { i++; bare = bare " "; continue }
           if (c == "\047" || c == "\"") { q = c; bare = bare " "; continue }
           bare = bare c; continue
@@ -543,7 +615,7 @@ code_for_match() {
         if (c == q) q = ""
         else if (q == "\"" && c == "\\") i++
       }
-      allcode = (bare ~ /(^|[[:space:];|&(`\/\\])(eval|watch|parallel|tmux|nix-shell|ssh|xargs|bash|sh|zsh|dash|ksh|fish)([[:space:]]|$)/)
+      allcode = !data && (bare ~ /(^|[[:space:];|&(`\/\\])(eval|watch|parallel|tmux|nix-shell|ssh|xargs|bash|sh|zsh|dash|ksh|fish)([[:space:]]|$)/)
       # quotes: 0 code, 1/2 single/double data, 3/4 single/double code
       # (after -c, or anywhere when allcode); csep: the code span is its
       # own invocation (-c)
@@ -551,6 +623,7 @@ code_for_match() {
       for (i = 1; i <= m; i++) {
         c = substr(s, i, 1)
         if (st == 0) {
+          if (j = comment_end(s, i)) { i = j - 1; continue }
           if (c == "\\") { out = out c substr(s, i + 1, 1); i++; continue }
           if (c == "\047" || c == "\"") {
             pre = out; sub(/[[:space:]]+$/, "", pre)
@@ -591,6 +664,8 @@ handle_bash() {
 
   command="$(jq_get '.tool_input.command // empty')"
   [ -z "$command" ] && exit 0
+
+  ask_if_switching_off "$command"
 
   # Marker for the "no directory-resolution work at all" tests: only touched
   # once we are actually about to do per-invocation resolution (H4).
@@ -658,8 +733,8 @@ handle_bash() {
   # H6: sentinel check happens ONLY here, strictly after H3+H4 already
   # matched and scoped this specific command.
   if sentinel_is_fresh; then
-    emit_decision "allow" \
-      "A fresh 'wb unsafe-rewind' sentinel authorizes this specific dangerous command ($matched_inv) scoped to \$HOME/code/tasks. The separate git-side hook still has final say."
+    emit_decision "ask" \
+      "Matched dangerous git command: \`$matched_inv\` -- scoped to \$HOME/code/tasks, the shared multi-agent task store. A fresh 'wb unsafe-rewind' sentinel is armed, so the separate git-side reference-transaction hook will let this rewind through: approving here is the last check. Any session can arm that sentinel, and approving runs this whole Bash call, not just the matched command -- approve only if you armed it for exactly this."
     exit 0
   fi
 
@@ -676,6 +751,7 @@ handle_edit() {
   [ -z "$file_path" ] && exit 0
 
   file_path="$(expand_path "$file_path" "$top_cwd")"
+  [ "$(realpath -m -- "$file_path" 2>/dev/null)" = "$(realpath -m -- "$KILL_SWITCH" 2>/dev/null)" ] && ask_switch_off
   path_under_tasks_dir "$file_path" || exit 0
 
   task_file="$(owning_task_file "$file_path")"

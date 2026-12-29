@@ -194,18 +194,6 @@ return {
 	-- Optional dependencies
 	dependencies = { { "echasnovski/mini.icons", opts = {} } },
 	config = function()
-		local oil = require("oil")
-
-		-- Run a tmux command, but only when actually inside a tmux session.
-		local function tmux(cmd)
-			if not vim.env.TMUX or vim.fn.executable("tmux") ~= 1 then
-				vim.notify("oil.nvim: not in a tmux session", vim.log.levels.WARN)
-				return
-			end
-			os.execute(cmd)
-		end
-
-		-- Open current directory in a horizontal tmux split
 		opts.keymaps = {
 			["g?"] = { "actions.show_help", mode = "n" },
 			["<CR>"] = "actions.select",
@@ -223,57 +211,9 @@ return {
 			["gx"] = "actions.open_external",
 			["g."] = { "actions.toggle_hidden", mode = "n" },
 			["g\\"] = { "actions.toggle_trash", mode = "n" },
-
-			-- split a new tmux pane at cwd
-			["<C-o>"] = function()
-				local cwd = oil.get_current_dir()
-				if cwd then
-					tmux(string.format("tmux split-window -h -c %s", vim.fn.shellescape(cwd)))
-				else
-					vim.notify("oil.nvim: could not get cwd", vim.log.levels.ERROR)
-				end
-			end,
-			-- split a new tmux pane and open file under cursor in Neovim
-			["<Leader>o"] = function()
-				local cwd = oil.get_current_dir()
-				local entry = oil.get_cursor_entry()
-				if cwd and entry then
-					tmux(string.format(
-						'tmux split-window -h -c %s "nvim %s"',
-						vim.fn.shellescape(cwd),
-						vim.fn.shellescape(entry.name)
-					))
-				else
-					vim.notify("oil.nvim: missing cwd or entry", vim.log.levels.ERROR)
-				end
-			end,
-			-- open a new tmux window
-			["<Leader>i"] = function()
-				local cwd = oil.get_current_dir()
-				if not cwd then
-					vim.notify("oil.nvim: could not get cwd", vim.log.levels.ERROR)
-					return
-				end
-				-- create a new tmux window in the current session, starting in cwd
-				tmux(string.format("tmux new-window -c %s", vim.fn.shellescape(cwd)))
-			end,
-			-- open a new tmux window and open file under cursor in Neovim
-			["<Leader>I"] = function()
-				local cwd = oil.get_current_dir()
-				local entry = oil.get_cursor_entry()
-				if cwd and entry then
-					tmux(string.format(
-						'tmux new-window -c %s "nvim %s"',
-						vim.fn.shellescape(cwd),
-						vim.fn.shellescape(entry.name)
-					))
-				else
-					vim.notify("oil.nvim: missing cwd or entry", vim.log.levels.ERROR)
-				end
-			end,
 		}
 
-		oil.setup(opts)
+		require("oil").setup(opts)
 	end,
 	-- dependencies = { "nvim-tree/nvim-web-devicons" }, -- use if you prefer nvim-web-devicons
 	-- Lazy loading is not recommended because it is very tricky to make it work correctly in all situations.

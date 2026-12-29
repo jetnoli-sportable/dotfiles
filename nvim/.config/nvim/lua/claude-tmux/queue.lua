@@ -19,6 +19,8 @@
 local config = require("claude-tmux.config")
 local pane = require("claude-tmux.pane")
 
+local uv = vim.uv or vim.loop
+
 local M = {}
 
 local QUEUE_FILENAME = ".claude-queue.md"
@@ -48,6 +50,22 @@ local function ensure_repo_ignore(cwd)
 	return vim.v.shell_error == 0
 end
 
+-- A repository can commit .claude-queue.md as a symlink, and writefile()'s
+-- append would follow it, so lstat (not stat) and accept only a regular file.
+local function check_queue_file(file)
+	local st, err, errname = uv.fs_lstat(file)
+	if st then
+		if st.type == "file" then
+			return true
+		end
+		return false, file .. " is a " .. st.type .. ", not a regular file"
+	end
+	if errname == "ENOENT" then
+		return true
+	end
+	return false, err
+end
+
 -- Stash `text` as a new capture block in the current worktree's queue file,
 -- creating the file (and registering its repo's ignore rule) on first use.
 function M.stash(text)
@@ -71,6 +89,11 @@ function M.stash(text)
 	-- ISO 8601, local time — same `date +%FT%H:%M:%S` shape notes-tui's own
 	-- inbox capture blocks use (scripts/note.sh in ~/code/notes-tui).
 	local block = { "## " .. os.date("%Y-%m-%dT%H:%M:%S"), "", text, "" }
+	local file_ok, file_err = check_queue_file(file)
+	if not file_ok then
+		notify("queue: refusing to stash (" .. (file_err or "unknown error") .. ")", vim.log.levels.ERROR)
+		return
+	end
 	-- Append mode ("a"): creates the file if absent, otherwise appends in one
 	-- write — a read-whole-file-then-write-whole-file round trip would let
 	-- two nvim instances stashing near-simultaneously race and silently drop
