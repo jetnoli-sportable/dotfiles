@@ -19,7 +19,7 @@ trap 'rm -rf "$FIXTURE"' EXIT
 
 fail=0
 assert() { # <desc> <expected-regex> <actual>
-  if printf '%s' "$3" | grep -qE "$2"; then
+  if grep -qE -- "$2" <<<"$3"; then
     echo "ok   - $1"
   else
     echo "FAIL - $1"

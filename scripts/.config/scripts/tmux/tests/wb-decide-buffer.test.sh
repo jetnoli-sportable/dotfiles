@@ -50,7 +50,7 @@ nvim_secs() { echo "$1" > "$FIX/nvim-secs"; }
 
 fail=0
 assert() { # <desc> <expected-regex> <actual>
-  if printf '%s' "$3" | grep -qE "$2"; then echo "ok   - $1"
+  if grep -qE -- "$2" <<<"$3"; then echo "ok   - $1"
   else echo "FAIL - $1"; echo "       expected match: $2"; echo "       got: $(printf '%s' "$3" | head -8)"; fail=1; fi
 }
 assert_eq() { # <desc> <expected> <actual>
