@@ -4,6 +4,7 @@
 
 kind: stop
 phase: review
+writes: summary
 
 ## Notes
 
@@ -20,3 +21,4 @@ Stopping stage. End with `**Needs you:**`: merge the PR (name it and what it fix
 - Give the line `wb set` printed on the move here (haircut, review rounds, tests).
 - List each `flagged-fix` and `flagged-choice` from `## Findings`, with the alternative it rejected.
 - When the last `summary/round-<n>.md` has a `p0` or `p1` above 0, say that the fixes for those findings were not re-reviewed, and name them.
+- Write `$dossier/summary.md`, three lines: what changed, how it was tested, what is left.

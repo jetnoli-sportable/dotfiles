@@ -4,6 +4,7 @@
 
 kind: auto
 phase: plan
+writes: plan
 commands: /ce-plan, /track
 id_chain: from-here
 switch_to: design-plan, intake

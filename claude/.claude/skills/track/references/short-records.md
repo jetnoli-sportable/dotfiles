@@ -5,7 +5,7 @@ records of its own (`records.md`).
 
 ## `## Built`
 
-One line per unit. Use `U1` when the work has no plan.
+One line per unit. Use `U1` when the work has no plan with units.
 
 ```bash
 wb append "$task_file" Built "- U3 | 1a2b3c4 | Track-aware restart classing"
@@ -37,7 +37,7 @@ wb append "$task_file" Findings "- flagged-choice | Waiting-on reads the restart
 ```
 
 Format: `- <flagged-fix|flagged-choice> | <what was done> | <rejected alternative> | <cites>`.
-`<cites>` is the unit it is about, `U1` when the work has no plan.
+`<cites>` is the unit it is about, `U1` when the work has no plan with units.
 
 - `flagged-fix`: a fix with a clear direction and high confidence, applied.
 - `flagged-choice`: a decision, settled by taking an easily reversible option.

@@ -1,6 +1,6 @@
 # Known-fix track
 
-The track for a problem whose cause and fix are already known (one branch, one PR): a brief, then the build to a PR as on Quick. It has no design or plan, and stops only at the merge. When the direction proves wrong, the task moves to `quick` at `design-plan`.
+The track for a problem whose cause and fix are already known (one branch, one PR): a brief and a one-paragraph plan, then the build to a PR as on Quick. It has no design and no planning stage, and stops only at the merge. When the direction proves wrong, the task moves to `quick` at `design-plan`.
 
 ## Settings
 
@@ -8,7 +8,7 @@ cap: 4
 
 ## Stages
 
-- intake
+- intake | writes: brief, plan
 - build
 - review-loop | max_rounds: 3
 - draft-pr

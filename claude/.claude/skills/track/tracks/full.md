@@ -20,7 +20,7 @@ old_names: lane
 - summary
 - jet-review
 - fix-rebase
-- merge
+- merge | writes: none
 
 ## Permissions
 

@@ -4,6 +4,7 @@
 
 kind: auto
 phase: review
+writes: summary
 
 ## Notes
 
