@@ -342,21 +342,31 @@ _wb_decision_read() {
   WB_DEC_BODY="$(_wb_decision_trim "$rest")"
 }
 
-# cmd_decision [--task <ref>] [--default] "<title>" — record one answer (body
-# on stdin) in the task's Decisions, under the task lock. A record with the
+# cmd_decision [--task <ref>] [--default] [--answers "<question title>"]...
+# "<title>" — record one answer (body on stdin) in the task's Decisions, under
+# the task lock. A record with the
 # same title as an in-force one (exact match, trailing spaces
 # ignored) supersedes it, the old file kept and marked superseded; an
 # identical body writes nothing. --default marks the record "default taken" by
 # a first body line `Default taken.` (the only way a later lookup can tell it
 # from Jet's own answer): it never supersedes a live record without that
 # line, and writes a new entry naming it instead. An answer from Jet
-# supersedes every live record of its title, defaults included. Every task is
+# supersedes every live record of its title, defaults included. Each --answers
+# names a question this settles, written as a `Question:` line after the body.
+# Every task is
 # on the dossier layout (W4), so the record is always a decisions/ file.
 cmd_decision() {
-  local usage='usage: wb decision [--task <task>] [--default] "<title>"   (body on stdin; title matched exactly, trailing spaces ignored; --default writes a "Default taken." first line and never supersedes Jet'"'"'s answer)'
-  local isdef=0 args=() a title body file dir f stamp
-  for a in "$@"; do
-    if [ "$a" = --default ]; then isdef=1; else args+=("$a"); fi
+  local usage='usage: wb decision [--task <task>] [--default] [--answers "<question title>"]... "<title>"   (body on stdin; title matched exactly, trailing spaces ignored; --default writes a "Default taken." first line and never supersedes Jet'"'"'s answer; each --answers writes a "Question:" line)'
+  local isdef=0 args=() q questions="" title body file dir f stamp
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --default) isdef=1; shift ;;
+      --answers)
+        q="$(_wb_decision_trim "${2:-}")"
+        [ -n "$q" ] || { echo "$usage" >&2; exit 1; }
+        questions+=$'\n'"Question: $q"; shift 2 ;;
+      *) args+=("$1"); shift ;;
+    esac
   done
   if ! _wb_decide_has_task_source "${args[@]+"${args[@]}"}"; then
     echo "wb decision: no task given and this isn't a tmux pane in one; pass --task <task>" >&2; exit 1
@@ -371,6 +381,7 @@ cmd_decision() {
   body="$(cat)"
   if _wb_blank_only "$body"; then echo "wb decision: empty body — nothing to write" >&2; exit 1; fi
   body="$(_wb_decision_trim "$body")"
+  [ -z "$questions" ] || body+=$'\n'"$questions"
   if [ "$isdef" = 1 ]; then body="Default taken."$'\n'"$body"; fi
   stamp="### $(date '+%Y-%m-%d %H:%M') — $title"
 

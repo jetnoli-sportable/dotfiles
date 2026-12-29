@@ -120,12 +120,14 @@
 #   wb decide-clear <file|url> | --all [--task <task>]
 #                                    drop a surface's needs-you mark once its answers are recorded;
 #                                    the marker goes with the last one
-#   wb decision [--task <task>] [--default] "<title>"
+#   wb decision [--task <task>] [--default] [--answers "<question title>"]... "<title>"
 #                                    record one answer (body on stdin) in the task's Decisions under
 #                                    the lock; the same title again (case-sensitive, trailing spaces
 #                                    ignored) supersedes the live entry, an identical body writes
 #                                    nothing, and --default (body gets a "Default taken." first line)
-#                                    never supersedes an answer Jet gave. Prints what it superseded
+#                                    never supersedes an answer Jet gave. --answers (repeatable)
+#                                    names a question this settles, written as a "Question:" line
+#                                    after the body. Prints what it superseded
 #   wb decide-spec-check [--previous <spec>] <spec.json>
 #                                    check a /decide page spec against the page-spec rules (and with
 #                                    --previous, that no item's question or options changed under
