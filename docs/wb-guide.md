@@ -512,7 +512,8 @@ prompt, the command is printed for you to type instead.
 carries out the instruction, so a session that needs a fresh context (a build
 reaching its code review) no longer waits for you to type `/clear` and
 `/wb-resume`. A Stop hook does the restart at the end of the turn, once nothing is
-still running; a script hands the fresh Claude exactly the save that asked for
+still running and the [answer check](guides/decide.md#the-check-for-unrecorded-answers)
+isn't blocking the turn; a script hands the fresh Claude exactly the save that asked for
 it, or refuses if the save, the branch or the working tree changed since. A
 continue you typed restarts by itself; one a session started by itself does only
 for a code review, and only when you aren't looking at the pane. Everything else

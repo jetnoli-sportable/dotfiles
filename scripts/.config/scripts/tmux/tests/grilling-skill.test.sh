@@ -19,6 +19,8 @@ pin() {
 }
 
 pin "$SKILL" "Record each answer with \`wb decision\` as soon as it settles" "each answer is recorded with wb decision as it settles"
+pin "$SKILL" "--answers \"<question title>\"" "a decision under another title names its question"
+pin "$SKILL" "in the ❓ format with the same title" "an unsettled question is asked again with the same title"
 pin "$SKILL" "**One to three questions:** in chat" "one to three questions go in chat"
 pin "$SKILL" "**Four or more:** on one \`/decide\` page" "four or more questions go on a /decide page"
 pin "$SKILL" "the repo's glossary, so" "read first includes the glossary"
@@ -42,6 +44,12 @@ for f in sequencing-checks.md sizing-test.md; do
 done
 
 if [ -e "$SKILLS/wait-what" ]; then bad "wait-what is back; grilling is the glossary's reader"; else ok "wait-what is removed"; fi
+
+# In a task, `wb decide-open page` is refused without one of these flags.
+opens="$(grep -rnoE --include='*.md' 'wb decide-open page[^`]*' "$SKILLS")"
+if [ -n "$opens" ]; then ok "the skills open pages with wb decide-open page"; else bad "no skill names wb decide-open page"; fi
+bare="$(grep -vE -- '--spec|--no-check' <<<"$opens")"
+if [ -z "$bare" ]; then ok "every wb decide-open page has --spec or --no-check"; else bad "wb decide-open page without --spec or --no-check: ${bare//"$REPO"\//}"; fi
 
 for f in "$SKILLS"/track/{tracks,stages}/*.md "$SKILLS/track/shared.md" "$SKILLS/track/references/design-stage.md"; do
   if grep -qiE "up to three|four or more" "$f"; then

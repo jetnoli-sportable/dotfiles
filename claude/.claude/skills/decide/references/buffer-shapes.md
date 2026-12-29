@@ -172,7 +172,7 @@ and ends the surface (`wb decide-clear "$f"`). When `changed: yes`, in order:
 
 1. **`Closing because:`**, if Jet wrote one, is read first. A reason that
    signals abort ("too early", "wrong shape", "ignore", "let's talk") applies
-   nothing and ends the surface (`wb decide-clear "$f"`); echo any ticks back as "you also ticked X: carry into the next
+   nothing and ends the surface (`wb decide-clear --abandoned "$f"`); echo any ticks back as "you also ticked X: carry into the next
    round?". An ambiguous reason is asked about in chat first.
 2. **Real answers only:** a checkbox line outside any fenced block,
    blockquote or HTML comment, below the first heading. A literal `[x]` in the

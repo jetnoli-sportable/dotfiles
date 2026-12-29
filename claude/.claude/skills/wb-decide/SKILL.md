@@ -71,6 +71,10 @@ followed by bullets. Cover:
 - **The rejected alternative(s)** — what was on the table and not chosen.
 - **Why** — the reasoning a `git log` can't show.
 
+If the decision answers a question you asked Jet under another title, add
+`Question: <that title>` on a line of its own, not as a bullet, once per
+question. The check for unrecorded answers matches on it.
+
 Draw it from what actually happened in this conversation (use the user's
 hint, if any, to pick which decision), never generic filler. If it corrects
 or replaces an earlier entry, that is a reversal, handled as follows.

@@ -4,7 +4,7 @@ status: current
 tile: Ask Jet a batch of questions on an nvim buffer or a claude.ai page, wake the session on his answer, and record each answer in the task.
 group: skills
 kind: guide
-updated: 2026-11-14
+updated: 2026-12-29
 ---
 
 ## Overview
@@ -85,11 +85,28 @@ fresh, with resolved items collapsed into a short summary.
 
 While a surface is open, the tmux picker marks the task as **needing you**,
 so you can find the waiting question from any session. The mark clears when
-every surface from the batch is recorded (`wb decide-clear`). `/wb-continue`'s
+every surface from the batch is recorded (`wb decide-clear`). In a task, that
+command refuses while a question on the surface has no decision, and names it.
+`/wb-continue`'s
 save lists any open buffer or page in its handoff, and `/wb-resume` reopens the
 buffer (re-running `wb decide-buffer <file>` attaches to a split still open, or
 reports `changed: yes` when the file changed while the session was gone) and
 re-arms the page's watch.
+
+## The check for unrecorded answers
+
+In a wb task, a Stop hook checks the questions asked in chat. At the end of a
+turn it takes the last round of `❓` questions you replied to and looks for a
+decision for each one: the same title, or a `Question: <title>` line, which
+`wb decision --answers` writes. A question also passes when the closing reply
+asks it again with the same title, or when it is still on an open page or
+buffer.
+
+If any are missing, the hook sends the agent back once and names them. It never
+blocks the same round twice. Whatever is still missing at the next stop goes in
+`~/.local/state/answer-check/log.jsonl` and the turn ends. While it blocks, an
+armed `/wb-continue` restart is held, and goes ahead at a later stop. The hook
+never records an answer itself.
 
 ## Try it now
 
@@ -106,10 +123,11 @@ laid out what is open and which way it leans.
 |---|---|
 | `wb decide-path [--page <slug>]` | Prints a fresh reserved answer file (or a page spec path, folder created) under the task's dossier `decision-records/`. |
 | `wb decide-buffer [--reopen] <file>` | Opens the file in an nvim split of the task's tmux session, marks the task as needing you, blocks until you close it; prints `file:`, `sha:`, `changed:`. Re-running it reattaches; `--reopen` opens the next round of a file the session rewrote. |
-| `wb decide-open page <url> <rev>` | Records a published page (and its revision) as an open surface. |
+| `wb decide-open page <url> <rev> --spec <spec.json>` / `--no-check` | Records a published page (and its revision) as an open surface. `--spec` links it to its questions, so clearing it can check them; `--no-check` is for a page whose answers are not decisions. In a task, one of the two is required. |
 | `wb decide-spec-check [--previous <spec>] <spec>` | Checks a page spec before publishing; `--previous` also checks that saved answers still match the earlier rev. |
-| `wb decision "<title>"` (body on stdin) | Records one answer in `## Decisions`; `--default` marks it "Default taken." and never supersedes an answer you gave. |
-| `wb decide-clear <file or url>` / `--all` | Drops the needs-you mark for a recorded surface, or for every surface when a batch is abandoned. |
+| `wb decision "<title>"` (body on stdin) | Records one answer in `## Decisions`; `--default` marks it "Default taken." and never supersedes an answer you gave. `--answers "<question title>"`, repeatable, names a question the decision settles under another title. |
+| `wb decide-clear [--open "<title>"]... <file or url>` | Drops the needs-you mark for a recorded surface. In a task it refuses while a question has no decision; `--open`, repeatable, lets a named one through, and the agent asks it again in chat. |
+| `wb decide-clear --abandoned <file or url>` / `--all` | Drops the mark without the check, for one abandoned surface or for every surface. |
 
 The skill lives at `claude/.claude/skills/decide/` (`SKILL.md`, with
 `references/` for the buffer shapes and the page spec, and `learnings.md`

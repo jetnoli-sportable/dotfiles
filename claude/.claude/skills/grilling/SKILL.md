@@ -45,7 +45,7 @@ _Avoid_: user, login, profile
 Where a round goes depends on how many questions it holds:
 
 - **One to three questions:** in chat, in the round format below.
-- **Four or more:** on one `/decide` page. Later rounds go on that same page as a new round, never on a new page and never back in chat.
+- **Four or more:** on one `/decide` page. Later rounds go on that same page as a new round, never on a new page and never back in chat. The one exception is a question left open when its page is cleared (Record as you go).
 
 Each question follows the explaining rules. Say why it matters first. Define a term at its first use. Put the recommended answer last, and word the question so "yes" accepts it.
 
@@ -72,6 +72,10 @@ wb decision "Loans renew at most twice" <<'ENTRY'
 Jet, 2026-12-17 (asked): a loan renews at most twice; the third request is refused with the due date.
 ENTRY
 ```
+
+When the decision's title differs from the question's, add `--answers "<question title>"`, once for each question it settles. Terms are included: `wb decision --answers "What an account is" "Term: account"`. A question that settled a glossary term still needs its decision.
+
+When Jet didn't settle a question, ask it again in your closing reply, in the ❓ format with the same title. A Stop hook checks the last round he answered, and sends you back once if a question was neither recorded nor asked again. A question marked open when its page is cleared (`wb decide-clear --open`) is asked again the same way, in chat.
 
 With no wb task, `wb decision` can't run. Keep a running **Settled** list in chat instead: each settled answer and each task-scoped term, one line each, added to as they settle. Repeat the full list when the session is done.
 

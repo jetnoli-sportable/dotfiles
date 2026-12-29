@@ -110,8 +110,9 @@ selection, then record (section 5) and `wb decide-clear "$f"`.
 over, so the picker stops showing the task as needing Jet and `/wb-resume`
 won't reopen it), report that the buffer closed unchanged (nothing recorded,
 nothing assumed) and continue in chat. A closing reason that aborts the round
-(`references/buffer-shapes.md`, "Reading a closed buffer", step 1) ends the
-surface the same way.
+(`references/buffer-shapes.md`, "Reading a closed buffer", step 1) applies
+nothing either, but the file changed, so clear it with
+`wb decide-clear --abandoned "$f"`.
 
 A buffer past about six questions, or one that wants a diagram, table or long
 evidence, is a page instead. (There is no separate companion HTML; use a page.)
@@ -150,14 +151,16 @@ only** (a subagent can't hold an artifact watch).
    `capabilities: {"db": {}, "comments": {}}`, `icon: "checklist"`, and the
    one-sentence summary in `description`. A republish of a changed rev passes the
    same `url`.
-6. `wb decide-open page <url> <rev>`, then end the turn with the link, one line
+6. `wb decide-open page <url> <rev> --spec "$spec"` (the dossier spec, which
+   links the page to its questions), then end the turn with the link, one line
    on what is on it, and "Press Submit when you're done. If I don't pick it up,
    type done." Put the link and the one thing you wait for in the final
    message's `**Needs you:**` line, not in interim text.
 
 A change that affects answers (an item's question or options) needs new item
 ids or a new page, since saved answers hang on the item id. Context-only
-edits keep their ids. When replacing a page, `wb decide-clear <old url>`.
+edits keep their ids. When replacing a page,
+`wb decide-clear --abandoned <old url>`.
 
 ### Reading the answers
 
@@ -307,9 +310,14 @@ ENTRY
 - A buffer is rough, never the record: the entry in Decisions is. The raw answer
   file stays in the dossier as the audit trail.
 
-When every item from a surface is recorded, `wb decide-clear <file or url>`.
-`wb decide-clear --all` drops the marks when Jet abandons a batch. The picker
-stops showing the task as needing Jet once every surface is cleared.
+When every item from a surface is recorded, `wb decide-clear <file or url>`. In
+a task it refuses while an item has no decision under its title, and names each
+one. Record any that Jet answered. For the ones he left unanswered, run
+`wb decide-clear --open "<title>" <file or url>`, with one `--open` per item,
+then ask each again in the closing chat reply with the same title, as
+`❓ **Q1** - **<title>**: ...`. `wb decide-clear --all` drops the marks when Jet
+abandons a batch. The picker stops showing the task as needing Jet once every
+surface is cleared.
 
 **Propagate once per batch.** After recording, call `/wb-decide` step 6
 (propagate to the live family sessions it affects) once, passing only the

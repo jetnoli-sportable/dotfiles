@@ -106,7 +106,8 @@ consider something settled we can ask that during the review").
 **Never an nvim buffer**: the review can run past 50 rows, which needs a page. Build a `verdicts` spec as
 `claude/.claude/skills/decide/references/page-spec.md` describes and publish it through
 `/decide`'s page path (`claude/.claude/skills/decide/SKILL.md`, section 4 "The page":
-`wb decide-path --page <slug>`, `wb decide-spec-check`, publish, `wb decide-open page`).
+`wb decide-path --page <slug>`, `wb decide-spec-check`, publish,
+`wb decide-open page <url> <rev> --no-check`, since the answers go in this skill's own record).
 Build one row per Task-idea/Skill-idea candidate (Retro-routed
 grievances/workflow items don't need a row — they're narrative, not a decision — unless
 one implies a concrete action worth a verdict too). Cap candidate rows at **five** —
