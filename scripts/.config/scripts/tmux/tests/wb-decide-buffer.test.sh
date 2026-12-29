@@ -243,18 +243,18 @@ rm -f "$NY"
 
 # --- decide-open and decide-clear --------------------------------------------------------
 printf 'buffer %s %%99 %s\n' "$ans" "$sha1" > "$NY"
-TMUX_PANE="$P" wb decide-open page https://example.test/artifact/x r1
+TMUX_PANE="$P" wb decide-open page https://example.test/artifact/x r1 --no-check
 assert_eq "decide-open adds a page line" "buffer $ans %99 $sha1
 page https://example.test/artifact/x r1" "$(cat "$NY")"
-TMUX_PANE="$P" wb decide-open page https://example.test/artifact/x r2
+TMUX_PANE="$P" wb decide-open page https://example.test/artifact/x r2 --no-check
 assert_eq "a later rev of the same url replaces its line" "buffer $ans %99 $sha1
 page https://example.test/artifact/x r2" "$(cat "$NY")"
 TMUX_PANE="$P" wb decide-clear "$ans"
 assert_eq "decide-clear <file> drops only that line" "page https://example.test/artifact/x r2" "$(cat "$NY")"
 TMUX_PANE="$P" wb decide-clear https://example.test/artifact/x
 assert_eq "clearing the last line removes the marker" no "$([ -e "$NY" ] && echo yes || echo no)"
-TMUX_PANE="$P" wb decide-open page https://example.test/artifact/y r1
-wb decide-open page https://example.test/artifact/z r1 --task proj--dec
+TMUX_PANE="$P" wb decide-open page https://example.test/artifact/y r1 --no-check
+wb decide-open page https://example.test/artifact/z r1 --no-check --task proj--dec
 assert_eq "--task works without a pane" 2 "$(wc -l < "$NY" | tr -d ' ')"
 TMUX_PANE="$P" wb decide-clear --all
 assert_eq "decide-clear --all removes the marker" no "$([ -e "$NY" ] && echo yes || echo no)"
@@ -262,13 +262,114 @@ out="$(TMUX_PANE="$Q" wb decide-open page https://example.test/artifact/plain r1
 assert_eq "outside a task the marker is keyed by the session name" "page https://example.test/artifact/plain r1" "$out"
 TMUX_PANE="$Q" wb decide-clear --all
 
+# --- the answer check: decide-open's flags -----------------------------------------------
+URL=https://example.test/artifact/checked
+decide() { TMUX_PANE="$P" wb "$@" 2>&1; }
+record() { echo "**Answer:** A." | decide decision "$@" >/dev/null; }
+marker() { cat "$NY" 2>/dev/null; }
+echo "buffer $FIX/gone.md %99 0" > "$NY"
+out="$(decide decide-open page "$URL" r1)"; code=$?
+assert_eq "in a task, decide-open with neither flag is refused" 1 "$code"
+assert "naming both flags" 'pass --spec.*--no-check' "$out"
+out="$(decide decide-open page "$URL" r1 --spec "$spec" --no-check)"; code=$?
+assert_eq "both flags are a usage error" "1 usage" "$code ${out%%:*}"
+rm -f "$spec"
+out="$(decide decide-open page "$URL" r1 --spec "$spec")"; code=$?
+assert_eq "a spec that doesn't exist is refused" 1 "$code"
+assert "by name" "no such file: $spec" "$out"
+assert_eq "each refusal leaves the marker as it was" "buffer $FIX/gone.md %99 0" "$(marker)"
+rm -f "$NY"
+
+# --- the answer check: pages -------------------------------------------------------------
+echo '{"layout": "items", "items": [{"id": "a", "title": "Which format"}, {"id": "b", "title": "Where it lives"}]}' > "$spec"
+decide decide-open page "$URL" r1 --spec "$spec"
+assert_eq "--spec links the page to its spec" "$URL" "$(cat "${spec%/*}/page-url")"
+assert_eq "and the marker line keeps its format" "page $URL r1" "$(marker)"
+record "Which format"
+out="$(decide decide-clear "$URL")"; code=$?
+assert_eq "an unrecorded item: decide-clear is refused" 1 "$code"
+assert_eq "naming that item and no other" "  Where it lives" "$(grep '^  ' <<<"$out")"
+assert "with the ways to proceed" 'wb decision.*--answers.*--open.*--abandoned' "$(tr '\n' ' ' <<<"$out")"
+assert_eq "and the marker line stays" "page $URL r1" "$(marker)"
+out="$(decide decide-clear --open "Not on the page" "$URL")"; code=$?
+assert_eq "--open with a title that isn't on the page still refuses" "1 page $URL r1" "$code $(marker)"
+out="$(decide decide-clear --open "where it lives" --open "Which format" "$URL")"; code=$?
+assert_eq "--open with the missing title clears" "0 " "$code $(marker)"
+assert_eq "printing only the unrecorded title" "  Where it lives" "$(grep '^  ' <<<"$out")"
+assert "and to ask it again in chat" 'ask.*again in chat' "$out"
+decide decide-open page "$URL" r1 --spec "$spec"
+record "Where it lives"
+out="$(decide decide-clear "$URL")"; code=$?
+assert_eq "with every item recorded it clears, saying nothing" "0  " "$code $out $(marker)"
+
+echo '{"layout": "items", "items": [{"id": "a", "title": "Never recorded"}]}' > "$spec"
+decide decide-open page "$URL" r1 --spec "$spec"
+decide decide-open page "$URL-2" r1 --no-check
+decide decide-clear --abandoned "$URL"; code=$?
+assert_eq "--abandoned drops that surface only" "0 page $URL-2 r1" "$code $(marker)"
+decide decide-clear "$URL-2"; code=$?
+assert_eq "a page opened with --no-check clears" "0 " "$code $(marker)"
+decide decide-open page "$URL" r1 --spec "$spec"
+decide decide-open page "$URL-2" r1 --no-check
+decide decide-clear --all; code=$?
+assert_eq "--all drops both without a check" "0 " "$code $(marker)"
+out="$(decide decide-clear --open "Never recorded" --abandoned "$URL")"
+assert "--open with --abandoned is a usage error" '^usage:' "$out"
+
+newer="$DR/9999-01-01-0000-newer"; mkdir -p "$newer"
+echo '{"layout": "items", "items": [{"id": "a", "title": "In the newer spec"}]}' > "$newer/spec.json"
+decide decide-open page "$URL" r2 --spec "$newer/spec.json"
+out="$(decide decide-clear "$URL")"
+assert_eq "one url in two folders: the newest folder's spec is checked" "  In the newer spec" "$(grep '^  ' <<<"$out")"
+echo '{"layout": "verdicts", "items": [{"id": "a", "title": "Row"}]}' > "$newer/spec.json"
+decide decide-clear "$URL"; code=$?
+assert_eq "a verdicts page clears" "0 " "$code $(marker)"
+decide decide-open page "$URL" r2 --spec "$newer/spec.json"
+echo '{not json' > "$newer/spec.json"
+out="$(decide decide-clear "$URL")"; code=$?
+assert_eq "a spec that isn't valid JSON clears" "0 " "$code $(marker)"
+assert "with a warning" "couldn't check" "$out"
+echo '{}' > "$newer/spec.json"
+decide decide-open page "$URL" r2 --spec "$newer/spec.json"
+rm -f "$newer/spec.json"
+out="$(decide decide-clear "$URL")"; code=$?
+assert_eq "a spec that is gone clears, saying nothing" "0  " "$code $out $(marker)"
+
+# --- the answer check: buffers -----------------------------------------------------------
+qbuf="$FIX/check buffer.md"
+printf '# Decisions: x\n\n## 1. Buffer question\n\n- [ ] A\n' > "$qbuf"
+mark_buffer() { echo "buffer $1 %99 $(sha "$1")" > "$NY"; }
+mark_buffer "$qbuf"
+decide decide-clear "$qbuf"; code=$?
+assert_eq "an unchanged buffer clears" "0 " "$code $(marker)"
+mark_buffer "$qbuf"; line="$(marker)"
+sed -i 's/\[ \]/[x]/' "$qbuf"
+out="$(decide decide-clear "$qbuf")"; code=$?
+assert_eq "a changed one with a lost answer is refused, its line kept" "1 $line" "$code $(marker)"
+assert_eq "naming the question" "  Buffer question" "$(grep '^  ' <<<"$out")"
+record --answers "Buffer question" "Another title"
+decide decide-clear "$qbuf"; code=$?
+assert_eq "a decision with --answers settles it" "0 " "$code $(marker)"
+printf '# Run and paste: x\n\n## 1. Step\n\nOutput:\n' > "$qbuf"
+mark_buffer "$qbuf"; echo ok >> "$qbuf"
+decide decide-clear "$qbuf"; code=$?
+assert_eq "a run-and-paste buffer clears" "0 " "$code $(marker)"
+mark_buffer "$qbuf"; rm -f "$qbuf"
+decide decide-clear "$qbuf"; code=$?
+assert_eq "a deleted buffer clears" "0 " "$code $(marker)"
+
+printf '# Decisions: x\n\n## 1. Outside a task\n' > "$qbuf"
+echo "buffer $qbuf %99 0" > "$NYDIR/plain"
+TMUX_PANE="$Q" wb decide-clear "$qbuf"; code=$?
+assert_eq "outside a task nothing is checked" "0 no" "$code $([ -e "$NYDIR/plain" ] && echo yes || echo no)"
+
 # --- the marker's own lock ---------------------------------------------------------------
 mkdir -p "$XDG_STATE_HOME/wb/locks"
 LF="$XDG_STATE_HOME/wb/locks/needs-you-proj--dec.lock"
 ( exec 9>>"$LF"; flock 9; exec sleep 60 ) &
 HOLDER=$!
 sleep 0.5
-TMUX_PANE="$P" wb decide-open page https://example.test/artifact/held r1 >/dev/null 2>&1; code=$?
+TMUX_PANE="$P" wb decide-open page https://example.test/artifact/held r1 --no-check >/dev/null 2>&1; code=$?
 assert_eq "a held marker lock makes decide-open exit 75" 75 "$code"
 assert_eq "writing nothing" no "$([ -e "$NY" ] && echo yes || echo no)"
 TMUX_PANE="$P" wb decide-buffer "$ans" >/dev/null 2>&1; code=$?

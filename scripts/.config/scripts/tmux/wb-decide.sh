@@ -13,6 +13,9 @@
 # <key> is the task's stem, or the tmux session's name outside a task. The
 # picker shows the key as needing Jet while the file exists; /decide clears a
 # surface once its items are recorded, and the file goes with the last line.
+# In a task, decide-clear first asks answer-check.py whether every question on
+# the surface has a decision. A page's questions are in its spec.json, found by
+# the `page-url` file decide-open --spec writes beside it.
 # Writers hold the lock `needs-you-<key>` (its own, never the task's, so a
 # marker write can't time out against a task-file writer on the 1-second
 # flock), so two surfaces opening or closing at once can't drop each other's
@@ -192,19 +195,38 @@ cmd_decide_path() {
   fi
 }
 
-# cmd_decide_open page <url> <rev> [--task <ref>] — mark a page as open; a
-# later rev of the same url replaces the earlier line. (decide-buffer marks
-# its own surface.)
+# cmd_decide_open page <url> <rev> [--spec <spec.json> | --no-check]
+# [--task <ref>] — mark a page as open; a later rev of the same url replaces
+# the earlier line. (decide-buffer marks its own surface.) --spec links the
+# page to its questions for decide-clear; a page in a task needs it, or
+# --no-check to say there is nothing to compare.
 cmd_decide_open() {
-  local f
+  local usage="usage: wb decide-open page <url> <rev> [--spec <spec.json> | --no-check] [--task <ref>]"
+  local f spec="" nocheck=0 args=()
   _wb_decide_target decide-open "$@" || exit 1
-  if [ "${WB_DECIDE_ARGS[0]:-}" != page ] || [ -z "${WB_DECIDE_ARGS[1]:-}" ] || [ -z "${WB_DECIDE_ARGS[2]:-}" ] \
-     || [ "${#WB_DECIDE_ARGS[@]}" -gt 3 ]; then
-    echo "usage: wb decide-open page <url> <rev> [--task <ref>]" >&2; exit 1
+  set -- "${WB_DECIDE_ARGS[@]+"${WB_DECIDE_ARGS[@]}"}"
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --spec) [ -n "${2:-}" ] || { echo "$usage" >&2; exit 1; }; spec="$2"; shift 2 ;;
+      --no-check) nocheck=1; shift ;;
+      *) args+=("$1"); shift ;;
+    esac
+  done
+  if [ "${args[0]:-}" != page ] || [ -z "${args[1]:-}" ] || [ -z "${args[2]:-}" ] \
+     || [ "${#args[@]}" -gt 3 ] || { [ -n "$spec" ] && [ "$nocheck" = 1 ]; }; then
+    echo "$usage" >&2; exit 1
+  fi
+  if [ -n "$WB_DECIDE_TASK" ] && [ -z "$spec" ] && [ "$nocheck" = 0 ]; then
+    echo "wb decide-open: pass --spec <spec.json>, so decide-clear can check the page's answers were recorded, or --no-check when it asks for no decisions" >&2
+    exit 1
+  fi
+  if [ -n "$spec" ] && [ ! -f "$spec" ]; then
+    echo "wb decide-open: no such file: $spec" >&2; exit 1
   fi
   f="$(wb_needs_you_file "$WB_DECIDE_KEY")"
   _wb_decide_lock "$WB_DECIDE_KEY"
-  _wb_decide_marker_put "$f" "${WB_DECIDE_ARGS[1]}" "page ${WB_DECIDE_ARGS[1]} ${WB_DECIDE_ARGS[2]}"
+  [ -z "$spec" ] || printf '%s\n' "${args[1]}" > "$(dirname -- "$spec")/page-url"
+  _wb_decide_marker_put "$f" "${args[1]}" "page ${args[1]} ${args[2]}"
   wb_task_lock_release "needs-you-$WB_DECIDE_KEY"
 }
 
@@ -304,18 +326,80 @@ cmd_decide_buffer() {
   exit 0
 }
 
-# cmd_decide_clear <file|url> | --all [--task <ref>] — the surface is answered
-# and recorded; drop its line, and the marker once none is left.
+# _wb_decide_check <marker> <ref> [--open=<title>]… — fails, naming the
+# questions, when <ref> is a surface with answers that are neither recorded in
+# the task's decisions nor passed as open. A surface with nothing to compare
+# passes, and so does one the script can't check: a bug there must not leave
+# the task marked as waiting on Jet.
+_wb_decide_check() {
+  local ref="$2" dossier line kind file="" d missing opened="" rc=0 check nl=$'\n'
+  line="$(_wb_decide_marker_line "$1" "$ref")"
+  shift 2
+  dossier="$(_wb_dossier_dir "$WB_DECIDE_TASK")"
+  kind="${line%% *}"
+  case "$kind" in
+    page)
+      # Stamped folder names, so the last match is the newest.
+      for d in "$dossier"/decision-records/*/; do
+        if [ -f "${d}page-url" ] && [ "$(cat "${d}page-url")" = "$ref" ]; then file="${d}spec.json"; fi
+      done ;;
+    buffer) file="$ref" ;;
+  esac
+  [ -f "$file" ] || return 0
+  if [ "$kind" = buffer ] && [ "$(_wb_decide_sha "$file")" = "${line##* }" ]; then return 0; fi
+  check=(python3 "$SCRIPT_DIR/answer-check.py" surface --decisions "$dossier/decisions")
+  # Without the --open titles first, to know which of them were really missing.
+  missing="$("${check[@]}" "$kind" "$file")" || rc=$?
+  if [ "$rc" = 3 ] && [ $# -gt 0 ]; then
+    opened="$missing"; rc=0
+    missing="$("${check[@]}" "$@" "$kind" "$file")" || rc=$?
+  fi
+  case "$rc" in
+    0)
+      [ -z "$opened" ] || printf 'wb decide-clear: still open, so ask each again in chat, with the same title:\n  %s\n' \
+        "${opened//$nl/$nl  }" ;;
+    3)
+      cat >&2 <<EOT
+wb decide-clear: not cleared, these questions have no recorded decision:
+  ${missing//$nl/$nl  }
+Record each with wb decision "<title>" (when the decision's title differs, add --answers "<question title>"), then clear again.
+For one Jet didn't settle, pass --open "<title>" and ask it again in chat. For a surface he aborted, pass --abandoned.
+EOT
+      return 1 ;;
+    *) echo "wb decide-clear: couldn't check that the answers on $ref were recorded; clearing it anyway" >&2 ;;
+  esac
+}
+
+# cmd_decide_clear [--open "<title>"]… <file|url> | --abandoned <file|url> |
+# --all [--task <ref>] — the surface is answered and recorded; drop its line,
+# and the marker once none is left. In a task it is refused while an answer is
+# missing (_wb_decide_check); --open passes a question Jet left open, and
+# --abandoned and --all skip the check.
 cmd_decide_clear() {
-  local f ref
+  local usage='usage: wb decide-clear [--open "<title>"]... <file|url> | --abandoned <file|url> | --all [--task <ref>]'
+  local f ref abandoned=0 opens=() args=()
   _wb_decide_target decide-clear "$@" || exit 1
-  ref="${WB_DECIDE_ARGS[0]:-}"
-  if [ -z "$ref" ] || [ "${#WB_DECIDE_ARGS[@]}" -gt 1 ]; then
-    echo "usage: wb decide-clear <file|url> | --all [--task <ref>]" >&2; exit 1
+  set -- "${WB_DECIDE_ARGS[@]+"${WB_DECIDE_ARGS[@]}"}"
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --open) [ -n "${2:-}" ] || { echo "$usage" >&2; exit 1; }; opens+=("--open=$2"); shift 2 ;;
+      --abandoned) abandoned=1; shift ;;
+      *) args+=("$1"); shift ;;
+    esac
+  done
+  ref="${args[0]:-}"
+  [ "$ref" != --all ] || abandoned=1
+  if [ -z "$ref" ] || [ "${#args[@]}" -gt 1 ] || { [ "$abandoned" = 1 ] && [ "${#opens[@]}" -gt 0 ]; }; then
+    echo "$usage" >&2; exit 1
   fi
   f="$(wb_needs_you_file "$WB_DECIDE_KEY")"
   [ -f "$f" ] || exit 0
   _wb_decide_lock "$WB_DECIDE_KEY"
+  if [ -n "$WB_DECIDE_TASK" ] && [ "$abandoned" = 0 ] \
+     && ! _wb_decide_check "$f" "$ref" "${opens[@]+"${opens[@]}"}"; then
+    wb_task_lock_release "needs-you-$WB_DECIDE_KEY"
+    exit 1
+  fi
   if [ "$ref" = --all ]; then rm -f "$f"; else _wb_decide_marker_put "$f" "$ref"; fi
   wb_task_lock_release "needs-you-$WB_DECIDE_KEY"
   exit 0
