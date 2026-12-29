@@ -632,6 +632,23 @@ assert_eq "rung --unset: exit 0" 0 "$rc"
 assert "rung --unset: cleared" '^rung:[[:space:]]*$' "$(cat "$TASKS_DIR/proj--set-rung.md")"
 
 # =============================================================================
+# Scenario: managed_by — what needs no wb-store. Moving a lane, a live one and
+# a loop are in wb-managed-by.test.sh.
+# =============================================================================
+
+mk_task "proj--set-mgr.md" set-mgr "managed_by: proj--set-rung"
+out="$(cmd_set "set-mgr" managed_by proj--set-mgr 2>&1)"; rc=$?
+assert_eq "managed_by itself: exit 1" 1 "$rc"
+assert "managed_by itself: message" "cannot be the task itself" "$out"
+out="$(cmd_set "set-mgr" managed_by proj--does-not-exist 2>&1)"; rc=$?
+assert_eq "managed_by missing task: exit 1" 1 "$rc"
+assert "managed_by missing task: message" "has no matching task file" "$out"
+assert "managed_by refusals: file untouched" '^managed_by: proj--set-rung$' "$(cat "$TASKS_DIR/proj--set-mgr.md")"
+out="$(WB_STORE_BIN="$FIXTURE/no-store" cmd_set "set-mgr" managed_by --unset 2>&1)"; rc=$?
+assert_eq "managed_by --unset with no wb-store: exit 0" 0 "$rc"
+assert "managed_by --unset: cleared" '^managed_by:[[:space:]]*$' "$(cat "$TASKS_DIR/proj--set-mgr.md")"
+
+# =============================================================================
 # Scenario: REGRESSION — --unset must not weaken validation of real values.
 # =============================================================================
 

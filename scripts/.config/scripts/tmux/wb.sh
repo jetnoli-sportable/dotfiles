@@ -15,6 +15,8 @@
 #                                    <path> from a file (mutually exclusive, planned/
 #                                    prospective only; new files only). Without one of them
 #                                    stdin is never read.
+#                                    An agent whose task is in a coordinator's tree becomes the
+#                                    manager (managed_by:) of a task it creates or first starts
 #   wb                               the picker (replaces s + ca)
 #   wb help                          this verb list (also --help/-h); any other unknown
 #                                    token exits 2 rather than opening the picker
@@ -48,7 +50,9 @@
 #   wb set <task-ref> <field> <value|--unset>
 #                                    set one board-metadata frontmatter field on a store-only
 #                                    task, under the per-task lock — same live-session refusal
-#                                    as wb status; status/created/closed/reviewed/claude_sessions/
+#                                    as wb status, except for rung and managed_by (the task that
+#                                    manages this one; a loop is refused);
+#                                    status/created/closed/reviewed/claude_sessions/
 #                                    repo/worktree are refused (use their own verb instead)
 #                                    fields: @@WB_SET_FIELDS@@
 #   wb ls --json [--all]             the tasks that aren't done (--all: every task) as JSON, with
@@ -1990,6 +1994,55 @@ _wb_new_track_locked() {
   wb_fm_write "$1" track "$2" stage intake
 }
 
+# _wb_agent_task — the stem of the calling agent's task: the one its pane's
+# session works on. Non-zero from Jet's own shell, and with no pane.
+_wb_agent_task() {
+  local session file
+  [ -n "${TMUX_PANE:-}" ] && ! wb_jet_shell || return 1
+  session="$(tmux display-message -p -t "$TMUX_PANE" '#S' 2>/dev/null)" && [ -n "$session" ] || return 1
+  file="$(wb_session_task_file "$session" 2>/dev/null)" || return 1
+  basename -- "$file" .md
+}
+
+# _wb_manager_facts <manager> <task> — what wb-store says about making
+# <manager> manage <task>: "<manager's tree>|<loop, or blank>|<task's tree>|
+# <task's manager now>". Non-zero when wb-store can't be read or lists no managers.
+_wb_manager_facts() {
+  _wb_store --json list 2>/dev/null | jq -er --arg m "$1" --arg t "$2" '
+    .tasks | if all(has("managers")) then . else error("no managers") end
+    | (map(select(.stem == $m))[0] // {managers: []}) as $manager
+    | (map(select(.stem == $t))[0] // {managers: []}) as $task
+    | [$manager.tree, (if $t == $m or any($manager.managers[]; . == $t) then "loop" else null end),
+       $task.tree, $task.managers[0]]
+    | map(. // "") | join("|")' 2>/dev/null
+}
+
+# _wb_new_manager_locked <task_file> <old status, or "new"> — record the
+# calling agent's task as the manager, when that task is in a tree: on a task
+# it creates or is the first to start, and on one under way that is in no tree.
+_wb_new_manager_locked() {
+  local caller stem facts tree loop own old
+  caller="$(_wb_agent_task)" || return 0
+  stem="$(basename -- "$1" .md)"
+  if ! facts="$(_wb_manager_facts "$caller" "$stem")"; then
+    echo "wb new: warning: wb-store is missing or too old to list managers, so none is recorded for $stem" >&2
+    return 0
+  fi
+  IFS='|' read -r tree loop own old <<<"$facts"
+  [ -n "$tree" ] || return 0
+  case "$2" in
+    new|planned|prospective) ;;
+    doing|review|paused) [ -z "$own" ] || return 0 ;;
+    *) return 0 ;;
+  esac
+  if [ -n "$loop" ]; then
+    echo "wb new: $stem's manager is left as it is: $caller would make a loop" >&2
+    return 0
+  fi
+  wb_set_frontmatter "$1" managed_by "$caller" parent
+  [ "$2" = new ] || [ "$old" = "$caller" ] || echo "wb new: $stem's manager: ${old:-none} -> $caller" >&2
+}
+
 cmd_new() {
   # Index/shift case parser, not a single-token foreach: --parent takes
   # its value as a separate following argument, and --depends-on is
@@ -2172,8 +2225,8 @@ cmd_new() {
     # KTD9's find-or-create behavior for free (an existing task at this
     # stem is reused, never overwritten).
     local task_file; task_file="$(wb_task_file "$repo" "$disp_slug")"
-    local was_new=0; [ -f "$task_file" ] || was_new=1
     _wb_lock "$task_file"
+    local was_new=0; [ -f "$task_file" ] || was_new=1
     local seed_status="planned"; [ "$prospective_flag" = 1 ] && seed_status="prospective"
     task_file="$(wb_seed_task_planned "$repo" "$slug" "$parent_ref" "$title_override" "$seed_status")"
     # --depends-on: explicit wins. depends_on: is what a later plain
@@ -2181,6 +2234,7 @@ cmd_new() {
     # (_wb_new_start_point), so dropping it here silently unstacks it.
     wb_fm_write "$task_file" ${depends_on_joined:+depends_on "$depends_on_joined"} ${jira_url:+jira "$jira_url"}
     _wb_new_track_locked "$task_file" "$track_name"
+    [ "$was_new" = 0 ] || _wb_new_manager_locked "$task_file" new
     # The ## Plan body comes ONLY from an explicit --body - (stdin) or
     # --body-file <path>; without either flag stdin is never touched (an
     # implicit read hung/swallowed input for non-tty callers such as a
@@ -2294,10 +2348,16 @@ cmd_new() {
     task_file="$(wb_task_file "$repo" "$disp_slug")"
   fi
   _wb_lock "$task_file"
-  local seed_was_new=0; [ -f "$task_file" ] || seed_was_new=1
+  local seed_was_new=0 old_status=new
+  if [ -f "$task_file" ]; then
+    old_status="$(wb_read_task "$task_file")"; old_status="${old_status%%$'\t'*}"
+  else
+    seed_was_new=1
+  fi
   task_file="$(wb_seed_task "$repo" "$slug" "$worktree_rel" "$parent_ref" "${_WB_TASK_FILE_OVERRIDE:-}" "$depends_on_joined")"
   [ "$seed_was_new" = 0 ] || _wb_new_seed "$task_file"
   _wb_new_track_locked "$task_file" "$track_name"
+  _wb_new_manager_locked "$task_file" "$old_status"
   # An unsafe worktree: was ignored above; fix the field too, since wb down /
   # wb done would otherwise build a teardown path from it.
   [ "$wt_unsafe" = 0 ] || wb_set_frontmatter "$task_file" worktree "$worktree_rel"
@@ -4502,10 +4562,11 @@ cmd_summary_published() {
 # first stage, and is refused once build has
 # started, except from a track with no planning to one that has it
 # (_wb_track_replan_stage), and either change can close the task's open run
-# (wb_run_marker_remove). plan: names the task's plan file, a path in its repo. A forward stage jump
-# over a stop stage is refused (_wb_set_skipped_stop), and so is any forward
-# move off a stop stage from a Claude session (! wb_jet_shell).
-WB_SET_FIELDS="priority value size parent depends_on jira pr tags track stage branch rung plan"
+# (wb_run_marker_remove). plan: names the task's plan file, a path in its repo.
+# managed_by: names the task that manages this one, else parent: does. A
+# forward stage jump over a stop stage is refused (_wb_set_skipped_stop), and
+# so is any forward move off a stop stage from a Claude session (! wb_jet_shell).
+WB_SET_FIELDS="priority value size parent depends_on jira pr tags track stage branch rung plan managed_by"
 
 # _wb_set_track_stage_locked <file> <field> <stage> — after a track write, set stage:
 # to <stage> (blank clears it, when the track is cleared). Nothing for
@@ -4659,7 +4720,7 @@ cmd_set() {
     created|closed|reviewed|claude_sessions|repo|worktree|worktrees)
       _wb_die "wb set: '$field' is not settable via \`wb set\` (tooling-owned field)"
       ;;
-    priority|value|size|parent|depends_on|jira|pr|tags|track|stage|branch|rung|plan)
+    priority|value|size|parent|depends_on|jira|pr|tags|track|stage|branch|rung|plan|managed_by)
       ;;
     *)
       _wb_die "wb set: unknown field '$field' (allowed: $WB_SET_FIELDS)"
@@ -4697,12 +4758,12 @@ cmd_set() {
           _wb_die "wb set: size '$value' is not one of $WB_SIZE_VALUES"
         fi
         ;;
-      parent)
+      parent|managed_by)
         case "$value" in
-          */*) echo "wb set: parent '$value' must not contain '/'" >&2; exit 1 ;;
+          */*) echo "wb set: $field '$value' must not contain '/'" >&2; exit 1 ;;
         esac
         [ -f "$TASKS_DIR/$value.md" ] \
-          || _wb_die "wb set: parent '$value' has no matching task file in $TASKS_DIR"
+          || _wb_die "wb set: $field '$value' has no matching task file in $TASKS_DIR"
         ;;
       depends_on)
         local dep
@@ -4762,12 +4823,25 @@ cmd_set() {
   local file
   file="$(_wb_append_resolve_task "$query" "wb set")" || exit 1
 
-  # Refuse when another live session's @task points at this file. rung: is
-  # the exception: the coordinator
-  # places a child on its parent's ladder while the child is mid-work, the
-  # child's own session never writes that line, and the write below is
-  # under the task lock like every other locked verb's.
-  [ "$field" = "rung" ] || _wb_refuse_if_live_session "$file" "wb set"
+  # Refuse when another live session's @task points at this file. rung: and
+  # managed_by: are the exceptions: the coordinator
+  # places a child on its parent's ladder, or moves a lane, while the child is
+  # mid-work, the child's own session never writes that line, and the write
+  # below is under the task lock like every other locked verb's.
+  case "$field" in
+    rung|managed_by) ;;
+    *) _wb_refuse_if_live_session "$file" "wb set" ;;
+  esac
+
+  if [ "$field" = managed_by ] && [ "$unset_req" -eq 0 ]; then
+    local _wb_set_task _wb_set_facts
+    _wb_set_task="$(basename -- "$file" .md)"
+    [ "$value" != "$_wb_set_task" ] || _wb_die "wb set: managed_by cannot be the task itself"
+    _wb_set_facts="$(_wb_manager_facts "$value" "$_wb_set_task")" \
+      || _wb_die "wb set: wb-store is missing or too old to list managers, so managed_by can't be checked for a loop; update it (git pull in ~/code/wb-store, then run $WB_STORE_SHIM --bin-path)"
+    [[ "$_wb_set_facts" != *'|loop|'* ]] \
+      || _wb_die "wb set: managed_by '$value' would make a loop: $_wb_set_task already manages $value, directly or further up"
+  fi
 
   # Locked BEFORE `old` is read — not just before the write. For every
   # field except tags, `old` is used only for the no-op check and the
@@ -4960,6 +5034,7 @@ cmd_set() {
   case "$field" in
     priority|value) after_key="size" ;;
     pr) after_key="jira" ;;
+    managed_by) after_key="parent" ;;
   esac
 
   # --unset on a key that is MISSING entirely (dup_count 0 — `old` reads
@@ -5900,6 +5975,24 @@ _wb_done_keep_all() {
   return 0
 }
 
+# _wb_done_lanes <stem> — one line saying where a closed manager's open lanes
+# now show, or nothing. wb-store is asked only when some task names <stem>.
+_wb_done_lanes() {
+  grep -hE '^(managed_by|parent):' "$TASKS_DIR"/*.md | grep -F -- "$1" >/dev/null || return 0
+  _wb_store --json list 2>/dev/null | jq -r --arg s "$1" '
+    .tasks as $tasks
+    | $tasks[] | select(.stem == $s and has("managers")) | . as $me
+    | [$tasks[] | select(.status != "done" and .managers[0] == $s)
+       | select($me.tree != null or (.managed_by != null and .tree == null))]
+    | select(length > 0)
+    | "wb done: \(length) open lane(s) of \($s) " +
+      if $me.tree == $s then "still show under \($s) in the coordinator list"
+      elif $me.tree == null then "show under \"No coordinator\""
+      else ($me.managers[:($me.managers | index($me.tree)) + 1]
+            | map(. as $m | select(any($tasks[]; .stem == $m and .status != "done")))[0] // $me.tree) as $up
+        | "now show under \($up)" end' 2>/dev/null
+}
+
 cmd_done() {
   # Index/shift case parser, not a single-token foreach — mirrors cmd_new's
   # --parent handling so --close can appear before, after, or without the
@@ -6236,6 +6329,7 @@ cmd_done() {
   if [ -n "$close_target" ]; then
     echo "wb done: all children of $close_target are done — close it with: wb done $close_target"
   fi
+  _wb_done_lanes "$task_stem" || true
 
   # --close is opt-in, not a revert of the wb-pause-era decision above: the
   # session survives by default, and only this explicit flag reaches for
