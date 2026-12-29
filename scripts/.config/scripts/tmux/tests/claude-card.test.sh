@@ -69,7 +69,7 @@ transcript() { # <fixture> <sid> <mtime epoch>
   touch -d "@$3" "$D/projects/-work-demo/$2.jsonl"
 }
 card() { # <arg> [width] — the card's plain text
-  env -u TMUX -u TMUX_PANE TMUX_TMPDIR="$D/tmux" REPLY_LOG_DIR="$D/replies" CLAUDE_SESSIONS_DIR="$D/sessions" \
+  timeout 10 env -u TMUX -u TMUX_PANE TMUX_TMPDIR="$D/tmux" REPLY_LOG_DIR="$D/replies" CLAUDE_SESSIONS_DIR="$D/sessions" \
     CLAUDE_PROJECTS_DIR="$D/projects" CLAUDE_STATUS_CACHE_DIR="$D/cache" FZF_PREVIEW_COLUMNS="${2:-100}" \
     bash "$CARD" "$1" 2>&1 | plain
 }
@@ -270,6 +270,12 @@ sed -i 's/^task: .*$/task:/' "$D/replies/sess-t.md"
 registry "$LIVE" sess-t %912 idle "$now"
 refute "no task on the reply file and no tmux: no task line" 'task:' "$(card %912)"
 assert "no task on the reply file: the pane's @task is used" 'task: task$' "$(STUB_TASK="$D/task.md" stubbed %912)"
+reply needs.md sess-e
+registry "$LIVE" sess-e %914 idle "$now"
+mkfifo "$D/open"   # opened read-write below, so stdin never reaches its end
+out="$(STUB_TASK="$D/task.md" stubbed %914 <>"$D/open")"
+assert "no reply file names the pane's task: the card still finishes" '── Decisions' "$out"
+assert "  and lists the session's own artifacts" '^- edited: /work/demo/cli\.sh$' "$(sect Artifacts)"
 rm -f "$D/sessions/"*.json
 registry "$LIVE" sess-other %913 idle "$now"
 eq "registry present, none live for the pane, stale @claude_session_id: no card" '' "$(STUB_SID=sess-s stubbed %911)"
