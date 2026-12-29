@@ -623,10 +623,28 @@ for c in "touch $SWITCH" \
          "if true; then install /dev/null $SWITCH; fi" \
          "python3 - <<'EOF'
 import pathlib; pathlib.Path('/x/disable-agent-hook').touch()
-EOF"; do
+EOF" \
+         "# don't let it ask
+touch $SWITCH" \
+         "python3 - <<'EOF'
+p = Path.home() / '.local/state/wb/disable-agent-hook'
+p.touch()
+EOF" \
+         "ls $SWITCH & touch $SWITCH" \
+         "echo \"\$(touch $SWITCH)\"" \
+         "echo $SWITCH | xargs touch" \
+         "echo off > \"\$(dirname \"\$X\")/disable-agent-hook\"" \
+         "echo off > \"\$HOME/a b/disable-agent-hook\"" \
+         "find . -exec touch $SWITCH \\;" \
+         "sed -n 'w $SWITCH' f" \
+         "git diff --output=$SWITCH" \
+         "awk '{print > \"disable-agent-hook\"}' f"; do
   run_guard "$(bash_json /tmp/elsewhere "$c")"
   assert_eq "creates the off-switch [$c]: ask" "ask" "$(decision_of "$OUT")"
 done
+run_guard "$(bash_json "$FIXTURE_TASKS" "# don't keep these edits
+git reset --hard origin/main")"
+assert_eq "apostrophe in a comment doesn't hide the git command after it: ask" "ask" "$(decision_of "$OUT")"
 for c in "ls -l $SWITCH" \
          "touch notes.md; grep -rn disable-agent-hook docs" \
          "git commit -m 'touch disable-agent-hook to turn it off'" \
@@ -637,7 +655,18 @@ for c in "ls -l $SWITCH" \
 touch disable-agent-hook; mkdir it too'" \
          "cat > notes.md <<'EOF'
 Create disable-agent-hook to turn the guard off.
-EOF"; do
+EOF" \
+         "n=\$(grep -c disable-agent-hook f)" \
+         "find ~ -name disable-agent-hook" \
+         "find . -exec grep -l disable-agent-hook {} +" \
+         "find . | xargs grep -l disable-agent-hook" \
+         "sudo ls $SWITCH" \
+         "readlink -f $SWITCH" \
+         "awk '/disable-agent-hook/' f" \
+         "rm -f $SWITCH" \
+         "bash -n g.sh; grep -nE 'KILL|disable-agent-hook' g.sh" \
+         "git commit -m 'Ask about \`disable-agent-hook\` (touch)'" \
+         "ls $SWITCH 2>&1 # don't create it"; do
   run_guard "$(bash_json /tmp/elsewhere "$c")"
   assert_empty "only names the off-switch [$c]: no stdout" "$OUT"
 done

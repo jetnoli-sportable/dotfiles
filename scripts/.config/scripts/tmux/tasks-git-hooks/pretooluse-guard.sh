@@ -503,36 +503,55 @@ check_bash_writes() {
 # Asks unless each command naming the off-switch only reads it. Any existing
 # path turns the guard off, so a list of ways to create one would miss some.
 ask_if_switching_off() {
-  local cmd="$1" seg
+  local cmd="$1" seg code fed=0
+  local api_re="$WRITE_API_RE"'|\.(touch|mkdir|symlink_to)\(|(mkdir|makedirs|mknod|symlink|writeFile|writeFileSync)\('
+  local quoted_re="[/'\"]$switch_name['\"]"
   [[ "$cmd" == *"$switch_name"* ]] || return 0
-  while IFS= read -r seg; do
-    if [[ "$seg" == *"$switch_name"* ]] && [[ "$seg" =~ $WRITE_API_RE || "$seg" == *'.touch('* ]]; then
-      ask_switch_off
-    fi
-  done <<<"$cmd"
-  cmd="${cmd//\\$'\n'/ }"
+  if [[ "$cmd" =~ $api_re ]]; then
+    # A script often names the path on one line and creates it on another.
+    [[ "$cmd" =~ $quoted_re ]] && ask_switch_off
+    while IFS= read -r seg; do
+      [[ "$seg" == *"$switch_name"* && "$seg" =~ $api_re ]] && ask_switch_off
+    done <<<"$cmd"
+  fi
+  code="$(code_for_match "${cmd//\\$'\n'/ }" data)"
+  [[ "$code" =~ \|[[:space:]]*(sudo[[:space:]]+)?(xargs|bash|sh|zsh|dash)([[:space:]]|$) ]] && fed=1
   while IFS= read -r seg; do
     seg="${seg//$'\006'/-}"
     [[ "$seg" == *"$switch_name"* ]] || continue
-    reads_switch "$seg" || ask_switch_off
-  done <<<"$(code_for_match "$cmd" | sed -E 's/(&&|\|\||[;|])/\n/g')"
+    reads_switch "$seg" "$fed" || ask_switch_off
+  done <<<"$(sed -E 's/&&|\|\||[;|`]|[$<>]\(/\n/g; s/(^|[^>&])&([^>&]|$)/\1\n\2/g' <<<"$code")"
 }
 
-# reads_switch SEGMENT -- a read command, with no redirect onto the switch.
-# \001 is a space inside quotes (code_for_match).
+# reads_switch SEGMENT FED -- a command that can't create the switch it names,
+# with no redirect onto it. FED: the whole command pipes text to xargs or a
+# shell, so an echoed name may be run. \001 is a space inside quotes
+# (code_for_match).
 reads_switch() {
-  local s="$1"
-  local prefix_re='^([[:space:]({!]|(if|then|elif|else|do|while|until|time)[[:space:]])(.*)$'
-  local redirect_re=$'>[|]?[[:space:]]*[^[:space:]\001]*'"$switch_name"
+  local s="$1" fed="$2"
+  local prefix_re='^([[:space:]({!]|(if|then|elif|else|do|while|until|time|sudo|command|env|nohup|timeout[[:space:]]+[^[:space:]]+|xargs([[:space:]]+-[^[:space:]]+)*)[[:space:]])(.*)$'
+  local redirect_re=$'>[|]?[[:space:]]*("[^"]*|\'[^\']*|[^[:space:]\001]*)'"$switch_name"
+  local exec_re='[[:space:]]-(exec|execdir|ok|okdir)[[:space:]]+(.*)$'
+  local sed_write_re=$'w[[:space:]\001]+[^[:space:]\001]*'"$switch_name"
   while [[ "$s" =~ $prefix_re ]]; do
-    s="${BASH_REMATCH[3]}"
+    s="${BASH_REMATCH[4]}"
   done
   [[ "$s" =~ $redirect_re ]] && return 1
   command_word "$s"
   case "$WORD" in
-    ls | cat | head | tail | stat | file | wc | diff | test | '[' | '[[' | grep | rg | sed | echo | printf | git | gh | wb | '#'*) return 0 ;;
+    ls | cat | head | tail | stat | file | wc | diff | test | '[' | '[[' | grep | rg | gh | wb | \
+      readlink | realpath | less | du | jq | which | shellcheck | rm) return 0 ;;
+    echo | printf) [ "$fed" -eq 0 ] ;;
+    sed) [[ ! "$s" =~ $sed_write_re ]] ;;
+    git) [[ "$s" != *--output* ]] ;;
+    # \010 stands for a quoted `>` or `(`: awk can write or run a command.
+    awk) [[ "$s" != *$'\010'* ]] ;;
+    find)
+      [[ "$s" != *-fprint* && "$s" != *-fls* ]] || return 1
+      [[ ! "$s" =~ $exec_re ]] || reads_switch "${BASH_REMATCH[2]}" "$fed"
+      ;;
+    *) return 1 ;;
   esac
-  return 1
 }
 
 ask_switch_off() {
@@ -542,7 +561,7 @@ ask_switch_off() {
 }
 
 # --- what the dangerous-git match reads -------------------------------------
-# code_for_match COMMAND -- COMMAND with the text bash never runs masked, so
+# code_for_match COMMAND [data] -- COMMAND with the text bash never runs masked, so
 # a grep pattern, a commit message or a heredoc of notes that mentions
 # `reset --hard` doesn't ask. Heredoc bodies are dropped unless a shell
 # reads them (`bash <<EOF`, `cat <<EOF | bash`). Quoted text is masked:
@@ -551,13 +570,19 @@ ask_switch_off() {
 # -c (`bash -c '…'`, `sh -lc "…"`), which is code and becomes its own
 # invocation, a $( ) or backtick span inside double quotes, which bash runs,
 # a quoted single flag (`"-D"`), and every quoted span when an unquoted
-# word runs quoted text (eval, a shell, tmux, ssh, watch, parallel).
+# word runs quoted text (eval, a shell, tmux, ssh, watch, parallel). With
+# `data`, that last rule is off and quoted ` ( < > are masked too. Comments go,
+# since an apostrophe in one would open a quote.
 code_for_match() {
-  printf '%s' "$1" | awk -v RS='\001' -v ORS='' '
+  printf '%s' "$1" | awk -v RS='\001' -v ORS='' -v data="${2:+1}" '
     function mask(c) {
       if (c == " ") return "\001"; if (c == "\t") return "\005"; if (c == ";") return "\002"
       if (c == "|") return "\003"; if (c == "&") return "\004"; if (c == "-") return "\006"
-      if (c == "\n") return "\007"; return c
+      if (c == "\n") return "\007"; if (data && index("`(<>", c)) return "\010"; return c
+    }
+    function comment_end(s, i,   j) { # 0 when no comment starts at i
+      if (substr(s, i, 1) != "#" || (i > 1 && substr(s, i - 1, 1) !~ /[[:space:];|&()]/)) return 0
+      j = index(substr(s, i), "\n"); return j ? i + j - 1 : length(s) + 1
     }
     {
       n = split($0, L, "\n"); text = ""; endd = ""
@@ -582,6 +607,7 @@ code_for_match() {
       for (i = 1; i <= m; i++) {
         c = substr(s, i, 1)
         if (q == "") {
+          if (j = comment_end(s, i)) { i = j - 1; continue }
           if (c == "\\") { i++; bare = bare " "; continue }
           if (c == "\047" || c == "\"") { q = c; bare = bare " "; continue }
           bare = bare c; continue
@@ -589,7 +615,7 @@ code_for_match() {
         if (c == q) q = ""
         else if (q == "\"" && c == "\\") i++
       }
-      allcode = (bare ~ /(^|[[:space:];|&(`\/\\])(eval|watch|parallel|tmux|nix-shell|ssh|xargs|bash|sh|zsh|dash|ksh|fish)([[:space:]]|$)/)
+      allcode = !data && (bare ~ /(^|[[:space:];|&(`\/\\])(eval|watch|parallel|tmux|nix-shell|ssh|xargs|bash|sh|zsh|dash|ksh|fish)([[:space:]]|$)/)
       # quotes: 0 code, 1/2 single/double data, 3/4 single/double code
       # (after -c, or anywhere when allcode); csep: the code span is its
       # own invocation (-c)
@@ -597,6 +623,7 @@ code_for_match() {
       for (i = 1; i <= m; i++) {
         c = substr(s, i, 1)
         if (st == 0) {
+          if (j = comment_end(s, i)) { i = j - 1; continue }
           if (c == "\\") { out = out c substr(s, i + 1, 1); i++; continue }
           if (c == "\047" || c == "\"") {
             pre = out; sub(/[[:space:]]+$/, "", pre)
