@@ -61,6 +61,11 @@
 #   wb ls --refresh-prs [--json [--all]]
 #                                    refresh the PR cache (one gh call per doing, review or live task
 #                                    whose entry is over 5 minutes old) first; alone, prints nothing
+#   wb lanes [--json] [<task>]       list the lanes of the top coordinator above <task> (default: the
+#                                    current session's task): what needs you, what runs, what comes
+#                                    next; Enter goes to a lane. Bound to prefix+O. A task in no
+#                                    tree, or none, lists the coordinators; --json prints the same as
+#                                    JSON and never calls gh
 #   wb summary-published <task-ref> <link> <slug>
 #                                    record a publish of a Full task's execution summary
 #                                    (summary/page.json); the picker shows the link
@@ -8071,32 +8076,38 @@ _wb_store() {
 # <dir>/<stem>.json, {number, url, state, checked_at}.
 _wb_pr_cache_dir() { printf '%s\n' "${WB_PR_CACHE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/wb/pr}"; }
 
-# _wb_ls_session_rows — "stem<TAB>session<TAB>status<TAB>hooks<TAB>waiting"
-# for each claude pane of each live task session, from the render prefetch
-# (run it inside _wb_with_prefetch). A session with no claude pane gives one
-# row with an empty status. waiting is _wb_task_waiting's.
+# _wb_ls_session_rows [all] — "stem<TAB>session<TAB>status<TAB>hooks<TAB>
+# waiting<TAB>pane" for each claude pane of each live task session, from the
+# render prefetch (run it inside _wb_with_prefetch). A session with no claude
+# pane gives one row with an empty status and pane. waiting is
+# _wb_task_waiting's. "all" adds the sessions with no task, with an empty stem.
 _wb_ls_session_rows() {
-  local line _a session task repo slug f stem waiting _r _t status _ti hooks
+  local line _a session task repo slug f stem waiting _r target status _ti hooks
   for line in "${_WB_PF_TABLE[@]}"; do
     IFS='|' read -r _a session task repo slug <<< "$line"
-    [ -n "$repo" ] && [ -n "$slug" ] || continue
-    f="$(wb_session_task_file "$session" "$task" "$repo" "$slug" 2>/dev/null)" || continue
-    stem="${f##*/}"; stem="${stem%.md}"
-    _wb_task_waiting "$stem" waiting
+    stem="" waiting=""
+    if [ -n "$repo" ] && [ -n "$slug" ] \
+      && f="$(wb_session_task_file "$session" "$task" "$repo" "$slug" 2>/dev/null)"; then
+      stem="${f##*/}"; stem="${stem%.md}"
+      _wb_task_waiting "$stem" waiting
+    elif [ "${1:-}" != all ]; then continue
+    fi
     if [ -z "${_WB_PF_PANES[$session]:-}" ]; then
-      printf '%s\t%s\t\t\t%s\n' "$stem" "$session" "$waiting"
+      printf '%s\t%s\t\t\t%s\t\n' "$stem" "$session" "$waiting"
       continue
     fi
-    while IFS=$'\t' read -r _r _t status _ti hooks; do
-      printf '%s\t%s\t%s\t%s\t%s\n' "$stem" "$session" "$status" "$hooks" "$waiting"
+    while IFS=$'\t' read -r _r target status _ti hooks; do
+      printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$stem" "$session" "$status" "$hooks" "$waiting" "$target"
     done <<< "${_WB_PF_PANES[$session]%$'\n'}"
   done
 }
 
-# shellcheck disable=SC2016 # jq variables, not shell ones
-WB_LS_JQ='
+WB_SESSION_STATE_JQ='
   def state: {"needs-input": "needs-you", "done": "done", "working": "busy", "background": "background"}[.] // "idle";
-  def urgency: {"needs-you": 0, "done": 1, "busy": 2, "background": 3, "idle": 4}[.];
+  def urgency: {"needs-you": 0, "done": 1, "busy": 2, "background": 3, "idle": 4}[.];'
+
+# shellcheck disable=SC2016 # jq variables, not shell ones
+WB_LS_JQ="$WB_SESSION_STATE_JQ"'
   ($rows | split("\n") | map(select(. != "") | split("\t")
       | {stem: .[0], name: .[1], status: .[2], hooks: (.[3] // ""), waiting: (.[4] // "")})
     | group_by(.stem) | map(
@@ -8190,6 +8201,110 @@ cmd_ls() {
   [ "$refresh" = 0 ] || _wb_ls_refresh_prs
   [ "$json" = 1 ] || return 0
   _wb_with_prefetch _wb_ls_json "$all"
+}
+
+# ---------------------------------------------------------------------------
+# wb lanes: a coordinator's lanes, live. wb-store builds the view; this sends
+# it what it can't know (the "Lanes" section of its README has the format),
+# shows its rows in fzf and acts on Enter.
+# ---------------------------------------------------------------------------
+
+# _wb_lanes_waiting — a "waiting" line for each reason a task waits on Jet, live
+# session or not: every /decide marker, and every restart request that needs him
+# (see _wb_task_waiting, which gives only the first of a task's reasons).
+_wb_lanes_waiting() {
+  local root="${XDG_STATE_HOME:-$HOME/.local/state}/wb" at f stem row reason
+  while IFS=$'\t' read -r at f; do
+    if [[ "$f" == "$root/needs-you/"* ]]; then
+      [ -s "$f" ] || continue
+      stem="${f##*/}" reason="your answers"
+    else
+      IFS= read -r row 2>/dev/null <"$f" || continue
+      stem="${f%/row}"; stem="${stem##*/}"
+      reason="${row#*$'\t'}"; reason="${reason%%$'\t'*}"
+      case "${row%%$'\t'*}" in
+        ready)   [ -n "${row##*$'\t'}" ] || continue; reason="your release" ;; # no command: only a save
+        armed)   wb_continue_armed_aged "$stem" || continue; reason="your release" ;;
+        failed)  reason="restart failed: $reason" ;;
+        refused) reason="restart refused: $reason" ;;
+        *) continue ;;
+      esac
+    fi
+    printf 'waiting\t%s\t%s\t%s\n' "$stem" "$at" "$reason"
+  done < <(stat -c $'%Y\t%n' "$root"/needs-you/* "$root"/continue/*/row 2>/dev/null)
+}
+
+# _wb_lanes_feed — wb-store's stdin: a "session" line per live session, with its
+# most urgent state and the pane in it, then the waiting lines.
+_wb_lanes_feed() {
+  _wb_ls_session_rows all | jq -Rrn "$WB_SESSION_STATE_JQ"'
+    [inputs | split("\t") | {stem: .[0], name: .[1], state: (.[2] | state), pane: .[5]}]
+    | group_by(.name)[] | min_by(.state | urgency)
+    | ["session", .stem, .name, .pane, .state] | join("\t")'
+  _wb_lanes_waiting
+}
+
+_wb_lanes() { _wb_lanes_feed | _wb_store lanes "$@"; }
+
+# _lanes_rows [<stem>] — the popup's rows, also what ctrl-r runs.
+_lanes_rows() {
+  _wb_pr_refresh_kick
+  _wb_with_prefetch _wb_lanes --rows ${1:+"$1"}
+}
+
+# _wb_lanes_enter <stem> <status> <session> <pane> — go to a lane.
+_wb_lanes_enter() {
+  if [ -n "$4" ]; then tmux_goto_pane "$4"
+  elif [ -n "$3" ]; then tmux_focus "$3"
+  elif [ "$2" = doing ] || [ "$2" = review ]; then cmd_resume "$1"
+  else "${EDITOR:-nvim}" "$TASKS_DIR/$1.md"
+  fi
+}
+
+cmd_lanes() {
+  local usage="usage: wb lanes [--json] [<task>]" json=0 query="" file="" session
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --json) json=1 ;;
+      -*) _wb_die "$usage" ;;
+      *) [ -z "$query" ] || _wb_die "$usage"; query="$1" ;;
+    esac
+    shift
+  done
+  if [ -n "$query" ]; then
+    file="$(_wb_append_resolve_task "$query" "wb lanes")" || return 1
+  elif [ -n "${TMUX:-}" ]; then
+    # In a popup there is no $TMUX_PANE, and tmux answers with the session under it.
+    session="$(tmux display-message -p '#S' 2>/dev/null)" || session=""
+    [ -z "$session" ] || file="$(wb_session_task_file "$session" 2>/dev/null)" || file=""
+    [ -f "$file" ] || file=""
+  fi
+  local start="${file##*/}"; start="${start%.md}"
+  if [ "$json" = 1 ]; then
+    _wb_with_prefetch _wb_lanes --json ${start:+"$start"}
+    return
+  fi
+
+  local stem="$start" rows row close
+  local -a f
+  while :; do
+    close="close"
+    [ "$stem" = "$start" ] || close="back to the coordinators"
+    rows="$(_lanes_rows "$stem")" || return 1
+    if row="$(fzf --ansi --delimiter=$'\t' --with-nth=6 --no-sort --no-input --wrap \
+      --layout=reverse --header="enter open · ctrl-r reload · q $close" \
+      --bind 'enter,l:transform([ -z {2} ] || echo accept)' \
+      --bind "ctrl-r:reload-sync(\"$SELF\" _lanes-rows '$stem')" \
+      --bind 'j:down,k:up,g:first,G:last,ctrl-d:half-page-down,ctrl-u:half-page-up' \
+      --bind 'h:abort,q:abort' <<<"$rows")"; then
+      wb_tsv_split "$row" f
+      if [ "${f[0]}" = coordinator ]; then stem="${f[1]}"; continue; fi
+      _wb_lanes_enter "${f[@]:1:4}"
+      return
+    fi
+    [ "$stem" != "$start" ] || return 0
+    stem="$start"
+  done
 }
 
 # cmd_worktree add <repo> [<task-ref>] — give a task a worktree in another
@@ -8843,11 +8958,12 @@ if [ "${BASH_SOURCE[0]}" = "${0}" ]; then
     new resume restart reconcile "done" down pr-open reviewed
     task-file notes page review worktree jira-set unsafe-rewind append now
     decide-supersede followups followup-done family week status set ls
-    install-hooks summary-published review-fresh track
+    install-hooks summary-published review-fresh track lanes
   )
   picker_verbs=(
     _new _down _rename _break-out _ctrl-x _set-mode _toggle-view
     _refresh-dormant _mode-header _initial-pos _next-needs _preview _preview-label _track-line
+    _lanes-rows
   )
   case "${1:-}" in
     # Sourced only here: wb.sh is stowed file by file, so a top-level source

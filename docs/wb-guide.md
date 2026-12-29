@@ -494,6 +494,15 @@ turns yet shows its state line above the pane's bottom. From inside a session,
 <kbd>prefix</kbd>+<kbd>i</kbd> shows the same card in a popup. See
 [the reply-log guide](guides/reply-log.md#the-context-card).
 
+## prefix+O and wb lanes: what a coordinator runs
+
+<kbd>prefix</kbd>+<kbd>O</kbd> opens a popup with every lane of this session's
+coordinator: what needs you, what is running and what comes next. Enter jumps to
+a lane's session, resumes a lane that has none, or opens a planned one's task
+file. In a session outside every coordinator's tree it lists the coordinators.
+`wb lanes [<task>]` opens the same list in a terminal, and `wb lanes --json`
+prints it as JSON. See [the coordinator view guide](guides/coordinator-view.md).
+
 ## Session lifecycle: wb down and warm resume
 
 Two axes, kept deliberately separate:

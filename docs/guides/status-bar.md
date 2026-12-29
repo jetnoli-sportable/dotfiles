@@ -4,7 +4,7 @@ status: current
 tile: What ✳ ✔ on the tmux status bar and window list mean, what clears them, and every key that jumps to an agent.
 group: workflow
 kind: page
-updated: 2026-12-26
+updated: 2026-12-28
 ---
 
 ## Overview
@@ -91,6 +91,7 @@ Every way to jump somewhere today:
 | `prefix` + `j` | the most urgent waiting agent; repeat for the next one |
 | `prefix` + `J` | a preview of the most urgent agent; `j` or Enter jumps, any other key closes |
 | `prefix` + `a` or `m` | the wb picker: every session, agent and task; Enter jumps |
+| `prefix` + `O` | [the coordinator view](coordinator-view.md): this session's coordinator and its lanes; Enter jumps |
 | `ca` (shell alias) | the agent picker (`claude-sessions.sh`); Enter jumps to the pane |
 | `wb resume <task>` | that task's session, rebuilt first if it was torn down |
 | `/handoff` | the session that should own the work, created if needed |

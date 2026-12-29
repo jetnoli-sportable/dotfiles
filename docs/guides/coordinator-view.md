@@ -1,0 +1,126 @@
+---
+title: Coordinator view
+status: current
+tile: One key shows everything a coordinator runs. What needs you comes first, then what is running, then what comes next.
+group: workflow
+kind: guide
+updated: 2026-12-28
+---
+
+## Overview
+
+A coordinator is a task tagged `coordinator` that launches and follows other
+tasks, its lanes. `prefix` + `O` opens a popup with all of them, so you don't
+have to open sessions to find out where they stand. Enter takes you to a lane.
+[The wb guide](../wb-guide.md#which-task-manages-a-task) explains how a lane
+joins a coordinator's tree.
+
+The popup reads local files and tmux. It never waits for GitHub, so a PR's state
+can be up to 5 minutes old.
+
+## Try it now
+
+Press `prefix` + `O` in a coordinator's session, or in any lane's. In a terminal:
+
+```bash
+wb lanes                         # the same list, in the terminal
+wb lanes dotfiles--coordinator   # another task's tree
+wb lanes --json                  # the same as JSON
+```
+
+## Reference
+
+### Which tree it opens on
+
+| Opened from | It shows |
+|---|---|
+| a coordinator, or a lane at any depth | the tree of the highest coordinator above it |
+| a task in no tree, or a session with no task | the list of coordinators |
+
+Enter on a coordinator in the list opens its tree in the same popup.
+
+### What it shows
+
+| Section | What is in it |
+|---|---|
+| **Needs you** | Each lane that waits for you, on one row with every reason. A lane further down also names the managers above it. The grey `hand-written` lines under it are the "Waits on Jet" text of tasks that manage others. They aren't counted. |
+| **Running** | The coordinator and its `doing` and `review` lanes, as a tree. A row has the stage (the status when the task has no track), the session's state and the PR. A grey row is a manager that isn't running itself but has lanes under it. |
+| **What's next** | The planned lanes. Ready ones come first, then blocked ones with the task they wait on. |
+| Last lines | How many lanes are parked and paused, then the two counts described [below](#no-coordinator-and-outside-sessions). |
+
+Done lanes are left out. A lane whose task is still `doing` stays listed after
+its PR merges.
+
+### What counts as needs you
+
+| Reason | It clears when |
+|---|---|
+| Its session is blocked on you: a permission prompt, a question or a `/decide` buffer | you answer, or focus the pane, as with [the ✳ mark](status-bar.md) |
+| `your answers`: a `/decide` page or buffer is open | the agent records your answers |
+| `your release`: a `/wb-continue` command waits for you, or its automatic restart hasn't happened after 30 minutes | you release it (`prefix` + `y` in its pane, or `c` in the picker), or the save is dropped |
+| `restart failed` or `restart refused`, with the reason | the save is released, replaced or dropped |
+| It is at a stage where its track stops for you | the stage moves on |
+| `asked`: its last reply ends with a stated ask | you reply. The ask is hidden while the session works, and stays after the session ends |
+
+A lane with no session can need you too, and so can a planned or paused one.
+
+**Wind down.** A `quick` or `known-fix` lane whose PR has merged while the lane
+is at its stopping stage shows `wind down` in Running. Its stage and its ask
+stop counting, because closing the task is all that is left. The other reasons
+still count. A lane on another track, or with extra worktrees, may have more PRs
+than wb knows about, so it stays in Needs you and shows the merged PR.
+
+### Keys
+
+| Key | What it does |
+|---|---|
+| `Enter` or `l` | goes to the lane on the row |
+| `ctrl-r` | reloads the list |
+| `j` `k` `g` `G` `ctrl-d` `ctrl-u` | move |
+| `q`, `h` or `Esc` | closes the popup, or goes back to the list when you came from it |
+
+Where Enter goes:
+
+| The lane | Enter |
+|---|---|
+| has a live session | jumps to the Claude pane that most needs you, or to the session when no Claude runs in it |
+| is `doing` or `review`, with no session | runs `wb resume` on it, which leaves `managed_by:` as it is |
+| is anything else, with no session | opens its task file in the popup, in `$EDITOR` |
+
+Enter on a heading or a grey line does nothing.
+
+### No coordinator, and outside sessions
+
+A task with `managed_by:` set whose managers lead to no coordinator is listed
+under **No coordinator** in the coordinator list, with the reason: a manager
+with no task file, a loop, or a coordinator that lost its tag. Every tree counts
+these on one line while there are any. Fix one with
+`wb set <task> managed_by <task>`.
+
+The last line counts the sessions outside every tree that need you. It is left
+out when there are none.
+
+### `wb lanes --json`
+
+It prints the document the popup is drawn from, and never starts a PR refresh.
+wb.sh sends the live sessions and the waiting reasons, and `wb-store lanes`
+builds the view. The fields are in the "Lanes" section of wb-store's README.
+
+## Known rough edges
+
+- The popup is a picture of the moment you opened it. Press `ctrl-r` to update it.
+- Opening or reloading the popup starts a PR refresh in the background when the
+  last one is 5 minutes old. Its result shows at the next reload. A PR opened
+  since the last refresh shows as none.
+- wb keeps one PR per task, the newest on its branch. The other PRs of a stack
+  don't show.
+- A `/decide` page opened from a session with no task isn't shown, because its
+  mark belongs to no task.
+- `wb resume` needs `repo:` and `branch:` in the task file. Without them the
+  popup shows the error for 3 seconds and closes.
+
+## Next steps and reverting
+
+Remove the `bind O` line from `~/.config/tmux/tmux.conf`, then run
+`tmux unbind O`. `wb lanes` changes nothing in the task store by itself, so
+nothing else needs undoing.
