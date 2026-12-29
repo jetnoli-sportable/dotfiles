@@ -183,7 +183,8 @@ Always name the file path alongside any URL.
   (`decide/SKILL.md` section 3) for check-box selection — worth it above
   `max_shortlist_before_buffer` items. One question per shortlist row, with
   the options do now, make a plan/task, keep parked and drop, each on its
-  own line.
+  own line. Once you have read the picks, clear it with
+  `wb decide-clear --abandoned "$f"`: picks are not recorded as decisions.
 
 Do not pre-check boxes and treat an unedited buffer close (or an unremarked HTML
 read) as approval — no explicit pick means no action beyond the auto-lane.

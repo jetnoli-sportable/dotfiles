@@ -123,18 +123,24 @@
 #                                    background. A re-run waits on a split still open instead of
 #                                    opening a second one; --reopen opens a new round on a file the
 #                                    caller rewrote, with the checksum taken afresh
-#   wb decide-open page <url> <rev> [--task <task>]
+#   wb decide-open page <url> <rev> [--spec <spec.json> | --no-check] [--task <task>]
 #                                    mark a published page as waiting on Jet (a later rev of the same
-#                                    url replaces the line)
-#   wb decide-clear <file|url> | --all [--task <task>]
+#                                    url replaces the line). In a task, --spec links the page to its
+#                                    questions for decide-clear's check; --no-check says it has none
+#   wb decide-clear [--open "<title>"]... <file|url> | --abandoned <file|url> | --all [--task <task>]
 #                                    drop a surface's needs-you mark once its answers are recorded;
-#                                    the marker goes with the last one
-#   wb decision [--task <task>] [--default] "<title>"
+#                                    the marker goes with the last one. In a task it refuses while a
+#                                    question on it has no decision, and names each: --open
+#                                    (repeatable) passes one to ask again in chat, --abandoned skips
+#                                    the check for one surface and --all for every one
+#   wb decision [--task <task>] [--default] [--answers "<question title>"]... "<title>"
 #                                    record one answer (body on stdin) in the task's Decisions under
 #                                    the lock; the same title again (case-sensitive, trailing spaces
 #                                    ignored) supersedes the live entry, an identical body writes
 #                                    nothing, and --default (body gets a "Default taken." first line)
-#                                    never supersedes an answer Jet gave. Prints what it superseded
+#                                    never supersedes an answer Jet gave. --answers (repeatable)
+#                                    names a question this settles, written as a "Question:" line
+#                                    after the body. Prints what it superseded
 #   wb decide-spec-check [--previous <spec>] <spec.json>
 #                                    check a /decide page spec against the page-spec rules (and with
 #                                    --previous, that no item's question or options changed under

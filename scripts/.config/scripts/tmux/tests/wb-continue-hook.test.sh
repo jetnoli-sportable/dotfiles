@@ -23,6 +23,7 @@ REAL_BASH="$(command -v bash)"
 
 # Isolation FIRST (a past incident wiped ~/code when this was skipped).
 export HOME="$FIX/home" XDG_STATE_HOME="$FIX/state" CODE_DIR="$FIX/code" TASKS_DIR="$FIX/tasks"
+export ANSWER_CHECK_STATE="$FIX/answer-check"
 export WB_CONTINUE_SESSIONS_DIR="$FIX/sessions" LANG=C.UTF-8 LC_ALL=C.UTF-8
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
@@ -520,6 +521,73 @@ assert_eq "a non-empty needs-you marker blocks the claim" armed "$(state_of "$ST
 assert_eq "reason names the /decide surface" "waiting: a /decide surface is open" "$(reason_of "$STEM")"
 refute "no helper" 'run-shell' "$(tlog)"
 end_case
+
+AT="$FIX/answer-transcript.jsonl"
+answer_case() { # [no-mark]
+  new_case
+  arm_req ""
+  rm -rf "$ANSWER_CHECK_STATE" "$TASKS_DIR/dossiers/$STEM"
+  [ "${1:-}" = no-mark ] || { mkdir -p "$ANSWER_CHECK_STATE/seen"; : >"$ANSWER_CHECK_STATE/seen/$SID"; }
+  jq -nc '{type:"assistant",uuid:"a1",message:{content:[{type:"text",text:"❓ **Q1** - **Which format**: Markdown?"}]}}' >"$AT"
+  jq -nc '{type:"user",uuid:"r1",origin:{kind:"human"},message:{content:"yes"}}' >>"$AT"
+}
+answer_recorded() {
+  mkdir -p "$TASKS_DIR/dossiers/$STEM/decisions"
+  printf '# Which format\n\n**Answer:** Markdown.\n' >"$TASKS_DIR/dossiers/$STEM/decisions/0001.md"
+}
+answer_payload() { payload Stop-background-work.json "$SID" "$CLEAN | .transcript_path = \"$AT\" | .last_assistant_message = \"$1\" | .stop_hook_active = $2"; }
+# `wb task-file` needs TMUX set; the shim picks the server.
+answer_stop() { answer_payload "$@" | env TMUX=x TMUX_PANE="$PANE" "$SELF_DIR/answer-check.py" stop; }
+answer_hook() { run_hook hook-stop "$PANE" "$(answer_payload "$@")" TMUX=x; }
+claims() { log_text | /usr/bin/grep -c 'event=hook-claim'; }
+
+for order in stop-first hook-first; do
+  for then in recorded logged; do
+    answer_case
+    if [ "$order" = stop-first ]; then out="$(answer_stop Done. false)"; answer_hook Done. false
+    else answer_hook Done. false; out="$(answer_stop Done. false)"; fi
+    assert "$order: the answer check blocks the turn" '"decision": "block"' "$out"
+    assert_eq "$order: the request stays armed, saying why" "armed waiting: an answer is not recorded" "$(state_of "$STEM") $(reason_of "$STEM")"
+    refute "$order: no helper" 'run-shell' "$(tlog)"
+    [ "$then" = logged ] || answer_recorded
+    if [ "$order" = stop-first ]; then answer_stop Done. true >/dev/null; answer_hook Done. true
+    else answer_hook Done. true; answer_stop Done. true >/dev/null; fi
+    wait_state "$STEM" '^ready$'
+    assert_eq "$order: the next stop claims it, the answer $then" 1 "$(claims)"
+    end_case
+  done
+done
+
+answer_case
+answer_recorded
+answer_hook Done. false
+wait_state "$STEM" '^ready$'
+assert_eq "every answer recorded: claimed at the first stop" 1 "$(claims)"
+end_case
+
+answer_case no-mark
+answer_hook Done. false
+wait_state "$STEM" '^ready$'
+assert_eq "an answer missing, but the check has never run in this session: claimed" 1 "$(claims)"
+end_case
+
+mkdir -p "$FIX/beside"
+ln -s "$SELF_DIR"/* "$FIX/beside/"
+for broken in absent failing hanging; do
+  rm -f "$FIX/beside/answer-check.py"
+  case "$broken" in
+    failing) printf '#!/bin/sh\nexit 1\n' >"$FIX/beside/answer-check.py" ;;
+    hanging) printf '#!/bin/sh\nsleep 20\nexit 3\n' >"$FIX/beside/answer-check.py" ;;
+  esac
+  [ "$broken" = absent ] || chmod +x "$FIX/beside/answer-check.py"
+  answer_case
+  SECONDS=0
+  HOOK="$FIX/beside/wb-continue-hook.sh" answer_hook Done. false
+  assert_eq "answer-check.py $broken: the hook ends inside its 5 seconds" yes "$([ "$SECONDS" -lt 5 ] && echo yes || echo "no, $SECONDS s")"
+  wait_state "$STEM" '^ready$'
+  assert_eq "answer-check.py $broken: claimed" 1 "$(claims)"
+  end_case
+done
 
 new_case
 arm_req ""

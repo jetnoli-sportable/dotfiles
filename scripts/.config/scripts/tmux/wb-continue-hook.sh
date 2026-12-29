@@ -16,8 +16,9 @@
 #
 #   hook-stop            record the turn's snapshot on this session's request;
 #                        for an armed request apply the guards (age, background
-#                        work, scheduled jobs, a /decide surface, Jet looking)
-#                        and, when all clear, claim it and start the helper
+#                        work, scheduled jobs, a /decide surface, Jet looking,
+#                        an answer not recorded) and, when all clear, claim it
+#                        and start the helper
 #   hook-session-start   marks the session as hooked (continue/hooked/<id>, which
 #                        hook-stop also writes);
 #                        a /clear by hand drops the pane's request
@@ -177,6 +178,13 @@ wbch_blocking_ids() {
   for id in "$@"; do [ -n "${mon[$id]:-}" ] || printf '%s\n' "$id"; done
 }
 
+# wbch_answer_missing — answer-check.py's own Stop hook blocks this turn. Only its
+# exit 3 says so. The limit keeps this inside the hook's 5 seconds.
+wbch_answer_missing() {
+  timeout 3 "$WBCH_DIR/answer-check.py" holds <<<"$WBCH_INPUT"
+  [ $? = 3 ]
+}
+
 # --- hook-stop ----------------------------------------------------------------------------
 
 wbch_stop() {
@@ -255,6 +263,8 @@ wbch_stop() {
       new_state=ready
       event=hook-ready
       reason="$WBCH_MOVE_REFUSAL"
+    elif wbch_answer_missing; then
+      reason="waiting: an answer is not recorded"
     else
       new_state=claimed
       event=hook-claim

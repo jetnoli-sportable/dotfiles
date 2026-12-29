@@ -190,7 +190,7 @@ confirmation. Say in the one-line statement that you did it. For each surface:
   still open, and if the watch listing doesn't show auto-replies armed, to type
   "done" after Submit.
 - **a buffer file or page that no longer exists:** offer to drop it with
-  `wb decide-clear <file|url>`. Never drop it unasked.
+  `wb decide-clear --abandoned <file|url>`. Never drop it unasked.
 
 ### 3c. Report the track
 

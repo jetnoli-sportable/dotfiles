@@ -170,6 +170,31 @@ assert_eq "held lock: exit 75" 75 "$rc"
 assert_eq "held lock: nothing written" 0 "$(files proj--dec-f | wc -l | tr -d ' ')"
 kill "$HOLDER" 2>/dev/null; wait "$HOLDER" 2>/dev/null; HOLDER=""
 
+mk_task proj--dec-q "layout: dossier"
+rbody() { awk 'c >= 2 { print; next } /^---$/ { c++ }' "$TASKS_DIR/dossiers/$1/decisions/$2" | sed '1d' | sed '/./,$!d'; }
+out="$(printf 'Both at once.\n' | decision proj--dec-q --answers "Which format?" "Format" --answers "Where does it live?")"; rc=$?
+assert_eq "answers: exit 0" 0 "$rc"
+assert_eq "answers: Question lines follow the body" $'Both at once.\n\nQuestion: Which format?\nQuestion: Where does it live?' \
+  "$(rbody proj--dec-q "$(nth proj--dec-q 1)")"
+out="$(printf 'Both at once.\n' | decision proj--dec-q --answers "Which format?" "Format" --answers "Where does it live?")"
+assert "answers repeated: says unchanged" 'unchanged' "$out"
+assert_eq "answers repeated: nothing written" 1 "$(files proj--dec-q | wc -l | tr -d ' ')"
+printf 'Assumed.\n' | decision proj--dec-q --default --answers "Which colour?" "Colour" >/dev/null
+Q=""; for f in $(files proj--dec-q); do grep -q '^# Colour$' "$TASKS_DIR/dossiers/proj--dec-q/decisions/$f" && Q="$f"; done
+assert_eq "answers with --default: Default taken. stays first" $'Default taken.\nAssumed.\n\nQuestion: Which colour?' \
+  "$(rbody proj--dec-q "$Q")"
+n_before="$(files proj--dec-q | wc -l | tr -d ' ')"
+for bad in missing empty blank; do
+  case "$bad" in
+    missing) out="$(printf 'x.\n' | decision proj--dec-q "Bare" --answers)"; rc=$? ;;
+    empty)   out="$(printf 'x.\n' | decision proj--dec-q --answers "" "Bare")"; rc=$? ;;
+    blank)   out="$(printf 'x.\n' | decision proj--dec-q --answers "   " "Bare")"; rc=$? ;;
+  esac
+  assert_eq "answers $bad value: exit 1" 1 "$rc"
+  assert "answers $bad value: usage" 'usage: wb decision' "$out"
+  assert_eq "answers $bad value: nothing written" "$n_before" "$(files proj--dec-q | wc -l | tr -d ' ')"
+done
+
 # Usage: no title, unknown task.
 out="$(printf 'x\n' | bash "$WB" decision --task proj--dec-a 2>&1)"; rc=$?
 assert_eq "no title: exit 1" 1 "$rc"
