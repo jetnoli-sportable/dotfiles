@@ -95,7 +95,7 @@ Known gaps, accepted in the design: a wrong "marked open" is only visible becaus
 - KTD4. `holds` writes nothing and exits 3 when this stop blocks: the round has misses and no line yet, or its `blocked` line carries this stop's hash. The two hooks run in parallel, so each must reach the same answer whichever runs first. Any other exit code lets the restart go on. It holds only when `stop` has already run in this session, which `stop` marks in `~/.local/state/answer-check/seen/<session id>`. A session started before the hook existed would otherwise wait for a block that never comes. It shares every early exit `stop` has.
 - KTD5. The hook looks up the task with `wb task-file` only after it has found an unsettled round, so an ordinary turn end pays for one transcript read and nothing else.
 - KTD6. The transcript read is the last 8 MB. The longest turn found after an answered round was 2.8 MB.
-- KTD7. A question's title is the first bold text on its line with a leading `Q<n>` and separator removed. When that leaves nothing, the next bold text is used, and a line with no bold text gives its whole text. Local transcripts hold both `**Q1** - **Title**` and `**Q1 - Title**` in similar numbers. Lines inside fenced code are skipped.
+- KTD7. A question's title is the first bold text on its line with a leading `Q<n>` and separator removed. When that leaves nothing, the next bold text is used, and a line with no bold text gives its whole text. Local transcripts hold both `**Q1** - **Title**` and `**Q1 - Title**` in similar numbers. Lines inside fenced code, block quotes and HTML comments are skipped.
 - KTD8. `decide-open --spec` writes the URL to `page-url` beside the spec, and `decide-clear` finds the spec by that URL, taking the newest folder. The needs-you marker keeps its format, because `wb continue`, `/wb-resume` and the picker read it.
 - KTD9. When `surface` itself fails, `decide-clear` prints a warning and clears. A script bug should not leave a task marked as waiting on Jet.
 - KTD10. `--answers` lines are added to the body before the existing "unchanged" comparison, after any `Default taken.` first line, so both rules keep working.
@@ -287,3 +287,7 @@ Generated from verify.json by `verify-plan.py render`. Change verify.json and re
 - U1's result is in the design record.
 - The PR says that `stow` must run after the merge to link `answer-check.py`, and that running sessions pick the hook up when they restart.
 - No abandoned code or probe hook is left in the diff.
+
+### Plan changes
+
+- 2026-12-29 19:54 | KTD7 also names block quotes and HTML comments as skipped, matching the code; Jet's call after a search of past transcripts | KTD7
