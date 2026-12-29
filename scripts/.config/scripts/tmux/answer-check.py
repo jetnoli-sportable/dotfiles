@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Answer check: which questions Jet was asked have no decision file.
 
-  answer-check.py surface --decisions <dir> [--open "<title>"]... page <spec.json>
+  answer-check.py surface --decisions <dir> [--open "<title>"]... page <url>
   answer-check.py surface --decisions <dir> [--open "<title>"]... buffer <file>
 
 prints each missing question's title on its own line. Exit 3: some are missing.
-Exit 0: none are. Any other exit: the check itself failed.
+Exit 0: none are, or the page's spec or the buffer is gone. Any other exit: the
+check itself failed.
 
   answer-check.py stop
 
@@ -103,6 +104,7 @@ NOT_QUESTIONS = {title_key("Anything else"), title_key("Decisions made")}
 FINDING_RE = re.compile(r"###\s+Finding\s+\d+\s*[-–—]\s*(.*\S)")
 NOTES_RE = re.compile(r"###\s+Questions\s*/\s*Notes\b")
 TICK_RE = re.compile(r"\s*[-*+]\s+\[[xX]\]")
+RULE_RE = re.compile(r"\s*([-*_])(\s*\1){2,}\s*$")
 
 
 def plain_lines(text):
@@ -132,6 +134,8 @@ def reacted_findings(lines):
             title = None
         elif NOTES_RE.match(line):
             notes = True
+        elif RULE_RE.match(line):
+            continue
         elif title and (TICK_RE.match(line) or notes and line.replace("_(yours)_", "").strip()):
             found.append(title)
             title = None
@@ -247,7 +251,7 @@ def surface_titles(stem, dossier):
 
 
 def page_spec(dossier, url):
-    """Must pick the same folder as _wb_decide_check in wb-decide.sh."""
+    # Stamped folder names, so the last one is the newest.
     records = os.path.join(dossier, "decision-records")
     for name in sorted(os.listdir(records) if os.path.isdir(records) else [], reverse=True):
         link = os.path.join(records, name, "page-url")
@@ -362,7 +366,13 @@ def cmd_holds():
 
 
 def cmd_surface(args):
-    questions = (page_questions if args.kind == "page" else buffer_questions)(read(args.file))
+    if args.kind == "page":
+        file, questions_in = page_spec(os.path.dirname(os.path.abspath(args.decisions)), args.ref), page_questions
+    else:
+        file, questions_in = args.ref, buffer_questions
+    if not file or not os.path.isfile(file):
+        return 0
+    questions = questions_in(read(file))
     settled = recorded_keys(args.decisions) | {title_key(t) for t in args.open}
     missing = [" ".join(q.split()) for q in questions if title_key(q) not in settled]
     for title in dict.fromkeys(missing):
@@ -377,7 +387,7 @@ def main():
     surface.add_argument("--decisions", required=True)
     surface.add_argument("--open", action="append", default=[])
     surface.add_argument("kind", choices=("page", "buffer"))
-    surface.add_argument("file")
+    surface.add_argument("ref")
     commands.add_parser("stop")
     commands.add_parser("holds")
     args = parser.parse_args()

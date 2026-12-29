@@ -28,7 +28,9 @@ export REAL_TMUX PATH="$FIX/bin:$PATH"
 trap cleanup EXIT
 
 DEC="$FIX/decisions"
-SPEC="$FIX/spec.json"
+PAGE_URL=https://example.test/artifact/surface
+SPEC="$FIX/decision-records/2026-01-01-0000-page/spec.json"
+mkdir -p "${SPEC%/*}"; echo "$PAGE_URL" > "${SPEC%/*}/page-url"
 BUF="$FIX/buffer.md"
 
 fail=0
@@ -41,9 +43,9 @@ decision() { # <title> [<status> [<body>]]
   printf -- '---\nstatus: %s\nsupersedes: []\nsuperseded_by: []\nreview_at:\n---\n# %s\n\n%s\n' \
     "${2:-in-force}" "$1" "${3:-**Answer:** A.}" > "$DEC/$(find "$DEC" -type f | wc -l).md"
 }
-surface() { # <page|buffer> <file> [--open <title>]…
-  local kind="$1" file="$2"; shift 2
-  "$CHECK" surface --decisions "$DEC" "$@" "$kind" "$file" 2>/dev/null
+surface() { # <page|buffer> <url|file> [--open <title>]…
+  local kind="$1" ref="$2"; shift 2
+  "$CHECK" surface --decisions "$DEC" "$@" "$kind" "$ref" 2>/dev/null
   echo "exit $?"
 }
 one() { jq -n --arg t "$1" '{layout: "items", items: [{id: "a", title: $t}]}' > "$SPEC"; }
@@ -51,42 +53,42 @@ one() { jq -n --arg t "$1" '{layout: "items", items: [{id: "a", title: $t}]}' > 
 # --- matching a title to a decision ------------------------------------------------------
 reset; one "Which store format?"
 assert_eq "no decision: the title is printed, exit 3" "Which store format?
-exit 3" "$(surface page "$SPEC")"
+exit 3" "$(surface page "$PAGE_URL")"
 decision "which STORE-format"
-assert_eq "case, punctuation and spacing don't count" "exit 0" "$(surface page "$SPEC")"
+assert_eq "case, punctuation and spacing don't count" "exit 0" "$(surface page "$PAGE_URL")"
 reset; decision "Which store" ; decision "Which store format, and where"
 assert_eq "part of a title, or more than it, is not a match" "Which store format?
-exit 3" "$(surface page "$SPEC")"
+exit 3" "$(surface page "$PAGE_URL")"
 reset; decision "Which store format?" superseded
-assert_eq "a superseded decision counts" "exit 0" "$(surface page "$SPEC")"
+assert_eq "a superseded decision counts" "exit 0" "$(surface page "$PAGE_URL")"
 reset; decision "Storage" in-force $'**Answer:** B.\n\nQuestion: Something else\nQuestion: which store format'
-assert_eq "a Question: line counts" "exit 0" "$(surface page "$SPEC")"
+assert_eq "a Question: line counts" "exit 0" "$(surface page "$PAGE_URL")"
 reset; decision "Storage" in-force $'We discussed Question: which store format\n# Which store format?'
 assert_eq "the title elsewhere in a body does not" "Which store format?
-exit 3" "$(surface page "$SPEC")"
+exit 3" "$(surface page "$PAGE_URL")"
 reset; one "ÉCOLE: où?"; decision "école où"
-assert_eq "accented letters match across case" "exit 0" "$(surface page "$SPEC")"
+assert_eq "accented letters match across case" "exit 0" "$(surface page "$PAGE_URL")"
 reset; decision "ecole o"
 assert_eq "and are not dropped" "ÉCOLE: où?
-exit 3" "$(surface page "$SPEC")"
+exit 3" "$(surface page "$PAGE_URL")"
 reset; one "???"; decision "!!!"
 assert_eq "a title with no letters or digits is compared as it is" "???
-exit 3" "$(surface page "$SPEC")"
+exit 3" "$(surface page "$PAGE_URL")"
 decision "???"
-assert_eq "and matches itself" "exit 0" "$(surface page "$SPEC")"
+assert_eq "and matches itself" "exit 0" "$(surface page "$PAGE_URL")"
 rm -rf "$DEC"; one "Which store format?"
 assert_eq "no decisions folder means no decisions" "Which store format?
-exit 3" "$(surface page "$SPEC")"
+exit 3" "$(surface page "$PAGE_URL")"
 
 # --- --open ------------------------------------------------------------------------------
 reset
 jq -n '{layout: "items", items: [{id: "a", title: "First one"}, {id: "b", title: "Second one"}]}' > "$SPEC"
 assert_eq "--open passes the title it names, matched the same way" "Second one
-exit 3" "$(surface page "$SPEC" --open "first ONE?")"
-assert_eq "--open repeats" "exit 0" "$(surface page "$SPEC" --open "First one" --open "Second one")"
+exit 3" "$(surface page "$PAGE_URL" --open "first ONE?")"
+assert_eq "--open repeats" "exit 0" "$(surface page "$PAGE_URL" --open "First one" --open "Second one")"
 assert_eq "an --open title that isn't on the surface changes nothing" "First one
 Second one
-exit 3" "$(surface page "$SPEC" --open "Third one")"
+exit 3" "$(surface page "$PAGE_URL" --open "Third one")"
 
 # --- pages -------------------------------------------------------------------------------
 jq -n '{layout: "items", rev: "2",
@@ -97,11 +99,11 @@ jq -n '{layout: "items", rev: "2",
 reset; decision "Round one, kept"
 assert_eq "a two-round page: its items, and decided entries that carry a round" "Round two
 Round one, lost
-exit 3" "$(surface page "$SPEC")"
+exit 3" "$(surface page "$PAGE_URL")"
 jq -n '{layout: "verdicts", verdicts: [], items: [{id: "a", title: "Row"}]}' > "$SPEC"
-assert_eq "a verdicts page has nothing to check" "exit 0" "$(surface page "$SPEC")"
+assert_eq "a verdicts page has nothing to check" "exit 0" "$(surface page "$PAGE_URL")"
 echo '{not json' > "$SPEC"
-assert_eq "a spec that isn't JSON is a failed check, not a missing title" "exit 1" "$(surface page "$SPEC")"
+assert_eq "a spec that isn't JSON is a failed check, not a missing title" "exit 1" "$(surface page "$PAGE_URL")"
 
 # --- buffers -----------------------------------------------------------------------------
 reset
@@ -215,6 +217,8 @@ why now?
 ### Questions / Notes
 
 _(yours)_
+
+---
 
 ## Notes on the review
 
@@ -331,6 +335,8 @@ open_stop() { rm -rf "$ANSWER_CHECK_STATE"; stop "It is on there."; }
 echo "page $URL r1" > "$MARKER"
 echo '{"layout": "verdicts", "verdicts": [], "items": [{"id": "a", "title": "Which format"}]}' > "$PAGE/spec.json"
 assert_eq "a row of an open verdicts page passes too" "exit 0" "$(open_stop)"
+echo '{"layout": "items", "decided": [{"id": "a", "title": "Which format", "round": 1}], "items": []}' > "$PAGE/spec.json"
+assert_eq "so does an entry an open page settled in an earlier round" "exit 0" "$(open_stop)"
 rm "$PAGE/spec.json"
 assert_eq "an open page with no spec to read opens nothing" $'Which format\nexit 0' "$(open_stop)"
 BUF="$FIX/an open buffer.md"
@@ -352,6 +358,7 @@ others() {
   entry '{type: "user", uuid: "h1", isMeta: true, message: {content: "Stop hook feedback: no"}}'
   queued q1 peer "hello mid-turn"
   queued q2 task-notification "done mid-turn"
+  entry '{type: "attachment", uuid: "b1", attachment: {type: "queued_command", commandMode: "bash", prompt: "ls", origin: {kind: "human"}}}'
   entry '{type: "user", uuid: "s1", isSidechain: true, origin: {kind: "human"}, message: {content: "to a subagent"}}'
 }
 fresh; say "❓ **Q1** - **Which format**: Markdown?"; others
@@ -391,7 +398,11 @@ say '❓ **Q1** - **Two bolds**: a?
 
 ```
 ❓ **Q11** - **In a fence**
-```'
+```
+~~~
+❓ **Q12** - **In a tilde fence**
+~~~
+> ❓ **Q13** - **In a quote**'
 typed r1 "yes to all"
 assert_eq "titles, once each" 'Two bolds
 One bold

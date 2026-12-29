@@ -200,7 +200,7 @@ cmd_decide_path() {
 # the earlier line. (decide-buffer marks its own surface.)
 cmd_decide_open() {
   local usage="usage: wb decide-open page <url> <rev> [--spec <spec.json> | --no-check] [--task <ref>]"
-  local f spec="" nocheck=0 args=()
+  local f spec="" nocheck=0 args=() records real
   _wb_decide_target decide-open "$@" || exit 1
   set -- "${WB_DECIDE_ARGS[@]+"${WB_DECIDE_ARGS[@]}"}"
   while [ $# -gt 0 ]; do
@@ -220,6 +220,14 @@ cmd_decide_open() {
   fi
   if [ -n "$spec" ] && [ ! -f "$spec" ]; then
     echo "wb decide-open: no such file: $spec" >&2; exit 1
+  fi
+  if [ -n "$spec" ] && [ -n "$WB_DECIDE_TASK" ]; then
+    records="$(realpath -m -- "$(_wb_dossier_dir "$WB_DECIDE_TASK")/decision-records")"
+    real="$(realpath -- "$spec")"
+    if [ "${real##*/}" != spec.json ] || [ "$(dirname -- "$(dirname -- "$real")")" != "$records" ]; then
+      echo "wb decide-open: decide-clear can't find $spec; pass the spec.json in the task's dossier, at the path wb decide-path --page printed" >&2
+      exit 1
+    fi
   fi
   f="$(wb_needs_you_file "$WB_DECIDE_KEY")"
   _wb_decide_lock "$WB_DECIDE_KEY"
@@ -327,26 +335,23 @@ cmd_decide_buffer() {
 # _wb_decide_check <marker> <ref> [--open=<title>]… — passes a surface the script
 # can't check: a bug there must not leave the task marked as waiting on Jet.
 _wb_decide_check() {
-  local ref="$2" dossier line kind file="" d missing opened="" rc=0 check nl=$'\n'
+  local ref="$2" dossier line kind missing opened="" rc=0 check nl=$'\n'
   line="$(_wb_decide_marker_line "$1" "$ref")"
   shift 2
   dossier="$(_wb_dossier_dir "$WB_DECIDE_TASK")"
   kind="${line%% *}"
   case "$kind" in
-    page)
-      # Stamped folder names, so the last match is the newest.
-      for d in "$dossier"/decision-records/*/; do
-        if [ -f "${d}page-url" ] && [ "$(cat "${d}page-url")" = "$ref" ]; then file="${d}spec.json"; fi
-      done ;;
-    buffer) file="$ref" ;;
+    page) ;;
+    buffer)
+      [ -f "$ref" ] || return 0
+      [ "$(_wb_decide_sha "$ref")" != "${line##* }" ] || return 0 ;;
+    *) return 0 ;;
   esac
-  [ -f "$file" ] || return 0
-  if [ "$kind" = buffer ] && [ "$(_wb_decide_sha "$file")" = "${line##* }" ]; then return 0; fi
   check=(python3 "$SCRIPT_DIR/answer-check.py" surface --decisions "$dossier/decisions")
-  missing="$("${check[@]}" "$kind" "$file")" || rc=$?
+  missing="$("${check[@]}" "$kind" "$ref")" || rc=$?
   if [ "$rc" = 3 ] && [ $# -gt 0 ]; then
     opened="$missing"; rc=0
-    missing="$("${check[@]}" "$@" "$kind" "$file")" || rc=$?
+    missing="$("${check[@]}" "$@" "$kind" "$ref")" || rc=$?
   fi
   case "$rc" in
     0)

@@ -277,6 +277,13 @@ rm -f "$spec"
 out="$(decide decide-open page "$URL" r1 --spec "$spec")"; code=$?
 assert_eq "a spec that doesn't exist is refused" 1 "$code"
 assert "by name" "no such file: $spec" "$out"
+echo '{"items": []}' | tee "$FIX/spec.json" > "${spec%/*}/page.json"
+for wrong in "$FIX/spec.json" "${spec%/*}/page.json"; do
+  out="$(decide decide-open page "$URL" r1 --spec "$wrong")"; code=$?
+  assert_eq "a spec decide-clear would not find is refused: ${wrong##*/}" 1 "$code"
+  assert "pointing at the right one" 'wb decide-path --page' "$out"
+  assert_eq "and links nothing" no "$([ -e "${wrong%/*}/page-url" ] && echo yes || echo no)"
+done
 assert_eq "each refusal leaves the marker as it was" "buffer $FIX/gone.md %99 0" "$(marker)"
 rm -f "$NY"
 
@@ -291,6 +298,9 @@ assert_eq "an unrecorded item: decide-clear is refused" 1 "$code"
 assert_eq "naming that item and no other" "  Where it lives" "$(grep '^  ' <<<"$out")"
 assert "with the ways to proceed" 'wb decision.*--answers.*--open.*--abandoned' "$(tr '\n' ' ' <<<"$out")"
 assert_eq "and the marker line stays" "page $URL r1" "$(marker)"
+ln -s "$TASKS_DIR" "$FIX/tasks-link"
+decide decide-open page "$URL" r1 --spec "$FIX/tasks-link/${spec#"$TASKS_DIR"/}"; code=$?
+assert_eq "the dossier spec by another path is accepted" 0 "$code"
 out="$(decide decide-clear --open "Not on the page" "$URL")"; code=$?
 assert_eq "--open with a title that isn't on the page still refuses" "1 page $URL r1" "$code $(marker)"
 out="$(decide decide-clear --open "where it lives" --open "Which format" "$URL")"; code=$?
