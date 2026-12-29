@@ -26,7 +26,6 @@ export HOME="$FIX/home" CODE_DIR="$FIX/code" TASKS_DIR="$FIX/tasks"
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 export GH_TOKEN=test-token
-# state_dir <name> — use a new, empty state directory.
 state_dir() {
   export XDG_STATE_HOME="$FIX/$1"
   MARKS="$XDG_STATE_HOME/wb/needs-you" CONT="$XDG_STATE_HOME/wb/continue" STAMP="$XDG_STATE_HOME/wb/pr/.refresh-stamp"
@@ -287,7 +286,14 @@ chmod +x "$FIX/wb"
 printf '#!/bin/sh\necho "edit $1" >>"%s"\n' "$FIX/actions" >"$FIX/editor"
 chmod +x "$FIX/editor"
 
+cp "$FIX/bin/fzf" "$FIX/fzf-stub"
+printf '#!/bin/sh\nexit 2\n' >"$FIX/bin/fzf"
 FROM=proj--top
+assert "fzf can't open: says to use --json" "wb lanes: .*--json" "$(from "$FROM" bash "$FIX/routes" 2>&1)"
+from "$FROM" bash "$FIX/routes" >/dev/null 2>&1
+assert_eq "  and fails" 1 "$?"
+cp "$FIX/fzf-stub" "$FIX/bin/fzf"
+
 press "lane proj--nested"
 assert_eq "a lane with a session: the pane that needs an answer" "pane $nested_at" "$ACTIONS"
 press "needs proj--nested"
@@ -380,6 +386,18 @@ tmux kill-session -t =plain
 tree="$(rows proj--top)"
 assert "with neither, the tree still prints" "^Running" "$tree"
 refute "  and neither count shows" "no coordinator|outside any tree" "$tree"
+
+echo "# unsent replies"
+unmarked() { [ "$(nested_shows "reply typed, not sent")" = 0 ]; }
+screen() { cat "$SELF_DIR/tests/fixtures/unsent-reply/$1.txt" >"$(tmux display-message -p -t "$nested_at" '#{pane_tty}')"; }
+nested_shows() { rows proj--top | grep -E '^ *proj--nested ' | grep -cE "$1"; }
+screen typed
+wait_for nested_shows "reply typed, not sent" >/dev/null
+assert_eq "a reply typed in a lane's prompt box marks both its rows" 2 "$(nested_shows "reply typed, not sent")"
+assert_eq "  and no other row" 2 "$(rows proj--top | grep -c "reply typed, not sent")"
+screen suggestion
+wait_for unmarked
+assert_eq "a dimmed suggestion doesn't, and both rows stay" "0 2" "$(nested_shows "reply typed, not sent") $(nested_shows .)"
 
 echo "# offline"
 rm -f "$STAMP" "$FIX/gh-called"

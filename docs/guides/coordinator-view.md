@@ -71,6 +71,11 @@ the lane is past the stage that writes it. When the track stops for you at that
 stage, the doc is due as soon as the lane reaches it. A task with no track never
 shows a missing doc.
 
+**Unsent reply.** `reply typed, not sent` at the end of a row, in either
+section, means there is text in the lane's prompt box that you haven't sent.
+Claude Code's own dimmed suggestion doesn't count. `wb lanes --json` leaves this
+mark out.
+
 ### The docs list
 
 `o` lists the lane's docs: the brief, design record, plan, review and summary. A
@@ -132,9 +137,14 @@ Enter on a heading or a grey line does nothing.
 
 A task with `managed_by:` set whose managers lead to no coordinator is listed
 under **No coordinator** in the coordinator list, with the reason: a manager
-with no task file, a loop, or a coordinator that lost its tag. Every tree counts
-these on one line while there are any. Fix one with
-`wb set <task> managed_by <task>`.
+with no task file, a loop, or a coordinator that lost its tag. So is a task
+whose `parent:` leads to such a task. When one needs you, its line says why.
+Every tree counts these on one line while there are any, with how many need
+you. Fix one with `wb set <task> managed_by <task>`.
+
+A task file whose frontmatter can't be read gets a line of its own in every
+list, marked when it needs you, because nothing says whose lane it is. Fix the
+file by hand; `wb lanes --json` gives the line that is wrong under `warnings`.
 
 The last line counts the sessions outside every tree that need you. It is left
 out when there are none.
@@ -160,6 +170,9 @@ builds the view. The fields are in the "Lanes" section of wb-store's README.
 - A lane that passed a stage before the tracks named the docs each stage writes
   (28 Dec 2026) may show that stage's doc as missing. Nothing writes it
   afterwards. The mark goes when the lane closes.
+- The unsent-reply mark reads how Claude Code draws its prompt box. If a new
+  version draws it differently, only this mark goes missing. Text typed in shell
+  mode (`!`), or after an empty first line, isn't seen.
 - `o` on a task under **No coordinator** says that no docs are listed, because
   wb-store doesn't look them up for those tasks.
 
