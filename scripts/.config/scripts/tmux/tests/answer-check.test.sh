@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
-# Tests for answer-check.py surface: which questions on a /decide page or
-# buffer have no decision file. Synthetic files only, in a temp folder.
+# Tests for answer-check.py: `surface` (which questions on a /decide page or
+# buffer have no decision file) and `stop` (the Stop hook that does the same for
+# the questions Jet answered in chat). Synthetic files and transcripts only, in
+# a temp folder.
+#
+# tmux safety: every tmux call goes through ONE shim on PATH that fixes the
+# socket (-L t under this run's own TMUX_TMPDIR, -f /dev/null); the default
+# socket is never touched.
 # Run: bash scripts/.config/scripts/tmux/tests/answer-check.test.sh
 set -uo pipefail
 
@@ -8,7 +14,25 @@ SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CHECK="$SELF_DIR/answer-check.py"
 
 FIX="$(mktemp -d -t answer-check-fixture.XXXXXX)"
-trap 'rm -rf "$FIX"' EXIT
+# shellcheck disable=SC2317,SC2329  # runs from the EXIT trap
+cleanup() {
+  tmux kill-server >/dev/null 2>&1
+  rm -rf "$FIX"
+}
+
+export HOME="$FIX/home" XDG_STATE_HOME="$FIX/state" CODE_DIR="$FIX/code" TASKS_DIR="$FIX/tasks"
+export TMUX_TMPDIR="$FIX/tmuxdir" ANSWER_CHECK_STATE="$FIX/check"
+mkdir -p "$HOME" "$XDG_STATE_HOME" "$CODE_DIR" "$TASKS_DIR" "$TMUX_TMPDIR" "$FIX/bin"
+unset TMUX TMUX_PANE CLAUDE_CODE_SESSION_ATTENDED CLAUDE_CODE_ENTRYPOINT
+REAL_TMUX="$(command -v tmux)"
+cat > "$FIX/bin/tmux" <<'SHIM'
+#!/bin/sh
+exec "$REAL_TMUX" -L t -f /dev/null "$@"
+SHIM
+chmod +x "$FIX/bin/tmux"
+export REAL_TMUX PATH="$FIX/bin:$PATH"
+trap cleanup EXIT
+
 DEC="$FIX/decisions"
 SPEC="$FIX/spec.json"
 BUF="$FIX/buffer.md"
@@ -212,6 +236,219 @@ printf '# Run and paste: login\n\n## 1. Check the login\n\nOutput: ok\n' > "$BUF
 assert_eq "Run and paste has nothing to check" "exit 0" "$(surface buffer "$BUF")"
 printf '# Picks\n\n## 1. Tidy the logs\n' > "$BUF"
 assert_eq "nor does an unknown shape" "exit 0" "$(surface buffer "$BUF")"
+
+# --- stop: the questions Jet answered in chat --------------------------------------------
+TASK="$TASKS_DIR/proj--chat.md"
+printf -- '---\nstatus: doing\nlayout: dossier\n---\n# chat\n\n## Handoffs\n\n## Decisions\n' > "$TASK"
+tmux new-session -d -s proj--chat "sleep 600"
+tmux set-option -t "=proj--chat:" @task "$TASK" >/dev/null
+tmux new-session -d -s plain "sleep 600"
+P="$(tmux list-panes -t "=proj--chat:" -F '#{pane_id}')"
+PLAIN="$(tmux list-panes -t "=plain:" -F '#{pane_id}')"
+SOCK="$(tmux display-message -p -t "$P" '#{socket_path},#{pid},0')"
+
+DEC="$TASKS_DIR/dossiers/proj--chat/decisions"
+T="$FIX/transcript.jsonl"
+ROUNDS="$ANSWER_CHECK_STATE/rounds"
+LOG="$ANSWER_CHECK_STATE/log.jsonl"
+MARKER="$XDG_STATE_HOME/wb/needs-you/proj--chat"
+mkdir -p "${MARKER%/*}"
+
+fresh() { reset; rm -rf "$ANSWER_CHECK_STATE" "$MARKER"; : > "$T"; }
+entry() { jq -nc "$@" >> "$T"; }
+# shellcheck disable=SC2016  # jq's variables, not the shell's
+say() { entry --arg t "$1" '{type: "assistant", uuid: "a", message: {content: [{type: "text", text: $t}]}}'; }
+# shellcheck disable=SC2016
+typed() { # <uuid> <text>
+  entry --arg u "$1" --arg t "$2" \
+    '{type: "user", uuid: $u, origin: {kind: "human"}, promptSource: "typed", message: {content: $t}}'
+}
+# shellcheck disable=SC2016
+queued() { # <uuid> <origin kind> <text>
+  entry --arg u "$1" --arg k "$2" --arg t "$3" '{type: "attachment", uuid: $u,
+    attachment: {type: "queued_command", commandMode: "prompt", prompt: $t, origin: {kind: $k}}}'
+}
+payload() { # <closing reply> [<stop_hook_active>]
+  jq -nc --arg p "$T" --arg m "$1" --argjson a "${2:-false}" \
+    '{session_id: "s1", transcript_path: $p, last_assistant_message: $m, stop_hook_active: $a}'
+}
+hook() { TMUX="$SOCK" TMUX_PANE="${PANE:-$P}" "$CHECK" stop 2>&1; }
+reason() { jq -r 'select(.decision == "block") | .reason'; }
+# The titles a stop blocks for, then the exit code on its own line.
+stop() { # <closing reply> [<stop_hook_active>]
+  local out code
+  out="$(payload "$@" | hook)"; code=$?
+  if [ -n "$out" ]; then reason <<<"$out" | sed -n 's/^  //p'; fi
+  echo "exit $code"
+}
+outcomes() { awk '{print $1, $2}' "$ROUNDS" 2>/dev/null; }
+events() { jq -r '[.event, .round, (.missing // [] | join("+"))] | join(" ")' "$LOG" 2>/dev/null; }
+THREE=$'Some context.\n\n❓ **Q1** - **Which format**: Markdown or JSON?\n\n❓ **Q2** - **Where it lives**: here?\n\n❓ **Q3** - **Who reads it**: you?'
+
+fresh; say "$THREE"; typed r1 "1 yes, 2 here, 3 me"
+decision "Which format"; decision "Where it lives"
+out="$(payload "Done." | hook)"
+assert_eq "one answer of three not recorded: blocked, naming only that one" "  Who reads it" "$(reason <<<"$out" | grep '^  ')"
+for want in 'wb decision' '--answers' '❓' 'same title' 'Question: <' 'to Jet'; do
+  assert_eq "the message says: $want" yes "$(reason <<<"$out" | grep -qF -- "$want" && echo yes || echo no)"
+done
+assert_eq "the outcome is one line: reply, outcome, hash" yes \
+  "$(grep -qE '^r1 blocked [0-9a-f]{40}$' "$ROUNDS" && echo yes || echo no)"
+assert_eq "nothing is logged yet" "" "$(events)"
+assert_eq "still missing at the next stop: the turn ends" "exit 0" "$(stop "Done." true)"
+assert_eq "and it is logged" "left r1 Who reads it" "$(events)"
+assert_eq "a further stop says nothing" "exit 0" "$(stop "Done.")"
+assert_eq "and logs nothing" "left r1 Who reads it" "$(events)"
+assert_eq "the last line for the reply is left" $'r1 blocked\nr1 left' "$(outcomes)"
+assert_eq "the check wrote no decision" 2 "$(find "$DEC" -type f | wc -l)"
+
+fresh; say "$THREE"; typed r1 "yes to all"
+stop "Done." >/dev/null
+decision "Which format"; decision "Where it lives"; decision "Storage" in-force $'**Answer:** me.\n\nQuestion: who reads it?'
+assert_eq "recorded after the block, one by a Question: line: the turn ends" "exit 0" "$(stop "Recorded." true)"
+assert_eq "the round passes, with nothing logged" $'r1 blocked\nr1 pass ' "$(outcomes) $(events)"
+
+# --- stop: asked again ---------------------------------------------------------------------
+fresh; say "$THREE"; typed r1 "1 yes, 2 here, 3 what do you mean?"
+decision "Which format"; decision "Where it lives"
+AGAIN=$'I mean the reader.\n\n❓ **Q1 - Who reads it?** You or the agent?'
+assert_eq "asked again in the closing reply: open, so it passes" "exit 0" "$(stop "$AGAIN")"
+assert_eq "as a pass" "r1 pass" "$(outcomes)"
+say "$AGAIN"
+assert_eq "a later turn without it isn't blocked for the old round" "exit 0" "$(stop "Something else.")"
+typed r2 "me"
+assert_eq "the question asked again, answered and not recorded: a new round" $'Who reads it?\nexit 0' "$(stop "Done.")"
+assert_eq "with its own outcome" $'r1 pass\nr2 blocked' "$(outcomes)"
+fresh; say "$THREE"; typed r1 "ok"
+decision "Which format"; decision "Where it lives"
+assert_eq "naming it in the closing reply without the ❓ isn't asking" $'Who reads it\nexit 0' "$(stop "Still open: **Who reads it**")"
+
+# --- stop: on an open page or buffer -------------------------------------------------------
+fresh; say "❓ **Q1** - **Which format**: Markdown?"; typed r1 "put it on a page"
+PAGE="$TASKS_DIR/dossiers/proj--chat/decision-records/2026-01-01-0000-page"; mkdir -p "$PAGE"
+URL=https://example.test/artifact/chat
+echo "$URL" > "$PAGE/page-url"
+echo '{"layout": "items", "items": [{"id": "a", "title": "Which format?"}]}' > "$PAGE/spec.json"
+echo "page $URL r1" > "$MARKER"
+assert_eq "an item on an open page passes" "exit 0" "$(stop "On the page.")"
+rm "$MARKER"; typed r2 "carry on"
+assert_eq "and that round stays passed once the page is cleared" "exit 0" "$(stop "Done.")"
+say "❓ **Q1** - **Which format**: Markdown?"; typed r3 "yes"
+assert_eq "with the page cleared, the same title is a miss" $'Which format\nexit 0' "$(stop "Done.")"
+open_stop() { rm -rf "$ANSWER_CHECK_STATE"; stop "It is on there."; }
+echo "page $URL r1" > "$MARKER"
+echo '{"layout": "verdicts", "verdicts": [], "items": [{"id": "a", "title": "Which format"}]}' > "$PAGE/spec.json"
+assert_eq "a row of an open verdicts page passes too" "exit 0" "$(open_stop)"
+rm "$PAGE/spec.json"
+assert_eq "an open page with no spec to read opens nothing" $'Which format\nexit 0' "$(open_stop)"
+BUF="$FIX/an open buffer.md"
+echo "buffer $BUF %9 0" > "$MARKER"
+printf '# Decisions: storage\n\n## 1. Which format\n\n- [ ] A\n' > "$BUF"
+assert_eq "a heading in an open buffer passes" "exit 0" "$(open_stop)"
+printf '# Triage: storage\n\n### Finding 1 — Which format\n\n- [ ] A\n' > "$BUF"
+assert_eq "so does a finding in an open triage buffer, ticked or not" "exit 0" "$(open_stop)"
+rm "$BUF"
+assert_eq "a deleted buffer opens nothing" $'Which format\nexit 0' "$(open_stop)"
+
+# --- stop: which prompts are replies -------------------------------------------------------
+others() {
+  typed c1 $'<command-message>grilling</command-message>\n<command-name>/grilling</command-name>'
+  typed c2 '<command-name>/compact</command-name>'
+  entry '{type: "user", uuid: "p1", isMeta: true, origin: {kind: "peer"}, message: {content: "hello from a session"}}'
+  entry '{type: "user", uuid: "n1", origin: {kind: "task-notification"}, message: {content: "<task-notification>done"}}'
+  entry '{type: "user", uuid: "t1", message: {content: [{type: "tool_result", content: "ok"}]}}'
+  entry '{type: "user", uuid: "h1", isMeta: true, message: {content: "Stop hook feedback: no"}}'
+  queued q1 peer "hello mid-turn"
+  queued q2 task-notification "done mid-turn"
+  entry '{type: "user", uuid: "s1", isSidechain: true, origin: {kind: "human"}, message: {content: "to a subagent"}}'
+}
+fresh; say "❓ **Q1** - **Which format**: Markdown?"; others
+assert_eq "commands, peers, notices, tool results and hook feedback check nothing" "exit 0 " "$(stop "Done.") $(outcomes)"
+say "Noted."; typed r1 $'<pasted_content id="1">yes</pasted_content>'
+assert_eq "a typed reply after them is checked against the questions before them" $'Which format\nexit 0' "$(stop "Done.")"
+assert_eq "keyed on Jet's reply" "r1 blocked" "$(outcomes)"
+fresh; say "❓ **Q1** - **Which format**: Markdown?"; queued q3 human "yes"
+assert_eq "a reply queued mid-turn counts" $'Which format\nexit 0 q3 blocked' "$(stop "Done.") $(outcomes)"
+fresh; say "❓ **Q1** - **Which format**: Markdown?"
+entry '{type: "user", uuid: "r1", origin: {kind: "human"}, message: {content: [{type: "image"}, {type: "text", text: "this one"}]}}'
+assert_eq "so does one sent as a list of blocks" $'Which format\nexit 0' "$(stop "Done.")"
+fresh; say "❓ **Q1** - **Old one**: a?"; typed r1 "yes"; say "❓ **Q1** - **New one**: b?"; typed r2 "yes"; say "Ok."; typed r3 "thanks"
+assert_eq "the latest reply with questions before it is the round" $'New one\nexit 0 r2 blocked' "$(stop "Done.") $(outcomes)"
+fresh; say "❓ **Q1** - **First part**: a?"; say "❓ **Q2** - **Second part**: b?"; typed r1 "yes"
+entry '{type: "assistant", isSidechain: true, message: {content: [{type: "text", text: "❓ **Q3** - **From a subagent**"}]}}'
+typed r2 "and?"
+assert_eq "questions add up over entries, a subagent's are skipped" $'First part\nSecond part\nexit 0' "$(stop "Done.")"
+fresh; say "Nothing to ask."; typed r1 "ok"; say "❓ **Q1** - **Not answered yet**: a?"
+assert_eq "questions nobody has replied to are not a round" "exit 0 " "$(stop "❓ **Q1** - **Not answered yet**: a?") $(outcomes)"
+
+# --- stop: a question's title --------------------------------------------------------------
+fresh
+say '❓ **Q1** - **Two bolds**: a?
+❓ **Q2 - One bold**: b?
+❓ **Q3: With a colon.** c?
+❓ **Q4b – A dash and a letter?** d?
+❓ **Q5 (reworded)** - **After a note**: e?
+❓ No bold at all?
+❓ Q7 - No bold, numbered
+❓ **Q8** Only the number bold?
+- ❓ **Q9** - **In a list**
+**❓ Q10 - All bold**
+❓ **Q4 revenue** is a title
+❓ **Two bolds** again
+**Bold** then ❓ later
+
+```
+❓ **Q11** - **In a fence**
+```'
+typed r1 "yes to all"
+assert_eq "titles, once each" 'Two bolds
+One bold
+With a colon.
+A dash and a letter?
+After a note
+No bold at all?
+No bold, numbered
+Only the number bold?
+In a list
+All bold
+Q4 revenue
+exit 0' "$(stop "Done.")"
+
+# --- stop: when it stays silent ------------------------------------------------------------
+lost() { fresh; say "❓ **Q1** - **Which format**: Markdown?"; typed r1 "yes"; }
+lost
+assert_eq "stop_hook_active set by another hook does not hide a miss" $'Which format\nexit 0' "$(stop "Done." true)"
+lost
+assert_eq "outside a task" "exit 0 " "$(PANE="$PLAIN" stop "Done.") $(outcomes)"
+assert_eq "in a headless run" "exit 0 " "$(CLAUDE_CODE_ENTRYPOINT=sdk-cli stop "Done.") $(outcomes)"
+assert_eq "in an unattended session" "exit 0 " "$(CLAUDE_CODE_SESSION_ATTENDED=0 stop "Done.") $(outcomes)"
+assert_eq "with a broken payload" "0" "$(out="$(echo '{not json' | hook)"; echo "$out$?")"
+assert_eq "with a payload that isn't an object" "0" "$(out="$(echo '[]' | hook)"; echo "$out$?")"
+lost; rm "$T"
+assert_eq "with no transcript" "exit 0" "$(stop "Done.")"
+assert_eq "but the error is logged" "error" "$(jq -r .event "$LOG")"
+lost; echo '{cut off' >> "$T"
+assert_eq "a half-written last line is skipped" $'Which format\nexit 0' "$(stop "Done.")"
+lost; : > "$FIX/a-file"
+assert_eq "with a state directory it can't write" "exit 0" "$(ANSWER_CHECK_STATE="$FIX/a-file/state" stop "Done.")"
+lost; mkdir -p "$ANSWER_CHECK_STATE"; : > "$ROUNDS"; chmod 400 "$ROUNDS"
+assert_eq "with an outcome it can't write down" "exit 0" "$(stop "Done.")"
+
+# --- stop: a large transcript --------------------------------------------------------------
+filler() { # <MB>
+  python3 -c 'import json, sys
+line = json.dumps({"type": "user", "message": {"content": [{"type": "tool_result", "content": "x" * 100000}]}})
+for _ in range(int(sys.argv[1]) * 10): print(line)' "$1" >> "$T"
+}
+fresh; filler 28; say "❓ **Q1** - **Which format**: Markdown?"; typed r1 "yes"; filler 2
+assert_eq "the transcript is 30 MB" yes "$([ "$(wc -c < "$T")" -ge 30000000 ] && echo yes || echo no)"
+t0="${EPOCHREALTIME/./}"
+got="$(stop "Done.")"
+ms=$(( (${EPOCHREALTIME/./} - t0) / 1000 ))
+assert_eq "a round near the end of 30 MB is found" $'Which format\nexit 0' "$got"
+assert_eq "in under 2 seconds (${ms} ms)" yes "$([ "$ms" -lt 2000 ] && echo yes || echo no)"
+lost; filler 9
+assert_eq "one further back than 8 MB is not read" "exit 0 " "$(stop "Done.") $(outcomes)"
 
 if [ "$fail" = 0 ]; then echo "ALL PASS"; else echo "FAILURES"; fi
 exit "$fail"

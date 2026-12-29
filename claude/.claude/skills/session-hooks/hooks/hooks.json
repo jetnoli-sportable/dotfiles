@@ -96,6 +96,11 @@
           },
           {
             "type": "command",
+            "command": "\"${SESSION_HOOKS_BIN:-$HOME/.config/scripts/tmux}/answer-check.py\" stop",
+            "timeout": 5
+          },
+          {
+            "type": "command",
             "command": "\"${SESSION_HOOKS_BIN:-$HOME/.config/scripts/tmux}/wb-continue-hook.sh\" hook-stop",
             "timeout": 5
           }

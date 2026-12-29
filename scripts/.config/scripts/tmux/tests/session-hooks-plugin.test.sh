@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Tests for the session-hooks plugin: the one hooks-only skills-dir plugin at
 # claude/.claude/skills/session-hooks/ that registers every session hook (pane
-# state, context nudge, reply log, reader lens, wb continue, review queue).
+# state, context nudge, reply log, reader lens, answer check, wb continue, review
+# queue).
 set -uo pipefail
 
 TMUX_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -29,6 +30,7 @@ SessionEnd claude-reply-log.sh hook-session-end 5
 SessionStart claude-notify-hook.sh session-start 5
 SessionStart wb-continue-hook.sh hook-session-start 5
 SessionStart wb-review-hook.sh hook-session-start 5
+Stop answer-check.py stop 5
 Stop claude-notify-hook.sh done 5
 Stop claude-reply-log.sh hook-stop 5
 Stop context-nudge-hook.sh stop 5
