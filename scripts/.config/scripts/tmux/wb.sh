@@ -63,9 +63,9 @@
 #                                    whose entry is over 5 minutes old) first; alone, prints nothing
 #   wb lanes [--json] [<task>]       list the lanes of the top coordinator above <task> (default: the
 #                                    current session's task): what needs you, what runs, what comes
-#                                    next; Enter goes to a lane. Bound to prefix+O. A task in no
-#                                    tree, or none, lists the coordinators; --json prints the same as
-#                                    JSON and never calls gh
+#                                    next; Enter goes to a lane, o lists its docs. Bound to prefix+O. A
+#                                    task in no tree, or none, lists the coordinators; --json prints
+#                                    the same as JSON and never calls gh
 #   wb summary-published <task-ref> <link> <slug>
 #                                    record a publish of a Full task's execution summary
 #                                    (summary/page.json); the picker shows the link
@@ -8206,7 +8206,7 @@ cmd_ls() {
 # ---------------------------------------------------------------------------
 # wb lanes: a coordinator's lanes, live. wb-store builds the view; this sends
 # it what it can't know (the "Lanes" section of its README has the format),
-# shows its rows in fzf and acts on Enter.
+# shows its rows in fzf and acts on Enter and o.
 # ---------------------------------------------------------------------------
 
 # _wb_lanes_waiting — a "waiting" line for each reason a task waits on Jet, live
@@ -8235,12 +8235,21 @@ _wb_lanes_waiting() {
 }
 
 # _wb_lanes_feed — wb-store's stdin: a "session" line per live session, with its
-# most urgent state and the pane in it, then the waiting lines.
+# most urgent state, the pane in it and its newest recap, then the waiting lines.
 _wb_lanes_feed() {
-  _wb_ls_session_rows all | jq -Rrn "$WB_SESSION_STATE_JQ"'
-    [inputs | split("\t") | {stem: .[0], name: .[1], state: (.[2] | state), pane: .[5]}]
-    | group_by(.name)[] | min_by(.state | urgency)
-    | ["session", .stem, .name, .pane, .state] | join("\t")'
+  local rows recaps
+  local -a panes
+  rows="$(_wb_ls_session_rows all)"
+  mapfile -t panes < <(awk -F'\t' '$6 != "" { print $6 }' <<<"$rows")
+  recaps="$("$SCRIPT_DIR/claude-card.sh" --recaps "${panes[@]}")" || recaps=""
+  jq -Rrn --arg recaps "$recaps" "$WB_SESSION_STATE_JQ"'
+    ($recaps | split("\n") | map(select(. != "") | split("\t")
+      | {key: .[0], value: {at: (.[1] | tonumber), text: .[2]}}) | from_entries) as $recap
+    | [inputs | select(. != "") | split("\t")
+        | {stem: .[0], name: .[1], state: (.[2] | state), pane: .[5], recap: $recap[.[5]]}]
+    | group_by(.name)[] | (map(.recap // empty) | max_by(.at)) as $newest
+    | min_by(.state | urgency)
+    | ["session", .stem, .name, .pane, .state, $newest.at, $newest.text] | join("\t")' <<<"$rows"
   _wb_lanes_waiting
 }
 
@@ -8258,6 +8267,35 @@ _wb_lanes_enter() {
   elif [ -n "$3" ]; then tmux_focus "$3"
   elif [ "$2" = doing ] || [ "$2" = review ]; then cmd_resume "$1"
   else "${EDITOR:-nvim}" "$TASKS_DIR/$1.md"
+  fi
+}
+
+_lanes_say() { # <message> — fzf redraws at once, so hold it for a key
+  printf 'wb lanes: %s — press any key ' "$1"
+  read -rn1 || true
+}
+
+# _lanes_docs <tree's stem> <lane's stem> — the popup's o key: list the lane's
+# docs and open the one picked.
+_lanes_docs() {
+  local rows row link=""
+  local -a f
+  rows="$(_wb_with_prefetch _wb_lanes --json ${1:+"$1"} | jq -r --arg stem "$2" '
+    first(.needs_you[], .lanes[], .next[], .coordinators[] | select(.stem == $stem)).docs[]
+    | [.kind, .state, .path, .kind + " " * (15 - (.kind | length)) + (.path // "missing")] | join("\t")')" || return 1
+  if [ -z "$rows" ]; then _lanes_say "no docs listed for $2"; return; fi
+  row="$(fzf --delimiter=$'\t' --with-nth=4 --no-sort --no-input --wrap --layout=reverse \
+    --header="$2 · enter open · q back to the lanes" \
+    --bind 'l:accept,j:down,k:up,g:first,G:last,h:abort,q:abort' <<<"$rows")" || return 0
+  wb_tsv_split "$row" f
+  if [ "${f[1]}" = missing ]; then _lanes_say "$2's ${f[0]} is missing"
+  elif [[ "${f[2]}" == *.html ]]; then
+    # page.json is the summary's alone.
+    if [ "${f[0]}" = summary ]; then
+      link="$(jq -r '.link // empty' "$(_wb_dossier_dir "$TASKS_DIR/$2.md")/summary/page.json" 2>/dev/null)" || link=""
+    fi
+    _wb_page_open "${link:-${f[2]}}"
+  else "${EDITOR:-nvim}" "${f[2]}"
   fi
 }
 
@@ -8292,8 +8330,9 @@ cmd_lanes() {
     [ "$stem" = "$start" ] || close="back to the coordinators"
     rows="$(_lanes_rows "$stem")" || return 1
     if row="$(fzf --ansi --delimiter=$'\t' --with-nth=6 --no-sort --no-input --wrap \
-      --layout=reverse --header="enter open · ctrl-r reload · q $close" \
+      --layout=reverse --header="enter open · o docs · ctrl-r reload · q $close" \
       --bind 'enter,l:transform([ -z {2} ] || echo accept)' \
+      --bind "o:execute([ -z {2} ] || \"$SELF\" _lanes-docs '$stem' {2})" \
       --bind "ctrl-r:reload-sync(\"$SELF\" _lanes-rows '$stem')" \
       --bind 'j:down,k:up,g:first,G:last,ctrl-d:half-page-down,ctrl-u:half-page-up' \
       --bind 'h:abort,q:abort' <<<"$rows")"; then
@@ -8963,7 +9002,7 @@ if [ "${BASH_SOURCE[0]}" = "${0}" ]; then
   picker_verbs=(
     _new _down _rename _break-out _ctrl-x _set-mode _toggle-view
     _refresh-dormant _mode-header _initial-pos _next-needs _preview _preview-label _track-line
-    _lanes-rows
+    _lanes-rows _lanes-docs
   )
   case "${1:-}" in
     # Sourced only here: wb.sh is stowed file by file, so a top-level source

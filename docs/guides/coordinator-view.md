@@ -44,12 +44,50 @@ Enter on a coordinator in the list opens its tree in the same popup.
 | Section | What is in it |
 |---|---|
 | **Needs you** | Each lane that waits for you, on one row with every reason. A lane further down also names the managers above it. The grey `hand-written` lines under it are the "Waits on Jet" text of tasks that manage others. They aren't counted. |
-| **Running** | The coordinator and its `doing` and `review` lanes, as a tree. A row has the stage (the status when the task has no track), the session's state and the PR. A grey row is a manager that isn't running itself but has lanes under it. |
+| **Running** | The coordinator and its `doing` and `review` lanes, as a tree. A row has the [place in its track](#a-running-lanes-row), the session's state, the PR, the missing docs and the action line. A grey row is a manager that isn't running itself but has lanes under it. |
 | **What's next** | The planned lanes. Ready ones come first, then blocked ones with the task they wait on. |
 | Last lines | How many lanes are parked and paused, then the two counts described [below](#no-coordinator-and-outside-sessions). |
 
 Done lanes are left out. A lane whose task is still `doing` stays listed after
 its PR merges.
+
+### A running lane's row
+
+**Position.** `build 6/12` means the lane is at the `build` stage, the sixth of
+the 12 in its track. A task with no track shows its status.
+
+**Action line.** The end of the row says what the lane is doing now, with its
+age. It is the first of these that exists, and the task's title when none does:
+
+| It starts with | Where it comes from |
+|---|---|
+| `asked` | the open ask in the lane's last reply |
+| `recap` | Claude Code's recap in the lane's live session, the one [the session card](reply-log.md#the-context-card) shows. A recap is dropped when you send a new prompt. With several Claude panes, the newest recap counts |
+| `next` | the Next line of the task file's `## Now` block. Its age is that of the latest handoff |
+
+**Missing docs.** `no plan` means the lane should have a plan by now and has
+none. More than two show as a count, such as `3 docs missing`. A doc is due once
+the lane is past the stage that writes it. When the track stops for you at that
+stage, the doc is due as soon as the lane reaches it. A task with no track never
+shows a missing doc.
+
+### The docs list
+
+`o` lists the lane's docs: the brief, design record, plan, review and summary. A
+coordinator also lists its spec, ladder and concepts files. A doc that isn't
+there is listed as `missing` once it is due, and left out before that.
+
+Enter opens the doc:
+
+| The doc | Enter |
+|---|---|
+| Markdown | opens it in the popup, in `$EDITOR` |
+| the execution summary page | opens its published link in the browser, or the local file when it was never published |
+| another HTML file | opens the local file in the browser |
+| missing | says that it is missing |
+
+The popup goes back to the lanes when you close the doc or the list. `o` on a
+heading or a grey line does nothing.
 
 ### What counts as needs you
 
@@ -75,6 +113,7 @@ than wb knows about, so it stays in Needs you and shows the merged PR.
 | Key | What it does |
 |---|---|
 | `Enter` or `l` | goes to the lane on the row |
+| `o` | [lists the lane's docs](#the-docs-list) |
 | `ctrl-r` | reloads the list |
 | `j` `k` `g` `G` `ctrl-d` `ctrl-u` | move |
 | `q`, `h` or `Esc` | closes the popup, or goes back to the list when you came from it |
@@ -118,6 +157,11 @@ builds the view. The fields are in the "Lanes" section of wb-store's README.
   mark belongs to no task.
 - `wb resume` needs `repo:` and `branch:` in the task file. Without them the
   popup shows the error for 3 seconds and closes.
+- A lane that passed a stage before the tracks named the docs each stage writes
+  (28 Dec 2026) may show that stage's doc as missing. Nothing writes it
+  afterwards. The mark goes when the lane closes.
+- `o` on a task under **No coordinator** says that no docs are listed, because
+  wb-store doesn't look them up for those tasks.
 
 ## Next steps and reverting
 

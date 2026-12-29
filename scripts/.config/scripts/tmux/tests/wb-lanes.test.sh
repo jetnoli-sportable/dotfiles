@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tests for `wb lanes`: what it tells wb-store about live sessions and waiting
-# markers, which tree it opens on, and where Enter goes.
+# markers and recaps, which tree it opens on, where Enter goes, and the docs on `o`.
 # Real wb.sh, wb-store and tmux (a private socket) over a made-up store. fzf is
 # a stub that picks rows through the real enter: binding.
 # Needs a wb-store with `lanes`; for one not installed yet:
@@ -35,6 +35,7 @@ state_dir() {
 state_dir state
 mkdir -p "$HOME/.claude/skills/session-hooks/hooks" "$CODE_DIR/proj" "$TASKS_DIR" "$FIX/bin" "$FIX/race"
 unset TMUX TMUX_PANE CLAUDE_CODE_SESSION_ID WB_TRACKS_DIR WB_PR_CACHE_DIR WB_CONTINUE_MAX_AGE
+unset CLAUDE_SESSIONS_DIR CLAUDE_PROJECTS_DIR REPLY_LOG_DIR
 
 fail=0
 assert() { # <desc> <expected-regex> <actual>
@@ -73,21 +74,30 @@ cat >"$FIX/bin/gh" <<STUB
 touch "$FIX/gh-called"
 while [ -d "$FIX" ]; do sleep 0.1; done
 STUB
-# Run n picks the row "<kind> <stem>" on line n of picks. It asks the enter:
-# binding what to do, as fzf would. A row that isn't accepted, or no line n, is
-# Esc.
+# Pick n is line n of picks: Enter on the row "<field 1> <field 2>", or "o " and
+# that for the o key, after which the same list reads the next line. It runs the
+# list's own o: and enter: bindings, as fzf would. A row that isn't accepted, or
+# no line n, is Esc.
 cat >"$FIX/bin/fzf" <<STUB
 #!/usr/bin/env bash
-n=\$((\$(cat "$FIX/runs") + 1)); echo "\$n" >"$FIX/runs"
-cat >"$FIX/list.\$n"
 printf '%s\n' "\$@" >"$FIX/fzf-args"
-pick="\$(sed -n "\${n}p" "$FIX/picks")"
-[ -n "\$pick" ] || exit 130
-kind="\${pick%% *}" stem="\${pick#* }"
-row="\$(awk -F'\t' -v k="\$kind" -v s="\$stem" '\$1 == k && \$2 == s { print; exit }' "$FIX/list.\$n")"
-[ -n "\$row" ] || { echo "no row \$pick" >>"$FIX/actions"; exit 130; }
 on_enter="\$(sed -n 's/^enter[^:]*:transform(\(.*\))\$/\1/p' "$FIX/fzf-args")"
-[ "\$(sh -c "\${on_enter//\{2\}/\'\$stem\'}")" = accept ] || { echo "ignored \$kind" >>"$FIX/actions"; exit 130; }
+on_o="\$(sed -n 's/^o:execute(\(.*\))\$/\1/p' "$FIX/fzf-args")"
+list=""
+while :; do
+  n=\$((\$(cat "$FIX/runs") + 1)); echo "\$n" >"$FIX/runs"
+  [ -n "\$list" ] || { list="$FIX/list.\$n"; cat >"\$list"; }
+  pick="\$(sed -n "\${n}p" "$FIX/picks")"
+  [ -n "\$pick" ] || exit 130
+  key=enter
+  case "\$pick" in "o "*) key=o pick="\${pick#o }" ;; esac
+  kind="\${pick%% *}" stem="\${pick#* }"
+  row="\$(awk -F'\t' -v k="\$kind" -v s="\$stem" '\$1 == k && \$2 == s { print; exit }' "\$list")"
+  [ -n "\$row" ] || { echo "no row \$pick" >>"$FIX/actions"; exit 130; }
+  [ "\$key" = o ] || break
+  sh -c "\${on_o//\{2\}/\'\$stem\'}" >>"$FIX/said" 2>&1
+done
+[ -z "\$on_enter" ] || [ "\$(sh -c "\${on_enter//\{2\}/\'\$stem\'}")" = accept ] || { echo "ignored \$kind" >>"$FIX/actions"; exit 130; }
 printf '%s\n' "\$row"
 STUB
 cat >"$FIX/race/stat" <<STUB
@@ -175,6 +185,7 @@ refute "--json never refreshes PRs" . "$(ls "$STAMP" 2>/dev/null)"
 echo "# sessions"
 lane() { jq -c --arg s "proj--$1" '.lanes[] | select(.stem == $s) | .session'; }
 claude_pane proj--nested idle
+idle_at="$AT"
 claude_pane proj--nested busy
 busy_at="$AT"
 assert_eq "a busy pane wins over an idle one" "{\"name\":\"proj--nested\",\"pane\":\"$busy_at\",\"state\":\"busy\"}" "$(lanes proj--top | lane nested)"
@@ -186,6 +197,24 @@ assert_eq "  and the lane needs Jet, under its manager" '["proj--nested",["proj-
   "$(jq -c '.needs_you[] | [.stem, .path, [.reasons[].kind]]' <<<"$doc")"
 assert_eq "a session with no Claude is idle, with no pane" '{"name":"proj--top","pane":"","state":"idle"}' "$(lane top <<<"$doc")"
 assert_eq "a lane with no session" null "$(lane quiet <<<"$doc")"
+
+echo "# recaps"
+# recap_on <pane> <session id> <time> <text> — the recap in that pane's transcript.
+recap_on() {
+  tmux set-option -p -t "$1" @claude_session_id "$2"
+  jq -nc --arg at "$3" --arg text "$4" '{type: "system", subtype: "away_summary", content: $text, timestamp: $at}' \
+    >"$HOME/.claude/projects/-work/$2.jsonl"
+}
+action() { lanes proj--top | jq -c '.lanes[] | select(.stem == "proj--nested") | .action | [.source, .text, .at]'; }
+mkdir -p "$HOME/.claude/projects/-work"
+printf '\n## Now\n\nNext: ship it\n' >>"$TASKS_DIR/proj--nested.md"
+tmux set-option -p -t "$nested_at" @claude_session_id sess-gone
+assert_eq "a pane whose transcript is missing: the Next line" '["next","ship it",null]' "$(action)"
+recap_on "$nested_at" sess-old 2026-12-01T08:00:00.000Z "The older recap."
+assert_eq "a recap is its lane's action, with its time" '["recap","The older recap.","2026-12-01T08:00:00Z"]' "$(action)"
+recap_on "$idle_at" sess-new 2026-12-01T09:00:00.000Z "The newer recap."
+assert_eq "two Claude panes: the newest recap, whichever pane needs Jet" \
+  "[\"recap\",\"The newer recap.\",\"2026-12-01T09:00:00Z\"] $nested_at" "$(action) $(lanes proj--top | lane nested | jq -r .pane)"
 
 echo "# reasons"
 # mark <slug> <epoch>; request <slug> <state> <reason> <created epoch> <epoch> [<command>]
@@ -229,6 +258,7 @@ echo "# enter"
 FROM=plain
 press() {
   : >"$FIX/actions"
+  : >"$FIX/said"
   echo 0 >"$FIX/runs"
   touch "$STAMP"
   printf '%s\n' "$@" >"$FIX/picks"
@@ -241,8 +271,18 @@ tmux_goto_pane() { echo "pane \$1" >>"$FIX/actions"; }
 tmux_focus() { echo "session \$1" >>"$FIX/actions"; }
 cmd_resume() { echo "resume \$1" >>"$FIX/actions"; }
 export EDITOR="$FIX/editor"
+SELF="$FIX/wb"
 cmd_lanes
 ROUTES
+# The o key runs wb.sh again. This runs the same function with no real browser.
+cat >"$FIX/wb" <<SELF_STUB
+#!/usr/bin/env bash
+source "$WB"
+_wb_page_open() { echo "browser \$1" >>"$FIX/actions"; }
+verb="\$1"; shift
+"\${verb//-/_}" "\$@"
+SELF_STUB
+chmod +x "$FIX/wb"
 # shellcheck disable=SC2016 # $1 is the editor's own
 printf '#!/bin/sh\necho "edit $1" >>"%s"\n' "$FIX/actions" >"$FIX/editor"
 chmod +x "$FIX/editor"
@@ -280,6 +320,41 @@ assert_eq "Esc in that tree goes back to the list, and Esc there closes" "3 same
 FROM=proj--top
 press
 assert_eq "Esc in a tree the popup opened on closes it" 1 "$(cat "$FIX/runs")"
+
+echo "# docs"
+mk docs doing 'managed_by: proj--top' 'track: known-fix' 'stage: build'
+DOCS="$TASKS_DIR/dossiers/proj--docs"
+mkdir -p "$DOCS/summary"
+touch "$DOCS/brief.md" "$DOCS/execution-summary.html"
+FROM=proj--top
+press "o lane proj--docs" "brief present" "lane proj--quiet"
+assert_eq "o, then Enter on a Markdown doc: the editor, then the lanes again" \
+  "edit $DOCS/brief.md|resume proj--quiet" "$(paste -sd'|' "$FIX/actions")"
+assert "a lane's row shows its place in the track" "proj--docs.* build 2/" "$(sed 's/\x1b\[[0-9;]*m//g' "$FIX/list.1")"
+press "o lane proj--docs" "summary present"
+assert_eq "a page that was never published: the local file" "browser $DOCS/execution-summary.html" "$ACTIONS"
+echo '{"link": "https://example.test/summary"}' >"$DOCS/summary/page.json"
+press "o lane proj--docs" "summary present"
+assert_eq "a published page: its link" "browser https://example.test/summary" "$ACTIONS"
+press "o lane proj--docs" "plan missing"
+assert_eq "a missing doc opens nothing" "" "$ACTIONS"
+assert "  and says so" "proj--docs.*plan is missing" "$(cat "$FIX/said")"
+mkdir -p "$CODE_DIR/proj/docs"
+sed -i 's|^stage: build|&\nplan: docs/plan.html|' "$TASKS_DIR/proj--docs.md"
+touch "$CODE_DIR/proj/docs/plan.html"
+press "o lane proj--docs" "plan present"
+assert_eq "another HTML doc never uses the summary's link" "browser $CODE_DIR/proj/docs/plan.html" "$ACTIONS"
+press "o lane proj--docs"
+assert_eq "Esc in the docs opens nothing and goes back to the lanes" "3 " "$(cat "$FIX/runs") $ACTIONS"
+press "o lane proj--quiet"
+assert_eq "a lane with no docs says so, with no list" "2" "$(cat "$FIX/runs")"
+assert "  by name" "no docs listed for proj--quiet" "$(cat "$FIX/said")"
+press "o header "
+assert_eq "o on a heading does nothing" "2 " "$(cat "$FIX/runs") $ACTIONS$(cat "$FIX/said")"
+FROM=plain
+press "o coordinator proj--top"
+assert "o in the list of coordinators" "no docs listed for proj--top" "$(cat "$FIX/said")"
+assert "wb.sh runs the docs list by its name" "no docs listed for proj--top" "$(bash "$WB" _lanes-docs proj--top proj--top 2>&1 </dev/null)"
 
 # The popup's shell has no Claude above it. An agent here would take the task over.
 git init -q "$CODE_DIR/proj"
