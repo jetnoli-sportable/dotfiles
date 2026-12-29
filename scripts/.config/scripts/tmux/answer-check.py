@@ -14,10 +14,16 @@ questions Jet replied to in chat and blocks the turn once when an answer is
 neither recorded nor open, meaning asked again in the closing reply or on a
 page or buffer still waiting for him. It always exits 0.
 
+  answer-check.py holds
+
+reads the same payload for wb-continue-hook.sh. Exit 3: this stop blocks, so a
+restart has to wait. Any other exit: it can go on. It writes and prints nothing.
+
 State is in ~/.local/state/answer-check (ANSWER_CHECK_STATE moves it):
   rounds     one line per outcome: <reply id> pass|blocked|left <stop hash>.
              The last line for a reply counts.
   log.jsonl  questions still missing after a block, and errors.
+  seen/<id>  the sessions `stop` has run in. `holds` never holds any other.
 """
 import argparse
 import hashlib
@@ -32,6 +38,7 @@ MISSING = 3
 STATE = os.environ.get("ANSWER_CHECK_STATE") or os.path.expanduser("~/.local/state/answer-check")
 LOG = os.path.join(STATE, "log.jsonl")
 ROUNDS = os.path.join(STATE, "rounds")
+SEEN = os.path.join(STATE, "seen")
 TAIL = 8 << 20
 TASK_TIMEOUT = 2
 
@@ -261,29 +268,34 @@ def page_spec(dossier, url):
 
 # --- a round's outcome ---------------------------------------------------------------------
 
+def stop_hash(payload):
+    stop = "%s %s" % (payload.get("last_assistant_message"), payload.get("stop_hook_active"))
+    return hashlib.sha1(stop.encode("utf-8", "replace")).hexdigest()
+
+
 def last_outcome(reply):
+    """(outcome, stop hash) from the reply's last line, or (None, None)."""
     try:
         lines = [l.split() for l in read(ROUNDS).splitlines()]
     except FileNotFoundError:
-        return None
-    return next((l[1] for l in reversed(lines) if len(l) == 3 and l[0] == reply), None)
+        return None, None
+    return next(((l[1], l[2]) for l in reversed(lines) if len(l) == 3 and l[0] == reply), (None, None))
 
 
 def write_outcome(reply, outcome, payload):
-    stop = "%s %s" % (payload.get("last_assistant_message"), payload.get("stop_hook_active"))
     os.makedirs(STATE, exist_ok=True)
     with open(ROUNDS, "a", encoding="utf-8") as f:
-        f.write("%s %s %s\n" % (reply, outcome, hashlib.sha1(stop.encode("utf-8", "replace")).hexdigest()))
+        f.write("%s %s %s\n" % (reply, outcome, stop_hash(payload)))
 
 
 def unsettled_round(payload):
-    """(reply id, its last outcome, missing titles), or None when there is nothing to check."""
+    """(reply id, its last outcome and stop hash, missing titles), or None when there is nothing to check."""
     found = last_round(payload["transcript_path"])
     if not found:
         return None
     reply, asked = found
-    outcome = last_outcome(reply)
-    if outcome in ("pass", "left"):
+    last = last_outcome(reply)
+    if last[0] in ("pass", "left"):
         return None
     task = current_task()
     if not task:
@@ -297,7 +309,7 @@ def unsettled_round(payload):
     for title in asked:
         if title_key(title) not in settled:
             missing.setdefault(title_key(title), title)
-    return reply, outcome, list(missing.values())
+    return reply, last, list(missing.values())
 
 
 # --- commands ------------------------------------------------------------------------------
@@ -311,15 +323,32 @@ add --answers "<question title>". A hand-written `Question: <question title>` li
 If you replace a decision you just wrote only to add that line, don't report it to Jet."""
 
 
+def headless():
+    return os.environ.get("CLAUDE_CODE_SESSION_ATTENDED") == "0" or \
+        os.environ.get("CLAUDE_CODE_ENTRYPOINT", "").startswith("sdk")
+
+
+def seen_mark(payload):
+    """The file that marks this session as one `stop` has run in, or None without a session id."""
+    session = re.sub(r"[^\w.-]", "", str(payload.get("session_id") or ""))
+    return os.path.join(SEEN, session) if session else None
+
+
 def cmd_stop():
-    if os.environ.get("CLAUDE_CODE_SESSION_ATTENDED") == "0" or \
-            os.environ.get("CLAUDE_CODE_ENTRYPOINT", "").startswith("sdk"):
+    if headless():
         return
     payload = json.loads(sys.stdin.read())
+    mark = seen_mark(payload)
+    if mark:
+        try:
+            os.makedirs(SEEN, exist_ok=True)
+            open(mark, "w").close()
+        except OSError:
+            pass
     found = unsettled_round(payload)
     if not found:
         return
-    reply, outcome, missing = found
+    reply, (outcome, _), missing = found
     if not missing:
         write_outcome(reply, "pass", payload)
     elif outcome == "blocked":
@@ -328,6 +357,21 @@ def cmd_stop():
     else:
         write_outcome(reply, "blocked", payload)
         print(json.dumps({"decision": "block", "reason": BLOCK % "\n  ".join(missing)}))
+
+
+def cmd_holds():
+    if headless():
+        return 0
+    payload = json.loads(sys.stdin.read())
+    mark = seen_mark(payload)
+    if not mark or not os.path.exists(mark):
+        return 0
+    found = unsettled_round(payload)
+    if not found:
+        return 0
+    _, last, missing = found
+    # `stop` runs in parallel: its line for this same stop may be there already.
+    return MISSING if missing and last in ((None, None), ("blocked", stop_hash(payload))) else 0
 
 
 def cmd_surface(args):
@@ -348,6 +392,7 @@ def main():
     surface.add_argument("kind", choices=("page", "buffer"))
     surface.add_argument("file")
     commands.add_parser("stop")
+    commands.add_parser("holds")
     args = parser.parse_args()
     if args.command == "stop":
         try:
@@ -355,6 +400,11 @@ def main():
         except Exception as e:  # never break a turn
             log("error", cmd="stop", error=repr(e)[:300])
         return 0
+    if args.command == "holds":
+        try:
+            return cmd_holds()
+        except Exception:  # never hold a restart on an error
+            return 0
     try:
         return cmd_surface(args)
     except Exception as e:

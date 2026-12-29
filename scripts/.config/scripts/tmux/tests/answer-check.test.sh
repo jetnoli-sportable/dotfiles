@@ -272,7 +272,7 @@ payload() { # <closing reply> [<stop_hook_active>]
   jq -nc --arg p "$T" --arg m "$1" --argjson a "${2:-false}" \
     '{session_id: "s1", transcript_path: $p, last_assistant_message: $m, stop_hook_active: $a}'
 }
-hook() { TMUX="$SOCK" TMUX_PANE="${PANE:-$P}" "$CHECK" stop 2>&1; }
+hook() { TMUX="$SOCK" TMUX_PANE="${PANE:-$P}" "$CHECK" "${1:-stop}" 2>&1; }
 reason() { jq -r 'select(.decision == "block") | .reason'; }
 # The titles a stop blocks for, then the exit code on its own line.
 stop() { # <closing reply> [<stop_hook_active>]
@@ -433,6 +433,53 @@ lost; : > "$FIX/a-file"
 assert_eq "with a state directory it can't write" "exit 0" "$(ANSWER_CHECK_STATE="$FIX/a-file/state" stop "Done.")"
 lost; mkdir -p "$ANSWER_CHECK_STATE"; : > "$ROUNDS"; chmod 400 "$ROUNDS"
 assert_eq "with an outcome it can't write down" "exit 0" "$(stop "Done.")"
+
+# --- holds: does this stop block? -----------------------------------------------------------
+holds() { # <closing reply> [<stop_hook_active>]
+  local out code
+  out="$(payload "$@" | hook holds)"; code=$?
+  echo "${out}exit $code"
+}
+state_files() { find "$ANSWER_CHECK_STATE" -type f -exec cksum {} + 2>/dev/null | sort; }
+mark() { mkdir -p "$ANSWER_CHECK_STATE/seen"; : > "$ANSWER_CHECK_STATE/seen/s1"; }
+
+fresh; say "Nothing to ask."; typed r1 "ok"
+stop "Done." >/dev/null
+assert_eq "a stop with nothing to check still marks the session" yes "$([ -e "$ANSWER_CHECK_STATE/seen/s1" ] && echo yes || echo no)"
+assert_eq "and holds nothing" "exit 0" "$(holds "Done.")"
+lost; CLAUDE_CODE_ENTRYPOINT=sdk-cli stop "Done." >/dev/null
+assert_eq "a headless stop leaves no mark" no "$([ -e "$ANSWER_CHECK_STATE/seen" ] && echo yes || echo no)"
+lost; jq -c '.session_id = "../../s 1"' <<<"$(payload "Done.")" | hook >/dev/null
+assert_eq "a session id with slashes stays inside the mark folder" "....s1" "$(ls -A "$ANSWER_CHECK_STATE/seen")"
+lost; mkdir -p "$ANSWER_CHECK_STATE"; : > "$ANSWER_CHECK_STATE/seen"
+assert_eq "a mark it can't write doesn't stop the check" $'Which format\nexit 0' "$(stop "Done.")"
+
+lost
+assert_eq "no mark for the session: no hold" "exit 0" "$(holds "Done.")"
+assert_eq "and holds makes no state" "" "$(state_files)"
+mark; before="$(state_files)"
+assert_eq "a miss, before stop has run: holds" "exit 3" "$(holds "Done.")"
+assert_eq "with no state written" "$before" "$(state_files)"
+stop "Done." >/dev/null; before="$(state_files)"
+assert_eq "the same stop, after stop has run: holds" "exit 3" "$(holds "Done.")"
+assert_eq "still with no state written" "$before" "$(state_files)"
+assert_eq "the next stop, before stop has run: no hold" "exit 0" "$(holds "Done." true)"
+stop "Done." true >/dev/null
+assert_eq "and after it, with the miss only logged" "exit 0 left" "$(holds "Done." true) $(jq -r .event "$LOG")"
+lost; mark; stop "Done." >/dev/null; decision "Which format"
+assert_eq "recorded after the block, before stop has run: no hold" "exit 0" "$(holds "Recorded." true)"
+stop "Recorded." true >/dev/null
+assert_eq "and after it" "exit 0" "$(holds "Recorded." true)"
+
+lost; mark
+assert_eq "headless: no hold" "exit 0" "$(CLAUDE_CODE_ENTRYPOINT=sdk-cli holds "Done.")"
+assert_eq "unattended: no hold" "exit 0" "$(CLAUDE_CODE_SESSION_ATTENDED=0 holds "Done.")"
+assert_eq "outside a task: no hold" "exit 0" "$(PANE="$PLAIN" holds "Done.")"
+assert_eq "no session id: no hold" "0" "$(out="$(payload "Done." | jq -c 'del(.session_id)' | hook holds)"; echo "$out$?")"
+assert_eq "a broken payload: no hold" "0" "$(out="$(echo '{not json' | hook holds)"; echo "$out$?")"
+rm "$T"; before="$(state_files)"
+assert_eq "no transcript: no hold" "exit 0" "$(holds "Done.")"
+assert_eq "and the error is not logged" "$before" "$(state_files)"
 
 # --- stop: a large transcript --------------------------------------------------------------
 filler() { # <MB>

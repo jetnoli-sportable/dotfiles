@@ -4,7 +4,7 @@ status: current
 tile: Save and carry on in a fresh context, or save and stay before a manual /clear.
 group: skills
 kind: guide
-updated: 2026-12-05
+updated: 2026-12-29
 ---
 
 ## Overview
@@ -271,6 +271,8 @@ before then:
 - a scheduled job is pending;
 - a `/decide` surface is open for the task (so its answers never arrive at a
   session that no longer exists; the session saves and arms as usual);
+- the answer check blocks this turn end, because an answer you gave in chat has no
+  decision recorded (it blocks once per reply, so a later turn end restarts);
 - a new turn started, or there's text or a dialog on the input line.
 
 A release (<kbd>c</kbd>, <kbd>C</kbd>, <kbd>prefix</kbd> <kbd>y</kbd>) that only
