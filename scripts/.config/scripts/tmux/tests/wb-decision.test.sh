@@ -170,7 +170,6 @@ assert_eq "held lock: exit 75" 75 "$rc"
 assert_eq "held lock: nothing written" 0 "$(files proj--dec-f | wc -l | tr -d ' ')"
 kill "$HOLDER" 2>/dev/null; wait "$HOLDER" 2>/dev/null; HOLDER=""
 
-# --answers names the questions a decision settles, one Question: line each.
 mk_task proj--dec-q "layout: dossier"
 rbody() { awk 'c >= 2 { print; next } /^---$/ { c++ }' "$TASKS_DIR/dossiers/$1/decisions/$2" | sed '1d' | sed '/./,$!d'; }
 out="$(printf 'Both at once.\n' | decision proj--dec-q --answers "Which format?" "Format" --answers "Where does it live?")"; rc=$?

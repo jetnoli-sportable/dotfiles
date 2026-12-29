@@ -522,10 +522,8 @@ assert_eq "reason names the /decide surface" "waiting: a /decide surface is open
 refute "no helper" 'run-shell' "$(tlog)"
 end_case
 
-# An answer Jet gave in chat that no decision records: answer-check.py's Stop hook
-# blocks the turn, and the restart waits for the next stop.
 AT="$FIX/answer-transcript.jsonl"
-answer_case() { # [no-mark] — an armed request, one answered question, its session marked as checked
+answer_case() { # [no-mark]
   new_case
   arm_req ""
   rm -rf "$ANSWER_CHECK_STATE" "$TASKS_DIR/dossiers/$STEM"
@@ -573,7 +571,6 @@ wait_state "$STEM" '^ready$'
 assert_eq "an answer missing, but the check has never run in this session: claimed" 1 "$(claims)"
 end_case
 
-# The hook beside an answer-check.py that is gone, fails or hangs.
 mkdir -p "$FIX/beside"
 ln -s "$SELF_DIR"/* "$FIX/beside/"
 for broken in absent failing hanging; do

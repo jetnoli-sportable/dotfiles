@@ -60,12 +60,10 @@ def read(path):
 # --- titles and decisions ------------------------------------------------------------------
 
 def title_key(title):
-    """Letters and digits only, any case; a title with neither is compared as it is."""
     return "".join(c for c in title.casefold() if c.isalnum()) or title.strip()
 
 
 def decision_titles(text):
-    """A decision file's own title, and the questions its `Question:` lines name."""
     lines = text.splitlines()
     if lines and lines[0] == "---" and "---" in lines[1:]:
         lines = lines[lines.index("---", 1) + 1:]
@@ -88,7 +86,6 @@ def recorded_keys(decisions_dir):
 # --- a page's questions --------------------------------------------------------------------
 
 def page_questions(text, every=False):
-    """The questions that need a decision; with <every>, a verdicts page's rows too."""
     spec = json.loads(text)
     if spec.get("layout") == "verdicts" and not every:
         return []
@@ -109,7 +106,6 @@ TICK_RE = re.compile(r"\s*[-*+]\s+\[[xX]\]")
 
 
 def plain_lines(text):
-    """The lines outside fenced code, HTML comments and blockquotes."""
     fence, comment = "", False
     for line in text.splitlines():
         if fence:
@@ -127,7 +123,6 @@ def plain_lines(text):
 
 
 def reacted_findings(lines):
-    """Triage findings Jet ticked or wrote a note on."""
     found, title, notes = [], None, False
     for line in lines:
         m = FINDING_RE.match(line)
@@ -144,7 +139,6 @@ def reacted_findings(lines):
 
 
 def buffer_questions(text, every=False):
-    """The questions that need a decision; with <every>, findings Jet left alone too."""
     lines = list(plain_lines(text))
     first = next((m.group(2) for m in map(HEADING_RE.match, lines) if m), "")
     shape = first.split(":")[0].strip().lower()
@@ -167,7 +161,6 @@ NUMBER_RE = re.compile(r"^Q\d+[a-z]?\s*(?:\([^)]*\)[-–—:.)*\s]*|[-–—:.)*
 
 
 def chat_title(line):
-    """The first bold text that is more than a question number, else the whole line."""
     for text in BOLD_RE.findall(line) + [line[line.index("❓"):]]:
         title = NUMBER_RE.sub("", text.strip("❓* ")).replace("**", "")
         if title:
@@ -200,7 +193,6 @@ def texts(content):
 
 
 def is_reply(entry):
-    """Jet's own prompt, typed or queued mid-turn, and not a slash command."""
     if entry.get("type") == "user":
         source, content = entry, (entry.get("message") or {}).get("content")
     elif entry.get("type") == "attachment":
@@ -216,7 +208,6 @@ def is_reply(entry):
 
 
 def last_round(path):
-    """(reply id, titles) for the latest reply with questions before it, or None."""
     found, asked = None, []
     for entry in transcript_tail(path):
         if entry.get("type") == "assistant":
@@ -230,7 +221,6 @@ def last_round(path):
 # --- what is open or recorded in the task --------------------------------------------------
 
 def current_task():
-    """The task file of the session the hook runs in, or None."""
     wb = os.path.join(os.path.dirname(os.path.realpath(__file__)), "wb.sh")
     run = subprocess.run(["bash", wb, "task-file"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                          stderr=subprocess.DEVNULL, text=True, timeout=TASK_TIMEOUT)
@@ -238,7 +228,7 @@ def current_task():
 
 
 def surface_titles(stem, dossier):
-    """Every item on the pages and buffers in the task's needs-you marker (format: wb-decide.sh)."""
+    """Marker line format: wb-decide.sh."""
     state = os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state")
     try:
         lines = read(os.path.join(state, "wb/needs-you", stem)).splitlines()
@@ -257,7 +247,7 @@ def surface_titles(stem, dossier):
 
 
 def page_spec(dossier, url):
-    """The spec of the newest page folder linked to <url>, as _wb_decide_check finds it."""
+    """Must pick the same folder as _wb_decide_check in wb-decide.sh."""
     records = os.path.join(dossier, "decision-records")
     for name in sorted(os.listdir(records) if os.path.isdir(records) else [], reverse=True):
         link = os.path.join(records, name, "page-url")
@@ -274,7 +264,6 @@ def stop_hash(payload):
 
 
 def last_outcome(reply):
-    """(outcome, stop hash) from the reply's last line, or (None, None)."""
     try:
         lines = [l.split() for l in read(ROUNDS).splitlines()]
     except FileNotFoundError:
@@ -289,7 +278,6 @@ def write_outcome(reply, outcome, payload):
 
 
 def unsettled_round(payload):
-    """(reply id, its last outcome and stop hash, missing titles), or None when there is nothing to check."""
     found = last_round(payload["transcript_path"])
     if not found:
         return None
@@ -329,7 +317,6 @@ def headless():
 
 
 def seen_mark(payload):
-    """The file that marks this session as one `stop` has run in, or None without a session id."""
     session = re.sub(r"[^\w.-]", "", str(payload.get("session_id") or ""))
     return os.path.join(SEEN, session) if session else None
 

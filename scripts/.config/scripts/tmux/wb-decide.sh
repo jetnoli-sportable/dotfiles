@@ -197,9 +197,7 @@ cmd_decide_path() {
 
 # cmd_decide_open page <url> <rev> [--spec <spec.json> | --no-check]
 # [--task <ref>] — mark a page as open; a later rev of the same url replaces
-# the earlier line. (decide-buffer marks its own surface.) --spec links the
-# page to its questions for decide-clear; a page in a task needs it, or
-# --no-check to say there is nothing to compare.
+# the earlier line. (decide-buffer marks its own surface.)
 cmd_decide_open() {
   local usage="usage: wb decide-open page <url> <rev> [--spec <spec.json> | --no-check] [--task <ref>]"
   local f spec="" nocheck=0 args=()
@@ -326,11 +324,8 @@ cmd_decide_buffer() {
   exit 0
 }
 
-# _wb_decide_check <marker> <ref> [--open=<title>]… — fails, naming the
-# questions, when <ref> is a surface with answers that are neither recorded in
-# the task's decisions nor passed as open. A surface with nothing to compare
-# passes, and so does one the script can't check: a bug there must not leave
-# the task marked as waiting on Jet.
+# _wb_decide_check <marker> <ref> [--open=<title>]… — passes a surface the script
+# can't check: a bug there must not leave the task marked as waiting on Jet.
 _wb_decide_check() {
   local ref="$2" dossier line kind file="" d missing opened="" rc=0 check nl=$'\n'
   line="$(_wb_decide_marker_line "$1" "$ref")"
@@ -348,7 +343,6 @@ _wb_decide_check() {
   [ -f "$file" ] || return 0
   if [ "$kind" = buffer ] && [ "$(_wb_decide_sha "$file")" = "${line##* }" ]; then return 0; fi
   check=(python3 "$SCRIPT_DIR/answer-check.py" surface --decisions "$dossier/decisions")
-  # Without the --open titles first, to know which of them were really missing.
   missing="$("${check[@]}" "$kind" "$file")" || rc=$?
   if [ "$rc" = 3 ] && [ $# -gt 0 ]; then
     opened="$missing"; rc=0
@@ -372,9 +366,7 @@ EOT
 
 # cmd_decide_clear [--open "<title>"]… <file|url> | --abandoned <file|url> |
 # --all [--task <ref>] — the surface is answered and recorded; drop its line,
-# and the marker once none is left. In a task it is refused while an answer is
-# missing (_wb_decide_check); --open passes a question Jet left open, and
-# --abandoned and --all skip the check.
+# and the marker once none is left.
 cmd_decide_clear() {
   local usage='usage: wb decide-clear [--open "<title>"]... <file|url> | --abandoned <file|url> | --all [--task <ref>]'
   local f ref abandoned=0 opens=() args=()
@@ -435,9 +427,7 @@ _wb_decision_read() {
 # a first body line `Default taken.` (the only way a later lookup can tell it
 # from Jet's own answer): it never supersedes a live record without that
 # line, and writes a new entry naming it instead. An answer from Jet
-# supersedes every live record of its title, defaults included. Each --answers
-# names a question this settles, written as a `Question:` line after the body.
-# Every task is
+# supersedes every live record of its title, defaults included. Every task is
 # on the dossier layout (W4), so the record is always a decisions/ file.
 cmd_decision() {
   local usage='usage: wb decision [--task <task>] [--default] [--answers "<question title>"]... "<title>"   (body on stdin; title matched exactly, trailing spaces ignored; --default writes a "Default taken." first line and never supersedes Jet'"'"'s answer; each --answers writes a "Question:" line)'

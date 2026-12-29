@@ -1,13 +1,7 @@
 #!/usr/bin/env bash
-# Tests for answer-check.py: `surface` (which questions on a /decide page or
-# buffer have no decision file) and `stop` (the Stop hook that does the same for
-# the questions Jet answered in chat). Synthetic files and transcripts only, in
-# a temp folder.
-#
 # tmux safety: every tmux call goes through ONE shim on PATH that fixes the
 # socket (-L t under this run's own TMUX_TMPDIR, -f /dev/null); the default
 # socket is never touched.
-# Run: bash scripts/.config/scripts/tmux/tests/answer-check.test.sh
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -47,7 +41,6 @@ decision() { # <title> [<status> [<body>]]
   printf -- '---\nstatus: %s\nsupersedes: []\nsuperseded_by: []\nreview_at:\n---\n# %s\n\n%s\n' \
     "${2:-in-force}" "$1" "${3:-**Answer:** A.}" > "$DEC/$(find "$DEC" -type f | wc -l).md"
 }
-# The missing titles, then the exit code on its own line.
 surface() { # <page|buffer> <file> [--open <title>]…
   local kind="$1" file="$2"; shift 2
   "$CHECK" surface --decisions "$DEC" "$@" "$kind" "$file" 2>/dev/null
@@ -274,7 +267,6 @@ payload() { # <closing reply> [<stop_hook_active>]
 }
 hook() { TMUX="$SOCK" TMUX_PANE="${PANE:-$P}" "$CHECK" "${1:-stop}" 2>&1; }
 reason() { jq -r 'select(.decision == "block") | .reason'; }
-# The titles a stop blocks for, then the exit code on its own line.
 stop() { # <closing reply> [<stop_hook_active>]
   local out code
   out="$(payload "$@" | hook)"; code=$?

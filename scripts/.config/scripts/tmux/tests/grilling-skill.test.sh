@@ -45,7 +45,6 @@ done
 
 if [ -e "$SKILLS/wait-what" ]; then bad "wait-what is back; grilling is the glossary's reader"; else ok "wait-what is removed"; fi
 
-# In a task, `wb decide-open page` is refused without one of these flags.
 opens="$(grep -rnoE --include='*.md' 'wb decide-open page[^`]*' "$SKILLS")"
 if [ -n "$opens" ]; then ok "the skills open pages with wb decide-open page"; else bad "no skill names wb decide-open page"; fi
 bare="$(grep -vE -- '--spec|--no-check' <<<"$opens")"
