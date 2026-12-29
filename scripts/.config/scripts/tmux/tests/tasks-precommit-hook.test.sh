@@ -61,6 +61,17 @@ if command -v gitleaks >/dev/null; then
   [ "$rc" -ne 0 ]
   check "coloured diffs don't hide a secret" $?
   git -C "$REPO" config --unset color.ui
+  git -C "$REPO" config color.diff always
+  commit leak.md "token: $secret"
+  [ "$rc" -ne 0 ]
+  check "color.diff doesn't hide a secret" $?
+  git -C "$REPO" config --unset color.diff
+  echo '*.md -diff' >"$ROOT/attributes"
+  git -C "$REPO" config core.attributesFile "$ROOT/attributes"
+  commit leak.md "token: $secret"
+  [ "$rc" -ne 0 ]
+  check "a -diff attribute from the user's config doesn't hide a secret" $?
+  git -C "$REPO" config --unset core.attributesFile
   printf '[extend]\nuseDefault = true\n[[allowlists]]\nregexes = ["%s"]\n' "$secret" >"$REPO/.gitleaks.toml"
   commit leak.md "token: $secret"
   check "a value on the store's allow-list goes through" "$rc"

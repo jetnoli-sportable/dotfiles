@@ -11,9 +11,11 @@ if ! command -v gitleaks >/dev/null 2>&1; then
 fi
 
 # gitleaks reads git's diff, and a coloured diff or a -diff attribute hides
-# secrets from it. An empty tree as the attribute source ignores .gitattributes.
+# secrets from it. An empty tree as the attribute source ignores .gitattributes,
+# and color.diff beats color.ui wherever that is set.
 GIT_ATTR_SOURCE="$(git hash-object -t tree /dev/null)"
-export GIT_ATTR_SOURCE GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=color.ui GIT_CONFIG_VALUE_0=false
+export GIT_ATTR_SOURCE GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=color.diff GIT_CONFIG_VALUE_0=false \
+  GIT_CONFIG_KEY_1=core.attributesFile GIT_CONFIG_VALUE_1=/dev/null
 
 # gitleaks exits 1 on its own errors, so leaks get their own code.
 timeout 60 gitleaks git --pre-commit --staged --redact --verbose --no-banner --no-color \
