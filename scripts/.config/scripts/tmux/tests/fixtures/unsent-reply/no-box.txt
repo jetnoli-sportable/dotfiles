@@ -1,0 +1,3 @@
+[38;5;71mgardener[39m ❯ ls
+brushes  ladder  paint
+[38;5;71mgardener[39m ❯

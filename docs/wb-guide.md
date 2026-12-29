@@ -4,7 +4,7 @@ status: current
 tile: How to use wb: session-per-worktree, the unified picker, wind-down.
 group: start-here
 kind: guide
-updated: 2026-11-15
+updated: 2026-12-28
 ---
 
 Replaces the `s` / `ca` split with a single tmux+fzf tool backed by a
@@ -198,6 +198,45 @@ with no track. Setting a stopping stage, or changing the track, closes the
 task's open run. Both fields may stay blank; a task with no track restarts as it
 always did. Old `path:` lines stay in the files that have one and are ignored;
 `wb set` no longer accepts `path`.
+
+### Which task manages a task
+
+A coordinator is a task tagged `coordinator` that launches and follows other
+tasks, its lanes. `managed_by:` in a lane's file names the task that manages
+it. When it is blank, `parent:` counts instead. A task is in a coordinator's
+tree when following its managers upwards reaches a coordinator, so a lane can
+have lanes of its own.
+
+`wb new` fills the field in when an agent runs it and the agent's own task is
+in a tree:
+
+| The task | What happens |
+|---|---|
+| Doesn't exist yet (`--planned` and `--prospective` included) | The agent's task becomes its manager. |
+| Is `planned` or `prospective`, and this starts it | The agent's task becomes its manager, replacing any earlier one. |
+| Is `doing`, `review` or `paused` | The agent's task becomes its manager only if the task is in no tree. |
+
+A change of manager is printed on stderr, for example
+`wb new: dotfiles--b's manager: dotfiles--a -> dotfiles--c`. `wb resume` and
+`/handoff` start tasks through `wb new`, so they follow the same rules. A start
+that would make a loop leaves the manager alone and says so. Your own shell and
+the picker never set the field.
+
+The agent's task is the one its tmux pane's session works on. An agent outside
+tmux sets nothing. If wb-store is missing, or too old to list managers, `wb new`
+warns, records no manager and carries on.
+
+To move a lane, and everything under it, to another manager, or to clear the
+field:
+
+```
+wb set <task> managed_by <repo>--<slug>
+wb set <task> managed_by --unset
+```
+
+This works while the lane's session is live. It refuses the task itself, a task
+with no file, and a move that would make a loop. `wb ls --json` lists each
+task's managers and its tree (see [the guide](guides/wb-ls-json.md)).
 
 | Window | Name | What's in it |
 |---|---|---|
@@ -455,6 +494,15 @@ turns yet shows its state line above the pane's bottom. From inside a session,
 <kbd>prefix</kbd>+<kbd>i</kbd> shows the same card in a popup. See
 [the reply-log guide](guides/reply-log.md#the-context-card).
 
+## prefix+O and wb lanes: what a coordinator runs
+
+<kbd>prefix</kbd>+<kbd>O</kbd> opens a popup with every lane of this session's
+coordinator: what needs you, what is running and what comes next. Enter jumps to
+a lane's session, resumes a lane that has none, or opens a planned one's task
+file. In a session outside every coordinator's tree it lists the coordinators.
+`wb lanes [<task>]` opens the same list in a terminal, and `wb lanes --json`
+prints it as JSON. See [the coordinator view guide](guides/coordinator-view.md).
+
 ## Session lifecycle: wb down and warm resume
 
 Two axes, kept deliberately separate:
@@ -604,7 +652,10 @@ close that has no worktree to remove.
 > review) — consider running `/weekly-review`."* The picker's header no
 > longer repeats these counts (computing them meant scanning the whole task
 > store on every 3-second refresh). When the task was the last open child of
-> a family, it also prints the command that closes the parent.
+> a family, it also prints the command that closes the parent. When the task
+> managed lanes that are still open, it prints where they show now: under the
+> nearest open manager above it, still under it if it is the top coordinator, or
+> under "No coordinator" if it is in no tree.
 
 ### Why `/close-out` works the way it does
 
@@ -735,6 +786,9 @@ worktrees:            # optional: worktrees in other repos, comma-separated
                       # <repo>/.worktrees/<name>; written by
                       # `wb worktree add`, never by hand or `wb set`
 parent:               # optional: <repo>--<slug> of a parent task
+managed_by:           # optional: <repo>--<slug> of the task that manages this
+                      # one, when it isn't the parent; see "Which task manages
+                      # a task"
 depends_on:           # optional: comma-separated blocking task stems
 tags: []
 created: 2026-07-06

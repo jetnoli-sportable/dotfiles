@@ -15,6 +15,8 @@
 #                                    <path> from a file (mutually exclusive, planned/
 #                                    prospective only; new files only). Without one of them
 #                                    stdin is never read.
+#                                    An agent whose task is in a coordinator's tree becomes the
+#                                    manager (managed_by:) of a task it creates or first starts
 #   wb                               the picker (replaces s + ca)
 #   wb help                          this verb list (also --help/-h); any other unknown
 #                                    token exits 2 rather than opening the picker
@@ -48,7 +50,9 @@
 #   wb set <task-ref> <field> <value|--unset>
 #                                    set one board-metadata frontmatter field on a store-only
 #                                    task, under the per-task lock — same live-session refusal
-#                                    as wb status; status/created/closed/reviewed/claude_sessions/
+#                                    as wb status, except for rung and managed_by (the task that
+#                                    manages this one; a loop is refused);
+#                                    status/created/closed/reviewed/claude_sessions/
 #                                    repo/worktree are refused (use their own verb instead)
 #                                    fields: @@WB_SET_FIELDS@@
 #   wb ls --json [--all]             the tasks that aren't done (--all: every task) as JSON, with
@@ -57,6 +61,11 @@
 #   wb ls --refresh-prs [--json [--all]]
 #                                    refresh the PR cache (one gh call per doing, review or live task
 #                                    whose entry is over 5 minutes old) first; alone, prints nothing
+#   wb lanes [--json] [<task>]       list the lanes of the top coordinator above <task> (default: the
+#                                    current session's task): what needs you, what runs, what comes
+#                                    next; Enter goes to a lane, o lists its docs. Bound to prefix+O. A
+#                                    task in no tree, or none, lists the coordinators; --json prints
+#                                    the same as JSON and never calls gh
 #   wb summary-published <task-ref> <link> <slug>
 #                                    record a publish of a Full task's execution summary
 #                                    (summary/page.json); the picker shows the link
@@ -1996,6 +2005,50 @@ _wb_new_track_locked() {
   wb_fm_write "$1" track "$2" stage intake
 }
 
+_wb_agent_task() {
+  local session file
+  [ -n "${TMUX_PANE:-}" ] && ! wb_jet_shell || return 1
+  session="$(tmux display-message -p -t "$TMUX_PANE" '#S' 2>/dev/null)" && [ -n "$session" ] || return 1
+  file="$(wb_session_task_file "$session" 2>/dev/null)" || return 1
+  basename -- "$file" .md
+}
+
+# _wb_manager_facts <manager> <task> — what wb-store says about making
+# <manager> manage <task>: "<manager's tree>|<loop, or blank>|<task's tree>|
+# <task's manager now>". Non-zero when wb-store can't be read or lists no managers.
+_wb_manager_facts() {
+  _wb_store --json list 2>/dev/null | jq -er --arg m "$1" --arg t "$2" '
+    .tasks | if all(has("managers")) then . else error("no managers") end
+    | (map(select(.stem == $m))[0] // {managers: []}) as $manager
+    | (map(select(.stem == $t))[0] // {managers: []}) as $task
+    | [$manager.tree, (if $t == $m or any($manager.managers[]; . == $t) then "loop" else null end),
+       $task.tree, $task.managers[0]]
+    | map(. // "") | join("|")' 2>/dev/null
+}
+
+_wb_new_manager_locked() {
+  local caller stem facts tree loop own old
+  caller="$(_wb_agent_task)" || return 0
+  stem="$(basename -- "$1" .md)"
+  if ! facts="$(_wb_manager_facts "$caller" "$stem")"; then
+    echo "wb new: warning: wb-store is missing or too old to list managers, so none is recorded for $stem" >&2
+    return 0
+  fi
+  IFS='|' read -r tree loop own old <<<"$facts"
+  [ -n "$tree" ] || return 0
+  case "$2" in
+    new|planned|prospective) ;;
+    doing|review|paused) [ -z "$own" ] || return 0 ;;
+    *) return 0 ;;
+  esac
+  if [ -n "$loop" ]; then
+    echo "wb new: $stem's manager is left as it is: $caller would make a loop" >&2
+    return 0
+  fi
+  wb_set_frontmatter "$1" managed_by "$caller" parent
+  [ "$2" = new ] || [ "$old" = "$caller" ] || echo "wb new: $stem's manager: ${old:-none} -> $caller" >&2
+}
+
 cmd_new() {
   # Index/shift case parser, not a single-token foreach: --parent takes
   # its value as a separate following argument, and --depends-on is
@@ -2178,8 +2231,8 @@ cmd_new() {
     # KTD9's find-or-create behavior for free (an existing task at this
     # stem is reused, never overwritten).
     local task_file; task_file="$(wb_task_file "$repo" "$disp_slug")"
-    local was_new=0; [ -f "$task_file" ] || was_new=1
     _wb_lock "$task_file"
+    local was_new=0; [ -f "$task_file" ] || was_new=1
     local seed_status="planned"; [ "$prospective_flag" = 1 ] && seed_status="prospective"
     task_file="$(wb_seed_task_planned "$repo" "$slug" "$parent_ref" "$title_override" "$seed_status")"
     # --depends-on: explicit wins. depends_on: is what a later plain
@@ -2187,6 +2240,7 @@ cmd_new() {
     # (_wb_new_start_point), so dropping it here silently unstacks it.
     wb_fm_write "$task_file" ${depends_on_joined:+depends_on "$depends_on_joined"} ${jira_url:+jira "$jira_url"}
     _wb_new_track_locked "$task_file" "$track_name"
+    [ "$was_new" = 0 ] || _wb_new_manager_locked "$task_file" new
     # The ## Plan body comes ONLY from an explicit --body - (stdin) or
     # --body-file <path>; without either flag stdin is never touched (an
     # implicit read hung/swallowed input for non-tty callers such as a
@@ -2300,10 +2354,16 @@ cmd_new() {
     task_file="$(wb_task_file "$repo" "$disp_slug")"
   fi
   _wb_lock "$task_file"
-  local seed_was_new=0; [ -f "$task_file" ] || seed_was_new=1
+  local seed_was_new=0 old_status=new
+  if [ -f "$task_file" ]; then
+    old_status="$(wb_read_task "$task_file")"; old_status="${old_status%%$'\t'*}"
+  else
+    seed_was_new=1
+  fi
   task_file="$(wb_seed_task "$repo" "$slug" "$worktree_rel" "$parent_ref" "${_WB_TASK_FILE_OVERRIDE:-}" "$depends_on_joined")"
   [ "$seed_was_new" = 0 ] || _wb_new_seed "$task_file"
   _wb_new_track_locked "$task_file" "$track_name"
+  _wb_new_manager_locked "$task_file" "$old_status"
   # An unsafe worktree: was ignored above; fix the field too, since wb down /
   # wb done would otherwise build a teardown path from it.
   [ "$wt_unsafe" = 0 ] || wb_set_frontmatter "$task_file" worktree "$worktree_rel"
@@ -4508,10 +4568,11 @@ cmd_summary_published() {
 # first stage, and is refused once build has
 # started, except from a track with no planning to one that has it
 # (_wb_track_replan_stage), and either change can close the task's open run
-# (wb_run_marker_remove). plan: names the task's plan file, a path in its repo. A forward stage jump
-# over a stop stage is refused (_wb_set_skipped_stop), and so is any forward
-# move off a stop stage from a Claude session (! wb_jet_shell).
-WB_SET_FIELDS="priority value size parent depends_on jira pr tags track stage branch rung plan"
+# (wb_run_marker_remove). plan: names the task's plan file, a path in its repo.
+# managed_by: names the task that manages this one, else parent: does. A
+# forward stage jump over a stop stage is refused (_wb_set_skipped_stop), and
+# so is any forward move off a stop stage from a Claude session (! wb_jet_shell).
+WB_SET_FIELDS="priority value size parent depends_on jira pr tags track stage branch rung plan managed_by"
 
 # _wb_set_track_stage_locked <file> <field> <stage> — after a track write, set stage:
 # to <stage> (blank clears it, when the track is cleared). Nothing for
@@ -4665,7 +4726,7 @@ cmd_set() {
     created|closed|reviewed|claude_sessions|repo|worktree|worktrees)
       _wb_die "wb set: '$field' is not settable via \`wb set\` (tooling-owned field)"
       ;;
-    priority|value|size|parent|depends_on|jira|pr|tags|track|stage|branch|rung|plan)
+    priority|value|size|parent|depends_on|jira|pr|tags|track|stage|branch|rung|plan|managed_by)
       ;;
     *)
       _wb_die "wb set: unknown field '$field' (allowed: $WB_SET_FIELDS)"
@@ -4703,12 +4764,12 @@ cmd_set() {
           _wb_die "wb set: size '$value' is not one of $WB_SIZE_VALUES"
         fi
         ;;
-      parent)
+      parent|managed_by)
         case "$value" in
-          */*) echo "wb set: parent '$value' must not contain '/'" >&2; exit 1 ;;
+          */*) echo "wb set: $field '$value' must not contain '/'" >&2; exit 1 ;;
         esac
         [ -f "$TASKS_DIR/$value.md" ] \
-          || _wb_die "wb set: parent '$value' has no matching task file in $TASKS_DIR"
+          || _wb_die "wb set: $field '$value' has no matching task file in $TASKS_DIR"
         ;;
       depends_on)
         local dep
@@ -4768,12 +4829,25 @@ cmd_set() {
   local file
   file="$(_wb_append_resolve_task "$query" "wb set")" || exit 1
 
-  # Refuse when another live session's @task points at this file. rung: is
-  # the exception: the coordinator
-  # places a child on its parent's ladder while the child is mid-work, the
-  # child's own session never writes that line, and the write below is
-  # under the task lock like every other locked verb's.
-  [ "$field" = "rung" ] || _wb_refuse_if_live_session "$file" "wb set"
+  # Refuse when another live session's @task points at this file. rung: and
+  # managed_by: are the exceptions: the coordinator
+  # places a child on its parent's ladder, or moves a lane, while the child is
+  # mid-work, the child's own session never writes that line, and the write
+  # below is under the task lock like every other locked verb's.
+  case "$field" in
+    rung|managed_by) ;;
+    *) _wb_refuse_if_live_session "$file" "wb set" ;;
+  esac
+
+  if [ "$field" = managed_by ] && [ "$unset_req" -eq 0 ]; then
+    local _wb_set_task _wb_set_facts
+    _wb_set_task="$(basename -- "$file" .md)"
+    [ "$value" != "$_wb_set_task" ] || _wb_die "wb set: managed_by cannot be the task itself"
+    _wb_set_facts="$(_wb_manager_facts "$value" "$_wb_set_task")" \
+      || _wb_die "wb set: wb-store is missing or too old to list managers, so managed_by can't be checked for a loop; update it (git pull in ~/code/wb-store, then run $WB_STORE_SHIM --bin-path)"
+    [[ "$_wb_set_facts" != *'|loop|'* ]] \
+      || _wb_die "wb set: managed_by '$value' would make a loop: $_wb_set_task already manages $value, directly or further up"
+  fi
 
   # Locked BEFORE `old` is read — not just before the write. For every
   # field except tags, `old` is used only for the no-op check and the
@@ -4966,6 +5040,7 @@ cmd_set() {
   case "$field" in
     priority|value) after_key="size" ;;
     pr) after_key="jira" ;;
+    managed_by) after_key="parent" ;;
   esac
 
   # --unset on a key that is MISSING entirely (dup_count 0 — `old` reads
@@ -5906,6 +5981,23 @@ _wb_done_keep_all() {
   return 0
 }
 
+_wb_done_lanes() {
+  grep -hE '^(managed_by|parent):' "$TASKS_DIR"/*.md | grep -F -- "$1" >/dev/null || return 0
+  _wb_store --json list 2>/dev/null | jq -r --arg s "$1" '
+    .tasks as $tasks
+    | $tasks[] | select(.stem == $s and has("managers")) | . as $me
+    | [$tasks[] | select(.status != "done" and .managers[0] == $s)
+       | select($me.tree != null or (.tree == null and
+           (. as $t | .managed_by != null or any($tasks[]; .managed_by != null and (.stem | IN($t.managers[]))))))]
+    | select(length > 0)
+    | "wb done: \(length) open lane(s) of \($s) " +
+      if $me.tree == $s then "still show under \($s) in the coordinator list"
+      elif $me.tree == null then "show under \"No coordinator\""
+      else ($me.managers[:($me.managers | index($me.tree)) + 1]
+            | map(. as $m | select(any($tasks[]; .stem == $m and .status != "done")))[0] // $me.tree) as $up
+        | "now show under \($up)" end' 2>/dev/null
+}
+
 cmd_done() {
   # Index/shift case parser, not a single-token foreach — mirrors cmd_new's
   # --parent handling so --close can appear before, after, or without the
@@ -6242,6 +6334,7 @@ cmd_done() {
   if [ -n "$close_target" ]; then
     echo "wb done: all children of $close_target are done — close it with: wb done $close_target"
   fi
+  _wb_done_lanes "$task_stem" || true
 
   # --close is opt-in, not a revert of the wb-pause-era decision above: the
   # session survives by default, and only this explicit flag reaches for
@@ -7983,32 +8076,38 @@ _wb_store() {
 # <dir>/<stem>.json, {number, url, state, checked_at}.
 _wb_pr_cache_dir() { printf '%s\n' "${WB_PR_CACHE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/wb/pr}"; }
 
-# _wb_ls_session_rows — "stem<TAB>session<TAB>status<TAB>hooks<TAB>waiting"
-# for each claude pane of each live task session, from the render prefetch
-# (run it inside _wb_with_prefetch). A session with no claude pane gives one
-# row with an empty status. waiting is _wb_task_waiting's.
+# _wb_ls_session_rows [all] — "stem<TAB>session<TAB>status<TAB>hooks<TAB>
+# waiting<TAB>pane" for each claude pane of each live task session, from the
+# render prefetch (run it inside _wb_with_prefetch). A session with no claude
+# pane gives one row with an empty status and pane. waiting is
+# _wb_task_waiting's. "all" adds the sessions with no task, with an empty stem.
 _wb_ls_session_rows() {
-  local line _a session task repo slug f stem waiting _r _t status _ti hooks
+  local line _a session task repo slug f stem waiting _r target status _ti hooks
   for line in "${_WB_PF_TABLE[@]}"; do
     IFS='|' read -r _a session task repo slug <<< "$line"
-    [ -n "$repo" ] && [ -n "$slug" ] || continue
-    f="$(wb_session_task_file "$session" "$task" "$repo" "$slug" 2>/dev/null)" || continue
-    stem="${f##*/}"; stem="${stem%.md}"
-    _wb_task_waiting "$stem" waiting
+    stem="" waiting=""
+    if [ -n "$repo" ] && [ -n "$slug" ] \
+      && f="$(wb_session_task_file "$session" "$task" "$repo" "$slug" 2>/dev/null)"; then
+      stem="${f##*/}"; stem="${stem%.md}"
+      _wb_task_waiting "$stem" waiting
+    elif [ "${1:-}" != all ]; then continue
+    fi
     if [ -z "${_WB_PF_PANES[$session]:-}" ]; then
-      printf '%s\t%s\t\t\t%s\n' "$stem" "$session" "$waiting"
+      printf '%s\t%s\t\t\t%s\t\n' "$stem" "$session" "$waiting"
       continue
     fi
-    while IFS=$'\t' read -r _r _t status _ti hooks; do
-      printf '%s\t%s\t%s\t%s\t%s\n' "$stem" "$session" "$status" "$hooks" "$waiting"
+    while IFS=$'\t' read -r _r target status _ti hooks; do
+      printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$stem" "$session" "$status" "$hooks" "$waiting" "$target"
     done <<< "${_WB_PF_PANES[$session]%$'\n'}"
   done
 }
 
-# shellcheck disable=SC2016 # jq variables, not shell ones
-WB_LS_JQ='
+WB_SESSION_STATE_JQ='
   def state: {"needs-input": "needs-you", "done": "done", "working": "busy", "background": "background"}[.] // "idle";
-  def urgency: {"needs-you": 0, "done": 1, "busy": 2, "background": 3, "idle": 4}[.];
+  def urgency: {"needs-you": 0, "done": 1, "busy": 2, "background": 3, "idle": 4}[.];'
+
+# shellcheck disable=SC2016 # jq variables, not shell ones
+WB_LS_JQ="$WB_SESSION_STATE_JQ"'
   ($rows | split("\n") | map(select(. != "") | split("\t")
       | {stem: .[0], name: .[1], status: .[2], hooks: (.[3] // ""), waiting: (.[4] // "")})
     | group_by(.stem) | map(
@@ -8102,6 +8201,155 @@ cmd_ls() {
   [ "$refresh" = 0 ] || _wb_ls_refresh_prs
   [ "$json" = 1 ] || return 0
   _wb_with_prefetch _wb_ls_json "$all"
+}
+
+# ---------------------------------------------------------------------------
+# wb lanes: a coordinator's lanes, live. wb-store builds the view; this sends
+# it what it can't know (the "Lanes" section of its README has the format),
+# shows its rows in fzf and acts on Enter and o.
+# ---------------------------------------------------------------------------
+
+_wb_lanes_waiting() {
+  local root="${XDG_STATE_HOME:-$HOME/.local/state}/wb" at f stem row reason
+  while IFS=$'\t' read -r at f; do
+    if [[ "$f" == "$root/needs-you/"* ]]; then
+      [ -s "$f" ] || continue
+      stem="${f##*/}" reason="your answers"
+    else
+      IFS= read -r row 2>/dev/null <"$f" || continue
+      stem="${f%/row}"; stem="${stem##*/}"
+      reason="${row#*$'\t'}"; reason="${reason%%$'\t'*}"
+      case "${row%%$'\t'*}" in
+        ready)   [ -n "${row##*$'\t'}" ] || continue; reason="your release" ;; # no command: only a save
+        armed)   wb_continue_armed_aged "$stem" || continue; reason="your release" ;;
+        failed)  reason="restart failed: $reason" ;;
+        refused) reason="restart refused: $reason" ;;
+        *) continue ;;
+      esac
+    fi
+    printf 'waiting\t%s\t%s\t%s\n' "$stem" "$at" "$reason"
+  done < <(stat -c $'%Y\t%n' "$root"/needs-you/* "$root"/continue/*/row 2>/dev/null)
+}
+
+_wb_lanes_feed() {
+  local rows recaps
+  local -a panes
+  rows="$(_wb_ls_session_rows all)"
+  mapfile -t panes < <(awk -F'\t' '$6 != "" { print $6 }' <<<"$rows")
+  recaps="$("$SCRIPT_DIR/claude-card.sh" --recaps "${panes[@]}")" || recaps=""
+  jq -Rrn --arg recaps "$recaps" "$WB_SESSION_STATE_JQ"'
+    ($recaps | split("\n") | map(select(. != "") | split("\t")
+      | {key: .[0], value: {at: (.[1] | tonumber), text: .[2]}}) | from_entries) as $recap
+    | [inputs | select(. != "") | split("\t")
+        | {stem: .[0], name: .[1], state: (.[2] | state), pane: .[5], recap: $recap[.[5]]}]
+    | group_by(.name)[] | (map(.recap // empty) | max_by(.at)) as $newest
+    | min_by(.state | urgency)
+    | ["session", .stem, .name, .pane, .state, $newest.at, $newest.text] | join("\t")' <<<"$rows"
+  _wb_lanes_waiting
+}
+
+_wb_lanes() { _wb_lanes_feed | _wb_store lanes "$@"; }
+
+_lanes_rows() {
+  local rows line
+  local -a f
+  local -A mark=()
+  _wb_pr_refresh_kick
+  rows="$(_wb_with_prefetch _wb_lanes --rows ${1:+"$1"})" || return 1
+  while IFS= read -r line; do
+    wb_tsv_split "$line" f
+    if [ -n "${f[4]}" ]; then
+      [ -n "${mark[${f[4]}]+set}" ] || mark[${f[4]}]="$(! tmux_unsent_reply "${f[4]}" || printf ' · \033[33mreply typed, not sent\033[0m')"
+      line+="${mark[${f[4]}]}"
+    fi
+    printf '%s\n' "$line"
+  done <<<"$rows"
+}
+
+# _wb_lanes_enter <stem> <status> <session> <pane> — go to a lane.
+_wb_lanes_enter() {
+  if [ -n "$4" ]; then tmux_goto_pane "$4"
+  elif [ -n "$3" ]; then tmux_focus "$3"
+  elif [ "$2" = doing ] || [ "$2" = review ]; then cmd_resume "$1"
+  else "${EDITOR:-nvim}" "$TASKS_DIR/$1.md"
+  fi
+}
+
+_lanes_say() { # <message> — fzf redraws at once, so hold it for a key
+  printf 'wb lanes: %s — press any key ' "$1"
+  read -rn1 || true
+}
+
+# _lanes_docs <tree's stem> <lane's stem> — the popup's o key: list the lane's
+# docs and open the one picked.
+_lanes_docs() {
+  local rows row link=""
+  local -a f
+  rows="$(_wb_with_prefetch _wb_lanes --json ${1:+"$1"} | jq -r --arg stem "$2" '
+    first(.needs_you[], .lanes[], .next[], .coordinators[] | select(.stem == $stem)).docs[]
+    | [.kind, .state, .path, .kind + " " * (15 - (.kind | length)) + (.path // "missing")] | join("\t")')" || return 1
+  if [ -z "$rows" ]; then _lanes_say "no docs listed for $2"; return; fi
+  row="$(fzf --delimiter=$'\t' --with-nth=4 --no-sort --no-input --wrap --layout=reverse \
+    --header="$2 · enter open · q back to the lanes" \
+    --bind 'l:accept,j:down,k:up,g:first,G:last,h:abort,q:abort' <<<"$rows")" || return 0
+  wb_tsv_split "$row" f
+  if [ "${f[1]}" = missing ]; then _lanes_say "$2's ${f[0]} is missing"
+  elif [[ "${f[2]}" == *.html ]]; then
+    # page.json is the summary's alone.
+    if [ "${f[0]}" = summary ]; then
+      link="$(jq -r '.link // empty' "$(_wb_dossier_dir "$TASKS_DIR/$2.md")/summary/page.json" 2>/dev/null)" || link=""
+    fi
+    _wb_page_open "${link:-${f[2]}}"
+  else "${EDITOR:-nvim}" "${f[2]}"
+  fi
+}
+
+cmd_lanes() {
+  local usage="usage: wb lanes [--json] [<task>]" json=0 query="" file="" session
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --json) json=1 ;;
+      -*) _wb_die "$usage" ;;
+      *) [ -z "$query" ] || _wb_die "$usage"; query="$1" ;;
+    esac
+    shift
+  done
+  if [ -n "$query" ]; then
+    file="$(_wb_append_resolve_task "$query" "wb lanes")" || return 1
+  elif [ -n "${TMUX:-}" ]; then
+    # In a popup there is no $TMUX_PANE, and tmux answers with the session under it.
+    session="$(tmux display-message -p '#S' 2>/dev/null)" || session=""
+    [ -z "$session" ] || file="$(wb_session_task_file "$session" 2>/dev/null)" || file=""
+    [ -f "$file" ] || file=""
+  fi
+  local start="${file##*/}"; start="${start%.md}"
+  if [ "$json" = 1 ]; then
+    _wb_with_prefetch _wb_lanes --json ${start:+"$start"}
+    return
+  fi
+
+  local stem="$start" rows row close
+  local -a f
+  while :; do
+    close="close"
+    [ "$stem" = "$start" ] || close="back to the coordinators"
+    rows="$(_lanes_rows "$stem")" || return 1
+    if row="$(fzf --ansi --delimiter=$'\t' --with-nth=6 --no-sort --no-input --wrap \
+      --layout=reverse --header="enter open · o docs · ctrl-r reload · q $close" \
+      --bind 'enter,l:transform([ -z {2} ] || echo accept)' \
+      --bind "o:execute([ -z {2} ] || \"$SELF\" _lanes-docs '$stem' {2})" \
+      --bind "ctrl-r:reload-sync(\"$SELF\" _lanes-rows '$stem')" \
+      --bind 'j:down,k:up,g:first,G:last,ctrl-d:half-page-down,ctrl-u:half-page-up' \
+      --bind 'h:abort,q:abort' <<<"$rows")"; then
+      wb_tsv_split "$row" f
+      if [ "${f[0]}" = coordinator ]; then stem="${f[1]}"; continue; fi
+      _wb_lanes_enter "${f[@]:1:4}"
+      return
+    elif [ $? = 2 ]; then _wb_die "wb lanes: fzf can't open a list here; use wb lanes --json"
+    fi
+    [ "$stem" != "$start" ] || return 0
+    stem="$start"
+  done
 }
 
 # cmd_worktree add <repo> [<task-ref>] — give a task a worktree in another
@@ -8755,11 +9003,12 @@ if [ "${BASH_SOURCE[0]}" = "${0}" ]; then
     new resume restart reconcile "done" down pr-open reviewed
     task-file notes page review worktree jira-set unsafe-rewind append now
     decide-supersede followups followup-done family week status set ls
-    install-hooks summary-published review-fresh track
+    install-hooks summary-published review-fresh track lanes
   )
   picker_verbs=(
     _new _down _rename _break-out _ctrl-x _set-mode _toggle-view
     _refresh-dormant _mode-header _initial-pos _next-needs _preview _preview-label _track-line
+    _lanes-rows _lanes-docs
   )
   case "${1:-}" in
     # Sourced only here: wb.sh is stowed file by file, so a top-level source

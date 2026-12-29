@@ -4,7 +4,7 @@ status: current
 tile: Put a task on the Full, Quick or Known-fix track, so it runs from intake to Jet's review, stopping only where it should.
 group: skills
 kind: guide
-updated: 2026-12-26
+updated: 2026-12-28
 ---
 
 ## Overview
@@ -33,8 +33,10 @@ Three tracks ship.
   build, three review rounds, and one known-fix build that turned out wrong.
 - **Known-fix** (`known-fix`) is for a problem whose cause and fix are already
   known. Stages: `intake`, `build`, `review-loop`, `draft-pr`, `merge`.
-  There is no design or plan: the brief names the cause, the fix and done-when,
-  and the build works from it. It stops at `merge`. Its restart cap is 4.
+  There is no design and no planning stage: at `intake` the brief names the
+  cause, the fix and done-when, and a one-paragraph `plan.md` in the dossier says
+  what changes and how it is proven. The build works from the brief. It stops at
+  `merge`. Its restart cap is 4.
 
 **The plan haircut.** Full and Quick run `/haircut plan` on the written plan,
 before the build. Two reviewers read it separately, one for over-engineering and
@@ -58,6 +60,10 @@ type, starts another round.
 line from the saved round reports, which the session repeats at `jet-review` and
 `merge`: `haircut done · review: 2 rounds, no P0 or P1 left · tests passed`. It
 covers the code as of the last round, and it only informs: it never holds a move.
+
+**The summary on small tracks.** At `merge`, Quick and Known-fix write
+`summary.md` in the dossier, three lines: what changed, how it was tested and what
+is left. Full has the execution summary page instead (below).
 
 **Learnings.** A lesson from a run goes to one place (a hook or lint, a test, a
 skill edit or a decision) or is dropped.
@@ -140,6 +146,7 @@ setting.
 | `kind: auto` or `kind: stop` | A `stop` stage waits for you |
 | `phase: plan`, `work` or `review` | The phase the [status bar](status-bar.md) highlights for a task at this stage. Every stage needs one; a test checks it, `wb-store` doesn't |
 | `commands: /a, /b` | The stage restarts into a fresh session with one of these. Without it, the stage carries on in the same session |
+| `writes: <doc>, <doc>` | The standing docs the stage writes: `brief`, `design-record`, `plan`, `review` or `summary`. `none` means no doc, for a track that overrides the setting: Full's `merge` writes none, because its `summary` stage writes the summary |
 | `writes_code: yes` | A session that entered this stage can't review the code, and from the first such stage on the track can't be switched, except as `ends_planning` says |
 | `max_rounds: <n>` | A loop stage: each fresh session that enters it runs one review round, up to `<n>` by its own restarts. The session reviews before it writes, so entering the stage doesn't bar it from the review |
 | `old_writers: <id>, <id>` | Which ids in `replaces` were stages that wrote code first. A session that entered one still can't review |

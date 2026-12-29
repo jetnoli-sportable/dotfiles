@@ -225,6 +225,25 @@ transcript recap-origin30.jsonl sess-r $((now - 200))
 eq "an away_summary followed by 30 tool results carrying a repo origin is still the recap" \
   'You are wiring the parser into the CLI. Next: pick a flag name.' "$(out="$(card %908)"; sect Recap)"
 
+echo "# --recaps, for wb lanes"
+setup recaps
+mkdir -p "$D/bin"
+# demo:1.<n> is the pane %92<n>
+printf '#!/bin/sh\ncase "$*" in *demo:1.*) echo "%%92$(expr "$*" : ".*demo:1.\\([0-9]\\)")" ;; esac\n' >"$D/bin/tmux"
+chmod +x "$D/bin/tmux"
+recaps() {
+  env -u TMUX -u TMUX_PANE PATH="$D/bin:$PATH" REPLY_LOG_DIR="$D/replies" CLAUDE_SESSIONS_DIR="$D/sessions" \
+    CLAUDE_PROJECTS_DIR="$D/projects" bash "$CARD" --recaps "$@" 2>&1
+}
+registry "$LIVE" sess-1 %921 idle "$now"
+registry "$$" sess-2 %922 idle "$now"
+transcript recap-auto.jsonl sess-1 "$now"
+sed -i 's/CLI\. Next/CLI.\\n\\tNext/' "$D/projects/-work-demo/sess-1.jsonl"
+one=$'demo:1.1\t1792485600\tYou are wiring the parser into the CLI. Next: pick a flag name.'
+eq "one line per pane with a recap, with no tab in it; no transcript and no Claude give none" "$one" "$(recaps demo:1.1 demo:1.2 demo:1.3)"
+transcript recap-manual.jsonl sess-2 "$now"
+eq "each recap goes with its own pane" $'demo:1.2\t1792483801\tGoal: a manual recap.\n'"$one" "$(recaps demo:1.2 demo:1.1)"
+
 echo "# the status-line cache's edge cases"
 setup cache
 reply plain.md sess-c

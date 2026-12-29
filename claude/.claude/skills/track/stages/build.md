@@ -29,7 +29,7 @@ writes_code: yes
 
 ### When the track has a `draft-pr` stage
 
-- Run `/ce-work` with the plan, or the brief when there is no plan. Tests first.
+- Run `/ce-work` with the plan, or the brief and the dossier's `plan.md` when the task has no `plan:` field. Tests first.
 - Commit, and write the `## Built` line.
 
 ### When the track has no planning stage (`plan` or `design-plan`)

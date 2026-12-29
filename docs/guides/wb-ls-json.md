@@ -4,7 +4,7 @@ status: current
 tile: The task list as JSON, with each task's track, stage, plan, review, PR, coordinator flag and live session state.
 group: workflow
 kind: guide
-updated: 2026-12-21
+updated: 2026-12-28
 ---
 
 ## Overview
@@ -76,6 +76,10 @@ read as `pr`, plus `session`:
   "plan": {"state": "approved", "path": "docs/plans/plan.md"},
   "review": {"state": "done", "date": "2026-12-21"},
   "coordinator": true,
+  "managed_by": "dotfiles--coordinator",
+  "managers": ["dotfiles--coordinator"],
+  "tree": "dotfiles--coordinator",
+  "deps": [{"stem": "dotfiles--wb-ls-json", "state": "met"}],
   "session": {"name": "dotfiles--picker-task-state", "state": "busy", "panes": 1, "hooks_stale": false, "waiting": null}
 }
 ```
@@ -103,6 +107,19 @@ Task state:
 - `review.state`: `done` when the task has a `reviewed:` date, else `none`.
   `review.date` is that date, or null.
 - `coordinator`: true when the tags include `coordinator`.
+- `managed_by`: the task's `managed_by:` field, or null when blank. See
+  [Which task manages a task](../wb-guide.md#which-task-manages-a-task).
+- `managers`: the tasks above this one, nearest first. Each step up follows
+  `managed_by`, or `parent` when that is blank. A manager with no readable
+  task file is the last entry. A loop ends the list before the first repeat.
+  The task itself is never in it. Making X the manager of Y would close a loop
+  exactly when Y is X or is in X's `managers`.
+- `tree`: the highest task tagged `coordinator` among the task and its
+  `managers`, or null when there is none. A coordinator inside a loop doesn't
+  count.
+- `deps`: the tasks in `depends_on`, as `[{stem, state}]`. `state` is `met`,
+  `unmet`, `dangling` (no task file), `broken` (its frontmatter can't be read)
+  or `cycle`.
 - `pr`: the task's PR from the PR cache, or null when the cache has no entry.
   `{number, url, state, checked_at}`, where `state` is `draft`, `open`,
   `merged`, `closed` or `unknown`. `unknown` means the last lookup failed;
@@ -159,6 +176,8 @@ background only when that stamp is older than 5 minutes.
 
 ## Known rough edges
 
+- An older wb-store build leaves out `managed_by`,
+  `managers`, `tree` and `deps`.
 - wb-store's `warnings` (an unknown track, a bad frontmatter value) are not
   in the output. Run `wb-store.sh list` to see them.
 - The frontmatter `pr:` list is not in the output; `pr` is the cache entry.
